@@ -119,13 +119,33 @@ set excludes stack secrets, signing keys, Redis and broker messages. Keep
 object store. Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
 the set directory. No off-host copy has been verified.
 
-Restore starts no broker, consumer or relay until the databases match the
-manifest and reconciliation passes. `--resume` refuses a restore that did not
-reach that check; restore again into a new project. Reconciliation marks producer deliveries
-`CONFIRMED` without a consumer receipt, quarantine or parked record as
-`PENDING` again with the same event ID, scope and sequence, and audits them in
-the producer's `split_transport_replay_audit`. After losing the broker on a
-live stack, stop the gateway and services, run `reconcile.sh --apply`, then
+Backup also refuses a GitCI container that started with another `gitci_key`.
+While it runs, the service and migration roles cannot log in, so nothing changes
+between the dumps. An interrupted backup removes its set, lets the roles in again
+and restarts the services. If the process is killed with SIGKILL, run a backup
+again: its cleanup restores the logins. Then start the services.
+
+Every command first checks the rendered Compose configuration with
+`verify_stack.py` and takes a lock per project on this host. Do not start
+services by hand while one runs: the lock covers only these commands.
+
+Restore needs a project with no containers, volumes or owner databases. It
+starts no broker, consumer or relay until row contents, history, privileges and
+in-flight work match the manifest, the role isolation rules hold and
+reconciliation passes. A held restore keeps the roles locked out. `--resume`
+needs exactly the verified data and the same `gitci_key`, and starts the services
+once. If the data changed, reconciliation was cut short or startup failed,
+restore the set again into a new project.
+
+Reconciliation covers producer deliveries that are `CONFIRMED` without a
+consumer receipt, quarantine or parked record, and deliveries whose publisher
+stopped during its last attempt. They become `PENDING` again with the same event
+ID, scope and sequence, audited in the producer's `split_transport_replay_audit`.
+GitCI deliveries whose source row was deleted cannot be sent again. They stop
+`--apply` and `--resume` until you add `--accept-source-loss`, which quarantines
+them as `SOURCE_DELETED` and audits them. Later events of the same task or
+pipeline then stay parked at their consumer. After losing the broker on
+a live stack, stop the gateway and services, run `reconcile.sh --apply`, then
 start them. Events still queued or dropped to a broker dead-letter queue are
 sent again; receipts suppress the duplicates.
 
@@ -140,7 +160,10 @@ scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT
 
 This runs a one-shot container with no HTTP listener. Notification replay needs
 Auth and Board running. AI replay accepts only `ci.failure_detected`; other AI
-events have no enabled handler and remain quarantined.
+events have no enabled handler and remain quarantined. An event that later
+events have overtaken without a receipt returns 409
+`REPLAY_STALE_WITHOUT_RECEIPT` and stays quarantined, because its effect was
+never applied. Refused attempts are audited too.
 
 ## Remaining external prerequisite
 

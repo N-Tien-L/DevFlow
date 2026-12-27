@@ -692,15 +692,16 @@ public final class JdbcSplitTransportStore {
             recordReplayAudit(consumer, eventId, auth, "REQUARANTINED_422");
             return ReplayResult.denied(422, "REPLAY_REQUARANTINED", eventId);
         }
-        clearConsumerRetry(consumer, eventId);
         return active.result;
     }
 
     private ReplayResult refuse(String consumer, UUID eventId, ReplayAuthorization auth) throws SQLException {
         if (expectedOperatorToken == null) {
+            recordReplayAudit(consumer, eventId, identified(auth), "DENIED_NOT_CONFIGURED_403");
             return ReplayResult.denied(403, "OPERATOR_REPLAY_NOT_CONFIGURED", eventId);
         }
         if (auth == null || !auth.isComplete()) {
+            recordReplayAudit(consumer, eventId, identified(auth), "DENIED_INCOMPLETE_401");
             return ReplayResult.denied(401, "MISSING_OPERATOR_AUTHORIZATION", eventId);
         }
         if (!MessageDigest.isEqual(
@@ -710,6 +711,16 @@ public final class JdbcSplitTransportStore {
             return ReplayResult.denied(403, "INVALID_OPERATOR_TOKEN", eventId);
         }
         return null;
+    }
+
+    /** Fills what an incomplete request left out, so that the refusal can still be audited. */
+    private static ReplayAuthorization identified(ReplayAuthorization auth) {
+        boolean named = auth != null && auth.operatorId() != null && !auth.operatorId().isBlank();
+        boolean explained = auth != null && auth.reason() != null && !auth.reason().isBlank();
+        return new ReplayAuthorization(named ? auth.operatorId() : "unidentified", null,
+                explained ? auth.reason() : "not provided",
+                auth == null || auth.correlationId() == null ? UUID.randomUUID() : auth.correlationId(),
+                auth == null || auth.requestedAt() == null ? Instant.now() : auth.requestedAt());
     }
 
     private ReplayResult replay(
@@ -739,6 +750,11 @@ public final class JdbcSplitTransportStore {
             insertReplayAudit(conn, consumer, eventId, auth, "REPLAY_SEQUENCE_GAP");
             return ReplayResult.denied(409, "REPLAY_SEQUENCE_GAP", eventId);
         }
+        if (outcome == ConsumerDeliveryOutcome.STALE_SUPPRESSED) {
+            // Later events moved the cursor on and no receipt exists, so the effect was never applied.
+            insertReplayAudit(conn, consumer, eventId, auth, "REPLAY_STALE_WITHOUT_RECEIPT");
+            return ReplayResult.denied(409, "REPLAY_STALE_WITHOUT_RECEIPT", eventId);
+        }
         try (PreparedStatement ps = conn.prepareStatement("""
                 UPDATE split_transport_quarantine SET replayed_at = ?
                 WHERE consumer = ? AND event_id = ?
@@ -748,6 +764,7 @@ public final class JdbcSplitTransportStore {
             ps.setObject(3, eventId);
             ps.executeUpdate();
         }
+        clearConsumerRetry(conn, consumer, eventId);
         insertReplayAudit(conn, consumer, eventId, auth, "REPLAYED_" + outcome.name());
         return ReplayResult.accepted(env.eventId(), env.sequenceNumber());
     }
