@@ -51,6 +51,9 @@ final class BoardTaskOutbox implements BoardRestConfiguration.TaskOutbox {
                 payload.put("targetColumnId", changed.destinationColumnId().toString());
                 payload.put("version", jdbc.queryForObject(
                         "SELECT version FROM tasks WHERE id=?", Long.class, changed.taskId()));
+                // AI counts a completion only when a move crosses the DONE category.
+                payload.put("oldStatusCategory", changed.oldStatusCategory());
+                payload.put("newStatusCategory", changed.newStatusCategory());
                 // Absent when no user caused the move. Notification uses it to skip the user who did.
                 if (changed.actorId() != null) payload.put("actorId", changed.actorId().toString());
                 enqueue(changed, changed.workspaceId(), changed.taskId(), changed.correlationId(), payload.toString());
