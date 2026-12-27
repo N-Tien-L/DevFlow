@@ -1,6 +1,7 @@
 package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,6 +10,8 @@ import com.sun.net.httpserver.HttpServer;
 import io.devflow.board.api.BoardMutationMessage;
 import io.devflow.board.api.BoardMutationType;
 import io.devflow.board.internal.BoardRecurringTaskScheduler;
+import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
+import io.devflow.split.contract.transport.SplitEventEnvelope;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -643,6 +646,112 @@ class BoardAutomationSplitIntegrationTest {
         System.out.println("Bulk of 50 with two rules took " + (System.nanoTime() - started) / 1_000_000 + " ms");
         assertThat(result.path("succeededCount").asInt()).isEqualTo(50);
         assertThat(executions(board)).hasSize(100).allSatisfy(run -> assertThat(run).startsWith("SUCCEEDED"));
+    }
+
+    @Test
+    void aGitMoveRunsTheRulesOnceInItsOwnTransaction() throws Exception {
+        UUID assignee = UUID.randomUUID();
+        var board = board("Git rules");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        createRule(board, "TASK_MOVED_TO_CATEGORY", Map.of("statusCategory", "IN_PROGRESS"), "ASSIGN_USER",
+                Map.of("assigneeId", assignee));
+        createRule(board, "TASK_ASSIGNED", Map.of(), "MOVE_TO_COLUMN", Map.of("columnId", board.review()));
+        UUID task = task(board, "Pushed");
+        var consumer = BoardApplication.gitConsumer(runtime, owner, HINTS::add);
+        HINTS.clear();
+        var push = git("git.commit_linked", task, 1);
+
+        assertThat(consumer.consume(push, Instant.now())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(column(task)).isEqualTo(board.review());
+        assertThat(assignees(task)).containsExactly(assignee);
+        assertThat(assigned(task)).containsExactly(assignee);
+        assertThat(events(task, "task.status_changed")).isEqualTo(2);
+        assertThat(executions(board)).containsExactlyInAnyOrder("SUCCEEDED null 0", "SUCCEEDED null 1");
+        assertThat(hints(board)).containsExactly(BoardMutationType.CARD_MOVED, BoardMutationType.CARD_UPDATED,
+                BoardMutationType.CARD_MOVED);
+        assertThat(HINTS.getFirst().data().destinationColumnId()).isEqualTo(doing);
+
+        String after = state(board);
+        assertThat(consumer.consume(push, Instant.now())).isEqualTo(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED);
+        assertThat(state(board)).isEqualTo(after);
+        assertThat(HINTS).hasSize(3);
+    }
+
+    @Test
+    void eventsParkedBehindAGapRunTheRulesOfEveryMove() throws Exception {
+        var board = board("Git gap");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", doing), "SET_PRIORITY", Map.of("priority", "HIGH"));
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", board.done()), "ADD_COMMENT", Map.of("content", "Merged"));
+        UUID task = task(board, "Out of order");
+        var consumer = BoardApplication.gitConsumer(runtime, owner, HINTS::add);
+
+        assertThat(consumer.consume(git("git.pr_merged", task, 2), Instant.now()))
+                .isEqualTo(ConsumerDeliveryOutcome.GAP_PARKED);
+        assertThat(executions(board)).isEmpty();
+        assertThat(consumer.consume(git("git.commit_linked", task, 1), Instant.now()))
+                .isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(column(task)).isEqualTo(board.done());
+        assertThat(jdbc.queryForObject("SELECT priority FROM tasks WHERE id=?", String.class, task)).isEqualTo("HIGH");
+        assertThat(comments(task)).containsExactly("Merged");
+        assertThat(executions(board)).hasSize(2).allSatisfy(run -> assertThat(run).startsWith("SUCCEEDED"));
+    }
+
+    @Test
+    void aFailedGitDeliveryLeavesNothingAndTheRetryRunsTheRuleOnce() throws Exception {
+        UUID assignee = UUID.randomUUID();
+        var board = board("Git retry");
+        column(board, "Doing", "IN_PROGRESS");
+        createRule(board, "TASK_MOVED_TO_CATEGORY", Map.of("statusCategory", "IN_PROGRESS"), "ASSIGN_USER",
+                Map.of("assigneeId", assignee));
+        UUID task = task(board, "Retried");
+        var consumer = BoardApplication.gitConsumer(runtime, owner, HINTS::add);
+        HINTS.clear();
+        String before = state(board);
+        // Refuses at the commit, after the rule has run.
+        jdbc.execute("""
+                CREATE FUNCTION refuse_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'refused at commit'; END $$;
+                CREATE CONSTRAINT TRIGGER refuse_at_commit AFTER INSERT ON board_git_event_receipts
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse_at_commit()
+                """);
+        var push = git("git.commit_linked", task, 1);
+        try {
+            assertThatThrownBy(() -> consumer.consume(push, Instant.now())).isInstanceOf(Exception.class);
+        } finally {
+            jdbc.execute("DROP FUNCTION refuse_at_commit() CASCADE");
+        }
+        assertThat(state(board)).isEqualTo(before);
+        assertThat(HINTS).isEmpty();
+
+        assertThat(consumer.consume(push, Instant.now())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(executions(board)).containsExactly("SUCCEEDED null 0");
+        assertThat(assigned(task)).containsExactly(assignee);
+    }
+
+    @Test
+    void aGitMoveStaysWhenAuthCannotAnswerForItsRule() throws Exception {
+        var board = board("Git without Auth");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", doing), "ASSIGN_USER",
+                Map.of("assigneeId", UUID.randomUUID()));
+        UUID task = task(board, "Pushed without Auth");
+        MEMBER_READS_AVAILABLE.set(false);
+
+        assertThat(BoardApplication.gitConsumer(runtime, owner, HINTS::add).consume(
+                git("git.commit_linked", task, 1), Instant.now())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(column(task)).isEqualTo(doing);
+        assertThat(assignees(task)).isEmpty();
+        assertThat(executions(board)).containsExactly("FAILED PERMISSION_CHECK_UNAVAILABLE 0");
+    }
+
+    private static SplitEventEnvelope git(String type, UUID task, long sequence) {
+        return new SplitEventEnvelope(UUID.randomUUID(), type, 1, Instant.now().plusSeconds(sequence), UUID.randomUUID(),
+                UUID.randomUUID(), WORKSPACE, task, "gitci", "board", sequence,
+                "{\"taskId\":\"" + task + "\",\"repositoryId\":\"" + UUID.randomUUID() + "\"}");
     }
 
     private record Board(UUID id, UUID admin, UUID todo, UUID review, UUID done) {

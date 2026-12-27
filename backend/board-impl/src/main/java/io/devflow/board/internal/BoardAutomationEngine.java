@@ -153,6 +153,24 @@ public class BoardAutomationEngine {
                 AutomationChainContext.root());
     }
 
+    /**
+     * A Git event moved the task by SQL in the current transaction, so anything loaded before is stale.
+     * No user caused the move: each rule acts for the person who wrote it.
+     */
+    public void onTaskMovedByGit(UUID taskId, UUID sourceColumnId, UUID destinationColumnId) {
+        entityManager.flush();
+        entityManager.clear();
+        TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElse(null);
+        ColumnEntity source = columnRepository.findById(sourceColumnId).orElse(null);
+        if (task == null || source == null || !task.getColumn().getId().equals(destinationColumnId)) {
+            return;
+        }
+        onTaskMoved(task.getColumn().getBoard(), task, source, task.getColumn(), null);
+        entityManager.flush();
+        // The next event of this transaction may move the task by SQL again.
+        entityManager.clear();
+    }
+
     public void onTaskPriorityChanged(BoardEntity board, TaskEntity task, TaskPriority newPriority, UUID actorId) {
         onTaskPriorityChanged(board, task, newPriority, actorId, AutomationChainContext.root());
     }
