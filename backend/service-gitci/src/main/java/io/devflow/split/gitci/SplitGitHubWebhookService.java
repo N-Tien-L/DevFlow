@@ -23,6 +23,8 @@ import java.util.regex.Matcher;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * T-085 D5 Task 7.2: Signed GitHub webhook ingestion service for {@code service-gitci}.
@@ -38,6 +40,8 @@ import javax.sql.DataSource;
  * - Zero external provider calls on the webhook HTTP request path
  */
 public final class SplitGitHubWebhookService {
+
+    private static final Logger log = LoggerFactory.getLogger(SplitGitHubWebhookService.class);
 
     private static final Pattern TASK_REF = Pattern.compile("(?<![\\p{L}\\p{N}_#])#?T-([0-9]{3,4})(?![\\p{L}\\p{N}_])");
     private static final Pattern VALID_SHA = Pattern.compile("^([0-9a-f]{40}|[0-9a-f]{64})$");
@@ -343,9 +347,14 @@ public final class SplitGitHubWebhookService {
                                 prUrl, null, actorGithubId, occurredAt);
                     }
                 }
+                Set<UUID> changedTasks = new LinkedHashSet<>(findPullRequestTasks(conn, persisted.id()));
+                if (outboxEventType != null) {
+                    changedTasks.removeAll(taskSources.keySet());
+                }
 
                 completeReceiptAndAttempt(conn, repo.repositoryId(), deliveryId, "pull_request", now);
                 conn.commit();
+                reportActivity(repo.workspaceId(), changedTasks);
                 return WebhookOutcome.accepted();
             } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
@@ -458,6 +467,7 @@ public final class SplitGitHubWebhookService {
                     }
                 }
 
+                Set<UUID> linkedTasks = findLinkedTasksForCommitSha(conn, repo.repositoryId(), headSha);
                 if ("FAILED".equals(mappedStatus)) {
                     UUID failureId;
                     try (PreparedStatement ps = conn.prepareStatement("""
@@ -487,7 +497,6 @@ public final class SplitGitHubWebhookService {
                     }
 
                     // Persist durable per-task ci.task_failed intents alongside ci_failed_task_links
-                    Set<UUID> linkedTasks = findLinkedTasksForCommitSha(conn, repo.repositoryId(), headSha);
                     UUID correlationId = UUID.randomUUID();
                     for (UUID taskId : linkedTasks) {
                         persistCiTaskFailedIntent(
@@ -499,11 +508,24 @@ public final class SplitGitHubWebhookService {
 
                 completeReceiptAndAttempt(conn, repo.repositoryId(), deliveryId, "workflow_run", now);
                 conn.commit();
+                reportActivity(repo.workspaceId(), linkedTasks);
                 return WebhookOutcome.accepted();
             } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
+        }
+    }
+
+    /** Only after the commit. Live views are best effort, so this can never fail an accepted webhook. */
+    private void reportActivity(UUID workspaceId, Set<UUID> taskIds) {
+        if (taskIds.isEmpty()) {
+            return;
+        }
+        try {
+            activity.accept(workspaceId, taskIds);
+        } catch (RuntimeException failed) {
+            log.warn("Git activity hint failed exceptionType={}", failed.getClass().getSimpleName());
         }
     }
 
