@@ -308,6 +308,12 @@ class WebPolicyTests(unittest.TestCase):
             with self.subTest(service=service, value=value):
                 self.reject(f'Unreviewed setting: {service} {key}',
                             lambda config: config['services'][service]['environment'].update({key: value}))
+        for value, reviewed in (('*/30 * * * * *', True), ('0 0 9 * * MON-FRI', True), ('0 0 9 ? JAN,JUL *', True),
+                                ('0 0 9 * * WORKDAYS', False), ('0 0 9 * * secret', False)):
+            with self.subTest(cron=value):
+                config = copy.deepcopy(self.config)
+                config['services']['ai']['environment']['AI_RISK_SCAN_CRON'] = value
+                self.assertEqual(reviewed, verify(config, '--web').returncode == 0)
 
     def test_committed_overlay_passes_only_in_web_mode(self):
         run = verify(self.config, '--web')
