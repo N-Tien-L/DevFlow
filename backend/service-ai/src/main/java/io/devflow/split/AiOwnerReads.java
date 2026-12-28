@@ -39,7 +39,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * provider call, and task content is read only for the workspace that was just authorized. Anything missing or late
  * stays an error, which the services answer with 503.
  */
-final class AiOwnerReads implements BoardApi, AuthApi {
+final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     static final String SESSION = AiOwnerReads.class.getName() + ".session";
     private static final String WORKSPACE = AiOwnerReads.class.getName() + ".workspace";
     private static final String NAMES = AiOwnerReads.class.getName() + ".names";
@@ -95,7 +95,8 @@ final class AiOwnerReads implements BoardApi, AuthApi {
     }
 
     /** A private read for the workspace the caller was found to belong to, and for no other. */
-    <T> T read(String owner, String read, UUID workspaceId, String rest, Class<T> type) {
+    @Override
+    public <T> T read(String owner, String read, UUID workspaceId, String rest, Class<T> type) {
         if (!authorized().map(workspaceId::equals).orElse(false)) {
             throw new IllegalStateException("Workspace not authorized");
         }
@@ -248,7 +249,7 @@ final class AiOwnerReads implements BoardApi, AuthApi {
                 ? Optional.of(workspace) : Optional.empty();
     }
 
-    private static <T> T parse(String body, Class<T> type) {
+    static <T> T parse(String body, Class<T> type) {
         try {
             return JSON.readValue(body, type);
         } catch (JsonProcessingException malformed) {
@@ -269,13 +270,13 @@ final class AiOwnerReads implements BoardApi, AuthApi {
         if (!current(decision, session)) throw AiApiException.membershipCheckUnavailable();
     }
 
-    private record BoardTask(UUID id, String title, String status, LocalDate dueDate, List<UUID> assigneeIds) {
+    record BoardTask(UUID id, String title, String status, LocalDate dueDate, List<UUID> assigneeIds) {
         TaskSummary summary(UUID workspaceId) {
             return new TaskSummary(id, workspaceId, title, status, null, dueDate, assigneeIds);
         }
     }
 
-    private record BoardTasks(int total, List<BoardTask> tasks) {}
+    record BoardTasks(int total, List<BoardTask> tasks) {}
 
     private record BoardThread(UUID boardId, String title, String description, String status, boolean active,
             int total, List<BoardComment> comments) {}

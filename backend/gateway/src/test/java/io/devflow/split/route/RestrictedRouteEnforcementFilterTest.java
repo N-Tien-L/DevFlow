@@ -273,6 +273,53 @@ class RestrictedRouteEnforcementFilterTest {
     }
 
     @Test
+    void handsOnlyTheTwoMcpRequestsToTheMcpTransport() throws Exception {
+        AtomicInteger streams = new AtomicInteger();
+        var policy = new DefaultRestrictedRoutePolicy();
+        var open = new RestrictedRouteEnforcementFilter(policy, false, null, 8081, null, null,
+                (request, response) -> streams.incrementAndGet());
+        assertEquals(200, mcpStatus(open, new MockHttpServletRequest("GET", "/sse")));
+        assertEquals(200, mcpStatus(open, new MockHttpServletRequest("POST", "/mcp/message")));
+        assertEquals(2, streams.get());
+
+        var forged = new MockHttpServletRequest("GET", "/sse");
+        forged.addHeader("X-DevFlow-Actor-Id", UUID.randomUUID().toString());
+        var signed = new MockHttpServletRequest("GET", "/sse");
+        signed.addHeader("X-Split-Scopes", "mcp");
+        var overridden = new MockHttpServletRequest("POST", "/mcp/message");
+        overridden.addHeader("X-HTTP-Method-Override", "GET");
+        for (var refused : List.of(forged, signed, overridden, new MockHttpServletRequest("GET", "/mcp/%6Dessage"),
+                new MockHttpServletRequest("GET", "/sse/"))) {
+            assertEquals(403, mcpStatus(open, refused), refused.getRequestURI());
+        }
+        for (var unknown : List.of(new MockHttpServletRequest("GET", "/sse/x"), new MockHttpServletRequest("GET", "/mcp"),
+                new MockHttpServletRequest("POST", "/mcp/other"))) {
+            assertEquals(404, mcpStatus(open, unknown), unknown.getRequestURI());
+        }
+        assertTrue(mcpStatus(open, new MockHttpServletRequest("POST", "/sse")) >= 400);
+        assertTrue(mcpStatus(open, new MockHttpServletRequest("GET", "/mcp/message")) >= 400);
+        assertEquals(2, streams.get(), "no refused request reaches the transport");
+
+        // A gateway without the transport, and every owner but AI, does not have the two paths.
+        for (var closed : List.of(new RestrictedRouteEnforcementFilter(policy),
+                new RestrictedRouteEnforcementFilter(policy, true, ServiceOwner.BOARD, 8081))) {
+            assertTrue(mcpStatus(closed, new MockHttpServletRequest("GET", "/sse")) >= 400);
+            assertTrue(mcpStatus(closed, new MockHttpServletRequest("POST", "/mcp/message")) >= 400);
+        }
+    }
+
+    private static int mcpStatus(RestrictedRouteEnforcementFilter filter, MockHttpServletRequest request) throws Exception {
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain() {
+            @Override
+            public void doFilter(jakarta.servlet.ServletRequest req, jakarta.servlet.ServletResponse res) {
+                throw new AssertionError("The chain must not run");
+            }
+        });
+        return response.getStatus();
+    }
+
+    @Test
     void permitsHealthOnlyOnManagementPortAndDeniesOnPublicPort() throws Exception {
         RestrictedRouteEnforcementFilter filter =
                 new RestrictedRouteEnforcementFilter(new DefaultRestrictedRoutePolicy(), false, null, 8081);

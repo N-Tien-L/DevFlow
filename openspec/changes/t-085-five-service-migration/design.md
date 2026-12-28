@@ -251,7 +251,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
     limit, and at most the provider calls of one REST request. A question also uses the
     user's SUBSCRIBE budget. A slow reader is closed at 64 pending frames.
   - Without a provider key the END frame carries `metadata.offline = true`.
-- MCP stays closed until W5 verifies it. Then proxy GET `/sse` and POST `/mcp/message?sessionId=…`
+- MCP is open since W5.5, and lets nobody in until Auth has a list of approved accounts (see below). Proxy GET `/sse` and POST `/mcp/message?sessionId=…`
   to AI with buffering disabled at both hops for SSE and MCP. GET streams incremental
   events, POST carries JSON-RPC. Only `/sse`, `/sse/**`, `/mcp/**` permit PATs and
   only explicit routes open. MCP requires the PAT alone without JWT or browser `sid`.
@@ -259,6 +259,49 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   and `mcp` scope. Bind the AI session to owner and token, authorize tools
   individually, throttle per token and terminate on revocation or verification failure.
   Users manage their own PATs through the Auth token routes opened in W3. Show a token once.
+
+#### MCP as built (W5.5)
+
+**Sign-in.** The gateway takes one `Authorization: Bearer dfp_…` header and nothing else. A session JWT, a refresh token,
+a token in the address and no token get the same 401. The gateway asks Auth on every request with
+`GET /internal/auth/mcp-token`, which only the gateway may call. Auth runs the monolith's check (hash, revocation, expiry,
+active account, both rate limits) and then the approved list. The secret stays in the gateway and Auth: AI
+gets the user, the token ID and the scope in signed headers. A token has no scope column, so Auth answers the fixed scope
+`mcp`, and both the gateway and AI require it. When Auth is down or needs more than 2 s, the answer is 503 and nothing opens.
+
+**Approved accounts.** `MCP_APPROVED_USERS` belongs to Auth: user IDs separated by commas, or `*` for every active account.
+Empty is the default and lets nobody in. An unapproved account gets the 401 of a wrong token. A value that cannot be read
+stops the start.
+
+**Sessions.** AI binds a session to the user and the token that opened it. A message from another person or another token
+gets the 404 of a session that does not exist. A session that was replaced or cut disappears in AI at the next
+heartbeat, at most 10 s later. Until then only its own token can still post to it.
+
+**When access ends.**
+
+| Event | Next request or tool call | Open stream |
+|---|---|---|
+| Token revoked or expired, account disabled or no longer approved | Refused at once with 401, as in the monolith | Ends within about 5 s, or 7 s when Auth is slow. With many streams and a slow Auth it can take about 20 s, because 32 are checked at once. The monolith leaves it open |
+| Member leaves the workspace | Refused at once. An answer older than 2 s is checked again before it leaves | Stays open, because it belongs to the person and not to a workspace |
+| Auth down | 503, no tool runs | Carries heartbeats only and ends after 30 s |
+| Gateway or AI restarts | New sign-in and a new session | Ends |
+
+**Limits.** Times and counts of the gateway are settings below `devflow.split.mcp`.
+
+| Limit | Value | Beyond it |
+|---|---|---|
+| Streams of one user | 20 (`max-streams-per-user`), as in the monolith | The oldest one ends |
+| Streams at once | 256 in the gateway (`max-streams`), 320 in AI (`devflow.ai.mcp.max-sessions`), 64 from one address in Nginx | 503 in the gateway and AI, 429 in Nginx |
+| Messages at once | 8 of one user, 32 in the gateway (`max-messages-per-user`, `max-messages`) | 429, 503 |
+| Requests | 300 a minute for one token and 20 failed sign-ins a minute for one address (Auth), 10 a second with a burst of 50 for one address (Nginx) | 429 |
+| Message size | 64 KiB in Nginx and in the gateway | 413 |
+| Time for one message | 60 s (`message-budget`) | 503 |
+| Provider calls of one `queryProject` | 2 | "No information" answer or `UNAVAILABLE` |
+| Heartbeat | Every 10 s from AI (`heartbeat`). The gateway ends a stream after 45 s without a byte (`silence`), Nginx after 60 s | Stream ends |
+| Client that stops reading | 30 s in Nginx once a write is blocked. Heartbeats alone rarely block, so an idle stream ends at the idle limit | Stream ends |
+| Session without a message, longest stream | 2 h (`devflow.ai.mcp.session-idle-ttl`), 12 h (`lifetime`). The monolith allows 7 idle days | Stream ends |
+
+An encoded path such as `/mcp/%6Dessage` gets 403 from the route filter. The monolith answers 404.
 
 ### 6. Default-deny route profile and seed
 
@@ -504,7 +547,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | Caller | Owner | Operation | Sites | Split disposition |
 |---|---|---|---:|---|
 | ai | auth | `findUser` | 1 | Optional project query |
-| ai | auth | `findWorkspacesForUser` | 1 | Optional MCP |
+| ai | auth | `findWorkspacesForUser` | 1 | MCP, `mcp-workspaces` read |
 | ai | board | `findOpenAssignedTasksDueBetween` | 1 | Deadline-risk scan, `due-tasks` read |
 | ai | board | `findTask` | 3 | Completion tracking only |
 | ai | board | `findTaskCommentThread` | 1 | Optional summary |
@@ -557,6 +600,12 @@ full length that Board accepts, because AI removes markup before it cuts. A proj
 answers 503. AI is also a caller of the member names in Auth: at most 100 IDs of one workspace in the user's own
 session, active members only, and no name with an `@`. When an earlier try used up the provider calls of a project
 question, its grounding check cannot run, and the user gets the "no information" answer.
+
+W5.5 adds two private reads for AI and one for the gateway, all in Auth. A tool call has no session JWT, so they name the
+token by its ID, never by its secret, and answer only while it is live, belongs to that user and the account is active
+and approved. `mcp-token` tells the gateway whether an open stream may continue. `mcp-workspaces` lists the
+workspaces of the user for `getMyTasks` without a workspace: at most 100, and more is 503. AI still asks for the membership of
+each workspace that a tool reads. `member-names` returns the names of at most 100 members of one workspace.
 
 W5.6 adds two private reads in Board and one caller in Auth. `due-tasks` is open to AI only and names no workspace: a
 timer has no user, and AI cannot know which workspaces have tasks that are due. So the answer is narrow instead. It
@@ -635,8 +684,9 @@ disconnect keep their OWNER check. A test in `app` compares these rows with the 
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
 **Optional** stays closed until separately verified and included in the signed release
-matrix. Health probes outside the public matrix stay private. STOMP and conditional
-MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
+matrix. Health probes outside the public matrix stay private. STOMP and
+MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
+counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
 open by wave (§9), and this table changes with each wave. The current profile has 184 required, 0 optional and 13 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.

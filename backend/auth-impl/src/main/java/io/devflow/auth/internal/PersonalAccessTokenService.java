@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -136,6 +137,16 @@ public class PersonalAccessTokenService {
      */
     @Transactional
     public Optional<AuthenticatedToken> authenticate(String rawToken, String clientIp) {
+        return resolve(rawToken, clientIp, user -> true);
+    }
+
+    /** As {@link #authenticate(String, String)}, and a token whose owner is not approved fails like an unknown one. */
+    @Transactional
+    public Optional<AuthenticatedToken> authenticate(String rawToken, String clientIp, Predicate<UUID> approved) {
+        return resolve(rawToken, clientIp, approved);
+    }
+
+    private Optional<AuthenticatedToken> resolve(String rawToken, String clientIp, Predicate<UUID> approved) {
         Optional<String> prefix = codec.publicPrefix(rawToken);
         if (prefix.isEmpty()) {
             return fail("malformed", clientIp);
@@ -156,6 +167,9 @@ public class PersonalAccessTokenService {
         UserEntity user = token.getUser();
         if (!user.isActive()) {
             return fail("inactive_user", clientIp);
+        }
+        if (!approved.test(user.getId())) {
+            return fail("not_approved", clientIp);
         }
 
         try {

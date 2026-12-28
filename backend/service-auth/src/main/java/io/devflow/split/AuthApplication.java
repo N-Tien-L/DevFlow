@@ -25,8 +25,9 @@ public final class AuthApplication {
             if (System.getenv("SPLIT_INTERNAL_SECRET_FILE") != null) {
                 var jdbc = new JdbcTemplate(data);
                 jdbc.setQueryTimeout(2);
+                var approval = McpApproval.parse(System.getenv(McpApproval.SETTING));
                 beans.registerSingleton("actorReads",
-                        ScopedReads.serve("auth", path -> ownerRead(jdbc, memberships, path)));
+                        ScopedReads.serve("auth", path -> ownerRead(jdbc, memberships, approval, path)));
             }
             beans.registerSingleton("membershipReads", memberships);
             registerRest(data, beans);
@@ -35,7 +36,18 @@ public final class AuthApplication {
 
     /** Answers a read that {@link ScopedReads} already checked: the caller, the signature and the arguments. */
     static String ownerRead(JdbcTemplate jdbc, MembershipReads memberships, String[] path) {
+        return ownerRead(jdbc, memberships, McpApproval.parse(null), path);
+    }
+
+    static String ownerRead(JdbcTemplate jdbc, MembershipReads memberships, McpApproval approval, String[] path) {
         return switch (path[4]) {
+            case "mcp-token" -> Boolean.toString(AuthMcpReads.live(jdbc, approval,
+                    UUID.fromString(path[5]), UUID.fromString(path[6])));
+            case "mcp-workspaces" -> AuthMcpReads.workspaces(jdbc, approval,
+                    UUID.fromString(path[5]), UUID.fromString(path[6]));
+            case "member-names" -> AuthMcpReads.names(jdbc, approval, memberships, UUID.fromString(path[5]),
+                    UUID.fromString(path[6]), UUID.fromString(path[7]),
+                    Arrays.stream(path[8].split(",")).map(UUID::fromString).distinct().toList());
             case "member" -> jdbc.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM workspace_members m JOIN users u ON u.id=m.user_id
                     WHERE m.workspace_id=? AND m.user_id=? AND u.status='ACTIVE')

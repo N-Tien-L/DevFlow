@@ -27,6 +27,8 @@ export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets
 export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
 # Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
 export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
+# Who may use MCP: user IDs separated by commas, or * for every active account. Empty means nobody.
+export MCP_APPROVED_USERS=${MCP_APPROVED_USERS:-}
 export DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=${DEVFLOW_STORAGE_PORT:-9000}
 # Lets Notification post to Slack, Discord and Teams. See "Chat webhooks" in README.md.
 if [[ "${DEVFLOW_CHAT_WEBHOOKS:-false}" == true ]]; then

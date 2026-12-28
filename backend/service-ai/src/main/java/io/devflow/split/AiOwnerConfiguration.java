@@ -59,7 +59,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-@Import(AiRestConfiguration.class)
+@Import({AiRestConfiguration.class, AiMcpConfiguration.class})
 class AiOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class,
             ProjectQueryController.class, TaskSummaryController.class, SuggestedFixController.class,
@@ -71,10 +71,15 @@ class AiOwnerConfiguration {
 
     @Bean
     AiOwnerReads aiOwnerReads(SplitRuntimeEndpoints endpoints, Environment env) {
+        return new AiOwnerReads(endpoints, privateReads(env));
+    }
+
+    /** Null without the key that all private reads need. */
+    static ScopedReads privateReads(Environment env) {
         byte[] key = SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
                 System.getenv("SPLIT_INTERNAL_SECRET_FILE")));
-        return new AiOwnerReads(endpoints, key == null ? null : new ScopedReads("ai", key, owner ->
-                env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083")));
+        return key == null ? null : new ScopedReads("ai", key, owner ->
+                env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083"));
     }
 
     @Bean
@@ -105,24 +110,30 @@ class AiOwnerConfiguration {
     /** The task routes read one row of AI's own database, so no JPA context is needed for them. */
     @Bean
     StoredCiSummaries storedCiSummaries(ObjectProvider<DataSource> data) {
-        return (workspaceId, pipelineId) -> {
+        return storedCiSummaries(data, "pipeline_id=?");
+    }
+
+    /** The first row of the caller's workspace that matches, newest attempt first. */
+    static StoredCiSummaries storedCiSummaries(ObjectProvider<DataSource> data, String condition) {
+        return (workspaceId, id) -> {
             try {
                 var jdbc = new JdbcTemplate(data.getObject());
                 jdbc.setQueryTimeout(2);
                 return jdbc.query("""
                         SELECT pipeline_id, workspace_id, provider_run_id, run_attempt, repo, commit_sha,
                                summary_markdown, created_at
-                        FROM ai_ci_summaries WHERE workspace_id=? AND pipeline_id=?
-                        """, (row, index) -> new CiFailureSummary(row.getString("pipeline_id"),
+                        FROM ai_ci_summaries WHERE workspace_id=?
+                        """ + " AND " + condition + " ORDER BY run_attempt DESC, created_at DESC LIMIT 1",
+                        (row, index) -> new CiFailureSummary(row.getString("pipeline_id"),
                         row.getObject("workspace_id", UUID.class), row.getString("provider_run_id"),
                         row.getObject("run_attempt", Integer.class), row.getString("repo"), row.getString("commit_sha"),
                         row.getString("summary_markdown"),
-                        row.getObject("created_at", OffsetDateTime.class).toInstant()), workspaceId, pipelineId)
+                        row.getObject("created_at", OffsetDateTime.class).toInstant()), workspaceId, id)
                         .stream().findFirst();
             } catch (DataAccessException unavailable) {
                 LoggerFactory.getLogger(AiOwnerConfiguration.class).error(
-                        "Stored CI summary read failed workspaceId={} pipelineId={} exceptionType={}", workspaceId,
-                        pipelineId, unavailable.getClass().getSimpleName());
+                        "Stored CI summary read failed workspaceId={} exceptionType={}", workspaceId,
+                        unavailable.getClass().getSimpleName());
                 throw AiApiException.serviceUnavailable("CI_DATA_UNAVAILABLE",
                         "The CI failure data for this task could not be loaded. Please try again later.");
             }
@@ -244,7 +255,7 @@ class AiOwnerConfiguration {
     }
 
     /** Only a well-formed ID reaches the logs. */
-    private static String correlationId(HttpServletRequest request) {
+    static String correlationId(HttpServletRequest request) {
         try {
             String value = request.getHeader(SplitAuthHeaders.HEADER_CORRELATION_ID);
             return value == null ? null : UUID.fromString(value).toString();

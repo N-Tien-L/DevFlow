@@ -138,7 +138,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.7.2 W5.2: Real CI logs, clusters and outbox operations (7 routes, 3 jobs). The two 501 stubs stay closed if the owner accepts D9.
   - [x] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
   - [x] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
-  - [ ] 14.7.5 W5.5: MCP over SSE. Stretch.
+  - [x] 14.7.5 W5.5: MCP over SSE (2 paths outside Appendix D). Closed to everybody until `MCP_APPROVED_USERS` names accounts.
   - [x] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
 - [ ] 14.8 W6, deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
   - [ ] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
