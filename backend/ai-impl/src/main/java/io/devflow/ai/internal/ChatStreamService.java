@@ -14,11 +14,13 @@ import io.devflow.ai.internal.qa.ProjectQueryService;
 import io.devflow.ai.internal.security.LanguageDetector;
 import io.devflow.ai.internal.security.LanguageDetector.Language;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
@@ -29,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -39,7 +42,7 @@ import org.springframework.stereotype.Service;
  * localized standalone greeting (no LLM call, exempt from the AI rate limit), {@link TaskBreakdownService}
  * (task proposal intents), or {@link ProjectQueryService} (grounded project Q&amp;A); both downstream
  * services apply the per-user AI rate limit. Every frame goes only to the caller's own
- * {@code /user/queue/chat}.
+ * {@code /user/queue/chat}. The split AI service has no broker, so it passes a {@link ChatOutlet} for every answer.
  *
  * <p>The answer is produced and validated in full (T-033 output checks) before it is split into chunks, so
  * no unvalidated model text reaches the client.
@@ -65,6 +68,28 @@ public class ChatStreamService implements DisposableBean {
             + "Tôi có thể giúp bạn giải đáp thắc mắc về tiến độ dự án, các task trên board, "
             + "hoặc hỗ trợ gợi ý chia nhỏ task. Bạn cần hỗ trợ gì hôm nay?";
 
+    /** Takes the frames of one answer to its reader. */
+    public interface ChatOutlet {
+
+        /** Returns false when the answer must stop. Nothing is sent after that. */
+        boolean send(ChatMessageResponse frame);
+
+        /** Runs the work of the answer on its worker thread. */
+        default void around(Runnable work) {
+            work.run();
+        }
+    }
+
+    /** An answer in progress, for a caller that has to notice when nobody waits for it any more. */
+    public interface RunningAnswer {
+
+        /** True as soon as the worker is done with the answer, also after an abort. */
+        boolean awaitEnd(Duration timeout) throws InterruptedException;
+
+        /** Stops the answer and its provider call without another frame. */
+        void abort();
+    }
+
     private final SimpMessagingTemplate messagingTemplate;
     private final WorkspaceMembershipChecker membershipChecker;
     private final TaskBreakdownService taskBreakdownService;
@@ -74,6 +99,13 @@ public class ChatStreamService implements DisposableBean {
     private final ConcurrentHashMap<StreamKey, ActiveStream> activeStreams = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Integer> streamsPerUser = new ConcurrentHashMap<>();
 
+    /** Without a broker: every question must bring its own outlet. */
+    ChatStreamService(WorkspaceMembershipChecker membershipChecker, TaskBreakdownService taskBreakdownService,
+            ProjectQueryService projectQueryService, AiProperties properties) {
+        this(null, membershipChecker, taskBreakdownService, projectQueryService, properties);
+    }
+
+    @Autowired
     public ChatStreamService(
             SimpMessagingTemplate messagingTemplate,
             WorkspaceMembershipChecker membershipChecker,
@@ -99,33 +131,45 @@ public class ChatStreamService implements DisposableBean {
      * Validates the message and starts streaming its answer on a worker thread.
      */
     public void handleChat(UUID userId, ChatMessageRequest request) {
+        handleChat(userId, request, frame -> {
+            messagingTemplate.convertAndSendToUser(userId.toString(), CHAT_DESTINATION, frame);
+            return true;
+        });
+    }
+
+    /**
+     * Same as {@link #handleChat(UUID, ChatMessageRequest)}, with the frames going to {@code outlet}.
+     *
+     * @return the answer in progress, or {@code null} when the message was refused
+     */
+    public RunningAnswer handleChat(UUID userId, ChatMessageRequest request, ChatOutlet outlet) {
         if (userId == null) {
             log.warn("Unauthenticated chat message received");
-            return;
+            return null;
         }
         if (request == null || request.conversationId() == null) {
             log.warn("Invalid chat request received from user={}", userId);
-            return;
+            return null;
         }
 
         UUID conversationId = request.conversationId();
         UUID workspaceId = request.targetWorkspaceId();
 
         if (workspaceId == null) {
-            sendError(userId, conversationId, "WORKSPACE_REQUIRED", "workspaceId is required.");
-            return;
+            sendError(outlet, conversationId, "WORKSPACE_REQUIRED", "workspaceId is required.");
+            return null;
         }
 
         String rawMessage = request.message();
         if (rawMessage == null || rawMessage.isBlank()) {
-            sendError(userId, conversationId, "AI_MESSAGE_REQUIRED", "Message is required.");
-            return;
+            sendError(outlet, conversationId, "AI_MESSAGE_REQUIRED", "Message is required.");
+            return null;
         }
 
         if (rawMessage.length() > ChatMessageRequest.MAX_MESSAGE_LENGTH) {
-            sendError(userId, conversationId, "AI_MESSAGE_TOO_LONG", "Message must not exceed "
+            sendError(outlet, conversationId, "AI_MESSAGE_TOO_LONG", "Message must not exceed "
                     + ChatMessageRequest.MAX_MESSAGE_LENGTH + " characters.");
-            return;
+            return null;
         }
 
         StreamKey key = new StreamKey(userId, conversationId);
@@ -137,15 +181,16 @@ public class ChatStreamService implements DisposableBean {
 
         if (!tryAcquire(userId)) {
             log.info("Chat stream refused: per-user limit reached user={}", userId);
-            sendError(userId, conversationId, "AI_CHAT_STREAMS_LIMIT", "You already have "
+            sendError(outlet, conversationId, "AI_CHAT_STREAMS_LIMIT", "You already have "
                     + properties.getChat().getMaxStreamsPerUser()
                     + " answers in progress. Wait for one to finish or stop it.");
-            return;
+            return null;
         }
 
         String message = rawMessage.strip();
         AtomicReference<ActiveStream> self = new AtomicReference<>();
-        ActiveStream stream = new ActiveStream(key, () -> processMessage(self.get(), workspaceId, message));
+        ActiveStream stream = new ActiveStream(key, outlet,
+                () -> outlet.around(() -> processMessage(self.get(), workspaceId, message)));
         self.set(stream);
         ActiveStream displaced = activeStreams.put(key, stream);
         if (displaced != null) {
@@ -154,11 +199,13 @@ public class ChatStreamService implements DisposableBean {
         }
         try {
             executor.execute(stream);
+            return stream;
         } catch (RejectedExecutionException busy) {
             stream.abort();
             log.warn("Chat stream refused: worker pool saturated user={}", userId);
-            sendError(userId, conversationId, "AI_CHAT_BUSY",
+            sendError(outlet, conversationId, "AI_CHAT_BUSY",
                     "The AI assistant is busy. Please try again in a moment.");
+            return null;
         }
     }
 
@@ -173,7 +220,7 @@ public class ChatStreamService implements DisposableBean {
         if (stream != null) {
             stream.abort();
             log.info("Cancelled chat stream conversationId={} user={}", conversationId, userId);
-            sendResponse(userId, ChatMessageResponse.end(conversationId, -1));
+            stream.outlet.send(ChatMessageResponse.end(conversationId, -1));
         }
     }
 
@@ -315,12 +362,8 @@ public class ChatStreamService implements DisposableBean {
         streamsPerUser.computeIfPresent(userId, (id, count) -> count <= 1 ? null : count - 1);
     }
 
-    private void sendError(UUID userId, UUID conversationId, String code, String errorMessage) {
-        sendResponse(userId, ChatMessageResponse.error(conversationId, code, errorMessage));
-    }
-
-    private void sendResponse(UUID userId, ChatMessageResponse response) {
-        messagingTemplate.convertAndSendToUser(userId.toString(), CHAT_DESTINATION, response);
+    private static void sendError(ChatOutlet outlet, UUID conversationId, String code, String errorMessage) {
+        outlet.send(ChatMessageResponse.error(conversationId, code, errorMessage));
     }
 
     @Override
@@ -338,27 +381,42 @@ public class ChatStreamService implements DisposableBean {
      * aborted while running, or aborted before it started), so the user's slot and the registry entry are
      * always released.
      */
-    private final class ActiveStream extends FutureTask<Void> {
+    private final class ActiveStream extends FutureTask<Void> implements RunningAnswer {
 
         private final StreamKey key;
+        private final ChatOutlet outlet;
+        private final CountDownLatch ended = new CountDownLatch(1);
         private boolean aborted;
 
-        private ActiveStream(StreamKey key, Runnable work) {
+        private ActiveStream(StreamKey key, ChatOutlet outlet, Runnable work) {
             super(work, null);
             this.key = key;
+            this.outlet = outlet;
+        }
+
+        @Override
+        public void run() {
+            try {
+                super.run();
+            } finally {
+                ended.countDown();
+            }
+        }
+
+        @Override
+        public boolean awaitEnd(Duration timeout) throws InterruptedException {
+            return ended.await(timeout.toNanos(), TimeUnit.NANOSECONDS);
         }
 
         /** Sends the frame unless the stream was aborted; an aborted stream never emits again. */
         synchronized boolean emit(ChatMessageResponse response) {
-            if (aborted) {
-                return false;
-            }
-            sendResponse(key.userId(), response);
-            return true;
+            aborted = aborted || !outlet.send(response);
+            return !aborted;
         }
 
         /** Stops emitting (waiting for an in-flight frame), then interrupts the worker. */
-        void abort() {
+        @Override
+        public void abort() {
             synchronized (this) {
                 aborted = true;
             }
