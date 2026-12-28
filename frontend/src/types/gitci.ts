@@ -1,3 +1,5 @@
+import { translate } from '../i18n/translate';
+
 export const PULL_REQUEST_STATUSES = ['OPEN', 'MERGED', 'CLOSED'] as const;
 export type PullRequestStatus = typeof PULL_REQUEST_STATUSES[number];
 
@@ -333,7 +335,7 @@ function parseCiFailureClusterItem(raw: unknown): CiFailureClusterItem | null {
   }
   return {
     clusterId, count, latestAt,
-    label: label.trim() === label && SAFE_FAILURE_LABEL_RE.test(label) ? label : 'Lỗi CI',
+    label: label.trim() === label && SAFE_FAILURE_LABEL_RE.test(label) ? label : translate('gitSummary.ciFailure'),
     attempts: related,
     ...match,
   };

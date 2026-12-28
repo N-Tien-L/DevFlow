@@ -4,6 +4,8 @@ import { createTask, type ApiRequest } from '../../api/boardApi';
 import { problemMessage } from '../../api/problemDetail';
 import { ApiError, type ColumnResponse } from '../../types/board';
 import type { ProposedTask } from '../../types/chat';
+import { useI18n } from '../../i18n/I18nProvider';
+import { translate } from '../../i18n/translate';
 import { CheckCircleIcon, ChevronDownIcon, PlusIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 
@@ -36,10 +38,10 @@ export function taskDescription(proposal: ProposedTask) {
 
 function creationError(reason: unknown) {
   if (reason instanceof ApiError) {
-    if (reason.problem) return problemMessage(reason.problem, 'Tạo công việc thất bại.');
-    return reason.message || 'Tạo công việc thất bại.';
+    if (reason.problem) return problemMessage(reason.problem, translate('chat.createFailed'));
+    return reason.message || translate('chat.createFailed');
   }
-  return 'Tạo công việc thất bại. Vui lòng thử lại.';
+  return translate('chat.createFailedRetry');
 }
 
 /**
@@ -48,6 +50,7 @@ function creationError(reason: unknown) {
  * every open board through the existing realtime sync (T-018).
  */
 export function TaskProposalCard({ proposals, columns, request, boardName, columnsLoading = false }: TaskProposalCardProps) {
+  const { t } = useI18n();
   const selectId = useId();
   const [selectedColumnId, setSelectedColumnId] = useState('');
   const [items, setItems] = useState<ItemState[]>(() =>
@@ -79,11 +82,11 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
   return (
     <div className="mt-3 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 text-xs">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-[var(--df-ink)]">Gợi ý {proposals.length} công việc</p>
+        <p className="font-semibold text-[var(--df-ink)]">{t('chat.proposalCount', { count: proposals.length })}</p>
         {columns.length > 0 ? (
           <div className="flex min-w-0 items-center gap-1.5">
             <label htmlFor={selectId} className="shrink-0 text-slate-600">
-              Tạo vào cột
+              {t('chat.targetColumn')}
             </label>
             <select
               id={selectId}
@@ -104,11 +107,11 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
 
       {columns.length === 0 && !columnsLoading ? (
         <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-amber-900" role="status">
-          Chưa có cột để tạo công việc. Hãy mở một bảng có ít nhất một cột.
+          {t('chat.noColumn')}
         </p>
       ) : boardName ? (
         <p className="mb-2 text-[11px] text-slate-500">
-          Bảng <span className="font-semibold text-slate-700">{boardName}</span>
+          {t('chat.board')} <span className="font-semibold text-slate-700">{boardName}</span>
         </p>
       ) : null}
 
@@ -128,7 +131,7 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
               )}
             >
               <label className="sr-only" htmlFor={`${selectId}-title-${index}`}>
-                Tiêu đề công việc {index + 1}
+                {t('chat.proposalTitle', { count: index + 1 })}
               </label>
               <input
                 id={`${selectId}-title-${index}`}
@@ -149,7 +152,7 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
                     aria-controls={detailsId}
                     className="inline-flex items-center gap-1 rounded text-[11px] font-medium text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    <span>{item.expanded ? 'Ẩn chi tiết' : 'Xem chi tiết'}</span>
+                    <span>{item.expanded ? t('chat.hideDetails') : t('chat.showDetails')}</span>
                     <ChevronDownIcon className={clsx('size-3 transition-transform', item.expanded && 'rotate-180')} />
                   </button>
                 ) : (
@@ -169,17 +172,17 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
                   {creating ? (
                     <>
                       <LoadingSpinner className="size-3.5" />
-                      <span>Đang tạo…</span>
+                      <span>{t('chat.creating')}</span>
                     </>
                   ) : created ? (
                     <>
                       <CheckCircleIcon className="size-3.5" />
-                      <span>Đã tạo</span>
+                      <span>{t('chat.created')}</span>
                     </>
                   ) : (
                     <>
                       <PlusIcon className="size-3.5" />
-                      <span>Tạo công việc</span>
+                      <span>{t('chat.create')}</span>
                     </>
                   )}
                 </button>

@@ -1,4 +1,6 @@
-import { useI18n } from '../../i18n/I18nProvider';
+import { useI18n, type Locale } from '../../i18n/I18nProvider';
+import { translate } from '../../i18n/translate';
+import { dateLocale } from '../../utils/translate';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -17,22 +19,22 @@ function searchErrorMessage(reason: unknown): string {
   if (reason instanceof ApiError) {
     if (reason.status === 429) {
       const retry = retryAfterSeconds(reason);
-      return retry ? `Bạn tìm kiếm quá nhanh. Thử lại sau ${retry} giây.` : 'Bạn tìm kiếm quá nhanh. Thử lại sau ít giây.';
+      return retry ? translate('search.tooFastSeconds', { count: retry }) : translate('search.tooFast');
     }
-    if (reason.status === 401) return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.';
-    if (reason.status === 404) return 'Workspace này không còn khả dụng hoặc bạn không còn quyền truy cập.';
-    if (reason.status === 503) return 'Tìm kiếm đang tạm thời không khả dụng. Thử lại sau ít giây.';
+    if (reason.status === 401) return translate('search.signedOut');
+    if (reason.status === 404) return translate('search.workspaceGone');
+    if (reason.status === 503) return translate('search.unavailable');
   }
-  return 'Không tìm kiếm được công việc. Kiểm tra kết nối và thử lại.';
+  return translate('search.failed');
 }
 
-function formatDueDate(value: string | null): string {
-  if (!value) return 'Không có hạn';
-  return new Date(value).toLocaleDateString('vi-VN');
+function formatDueDate(value: string | null, locale: Locale): string {
+  if (!value) return translate('search.noDueDate');
+  return new Date(value).toLocaleDateString(dateLocale(locale));
 }
 
 export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { request, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -280,8 +282,8 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
                   setActiveIndex(-1);
                 }}
                 onKeyDown={handleInputKeyDown}
-                placeholder="Tìm theo mã T-###, tiêu đề hoặc mô tả…"
-                aria-label="Từ khóa tìm kiếm"
+                placeholder={t('search.placeholder')}
+                aria-label={t('search.query')}
                 aria-controls={items.length > 0 && !loading ? "global-search-results" : undefined}
                 aria-activedescendant={!loading && activeIndex >= 0 ? `global-search-result-${activeIndex}` : undefined}
                 className="min-h-10 min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400"
@@ -291,7 +293,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
               <button
                 type="button"
                 onClick={() => closeSearch()}
-                aria-label="Đóng tìm kiếm"
+                aria-label={t('search.close')}
                 className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <XIcon className="size-4" />
@@ -308,32 +310,32 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
                   disabled={!workspaces || workspaces.length === 0}
                   className="min-h-8 min-w-0 max-w-56 appearance-none rounded-lg border border-slate-200 bg-white py-1 pl-2.5 pr-7 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
                 >
-                  {workspaces === null && <option value="">Đang tải workspace…</option>}
-                  {workspaces?.length === 0 && <option value="">Chưa có workspace</option>}
+                  {workspaces === null && <option value="">{t('search.loadingWorkspaces')}</option>}
+                  {workspaces?.length === 0 && <option value="">{t('search.noWorkspace')}</option>}
                   {workspaces?.map((workspace) => (
                     <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
                   ))}
                 </select>
                 <ChevronDownIcon className="pointer-events-none absolute right-2 size-3.5 text-slate-500" />
               </div>
-              {activeWorkspace && <span className="hidden text-slate-500 sm:inline">Tìm trên mọi bảng của workspace này</span>}
+              {activeWorkspace && <span className="hidden text-slate-500 sm:inline">{t('search.scope')}</span>}
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
               {workspaces?.length === 0 && (
                 <p className="px-3 py-8 text-center text-sm text-[var(--df-ink-muted)]" role="status">
-                  Tạo hoặc tham gia một workspace để tìm công việc.
+                  {t('search.needWorkspace')}
                 </p>
               )}
               {!canSearch && !workspaceError && workspaces?.length !== 0 && (
                 <p className="px-3 py-8 text-center text-sm text-slate-500">
-                  Nhập ít nhất {MIN_QUERY_LENGTH} ký tự để tìm thẻ trên mọi bảng.
+                  {t('search.minLength', { count: MIN_QUERY_LENGTH })}
                 </p>
               )}
               {canSearch && !workspaceError && workspaces?.length !== 0 && (loading || !workspaceId || debouncedQuery !== trimmedQuery) && (
                 <div className="flex items-center justify-center gap-2 px-3 py-10 text-sm text-slate-500" role="status">
                   <LoadingSpinner className="size-4 text-indigo-600" />
-                  <span>Đang tìm kiếm…</span>
+                  <span>{t('search.searching')}</span>
                 </div>
               )}
               {(workspaceError || (canSearch && !loading && error)) && (
@@ -348,17 +350,17 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition hover:bg-rose-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                   >
                     <RefreshIcon className="size-3.5" />
-                    <span>Thử lại</span>
+                    <span>{t('common.retry')}</span>
                   </button>
                 </div>
               )}
               {canSearch && !loading && !error && result && items.length === 0 && (
                 <p className="px-3 py-10 text-center text-sm text-slate-500">
-                  Không tìm thấy thẻ nào khớp “{trimmedQuery}”.
+                  {t('search.noMatch', { query: trimmedQuery })}
                 </p>
               )}
               {canSearch && !loading && !error && items.length > 0 && (
-                <ul id="global-search-results" role="listbox" aria-label="Kết quả tìm kiếm" className="space-y-1">
+                <ul id="global-search-results" role="listbox" aria-label={t('search.results')} className="space-y-1">
                   {items.map((item, index) => (
                     <li key={item.taskId} role="presentation">
                       <button
@@ -382,7 +384,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                             <span className="truncate">{item.boardName}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{formatDueDate(item.dueDate)}</span>
+                            <span>{formatDueDate(item.dueDate, locale)}</span>
                           </span>
                         </span>
                         <span className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-1 sm:justify-end">
@@ -399,7 +401,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
             {result && result.totalElements > 0 && (
               <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
                 <span>
-                  {result.totalElements} kết quả · Trang {result.page + 1}/{Math.max(1, result.totalPages)}
+                  {t('search.pageSummary', { count: result.totalElements, page: result.page + 1, pages: Math.max(1, result.totalPages) })}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -408,7 +410,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
                     disabled={!hasPreviousPage || loading}
                     className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    Trước
+                    {t('search.previous')}
                   </button>
                   <button
                     type="button"
@@ -416,7 +418,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
                     disabled={!hasNextPage || loading}
                     className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
-                    Sau
+                    {t('search.next')}
                   </button>
                 </div>
               </div>

@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { BoardProgressSlot } from './boardProgressSlot';
+import { useI18n } from '../../i18n/I18nProvider';
 import { BarChartIcon } from '../common/Icons';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function BoardProgress({ metrics, expanded, onToggle }: Props) {
+  const { t } = useI18n();
   const slot = useContext(BoardProgressSlot);
   if (!slot) return null;
   return createPortal(
@@ -22,8 +24,8 @@ export function BoardProgress({ metrics, expanded, onToggle }: Props) {
         <path d="M0 49 28 44 59 53 91 43 145 56 178 43 200 46V70H0Z" opacity=".8" />
       </svg>
       <span className="block p-3 text-xs text-[var(--df-ink-secondary)]">
-        <span className="mb-1 flex items-center justify-between text-sm font-bold text-[var(--df-ink)]">Tiến độ bảng <BarChartIcon /></span>
-        Hoàn thành {metrics.doneCount}/{metrics.totalLoaded} việc đã tải
+        <span className="mb-1 flex items-center justify-between text-sm font-bold text-[var(--df-ink)]">{t('boardProgress.title')} <BarChartIcon /></span>
+        {t('boardProgress.summary', { done: metrics.doneCount, total: metrics.totalLoaded })}
         <span className="mt-3 block h-1 overflow-hidden rounded-full bg-[var(--df-border)]">
           <span className="block h-full bg-[var(--df-brand)]" style={{ width: `${metrics.percent}%` }} />
         </span>

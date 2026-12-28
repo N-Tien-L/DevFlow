@@ -1,27 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiRequest } from '../api/boardApi';
 import { fetchTaskGitSummaries } from '../api/gitciApi';
+import { translate } from '../i18n/translate';
 import { ApiError } from '../types/board';
 import type { TaskGitSummary } from '../types/gitci';
 
 function formatGitSummaryError(reason: unknown): string {
   if (reason instanceof ApiError) {
     if (reason.status === 429) {
-      return `Tải thông tin Git/CI bị giới hạn tốc độ. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`;
+      return translate('gitSummary.rateLimited', { count: reason.problem?.retryAfterSeconds ?? 5 });
     }
-    if (reason.status === 401) return 'Phiên đăng nhập hết hạn; chưa tải được thông tin Git/CI.';
-    if (reason.status === 403 || reason.status === 404) return 'Không còn quyền xem dữ liệu Git/CI của workspace này.';
-    if (reason.status >= 500 || reason.status === 0) return 'Không tải được trạng thái Git/CI lúc này. Bảng Kanban vẫn hoạt động bình thường.';
+    if (reason.status === 401) return translate('gitSummary.signedOut');
+    if (reason.status === 403 || reason.status === 404) return translate('gitSummary.noAccess');
+    if (reason.status >= 500 || reason.status === 0) return translate('gitSummary.unavailable');
     return reason.message;
   }
-  return 'Không tải được trạng thái Git/CI lúc này. Bảng Kanban vẫn hoạt động bình thường.';
+  return translate('gitSummary.unavailable');
 }
 
 function isAbortError(reason: unknown): boolean {
   return (
     (reason instanceof DOMException && reason.name === 'AbortError') ||
-    (reason instanceof Error && reason.name === 'AbortError') ||
-    (reason instanceof ApiError && reason.message === 'Yêu cầu đã bị hủy.')
+    (reason instanceof Error && reason.name === 'AbortError')
   );
 }
 
