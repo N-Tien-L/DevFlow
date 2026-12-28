@@ -46,7 +46,11 @@ jobs:
           cd backend
           case "$SHARD" in
             modules)
-              ./gradlew :ciModulesCheck --console=plain
+              # Two test JVMs at most: more of them starve the tests with a time limit.
+              ./gradlew :ciModulesCheck --max-workers=2 --console=plain
+              ;;
+            services-a|services-b)
+              ./gradlew ":ci-$SHARD-check" --max-workers=2 --console=plain
               ;;
             app-h2|app-pg-a|app-pg-b)
               plan="$RUNNER_TEMP/app-test-plan"
