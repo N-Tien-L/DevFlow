@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,7 +29,8 @@ public class McpSessionRegistry {
 
     public static final String SESSIONS_GAUGE = "devflow.ai.mcp.sessions";
 
-    private record Binding(UUID userId, Instant lastSeen) {}
+    /** {@code tokenId} is null where the caller's token is not known, as in the monolith. */
+    private record Binding(UUID userId, UUID tokenId, Instant lastSeen) {}
 
     private final long maxSessions;
     private final int maxPerUser;
@@ -60,13 +62,17 @@ public class McpSessionRegistry {
         return bindings.size() < maxSessions;
     }
 
-    public synchronized void register(String sessionId, UUID userId) {
+    public void register(String sessionId, UUID userId) {
+        register(sessionId, userId, null);
+    }
+
+    public synchronized void register(String sessionId, UUID userId, UUID tokenId) {
         Deque<String> own = sessionsByUser.computeIfAbsent(userId, ignored -> new ArrayDeque<>());
         while (own.size() >= maxPerUser) {
             bindings.remove(own.pollFirst());
         }
         own.addLast(sessionId);
-        bindings.put(sessionId, new Binding(userId, clock.instant()));
+        bindings.put(sessionId, new Binding(userId, tokenId, clock.instant()));
     }
 
     /** The session's owner, refreshing its idle timer; empty when unknown or idle for too long. */
@@ -80,8 +86,21 @@ public class McpSessionRegistry {
             remove(sessionId);
             return Optional.empty();
         }
-        bindings.put(sessionId, new Binding(binding.userId(), now));
+        bindings.put(sessionId, new Binding(binding.userId(), binding.tokenId(), now));
         return Optional.of(binding.userId());
+    }
+
+    /** Whether this user opened the session with this token. A yes refreshes its idle timer. */
+    public synchronized boolean isOwnedBy(String sessionId, UUID userId, UUID tokenId) {
+        Binding binding = bindings.get(sessionId);
+        return binding != null && binding.userId().equals(userId) && Objects.equals(binding.tokenId(), tokenId)
+                && ownerOf(sessionId).isPresent();
+    }
+
+    /** Whether the session may still get messages. Unlike {@link #ownerOf}, asking does not refresh its idle timer. */
+    public synchronized boolean isBound(String sessionId) {
+        Binding binding = bindings.get(sessionId);
+        return binding != null && !binding.lastSeen().plus(idleTtl).isBefore(clock.instant());
     }
 
     public synchronized void remove(String sessionId) {

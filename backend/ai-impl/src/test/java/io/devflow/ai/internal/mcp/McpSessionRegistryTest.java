@@ -56,6 +56,18 @@ class McpSessionRegistryTest {
     }
 
     @Test
+    void lookingAtABindingDoesNotKeepItAlive() {
+        registry.register("a1", alice);
+
+        clock.advance(Duration.ofMinutes(50));
+        assertThat(registry.isBound("a1")).isTrue();
+        clock.advance(Duration.ofMinutes(20));
+
+        assertThat(registry.isBound("a1")).isFalse();
+        assertThat(registry.isBound("unknown")).isFalse();
+    }
+
+    @Test
     void capacityIsRecoveredFromIdleBindings() {
         registry.register("a1", alice);
         registry.register("a2", alice);
