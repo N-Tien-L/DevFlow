@@ -45,6 +45,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -141,6 +143,44 @@ class BoardRecurringSplitIntegrationTest {
         MEMBER_READS.clear();
         // A schedule left due by one test must not run in the next.
         jdbc.update("UPDATE board_recurring_tasks SET enabled = false");
+    }
+
+    /** 100 is what one poll looks at. The healthy schedule is due later than all that Auth gives no answer about. */
+    @ParameterizedTest
+    @ValueSource(ints = {99, 100, 101, 250})
+    void schedulesThatKeepFailingDoNotHideALaterOne(int stuck) throws Exception {
+        for (int left = stuck, n = 0; left > 0; left -= 30, n++) {
+            var board = board(FOREIGN_USER, "Stuck " + n, FOREIGN_WORKSPACE);
+            jdbc.update("""
+                    INSERT INTO board_recurring_tasks (board_id, column_id, title, cadence, interval_value, next_run_at,
+                        enabled, created_by)
+                    SELECT ?, ?, 'stuck ' || i, 'DAILY', 1, now() - interval '2 hours', true, ? FROM generate_series(1, ?) i
+                    """, board.id(), board.column(), FOREIGN_USER, Math.min(30, left));
+        }
+        UUID admin = admin();
+        var active = board(admin, "Healthy");
+        createSchedule(active, admin, Map.of("title", "Healthy", "nextRunAt", hoursAgo(1)));
+        UNANSWERED.set(FOREIGN_USER.toString());
+        for (int poll = 0; poll <= stuck / 100; poll++) scheduler(owner).runDueNow();
+        assertThat(tasks(active.column())).isEqualTo(1);
+
+        // Auth is back: each slot that was put off is made up for once, whatever the cursor and other polls did.
+        UNANSWERED.set(null);
+        try (var polls = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int round = 0; round < 2 * (stuck / 25 + 2); round++) {
+                if (round % 2 == 0) polls.submit(() -> scheduler(owner).runDueNow());
+                else scheduler(owner).runDueNow();
+            }
+        }
+        for (int poll = 0; poll < 3; poll++) scheduler(owner).runDueNow();
+        assertThat(count("SELECT count(*) FROM board_recurring_tasks WHERE created_by=? AND enabled AND next_run_at <= now()",
+                FOREIGN_USER)).isZero();
+        assertThat(count("""
+                SELECT count(*) FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                WHERE b.workspace_id=? AND t.title LIKE 'stuck %'
+                """, FOREIGN_WORKSPACE)).isEqualTo(stuck);
+        assertThat(tasks(active.column())).isEqualTo(1);
+        jdbc.update("DELETE FROM boards WHERE workspace_id=?", FOREIGN_WORKSPACE);
     }
 
     @Test
