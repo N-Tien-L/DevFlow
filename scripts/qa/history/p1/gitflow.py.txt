@@ -1,0 +1,33 @@
+from suite import *
+import hmac,datetime
+repo='devflow/p1'
+board=q('/boards',dict(workspaceId=w,name='QA Git order'))[0]['id']
+base='/boards/'+board
+todo,doing=[q(base+'/columns',dict(name=k,statusCategory=k))[0]['id'] for k in ['TODO','IN_PROGRESS']]
+def add(cid,title,assignees=[]):
+ return q('/columns/'+cid+'/tasks',dict(title=title,assigneeIds=assignees))[0]
+t=add(todo,'Moved',[u['member'],u['owner']])
+add(todo,'Left');add(doing,'Existing')
+r=q('/gitci/workspaces/'+w+'/repositories',dict(repository=repo,boardId=board))[0]
+rid=r['repository']['id']
+url=r['repository']['callbackUrl']
+assert url==orig+'/api/v1/gitci/webhook/github?repositoryId='+rid
+def send(event,body,delivery=None):
+ raw=json.dumps(dict(repository=dict(id=41001,full_name=repo),**body)).encode()
+ sig=hmac.digest(r['webhookSecret'].encode(),raw,'sha256').hex()
+ res=s.post(url,data=raw,headers={'Content-Type':'application/json','X-GitHub-Event':event,'X-GitHub-Delivery':delivery or secrets.token_hex(16),'X-Hub-Signature-256':'sha256='+sig})
+ print(event,res.status_code)
+now=lambda:datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+send('ping',dict(zen='Smoke',hook_id=1))
+sha=secrets.token_hex(20)
+send('push',dict(ref='refs/heads/main',after=sha,commits=[dict(id=sha,message='fix '+t['taskKey'],timestamp=now())]))
+time.sleep(4)
+print('positions',sql(f"""select title, case when column_id='{todo}' then 'todo' else 'doing' end, "position" from tasks where column_id in ('{todo}','{doing}') order by title""",'board'))
+d=P('state/secrets/logs')/rid;d.mkdir();p=d/('5001-1-'+sha);p.write_text('AssertionFailedError DB_PASSWORD=sample_canary\n');p.chmod(0o444)
+delivery=secrets.token_hex(16)
+data=dict(action='completed',workflow_run=dict(id=5001,run_attempt=1,head_sha=sha,head_branch='main',conclusion='failure',updated_at=now()))
+for _ in range(2):send('workflow_run',data,delivery)
+time.sleep(10)
+print('CI',sql("select log_status,raw_log_snippet like '%AssertionFailedError%',raw_log_snippet not like '%sample_canary%' from ci_failures",'gitci'))
+print('AI',sql("select source,count(*) from ai_ci_summaries group by source",'ai'))
+print('notifications',sql(f"""select count(*),count(distinct recipient_id),count(*) filter(where content like '%AssertionFailedError%') from notifications where reference_id='{t["id"]}' and type='ci.task_failed'""",'notification'))

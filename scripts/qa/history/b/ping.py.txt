@@ -1,0 +1,13 @@
+from http.server import BaseHTTPRequestHandler,HTTPServer
+import hmac,secrets,pathlib
+p=pathlib.Path('key');p.write_text(secrets.token_hex(32));p.chmod(0o600)
+class H(BaseHTTPRequestHandler):
+ def log_message(self,*a):pass
+ def do_POST(self):
+  self.connection.settimeout(4)
+  if self.path!='/api/v1/gitci/webhook/github' or int(self.headers.get('Content-Length','0')) not in range(1,1000001):return self.send_error(404)
+  b=self.rfile.read(int(self.headers['Content-Length']))
+  if not hmac.compare_digest('sha256='+hmac.digest(p.read_bytes(),b,'sha256').hex(),self.headers.get('X-Hub-Signature-256','')):return self.send_error(403)
+  print('verified',self.headers.get('X-GitHub-Event'),flush=True)
+  self.send_response(204); self.end_headers()
+HTTPServer(('127.0.0.1',38654),H).serve_forever()

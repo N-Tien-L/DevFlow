@@ -1,0 +1,22 @@
+const http=require('http'),tls=require('tls'),fs=require('fs')
+const server=http.createServer((req,res)=>{
+ const client=http.request({host:'127.0.0.1',port:38656,path:req.url,method:req.method,headers:req.headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)})
+ client.on('error',()=>{res.writeHead(502);res.end()});req.pipe(client)
+})
+const sockets=new Set()
+server.on('upgrade',(req,s,head)=>{
+ if(fs.existsSync('pause'))return s.destroy()
+ if(req.url!='/ws')return s.destroy()
+ const t=tls.connect({host:'127.0.0.1',servername:'devflow.localhost',port:28443,ca:fs.readFileSync('stack/state/secrets/tls_fullchain')},()=>{
+ const h={...req.headers,host:'devflow.localhost:28443'}
+ console.log(Date.now(),'upgrade origin',h.origin||'absent')
+ t.write('GET /ws HTTP/1.1\r\n'+Object.entries(h).map(([k,v])=>k+': '+v).join('\r\n')+'\r\n\r\n')
+ t.write(head);s.pipe(t);t.pipe(s)
+ })
+ sockets.add(s)
+ s.on('data',()=>{})
+ t.on('data',b=>{for(let x of ['HTTP/1.1 101','HTTP/1.1 403','CONNECTED','MESSAGE','ERROR']) if(b.includes(x))console.log(Date.now(),x)})
+ s.on('close',()=>{sockets.delete(s);t.destroy()});s.on('error',()=>s.destroy());t.on('error',()=>s.destroy());t.on('close',()=>s.destroy())
+})
+process.on('SIGUSR2',()=>{console.log(Date.now(),'cut',sockets.size);for(let s of sockets)s.destroy()})
+server.listen(38655,'127.0.0.1')

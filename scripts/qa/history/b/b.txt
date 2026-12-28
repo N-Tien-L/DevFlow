@@ -1,0 +1,2 @@
+cd stack
+bash scripts/split/b.sh "$@"

@@ -1,0 +1,12 @@
+name: DevFlow QA
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Synthetic test failure
+        run: |
+          echo 'AssertionFailedError expected 42 but got 41 in DemoTest'
+          exit 1

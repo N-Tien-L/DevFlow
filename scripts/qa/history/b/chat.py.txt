@@ -1,0 +1,5 @@
+from api import *
+w,uid=login()
+p='/workspaces/'+w+'/webhooks'
+j=call(p,dict(label='B QA',url=vals['DISCORD_TEST_WEBHOOK_URL'],platform='DISCORD',events=['CI_FAILURE'],enabled=True))
+r=call(p+'/'+j['id']+'/test',method='POST');print(r.get('success'),r.get('outcome'))

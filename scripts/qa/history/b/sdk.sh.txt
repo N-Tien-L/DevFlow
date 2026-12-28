@@ -1,0 +1,14 @@
+set -eu
+export JAVA_HOME=$HOME/.agents/skills/devflow-local/runs/jdk21 ANDROID_HOME=$HOME/Android/Sdk
+export PATH=$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+mkdir -p "$ANDROID_HOME/cmdline-tools"
+curl -fsSL --retry 2 https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o tools.zip
+python3 - <<'PY'
+import xml.etree.ElementTree as et,hashlib
+a=next(x for x in et.parse('sdk.xml').iter('complete') if x.findtext('url')=='commandlinetools-linux-17093898_latest.zip')
+assert hashlib.sha1(open('tools.zip','rb').read()).hexdigest()==a.findtext('checksum')
+PY
+unzip -q tools.zip
+mv cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+yes | sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+echo no | avdmanager create avd -n DevFlow_QA -k 'system-images;android-35;google_apis;x86_64' -d pixel_6

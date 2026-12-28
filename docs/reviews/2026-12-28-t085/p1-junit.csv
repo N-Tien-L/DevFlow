@@ -1,0 +1,256 @@
+revision,module,suite,tests,passed,failed,errors,skipped,seconds
+454dac80,ai-impl,io.devflow.ai.internal.AiWorkspaceWriteFenceTest,6,6,0,0,0,0.069
+454dac80,ai-impl,io.devflow.ai.internal.AiWriteFenceIntegrationTest,11,11,0,0,0,0.494
+454dac80,ai-impl,T-034: ChatGatewayController & ChatStreamService STOMP Tests,16,16,0,0,0,9.495
+454dac80,ai-impl,T-082: ChatIntentClassifier EN/VI routing and linear-time safety,144,144,0,0,0,0.294
+454dac80,ai-impl,io.devflow.ai.internal.ChatStreamOutletTest,4,4,0,0,0,0.06
+454dac80,ai-impl,io.devflow.ai.internal.CiEmbeddingClientTest,49,49,0,0,0,2.36
+454dac80,ai-impl,MCP tool surface: exactly four DevFlow tools,7,7,0,0,0,0.024
+454dac80,ai-impl,POST /api/v1/ai/task-breakdown (deterministic fallback model),7,7,0,0,0,0.165
+454dac80,ai-impl,TaskBreakdownPrompts: instructions separated from untrusted input,11,11,0,0,0,0.016
+454dac80,ai-impl,Task breakdown against a local provider stub,8,8,0,0,0,0.99
+454dac80,ai-impl,"TaskBreakdownService: repair retry, optional context, and observability",18,18,0,0,0,0.344
+454dac80,ai-impl,TaskBreakdownValidator: proposal contract and normalization,12,12,0,0,0,0.018
+454dac80,ai-impl,CI failure event provenance is stored with the summary,1,1,0,0,0,0.111
+454dac80,ai-impl,CI Failure Summarizer Event & Persistence Integration Test,5,5,0,0,0,1.061
+454dac80,ai-impl,CiFailureSummarizerService Unit Tests,23,23,0,0,0,0.292
+454dac80,ai-impl,CiLogFetcher Security & Resolution Unit Tests,9,9,0,0,0,0.077
+454dac80,ai-impl,io.devflow.ai.internal.ci.CiSummaryGeneratorTest,2,2,0,0,0,0.001
+454dac80,ai-impl,Workspace-scoped CI failure summary lookup,6,6,0,0,0,0.056
+454dac80,ai-impl,CiSummaryPrompts Unit Tests,5,5,0,0,0,0.005
+454dac80,ai-impl,CiSummaryValidator Unit Tests,10,10,0,0,0,0.004
+454dac80,ai-impl,Task failure summary lookup wiring behind lookupTaskFailure,5,5,0,0,0,0.027
+454dac80,ai-impl,TaskCiSummaryResolver: O2 exact-attempt resolution and exhaustive classification,31,31,0,0,0,0.084
+454dac80,ai-impl,"AiProperties per-feature routing defaults, validation, and AiMetrics counters (T-081)",42,42,0,0,0,0.076
+454dac80,ai-impl,POST /api/v1/ai/board-drafts (deterministic fallback mode),5,5,0,0,0,0.072
+454dac80,ai-impl,Board draft against a local OpenAI provider stub,4,4,0,0,0,0.351
+454dac80,ai-impl,"BoardDraftService: membership-first auth, unplannable 400 without retry, retries, and read-only guarantee",9,9,0,0,0,0.014
+454dac80,ai-impl,"BoardDraftValidator: plannable flag, 2..6 unique columns, 1..12 valid tasks",6,6,0,0,0,0.003
+454dac80,ai-impl,io.devflow.ai.internal.exception.AiFrameworkErrorStatusTest,10,10,0,0,0,0.075
+454dac80,ai-impl,"AiChecklistService: D4 check order, archived refusal and read-only board access",14,14,0,0,0,0.013
+454dac80,ai-impl,"AiChecklistValidator: normalize, reject-not-truncate, 1-10 items of 1-255 chars",9,9,0,0,0,0.003
+454dac80,ai-impl,Suggested-fix/checklist prompts and deterministic responders,8,8,0,0,0,0.006
+454dac80,ai-impl,"SuggestedFixService: D4 check order, O5 task-link verification and output rejection",18,18,0,0,0,0.021
+454dac80,ai-impl,"SuggestedFixValidator: normalize, reject-not-truncate, control-character sanitization",23,23,0,0,0,0.009
+454dac80,ai-impl,io.devflow.ai.internal.llm.AiCallBudgetTest,5,5,0,0,0,0.001
+454dac80,ai-impl,"AiChatGateway per-feature routing, native JSON schema, fallback, and failureObserver",18,18,0,0,0,0.128
+454dac80,ai-impl,AiChatGateway.completeEntityWithSystemSchema: role isolation and exact maxPromptChars guard,2,2,0,0,0,0.009
+454dac80,ai-impl,AiProviderInfo: provider selection from AI_PROVIDER and the provider's key and model,11,11,0,0,0,0.003
+454dac80,ai-impl,Deterministic fallback ChatModel (no OPENAI_API_KEY),5,5,0,0,0,0.017
+454dac80,ai-impl,Gemini ChatModel (OpenAI-compatible endpoint) against a local provider stub,2,2,0,0,0,0.159
+454dac80,ai-impl,OpenAI ChatModel against a local provider stub,11,11,0,0,0,7.442
+454dac80,ai-impl,"StructuredOutputSchemaBuilder normalization, nullability, strictness, and caching",11,11,0,0,0,0.022
+454dac80,ai-impl,Which provider failures are retried,12,12,0,0,0,0.004
+454dac80,ai-impl,io.devflow.ai.internal.mcp.McpSessionOwnershipFilterTest,5,5,0,0,0,0.004
+454dac80,ai-impl,io.devflow.ai.internal.mcp.McpSessionRegistryTest,5,5,0,0,0,0.001
+454dac80,ai-impl,io.devflow.ai.internal.mcp.McpSseShutdownTest,3,3,0,0,0,0.075
+454dac80,ai-impl,io.devflow.ai.internal.mcp.McpToolErrorsTest,5,5,0,0,0,0.002
+454dac80,ai-impl,io.devflow.ai.internal.mcp.McpToolIdentityTest,2,2,0,0,0,0.082
+454dac80,ai-impl,io.devflow.ai.internal.mcp.McpToolTextTest,2,2,0,0,0,0.001
+454dac80,ai-impl,POST /api/v1/ai/project-query (deterministic fallback model),50,50,0,0,0,0.404
+454dac80,ai-impl,"ProjectQueryPrompts: grounded JSON schema, randomized fences, spotlighting, NLI & deterministic",11,11,0,0,0,0.008
+454dac80,ai-impl,Project Q&A against a local provider stub,8,8,0,0,0,0.553
+454dac80,ai-impl,"ProjectQueryService: grounding validation, repair retry, Pass-2 NLI, abstention mode, delegation",16,16,0,0,0,0.116
+454dac80,ai-impl,"ProjectSnapshotBuilder: exact counts, asker pinning, incremental budget, query-scoped retrieval",16,16,0,0,0,0.028
+454dac80,ai-impl,io.devflow.ai.internal.risk.AiWorkspaceErasureIntegrationTest,5,5,0,0,0,0.057
+454dac80,ai-impl,io.devflow.ai.internal.risk.DeadlineRiskFlaggerFenceTest,4,4,0,0,0,0.01
+454dac80,ai-impl,io.devflow.ai.internal.risk.DeadlineRiskRulesTest,32,32,0,0,0,0.009
+454dac80,ai-impl,io.devflow.ai.internal.risk.DeadlineRiskScanJobTest,16,16,0,0,0,0.022
+454dac80,ai-impl,io.devflow.ai.internal.risk.RiskDataCleanupIntegrationTest,7,7,0,0,0,0.034
+454dac80,ai-impl,io.devflow.ai.internal.risk.RiskDataPurgeJobTest,3,3,0,0,0,0.003
+454dac80,ai-impl,io.devflow.ai.internal.risk.TaskCompletionTrackingIntegrationTest,12,12,0,0,0,0.087
+454dac80,ai-impl,"AiTextSanitizer: HTML, control/format/tag chars, and 256-char token cap",8,8,0,0,0,0.001
+454dac80,ai-impl,T-034: chat STOMP destination guard,14,14,0,0,0,0.006
+454dac80,ai-impl,LanguageDetector: English vs Vietnamese detection,43,43,0,0,0,0.007
+454dac80,ai-impl,"PromptDefense: stripping, escaping, quarantine, datamarking, and length/time invariants",33,33,0,0,0,0.291
+454dac80,ai-impl,POST /api/v1/ai/tasks/{taskId}/summary (deterministic fallback mode),6,6,0,0,0,0.048
+454dac80,ai-impl,"TaskSummaryPromptBudgeter: dynamic prompt budget, newest-first selection, chronological ordering",7,7,0,0,0,0.004
+454dac80,ai-impl,Task summary against a local OpenAI provider stub,3,3,0,0,0,0.279
+454dac80,ai-impl,"TaskSummaryService: anti-oracle auth, archived 409, no-input 400, optional Git, retries and read-only guarantee",12,12,0,0,0,0.014
+454dac80,ai-impl,"TaskSummaryValidator: normalize, reject-not-truncate, bounded 4 sections",4,4,0,0,0,0.001
+454dac80,ai-impl,getMyTasks: the caller's open assigned tasks,7,7,0,0,0,0.011
+454dac80,ai-impl,LogSanitizer Unit Tests,22,22,0,0,0,0.182
+454dac80,board-impl,io.devflow.board.internal.BoardAnalyticsServiceUnitTest,5,5,0,0,0,1.742
+454dac80,board-impl,io.devflow.board.internal.BoardAutomationJacksonAndCadenceTest,3,3,0,0,0,0.039
+454dac80,board-impl,io.devflow.board.internal.BoardCommentThreadIntegrationTest,3,3,0,0,0,1.153
+454dac80,board-impl,io.devflow.board.internal.BoardCsvExporterTest,1,1,0,0,0,0.005
+454dac80,board-impl,io.devflow.board.internal.BoardCustomFieldJacksonTest,3,3,0,0,0,0.01
+454dac80,board-impl,io.devflow.board.internal.BoardDeadlineCandidatesIntegrationTest,5,5,0,0,0,0.205
+454dac80,board-impl,io.devflow.board.internal.BoardDraftSaveControllerTest,5,5,0,0,0,0.53
+454dac80,board-impl,io.devflow.board.internal.BoardDraftSaveIntegrationTest,6,6,0,0,0,0.4
+454dac80,board-impl,io.devflow.board.internal.BoardDraftSaveServiceUnitTest,5,5,0,0,0,0.483
+454dac80,board-impl,io.devflow.board.internal.BoardExportServiceTransactionBoundaryTest,1,1,0,0,0,0.354
+454dac80,board-impl,io.devflow.board.internal.BoardFrameworkErrorStatusTest,11,11,0,0,0,0.144
+454dac80,board-impl,io.devflow.board.internal.BoardJacksonStrictEstimationTest,5,5,0,0,0,0.043
+454dac80,board-impl,io.devflow.board.internal.BoardLabelRateLimiterTest,2,2,0,0,0,0.003
+454dac80,board-impl,io.devflow.board.internal.BoardPdfExporterTest,3,3,0,0,0,0.211
+454dac80,board-impl,io.devflow.board.internal.BoardPersistenceIntegrationTest,11,11,0,0,0,0.246
+454dac80,board-impl,io.devflow.board.internal.BoardPresenceServiceUnitTest,7,7,0,0,0,0.208
+454dac80,board-impl,io.devflow.board.internal.BoardRateLimiterTest,2,2,0,0,0,0.001
+454dac80,board-impl,io.devflow.board.internal.BoardRealtimePublisherTest,3,3,0,0,0,0.005
+454dac80,board-impl,io.devflow.board.internal.BoardScheduleServiceMetricsUnitTest,2,2,0,0,0,0.144
+454dac80,board-impl,io.devflow.board.internal.BoardServiceCommentThreadUnitTest,6,6,0,0,0,0.169
+454dac80,board-impl,io.devflow.board.internal.BoardStompAuthorizationInterceptorTest,7,7,0,0,0,0.167
+454dac80,board-impl,io.devflow.board.internal.BoardSubscriptionRegistryConcurrencyTest,1,1,0,0,0,0.4
+454dac80,board-impl,io.devflow.board.internal.BoardWorkspaceAuditSlicePg17IntegrationTest,4,4,0,0,0,0.047
+454dac80,board-impl,io.devflow.board.internal.BoardWorkspaceErasureAndAnonymizationPg17IntegrationTest,2,2,0,0,0,0.158
+454dac80,board-impl,io.devflow.board.internal.BoardWorkspaceWriteFenceTest,4,4,0,0,0,0.313
+454dac80,board-impl,io.devflow.board.internal.CsvExportSanitizerTest,4,4,0,0,0,0.003
+454dac80,board-impl,io.devflow.board.internal.GitTransitionGuardTest,9,9,0,0,0,0.207
+454dac80,board-impl,io.devflow.board.internal.GitTransitionPolicyTest,12,12,0,0,0,0.017
+454dac80,board-impl,io.devflow.board.internal.LexoRankUtilTest,6,6,0,0,0,0.023
+454dac80,board-impl,io.devflow.board.internal.PlainTextTest,9,9,0,0,0,0.007
+454dac80,board-impl,io.devflow.board.internal.TaskAssigneeReaderTest,7,7,0,0,0,0.006
+454dac80,board-impl,io.devflow.board.internal.TaskAttachmentServiceUnitTest,3,3,0,0,0,0.673
+454dac80,board-impl,io.devflow.board.internal.TaskCommentReactionJacksonTest,7,7,0,0,0,0.01
+454dac80,board-impl,io.devflow.board.internal.TaskDiscoveryTransactionTest,1,1,0,0,0,0.002
+454dac80,board-impl,io.devflow.board.internal.TaskEventPublisherTest,9,9,0,0,0,0.012
+454dac80,board-impl,io.devflow.board.internal.TaskLinkDfsUnitTest,3,3,0,0,0,0.003
+454dac80,board-impl,io.devflow.board.internal.TaskMutationRequestGuardTest,2,2,0,0,0,0.002
+454dac80,board-impl,io.devflow.board.internal.TaskWorkspaceDecisionTest,1,1,0,0,0,0.001
+454dac80,board-impl,io.devflow.board.internal.storage.AttachmentContentValidatorTest,8,8,0,0,0,0.007
+454dac80,board-impl,io.devflow.board.internal.storage.S3ObjectStorageClientTest,8,8,0,0,0,0.386
+454dac80,gateway,io.devflow.split.FrozenRoutePolicyAcceptanceTest,7,7,0,0,0,0.114
+454dac80,gateway,io.devflow.split.GatewayChatIntegrationTest,15,15,0,0,0,15.868
+454dac80,gateway,io.devflow.split.GatewayPresenceIntegrationTest,11,11,0,0,0,9.633
+454dac80,gateway,io.devflow.split.GatewayRelayReceiverTest,1,1,0,0,0,0.002
+454dac80,gateway,io.devflow.split.GatewayStompRelayIntegrationTest,18,18,0,0,0,12.457
+454dac80,gateway,io.devflow.split.OwnerRuntimeContractTest,17,17,0,0,0,0.725
+454dac80,gateway,io.devflow.split.RealtimeRelayTest,7,7,0,0,0,5.739
+454dac80,gateway,io.devflow.split.matrix.AppendixDMatrixCoverageTest,458,458,0,0,0,0.941
+454dac80,gateway,io.devflow.split.route.RestrictedRouteEnforcementFilterTest,15,15,0,0,0,0.564
+454dac80,gateway,io.devflow.split.ws.GatewayStompHandshakePolicyTest,4,4,0,0,0,0.003
+454dac80,gateway,io.devflow.split.ws.StompConnectionTest,4,4,0,0,0,1.598
+454dac80,gateway,io.devflow.split.ws.StompFrameTest,5,5,0,0,0,0.012
+454dac80,gateway,io.devflow.split.ws.StompSessionsTest,9,9,0,0,0,0.37
+454dac80,gitci-impl,io.devflow.gitci.internal.CiClusterSignatureTest,17,17,0,0,0,0.139
+454dac80,gitci-impl,io.devflow.gitci.internal.CiFailureClusterWorkerTest,8,8,0,0,0,0.816
+454dac80,gitci-impl,io.devflow.gitci.internal.CiLogSanitizerTest,13,13,0,0,0,0.132
+454dac80,gitci-impl,io.devflow.gitci.internal.CiWorkflowIngestionTest,14,14,0,0,0,0.034
+454dac80,gitci-impl,io.devflow.gitci.internal.GitActorAttributionIngestionTest,3,3,0,0,0,0.047
+454dac80,gitci-impl,io.devflow.gitci.internal.GitActorResolverTest,9,9,0,0,0,0.025
+454dac80,gitci-impl,io.devflow.gitci.internal.GitCiReadServiceUnitTest,3,3,0,0,0,0.55
+454dac80,gitci-impl,io.devflow.gitci.internal.GitCiTaskSummaryQueryTest,11,11,0,0,0,0.665
+454dac80,gitci-impl,io.devflow.gitci.internal.GitCiWriteFenceTest,24,24,0,0,0,0.109
+454dac80,gitci-impl,io.devflow.gitci.internal.GitDomainEventSelectionTest,4,4,0,0,0,0.011
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubActionsPropertiesTest,10,10,0,0,0,0.009
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubActionsReadClientTest,46,46,0,0,0,0.11
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubAppInstallationTokensTest,1,1,0,0,0,0.26
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubAppTransportTest,4,4,0,0,0,0.117
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubPullRequestReaderTest,11,11,0,0,0,6.139
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubRepositoryOnboardingServiceTest,7,7,0,0,0,0.01
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubUrlBuilderAndAggregatorTest,31,31,0,0,0,0.012
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubWebhookPropertiesTest,2,2,0,0,0,0.003
+454dac80,gitci-impl,io.devflow.gitci.internal.GitHubWebhookSignatureVerifierTest,3,3,0,0,0,0.018
+454dac80,gitci-impl,io.devflow.gitci.internal.GitOutboxOpsAndLeaseUnitTest,3,3,0,0,0,0.006
+454dac80,gitci-impl,io.devflow.gitci.internal.GitTaskReferenceCleanupErasureTest,6,6,0,0,0,0.01
+454dac80,gitci-impl,io.devflow.gitci.internal.RepositoryOnboardingPropertiesTest,3,3,0,0,0,0.001
+454dac80,gitci-impl,io.devflow.gitci.internal.RepositorySecretCipherTest,5,5,0,0,0,0.011
+454dac80,gitci-impl,io.devflow.gitci.internal.TaskReferenceParserTest,28,28,0,0,0,0.017
+454dac80,gitci-impl,io.devflow.gitci.internal.WorkspaceWriteFenceTest,7,7,0,0,0,0.003
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookCipherTest,7,7,0,0,0,0.099
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookCircuitBreakerRegistryTest,7,7,0,0,0,0.034
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookCleanupTest,9,9,0,0,0,0.177
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookDeliverySchedulerTest,7,7,0,0,0,0.316
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookDeliverySenderTest,15,15,0,0,0,0.066
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookDeliveryWorkerTest,14,14,0,0,0,0.244
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookDnsResolverTest,7,7,0,0,0,0.265
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookErrorMessageTest,5,5,0,0,0,0.56
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookEventListenersTest,16,16,0,0,0,0.075
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookHttpClientTest,17,17,0,0,0,2.649
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookMetricsTest,9,9,0,0,0,0.005
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookRendererTest,36,36,0,0,0,0.045
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookTestMessageTest,17,17,0,0,0,0.155
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookTransportWiringTest,5,5,0,0,0,0.132
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookUrlMaskerTest,5,5,0,0,0,0.001
+454dac80,notification-impl,io.devflow.notification.internal.ChatWebhookUrlValidatorTest,74,74,0,0,0,0.028
+454dac80,notification-impl,io.devflow.notification.internal.DigestScheduleTest,3,3,0,0,0,0.001
+454dac80,notification-impl,io.devflow.notification.internal.ExpoPushClientTest,3,3,0,0,0,0.106
+454dac80,notification-impl,io.devflow.notification.internal.ExpoPushDispatcherTest,7,7,0,0,0,0.1
+454dac80,notification-impl,io.devflow.notification.internal.NotificationApiTest,6,6,0,0,0,0.272
+454dac80,notification-impl,io.devflow.notification.internal.NotificationEmailSenderTest,24,24,0,0,0,0.14
+454dac80,notification-impl,io.devflow.notification.internal.NotificationEmailWorkerTest,4,4,0,0,0,0.048
+454dac80,notification-impl,io.devflow.notification.internal.NotificationEventIntegrationTest,37,37,0,0,0,0.112
+454dac80,notification-impl,io.devflow.notification.internal.NotificationMailConfigurationTest,17,17,0,0,0,0.282
+454dac80,notification-impl,io.devflow.notification.internal.NotificationOwnerFactsTest,3,3,0,0,0,0.007
+454dac80,notification-impl,io.devflow.notification.internal.NotificationPersistenceIntegrationTest,4,4,0,0,0,0.465
+454dac80,notification-impl,io.devflow.notification.internal.NotificationServiceTest,8,8,0,0,0,0.102
+454dac80,notification-impl,io.devflow.notification.internal.NotificationSmtpTransportTest,2,2,0,0,0,0.613
+454dac80,notification-impl,io.devflow.notification.internal.NotificationStompAuthorizationTest,10,10,0,0,0,0.12
+454dac80,notification-impl,io.devflow.notification.internal.NotificationWebhookPropertiesTest,7,7,0,0,0,0.058
+454dac80,notification-impl,io.devflow.notification.internal.NotificationWorkspaceErasureTest,5,5,0,0,0,0.187
+454dac80,notification-impl,io.devflow.notification.internal.NotificationWorkspaceWriteFenceTest,12,12,0,0,0,0.016
+454dac80,notification-impl,io.devflow.notification.internal.QuietHoursEvaluatorTest,4,4,0,0,0,0.001
+454dac80,service-ai,io.devflow.split.AiChatSplitIntegrationTest,15,15,0,0,0,31.062
+454dac80,service-ai,io.devflow.split.AiCiSummaryProviderIntegrationTest,13,13,0,0,0,24.304
+454dac80,service-ai,io.devflow.split.AiSplitHttpIntegrationTest,13,13,0,0,0,16.704
+454dac80,service-ai,io.devflow.split.AiTaskFeaturesSplitIntegrationTest,12,12,0,0,0,8.057
+454dac80,service-ai,io.devflow.split.ai.AiCiSummaryJobsIntegrationTest,5,5,0,0,0,6.243
+454dac80,service-ai,io.devflow.split.ai.AiOfflineReplayIntegrationTest,1,1,0,0,0,1.738
+454dac80,service-ai,io.devflow.split.ai.AiTaskEventsIntegrationTest,8,8,0,0,0,0.548
+454dac80,service-auth,io.devflow.split.AuthSettingsParityTest,3,3,0,0,0,0.392
+454dac80,service-auth,io.devflow.split.AuthSplitHttpIntegrationTest,62,62,0,0,0,32.342
+454dac80,service-auth,io.devflow.split.FrozenAuthDecisionAndJwtAcceptanceTest,6,6,0,0,0,0.021
+454dac80,service-auth,io.devflow.split.FrozenFixtureBootstrapAcceptanceTest,4,4,0,0,0,0.007
+454dac80,service-auth,io.devflow.split.OwnedHistoryTest,2,2,0,0,0,6.381
+454dac80,service-auth,io.devflow.split.auth.AsymmetricSplitJwtVerifierTest,14,14,0,0,0,0.146
+454dac80,service-auth,io.devflow.split.auth.InternalAuthDecisionControllerTest,4,4,0,0,0,0.901
+454dac80,service-auth,io.devflow.split.auth.LiveInternalAuthDecisionServiceTest,12,12,0,0,0,0.224
+454dac80,service-auth,io.devflow.split.auth.SplitAuthJdbcSessionVerifierTest,9,9,0,0,0,1.251
+454dac80,service-auth,io.devflow.split.fixture.AuthBootstrapJdbcPersistenceTest,4,4,0,0,0,0.482
+454dac80,service-auth,io.devflow.split.fixture.AuthBootstrapUnitTest,5,5,0,0,0,0.011
+454dac80,service-auth,io.devflow.split.matrix.FixtureGuardMatrixTest,20,20,0,0,0,0.047
+454dac80,service-board,io.devflow.split.AiBoardTitlesReadTest,1,1,0,0,0,4.663
+454dac80,service-board,io.devflow.split.AiTaskReadsTest,6,6,0,0,0,0.89
+454dac80,service-board,io.devflow.split.AuthDefaultBoardReadTest,1,1,0,0,0,2.146
+454dac80,service-board,io.devflow.split.BoardAttachmentSplitIntegrationTest,12,12,0,0,0,33.98
+454dac80,service-board,io.devflow.split.BoardAutomationSplitIntegrationTest,22,22,0,0,0,49.104
+454dac80,service-board,io.devflow.split.BoardRealtimeIntegrationTest,10,10,0,0,0,20.895
+454dac80,service-board,io.devflow.split.BoardRecurringSplitIntegrationTest,13,13,0,0,0,6.072
+454dac80,service-board,io.devflow.split.BoardSplitHttpIntegrationTest,48,48,0,0,0,135.614
+454dac80,service-board,io.devflow.split.FrozenBoardAdapterAcceptanceTest,4,4,0,0,0,0.016
+454dac80,service-board,io.devflow.split.NotificationBoardScopedReadTest,1,1,0,0,0,3.925
+454dac80,service-board,io.devflow.split.ScopedReadsTimeoutTest,1,1,0,0,0,0.506
+454dac80,service-board,io.devflow.split.board.BoardAtomicOutboxServiceTest,1,1,0,0,0,2.843
+454dac80,service-board,io.devflow.split.board.BoardGitEventConsumerIntegrationTest,1,1,0,0,0,9.106
+454dac80,service-board,io.devflow.split.board.BoardGitEventHintsTest,7,7,0,0,0,0.689
+454dac80,service-board,io.devflow.split.board.BoardOfflineFixtureCommandTest,1,1,0,0,0,2.384
+454dac80,service-board,io.devflow.split.board.BoardSplitJdbcStoreTest,4,4,0,0,0,0.449
+454dac80,service-board,io.devflow.split.board.ScopedAuthHttpAdapterTest,5,5,0,0,0,0.25
+454dac80,service-board,io.devflow.split.board.SplitBoardOperationServiceTest,5,5,0,0,0,0.008
+454dac80,service-board,io.devflow.split.transport.D4BrokerAndFixtureRedTest,7,7,0,0,0,0.022
+454dac80,service-board,io.devflow.split.transport.JdbcSplitTransportStoreTest,1,1,0,0,0,2.019
+454dac80,service-board,io.devflow.split.transport.RabbitMqSplitBrokerIntegrationTest,1,1,0,0,0,4.729
+454dac80,service-gitci,io.devflow.gitci.internal.GitHubActionsLogsTest,16,16,0,0,0,21.955
+454dac80,service-gitci,io.devflow.split.AiTaskGitReadsTest,5,5,0,0,0,0.768
+454dac80,service-gitci,io.devflow.split.GitCiActivityHintsTest,3,3,0,0,0,0.1
+454dac80,service-gitci,io.devflow.split.GitCiSplitHttpIntegrationTest,29,29,0,0,0,15.842
+454dac80,service-gitci,io.devflow.split.gitci.GitCiBindingLogRedactionIntegrationTest,2,2,0,0,0,0.182
+454dac80,service-gitci,io.devflow.split.gitci.GitCiLogRedactionTest,1,1,0,0,0,0.0
+454dac80,service-gitci,io.devflow.split.gitci.GitCiOfflineBindingCommandTest,1,1,0,0,0,2.541
+454dac80,service-gitci,io.devflow.split.gitci.GitCiOutboxRelayConcurrencyIntegrationTest,2,2,0,0,0,0.347
+454dac80,service-gitci,io.devflow.split.gitci.GitHubRawWebhookVerifierTest,15,15,0,0,0,1.007
+454dac80,service-gitci,io.devflow.split.gitci.SplitCiFailureClusterRecoveryIntegrationTest,2,2,0,0,0,3.019
+454dac80,service-gitci,io.devflow.split.gitci.SplitCiWorkflowWebhookHttpIntegrationTest,1,1,0,0,0,9.269
+454dac80,service-gitci,io.devflow.split.gitci.SplitGitBoardNotificationFlowIntegrationTest,1,1,0,0,0,8.262
+454dac80,service-gitci,io.devflow.split.gitci.SplitGitHubWebhookActivityTest,6,6,0,0,0,0.651
+454dac80,service-gitci,io.devflow.split.gitci.SplitGitHubWebhookBodyLimitTest,2,2,0,0,0,0.006
+454dac80,service-gitci,io.devflow.split.gitci.SplitGitHubWebhookConsistencyIntegrationTest,9,9,0,0,0,3.191
+454dac80,service-notification,io.devflow.split.BrokerLoopTest,2,2,0,0,0,6.653
+454dac80,service-notification,io.devflow.split.ChatWebhookDeliveryIntegrationTest,42,42,0,0,0,52.158
+454dac80,service-notification,io.devflow.split.ChatWebhookRoutesIntegrationTest,19,19,0,0,0,12.287
+454dac80,service-notification,io.devflow.split.InboxRealtimeIntegrationTest,7,7,0,0,0,2.812
+454dac80,service-notification,io.devflow.split.NotificationEmailSplitIntegrationTest,38,38,0,0,0,39.7
+454dac80,service-notification,io.devflow.split.NotificationOwnerReadContractTest,6,6,0,0,0,1.564
+454dac80,service-notification,io.devflow.split.NotificationSplitHttpIntegrationTest,28,28,0,0,0,22.228
+454dac80,service-notification,io.devflow.split.notification.BoardToNotificationOutboxIntegrationTest,1,1,0,0,0,2.208
+454dac80,service-notification,io.devflow.split.notification.CiSummaryInboxIntegrationTest,4,4,0,0,0,41.222
+454dac80,service-notification,io.devflow.split.notification.NotificationCommentAndWatcherIntegrationTest,19,19,0,0,0,2.508
+454dac80,service-notification,io.devflow.split.notification.NotificationGitCiConsumerIntegrationTest,1,1,0,0,0,8.19
+454dac80,service-notification,io.devflow.split.notification.NotificationOfflinePreferencesCommandTest,1,1,0,0,0,3.517
+454dac80,service-notification,io.devflow.split.notification.NotificationOfflineReplayIntegrationTest,1,1,0,0,0,2.033
+454dac80,service-notification,io.devflow.split.notification.NotificationRecipientLookupIntegrationTest,1,1,0,0,0,8.35
+454dac80,service-notification,io.devflow.split.notification.NotificationUnsupportedEventIntegrationTest,1,1,0,0,0,8.592
+f5c2b5b5,service-board,io.devflow.split.BoardAutomationSplitIntegrationTest,1,1,0,0,0,2.584
+f5c2b5b5,service-board,io.devflow.split.board.BoardGitEventConsumerIntegrationTest,1,1,0,0,0,10.1
+f5c2b5b5,service-board,io.devflow.split.board.BoardGitEventHintsTest,8,8,0,0,0,0.925

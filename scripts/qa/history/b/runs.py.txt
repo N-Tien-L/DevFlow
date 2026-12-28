@@ -1,0 +1,6 @@
+exec(open('checkpat.py').read().split('for path')[0])
+def gh(path):
+ return json.load(urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/OWNER/QA-SANDBOX/actions/'+path,headers={'Authorization':'Bearer '+t})))
+r=gh('runs')['workflow_runs'][0]
+print(r['id'],r['status'],r['conclusion'],r['run_attempt'])
+print([(j['conclusion'],len(j['steps'])) for j in gh('runs/'+str(r['id'])+'/jobs')['jobs']])

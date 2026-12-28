@@ -1,0 +1,15 @@
+--- a/backend/service-board/src/test/java/io/devflow/split/BoardAutomationSplitIntegrationTest.java
++++ b/backend/service-board/src/test/java/io/devflow/split/BoardAutomationSplitIntegrationTest.java
+@@ -677,2 +677,3 @@
+         long started = System.nanoTime();
++        try {
+         var result = json(call("POST", board.bulk(), member, Map.of("action", "MOVE",
+@@ -682,2 +683,8 @@
+         assertThat(executions(board)).hasSize(100).allSatisfy(run -> assertThat(run).startsWith("SUCCEEDED"));
++        } finally {
++            Thread.sleep(3500);
++            System.out.println("P0_POST_STATE moved="+jdbc.queryForObject("SELECT count(*) FROM tasks WHERE column_id=?",Integer.class,board.review())+
++                  " todo="+jdbc.queryForObject("SELECT count(*) FROM tasks WHERE column_id=?",Integer.class,board.todo())+
++                  " executions="+executions(board).size());
++        }
+     }

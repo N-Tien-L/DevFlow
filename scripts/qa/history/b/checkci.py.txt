@@ -1,0 +1,6 @@
+from api import *
+a=sql('select summary_markdown from ai_ci_summaries','ai')
+b=sql("select content from notifications where type='ci.task_failed'",'notification')
+print('exact',a==b,len(a),len(b),'expected evidence',[(x,x in a)for x in ['42','41','DemoTest','AssertionFailedError']])
+print(sql('select status,last_outcome,attempts from chat_webhook_deliveries','notification'))
+print(sql('select provider_run_id,run_attempt,state from split_ai_ci_summary_jobs','ai'))
