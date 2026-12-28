@@ -75,6 +75,7 @@ scripts/split/demo.sh stop    # keeps all data
 - The recovery commands below check the stack without `--web` and refuse this overlay in `COMPOSE_FILE`. Leave
   `COMPOSE_FILE` unset: a backup then covers the five databases and starts the same containers again. After a restore
   into a new project, `up` with the overlays adds the web UI. Attachments and the inbox are in neither.
+  Only a [public host](#public-host) backs up attachments.
 
 ### Actions this stack does not offer
 
@@ -110,6 +111,28 @@ version does not know the event: it quarantines it or leaves it in the queue.
 2. The queues `devflow.split.q.gitci` and `devflow.split.q.ai` are empty, unacknowledged messages included
    (`docker compose -f compose.split.yml exec -T rabbitmq rabbitmqctl -q list_queues name messages`).
 3. The query above returns no row in either database.
+
+## Public host
+
+`scripts/split/hosted.sh` runs the stack with a real domain, or behind a Cloudflare Tunnel. The steps are in
+[docs/DEPLOY_SPLIT.md](../../docs/DEPLOY_SPLIT.md). What differs from the demo:
+
+- `compose.split.hosted.yml` publishes port 443 and nothing else, puts attachments on their own host name with TLS, leaves the
+  inbox out, restarts services after a crash or a reboot, and runs `devflow-split-<service>:<commit>` images that were built or loaded
+  before. `hosted.sh` compares their IDs with the ones it recorded.
+- `verify_stack.py --hosted` refuses every demo part on a name outside `.localhost`: published Turnstile keys (site key and secret),
+  Mailpit, a stack without SMTP, the mail domain check turned off, made-up CI summaries, plain HTTP for files, and a certificate that
+  the trust store of the machine does not accept. For a `.test` name, which never exists in public DNS, `DEVFLOW_REHEARSAL_CA`
+  may name another authority. Behind the tunnel the port is on loopback, and only then a local certificate and the visitor address
+  from `CF-Connecting-IP` are accepted.
+- `hosted_env.py` checks the settings file and the secret files, and names problems without their values.
+- A backup also stops web and storage and contains the attachments. It reports confirmed attachments without a file.
+  `restore` compares names, sizes and contents with the set before any service starts.
+- `upgrade` starts consumers of a new event before its producer: Auth, Notification, GitCI, AI, Board, gateway, web. `rollback` starts
+  the older gateway first, waits until no event is unsent, queued, parked or quarantined, then starts Board before the others.
+- After a rollback the databases keep the migrations of the newer release. Flyway ignores versions above its own, so the older services
+  start. On a public host `recovery.py` lists such migrations and accepts them in a backup and a restore. It still refuses a missing, changed,
+  failed or older unknown one, and the demo stack accepts none.
 
 ## Metrics
 
@@ -349,8 +372,7 @@ depths, encrypts and authenticates the set, then restarts what it stopped. The
 set excludes stack secrets, signing keys, Redis and broker messages. Keep
 `gitci_key` in separate escrow: restore refuses a different one. Escrow
 `auth_mfa_keys` too. Restore does not compare it, and without the same keys users
-with MFA cannot sign in. There is no
-object store. Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
+with MFA cannot sign in. Attachments are in the set only on a [public host](#public-host). Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
 the set directory. No off-host copy has been verified.
 
 Backup also refuses a GitCI container that started with another `gitci_key`.

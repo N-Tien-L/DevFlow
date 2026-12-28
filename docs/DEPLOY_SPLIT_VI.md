@@ -1,0 +1,219 @@
+# Đưa hệ năm dịch vụ lên mạng
+
+[English](DEPLOY_SPLIT.md)
+
+Chọn một trong hai cách và làm lần lượt từ trên xuống.
+
+| Cách | Dùng khi | Cần có |
+|---|---|---|
+| **A. Máy chủ** (mục 1 đến 9) | Cần một địa chỉ thật, chạy lâu dài | VPS 4 vCPU, RAM 8 GiB, ổ đĩa 100 GB, x86-64, Linux |
+| **B. Tunnel** (mục 1, 2 và 10) | Thử với điện thoại trong vài giờ | Máy tính của bạn và Cloudflare |
+
+`scripts/split/hosted.sh` làm mọi việc. Script từ chối khởi động nếu còn giá trị dùng cho demo, thiếu giá trị, hoặc chứng chỉ
+không được điện thoại tin cậy, và nói rõ mục nào sai. Chạy không kèm lệnh để xem danh sách lệnh.
+Mọi thứ riêng tư nằm trong `~/.local/state/devflow-hosted` (dưới đây gọi là *state*), không bao giờ nằm trong repo.
+
+## 1. Chuẩn bị
+
+- [ ] **Tên miền** có DNS ở Cloudflare. Hai tên: `app.` cho ứng dụng và API, `files.` cho tệp đính kèm.
+- [ ] **Turnstile**: Cloudflare, Turnstile, *Add widget*, host name `app.<tên miền>`. Giữ lại site key và secret key.
+- [ ] Tài khoản **SMTP**, ví dụ Brevo. Xác minh địa chỉ gửi, đặt SPF và DKIM cho tên miền. Một số nhà cung cấp chỉ nhận
+      IP đã khai báo: hãy cho phép địa chỉ của máy chủ.
+- [ ] **GitHub OAuth app** (tùy chọn): callback `https://app.<tên miền>/api/v1/auth/oauth/github/callback`.
+- [ ] **Khóa AI** (tùy chọn): Gemini hoặc OpenAI, có đặt giới hạn chi tiêu.
+- [ ] **GitHub App** (tùy chọn, để xem reviewer và check): [README](../scripts/split/README.md#pull-request-details-from-github).
+      Làm sau lần triển khai đầu, vì cần ID của repo đã kết nối.
+
+Riêng cách A:
+
+- [ ] **Máy chủ** có Docker Engine 28 trở lên, Compose 2.30 trở lên, git, Python 3, OpenSSL 3.2 trở lên, curl và jq. Dùng một user
+      thuộc nhóm `docker`. SSH chỉ cho phép bằng khóa. Tường lửa của nhà cung cấp chỉ mở cổng 22 và 443.
+      Cổng do Docker mở không đi qua `ufw`.
+- [ ] **DNS**: bản ghi A cho `app` và `files` trỏ về máy chủ, chế độ *DNS only* (đám mây xám). Không tạo bản ghi AAAA.
+
+## 2. Cấu hình
+
+Trên máy sẽ chạy hệ thống:
+
+```sh
+git clone https://github.com/N-Tien-L/DevFlow.git && cd DevFlow
+git checkout --detach <commit>            # một bản phát hành là đúng một commit, không có thay đổi cục bộ
+scripts/split/hosted.sh init
+nano ~/.local/state/devflow-hosted/hosted.env
+```
+
+- [ ] Điền `hosted.env`. Mỗi mục ghi rõ dùng để làm gì, lấy ở đâu và thiếu thì hỏng gì
+      ([mẫu](../deploy/split/hosted.env.example)).
+- [ ] Điền các tệp trống trong *state*`/secrets`: `auth_turnstile`, `smtp_password` và, nếu dùng, `auth_github_client` và
+      `ai_provider_key`. Các tệp này chỉ đọc: chạy `chmod u+w` trước, `chmod 0444` sau.
+- [ ] **Sao chép *state*`/secrets` và *state*`/backup_key` sang một nơi an toàn khác.** Bản sao lưu không chứa chúng, và thiếu
+      chúng thì không đọc được bản sao lưu nào.
+
+## 3. Chứng chỉ (chỉ máy chủ)
+
+Cổng 80 luôn đóng, nên phải chứng minh tên miền qua DNS. Ví dụ với [acme.sh](https://github.com/acmesh-official/acme.sh), chạy bằng
+chính user đó và một token Cloudflare chỉ được sửa DNS của tên miền này:
+
+```sh
+export CF_Token=... CF_Zone_ID=...
+acme.sh --issue --server letsencrypt --dns dns_cf -d app.<tên miền> -d files.<tên miền>
+mkdir -p -m 700 ~/cert
+acme.sh --install-cert --ecc -d app.<tên miền> --fullchain-file ~/cert/chain.pem --key-file ~/cert/key.pem \
+  --reloadcmd "cd ~/DevFlow && scripts/split/hosted.sh certificate ~/cert/chain.pem ~/cert/key.pem"
+```
+
+- [ ] Lệnh cuối trả về `Certificate installed`. acme.sh tự chạy lại lệnh này sau mỗi lần gia hạn.
+
+## 4. Triển khai lần đầu
+
+Build trên máy tính của bạn để máy chủ không tốn bộ nhớ. Máy tính cần đúng commit đó, không cần mật khẩu hay khóa nào. Site key
+là giá trị công khai. Cũng có thể chạy `build` trên máy chủ khi chưa có gì khác chạy ở đó.
+
+```sh
+scripts/split/hosted.sh build <site key>               # máy tính của bạn
+scripts/split/hosted.sh save ~/devflow-images.tar.gz   # in ra mã kiểm tra
+scp ~/devflow-images.tar.gz <máy chủ>:
+scripts/split/hosted.sh load ~/devflow-images.tar.gz <mã kiểm tra>   # máy chủ, trong ~/DevFlow
+scripts/split/hosted.sh check
+scripts/split/hosted.sh up
+```
+
+- [ ] `up` kết thúc bằng `Release ... runs at https://app.<tên miền>`.
+- [ ] `scripts/split/hosted.sh status` cho thấy mọi container đều healthy, và chỉ `0.0.0.0:443` là công khai.
+- [ ] Từ một mạng khác, `nc -zv <máy chủ>` tới các cổng 5432, 8080, 9000, 9090 và 3001 đều thất bại.
+- [ ] Chạy `scripts/split/hosted.sh backup first` và chép *state*`/backups/first` sang máy khác.
+
+## 5. Tài khoản đầu tiên
+
+- [ ] Mở `https://app.<tên miền>/register`, đăng ký, mở liên kết trong email và tạo workspace. Không có tài khoản quản trị: ai tạo
+      workspace thì sở hữu workspace đó. Bất kỳ ai cũng đăng ký được.
+- [ ] Đính kèm một tệp vào thẻ rồi mở lại.
+- [ ] Kết nối một repo trong cài đặt workspace, chép địa chỉ webhook và secret sang GitHub, đợi ping màu xanh.
+- [ ] Mở ứng dụng trên điện thoại bằng dữ liệu di động, rồi chạy `scripts/split/hosted.sh watch 1`. Không được có cảnh báo
+      `every address is private`.
+- [ ] Kiểm tra chỉ đọc. Lấy `accessToken` trong trình duyệt (công cụ nhà phát triển, *Session storage*, `devflow.session.v1`). Token
+      sống 15 phút. Phép kiểm tra chỉ đọc, và báo lỗi nếu có câu trả lời nào đặt cookie:
+
+```sh
+(umask 077; cat > /tmp/token)     # dán, Enter, Ctrl-D
+SMOKE_ACCESS_TOKEN_FILE=/tmp/token scripts/split/hosted.sh probe; rm /tmp/token
+```
+
+## 6. Ứng dụng di động
+
+| Cài đặt | Giá trị |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | `https://app.<tên miền>`, không có dấu gạch chéo ở cuối. Realtime dùng `wss://` và `/ws` trên cùng host |
+| Đăng nhập GitHub | Dùng chung OAuth app. Ứng dụng quay lại qua `devflow://oauth/github/callback`, nên cần bản build development hoặc release: Expo Go không mở được |
+| Kiểm tra bot | Chỉ đặt `DEVFLOW_MOBILE_TURNSTILE_HOSTNAME` nếu ứng dụng hiện phép kiểm tra trên trang của host khác. Khi đó thêm host ấy vào widget |
+| Thông báo đẩy | `NOTIFICATION_PUSH_ENABLED=true`, và bản build có thông tin xác thực push |
+
+- [ ] Trên điện thoại: đăng nhập, mở bảng, di chuyển một thẻ trên web và thấy thẻ di chuyển, mở hộp thư.
+
+Sau khi sửa `hosted.env`, chạy lại `scripts/split/hosted.sh up`. Đổi site key của Turnstile thì phải `build` lại.
+
+## 7. Nâng cấp và quay lại
+
+```sh
+git fetch origin
+scripts/split/hosted.sh load <tệp> <mã kiểm tra>   # image của commit mới, như mục 4
+scripts/split/hosted.sh upgrade <commit mới>
+scripts/split/hosted.sh probe                      # với token mới, như mục 5
+scripts/split/hosted.sh watch 30
+```
+
+`upgrade` đóng ứng dụng, ghi bản sao lưu `before-<commit>-<thời gian>`, chuyển sang commit mới, chạy migration và khởi động lần lượt
+từng dịch vụ.
+
+**Dừng và quay lại** khi `upgrade` hoặc `watch` thất bại, không đăng nhập được, có người thấy dữ liệu của workspace khác, mất sự kiện,
+hoặc realtime không hoạt động. Để đóng ứng dụng ngay: `scripts/split/hosted.sh down`. Lệnh này giữ mọi dữ liệu.
+
+```sh
+scripts/split/hosted.sh rollback <commit cũ>
+```
+
+`rollback` giữ nguyên dữ liệu. Script đóng các route chỉ có ở bản mới, đợi đến khi không còn sự kiện nào mà bản cũ không hiểu, rồi khởi
+động bản cũ. Nếu bị từ chối, làm theo [hướng dẫn phát lại](../scripts/split/README.md#replaying-a-quarantined-event) rồi chạy lại.
+
+### Khi nâng cấp thất bại
+
+1. `scripts/split/hosted.sh rollback <commit cũ>`.
+2. Nếu vẫn thất bại, khôi phục bản sao lưu trước khi nâng cấp (mục 8). Những gì ghi sau thời điểm đó sẽ mất.
+
+## 8. Sao lưu và khôi phục
+
+`scripts/split/hosted.sh backup` đóng ứng dụng khoảng một phút, rồi ghi các cơ sở dữ liệu và tệp đính kèm, đã mã hóa, vào *state*`/backups`.
+
+- [ ] Chạy mỗi đêm, ví dụ bằng cron, và đặt `SPLIT_BACKUP_OFFHOST_HOOK` là script chép bản sao lưu sang máy khác. Tự xóa các bản cũ.
+
+Để khôi phục, trên máy chủ cũ hoặc máy chủ mới có bản sao *state* của bạn:
+
+```sh
+git checkout --detach <commit của bản sao lưu>   # bản sao lưu trước nâng cấp thuộc commit CŨ
+scripts/split/hosted.sh down                     # nếu còn gì đang chạy
+# Giữ lại volume hỏng: đặt COMPOSE_PROJECT_NAME khác trong hosted.env, ví dụ devflow-hosted-2
+scripts/split/hosted.sh restore <tên>
+```
+
+Không dịch vụ nào chạy cho đến khi số dòng, tệp và quyền khớp với bản sao lưu. Các sự kiện đang chờ được gửi lại từ cơ sở dữ liệu. Hãy đăng nhập
+và mở một thẻ có tệp. Sau đó mới trỏ DNS về máy chủ, nếu là máy mới.
+
+## 9. Cần theo dõi
+
+- `scripts/split/hosted.sh watch 30` dừng với lỗi khi một dịch vụ hỏng quá 2 phút, quá 1 % câu trả lời là 5xx trong 5 phút, hoặc p95 trên 1 giây
+  suốt 10 phút.
+- `scripts/split/hosted.sh status`: bộ nhớ gần giới hạn, đầy ổ đĩa, ngày hết hạn chứng chỉ.
+- Biểu đồ: `ssh -L 3001:127.0.0.1:3001 <máy chủ>`, rồi `http://127.0.0.1:3001`, user `admin`, mật khẩu trong
+  *state*`/secrets/grafana_admin_password`. Chú ý các sự kiện bị cách ly (quarantined). Không có cảnh báo tự động.
+- Trang sử dụng của nhà cung cấp AI và SMTP.
+
+## 10. Thử qua Cloudflare Tunnel
+
+Hệ thống chỉ lắng nghe trên loopback, còn `cloudflared` chuyển lưu lượng. Dùng tunnel **có tên** trong tài khoản của bạn. Địa chỉ nhanh
+`trycloudflare.com` đổi mỗi lần chạy và chỉ có một tên, nên đăng nhập, GitHub và tệp đính kèm sẽ hỏng.
+
+**Phần công khai**: toàn bộ ứng dụng cho bất kỳ ai biết địa chỉ, kể cả đăng ký, và tệp qua liên kết có chữ ký. Grafana, Prometheus, cơ sở dữ liệu
+và các cổng khác của bạn thì không. Cloudflare đọc được lưu lượng, vì TLS kết thúc ở đó.
+
+- [ ] Làm mục 2 với `DEVFLOW_TUNNEL=true` và `DEVFLOW_EDGE_PORT=8443`. Không cần chứng chỉ, không tự tạo bản ghi DNS.
+- [ ] `scripts/split/hosted.sh build <site key>` rồi `scripts/split/hosted.sh up`.
+- [ ] Tạo tunnel:
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create devflow
+cloudflared tunnel route dns devflow app.<tên miền>
+cloudflared tunnel route dns devflow files.<tên miền>
+```
+
+- [ ] Viết `~/.cloudflared/config.yml`:
+
+```yaml
+tunnel: devflow
+credentials-file: /home/<bạn>/.cloudflared/<id tunnel>.json
+ingress:
+  - hostname: app.<tên miền>
+    service: https://127.0.0.1:8443
+    originRequest: {originServerName: app.<tên miền>, caPool: /home/<bạn>/.local/state/devflow-hosted/secrets/tls_fullchain}
+  - hostname: files.<tên miền>
+    service: https://127.0.0.1:8443
+    originRequest: {originServerName: files.<tên miền>, caPool: /home/<bạn>/.local/state/devflow-hosted/secrets/tls_fullchain}
+  - service: http_status:404
+```
+
+- [ ] `cloudflared tunnel run devflow`. Từ lúc này ứng dụng là công khai. Làm tiếp mục 5 và 6.
+
+**Giới hạn**: trong Cloudflare, *Security*, *WAF*, chặn mọi request tới hai tên này không đến từ quốc gia của bạn hoặc từ địa chỉ điện thoại của bạn.
+Webhook của GitHub khi đó cần ngoại lệ cho `/api/v1/gitci/webhook/github`. Đừng đặt Cloudflare Access phía trước: ứng dụng di động không qua được trang
+đăng nhập của nó.
+
+**Dừng**: Ctrl-C trong `cloudflared`, rồi `cloudflared tunnel delete devflow`, xóa hai bản ghi DNS, và chạy `scripts/split/hosted.sh down`.
+
+## 11. Giới hạn
+
+- `rollback` đã được diễn tập từ phiên bản có chức năng xóa thẻ và board về phiên bản ngay trước đó. Cơ sở dữ liệu giữ các migration
+  mới hơn, và những gì đã xóa vẫn mất. Trước một lần nâng cấp sau này, hãy kiểm tra rằng migration của nó chỉ thêm mới. Nếu có migration
+  xóa hoặc sửa thứ mà bản cũ đang dùng, chỉ khôi phục (mục 8) mới đưa được bản cũ trở lại.
+- Ứng dụng đóng khi nâng cấp, sao lưu và khôi phục. Chỉ có một máy chủ, không có dự phòng.
+- Sau đám mây cam của Cloudflare, mọi khách dùng chung giới hạn theo địa chỉ. Hãy dùng *DNS only* hoặc cách B.
+- Xem thêm [các giới hạn còn lại của hệ split](SPLIT_STACK_LIMITATIONS.md).

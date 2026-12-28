@@ -92,7 +92,8 @@ Not measured: a longer stop, two services at once, and object storage.
 
 ## 5. Operations
 
-- Attachments live in one bucket that is not part of the backup. All attachment routes answer 503 while storage is down.
+- Attachments live in one bucket. Only the backup of a public host (`scripts/split/hosted.sh`) contains it, the one of the demo
+  does not. All attachment routes answer 503 while storage is down.
 - A download link stays valid for up to 300 s after the reader loses access.
 - After a webhook secret is rotated, the old one stays valid for 24 hours. The key that encrypts the secrets cannot be
   rotated.
@@ -101,8 +102,9 @@ Not measured: a longer stop, two services at once, and object storage.
 - GitCI and AI keep the ID of every deleted task without a time limit, because an operator can replay an old event.
 - No open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody who has seen one signed URL
   write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
-  storage port is bound to this host only.
+  storage port is bound to this host only. On a public host the files have their own name on port 443, behind the same rules.
 - Prometheus and Grafana run only with `DEVFLOW_METRICS=true`, keep 24 hours or 256 MB, and have no alert rules.
   No meter counts busy-database answers. None shows how many events of Board or AI wait for the broker, or for how long.
   GitCI has both for Git events and CI failures, but not for its queue of failed CI tasks (`split_ci_task_failed_intents`).
-- The stack was tested on one machine. There is no staging deployment and no test with the mobile app yet.
+- The stack was tested on one machine. There is no staging deployment and no test with the mobile app yet. The steps for a public
+  host are in `docs/DEPLOY_SPLIT.md`. They were rehearsed with a local certificate, not on a server or through a real tunnel.

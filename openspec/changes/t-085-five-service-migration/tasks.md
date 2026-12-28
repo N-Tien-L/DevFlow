@@ -90,7 +90,7 @@ authorization, durability, restore and five service/database boundaries througho
 
 ## 11. D10–D11 — Candidate and conditional promotion
 
-- [ ] 11.1 Fail postdeploy tests on login, refresh, mutation or unlisted requests. Convert `scripts/smoke/postdeploy-check.sh` to preissued credentials and GET-only probes. Verify no session changes. Keep writable smoke on isolated staging only.
+- [x] 11.1 Fail postdeploy tests on login, refresh, mutation or unlisted requests. Convert `scripts/smoke/postdeploy-check.sh` to preissued credentials and GET-only probes. Verify no session changes. Keep writable smoke on isolated staging only. Evidence 29 December: `scripts/smoke/test_postdeploy.py`, and `postdeploy-check.sh --split` against a local hosted stack, 17 passed and 0 failed, with identical rows in the six session, token and OAuth tables before and after. The writable smoke is limited to staging by `docs/SMOKE_TEST_PLAN.md`, not by the script.
 - [ ] 11.2 D10 run §13.1–13.3 before promotion. Freeze candidate digests, configuration, tested route matrix, known defects, deferrals and rollback target. Block unresolved critical defects and require owner release approval.
 - [ ] 11.3 D11 rehearse rollback including first release without a previous image. Promote restricted access only after all gates pass. Verify read-only probes and a 30-minute watch, applying stop thresholds. Preserve evidence or record no-go.
 

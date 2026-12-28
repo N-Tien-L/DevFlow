@@ -278,6 +278,9 @@ sẵn qua `SMOKE_ACCESS_TOKEN` (hoặc `SMOKE_ACCESS_TOKEN_FILE`, quyền 600).
 `SMOKE_LOGIN_EMAIL`/`SMOKE_LOGIN_PASSWORD` cũ bị từ chối có chủ đích. Smoke có ghi
 chỉ chạy trên staging cách ly (`scripts/smoke/smoke-test.sh`).
 
+Với hệ năm dịch vụ, dùng `scripts/split/hosted.sh probe`, lệnh này thêm `--split`: các route health của module khi đó phải trả 404
+(xem [DEPLOY_SPLIT_VI.md](DEPLOY_SPLIT_VI.md)).
+
 ---
 
 ## 6. Chạy script tự động
