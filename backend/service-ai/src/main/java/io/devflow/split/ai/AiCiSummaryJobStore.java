@@ -128,7 +128,8 @@ final class AiCiSummaryJobStore {
 
     /**
      * Applies and audits an operator's decision about one uncertain job. A new attempt gets a new key, so a decision
-     * cannot be used twice. Returns false when the job is not uncertain.
+     * cannot be used twice. A refusal is audited also when there is no such job. Returns false when an allowed decision
+     * finds no uncertain job.
      */
     boolean resolve(UUID attempt, String outcome, ReplayAuthorization auth) throws SQLException {
         Instant now = auth.requestedAt();
@@ -144,7 +145,7 @@ final class AiCiSummaryJobStore {
                         if (rows.next()) job = job(rows);
                     }
                 }
-                if (job == null) {
+                if (job == null && !outcome.endsWith("DENIED_403")) {
                     conn.rollback();
                     return false;
                 }
@@ -161,7 +162,7 @@ final class AiCiSummaryJobStore {
                         INSERT INTO split_transport_replay_audit
                             (consumer, event_id, operator_id, reason, correlation_id, outcome, requested_at)
                         VALUES ('ai', ?, ?, ?, ?, ?, ?)
-                        """, job.signal().causeId(), auth.operatorId(), auth.reason(), auth.correlationId(), outcome,
+                        """, job == null ? attempt : job.signal().causeId(), auth.operatorId(), auth.reason(), auth.correlationId(), outcome,
                         Timestamp.from(now));
                 conn.commit();
                 return true;
