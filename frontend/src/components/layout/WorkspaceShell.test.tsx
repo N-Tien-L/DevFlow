@@ -218,6 +218,7 @@ describe('WorkspaceShell', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (root) {
       act(() => root?.unmount());
       root = null;
@@ -258,6 +259,19 @@ describe('WorkspaceShell', () => {
 
     // Account link remains intact in the footer.
     expect(linkByHref(container as HTMLElement, '/account')).not.toBeNull();
+  });
+
+  it('hides the audit log in the split stack, which keeps its route closed', async () => {
+    vi.stubEnv('VITE_SPLIT_STACK', 'true');
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+    await renderShell(`/workspaces/${WS_1}/settings`, { locale: 'en' });
+    for (const nav of [railNav(), drawerNav()]) {
+      expect(linkByHref(nav, `/workspaces/${WS_1}/settings`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/audit-logs`)).toBeNull();
+    }
   });
 
   it('hides manager-only links for MEMBER while retaining boards, members, and repositories', async () => {

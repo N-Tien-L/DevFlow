@@ -399,6 +399,7 @@ export const messagesEn = {
   'repository.rotate': "Rotate secret",
   'workspaceSettings.title': 'Workspace settings',
   'workspaceSettings.description': 'Rename the workspace, choose a default board, and manage the danger zone.',
+  'workspaceSettings.descriptionNoDeletion': 'Rename the workspace and choose a default board.',
   'workspaceSettings.back': 'Back to workspaces',
   'workspaceSettings.loading': 'Loading workspace settings…',
   'workspaceSettings.forbiddenTitle': 'Access denied',

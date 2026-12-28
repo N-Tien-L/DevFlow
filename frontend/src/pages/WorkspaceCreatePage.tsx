@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { isFeatureAvailable } from '../config/features';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { createWorkspace } from '../api/boardApi';
@@ -51,7 +52,10 @@ export default function WorkspaceCreatePage() {
         setServerError(validateWorkspaceName(name) ?? 'Tên workspace cần có ký tự hiển thị (không chỉ gồm thẻ HTML hay khoảng trắng).');
         inputRef.current?.focus();
       } else if (code === 'WORKSPACE_LIMIT_REACHED') {
-        setFailure({ message: 'Bạn đã đạt giới hạn số workspace có thể tạo. Hãy dùng một workspace hiện có hoặc xóa bớt workspace không dùng.' });
+        setFailure({
+          message: `Bạn đã đạt giới hạn số workspace có thể tạo. Hãy dùng một workspace hiện có hoặc ${
+            isFeatureAvailable('workspaceDeletion') ? 'xóa bớt workspace không dùng' : 'chuyển quyền chủ sở hữu một workspace cho người khác'}.`,
+        });
       } else if (code === AuthErrorCode.RateLimitExceeded) {
         wait.start(retryAfterSeconds(reason) ?? 60);
         setFailure({ message: authErrorMessage(reason) });

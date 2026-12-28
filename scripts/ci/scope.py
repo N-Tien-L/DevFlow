@@ -11,6 +11,8 @@ def jobs(path):
     name = PurePosixPath(path)
     if path.startswith("openspec/"):
         return {"spec"}
+    if path in {"frontend/Dockerfile.split", "frontend/src/config/features.ts"}:
+        return APP  # The split job compares both with the route matrix.
     if path.startswith("frontend/"):
         if path.startswith("frontend/src/api/") and ".test." not in name.name:
             return APP

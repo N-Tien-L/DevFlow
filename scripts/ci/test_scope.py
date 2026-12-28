@@ -15,6 +15,7 @@ class ScopeTests(unittest.TestCase):
             "frontend/src/style.css": {"frontend"},
             "frontend/src/api/auth.test.ts": {"frontend"},
             "frontend/src/api/auth.ts": APP,
+            "frontend/src/config/features.ts": APP, "frontend/Dockerfile.split": APP,
             "backend/auth-impl/src/main/java/LoginController.java": APP,
             "backend/auth-api/src/main/java/example/api/User.java": APP,
             "backend/auth-impl/src/main/java/LoginService.java": {"backend"},
