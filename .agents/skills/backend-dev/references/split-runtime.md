@@ -227,6 +227,16 @@ The relay marks an event `FAILED` when one destination is `QUARANTINED`. A reque
 the event and only those deliveries, in one transaction. Consumers wait for a missing
 sequence number, so later events of the same task arrive after the requeue.
 
+## Deadline-risk alerts
+
+`AiRiskJobs` registers the two timers of AI: the monolith's `DeadlineRiskScanJob` and `RiskDataPurgeJob`. They work on
+the `RiskData` interfaces. `AiRiskStore` implements these with plain JDBC and stores a flag and its event in one
+transaction. No AI provider is involved. `due-tasks` in Board is the only read that returns rows of all workspaces, so
+do not add a field to it. The scan asks Auth once per workspace and run whether the workspace exists.
+
+Notification checks `task-deadline` before it resolves recipients or chat webhooks. To see an alert without waiting for
+the full hour, start the stack with `AI_RISK_SCAN_CRON='*/30 * * * * *'`.
+
 ## Chat webhooks
 
 `ChatWebhookOwnerConfiguration` lists the beans. One setting turns the feature on: the key

@@ -117,7 +117,7 @@ already Required.
 | `task.commented`, `task.watcher_subscribed` | Board sends IDs only. Notification reads the excerpt from Board | Done in W2B.1 |
 | `git.task_activity_changed` | No producer | W1.3, as a relay hint |
 | `ci.failure_recorded` | Replaced by a local recovery loop | Done, reads in W5.2 |
-| `risk.deadline_flagged` | Blocked | W5.6 |
+| `risk.deadline_flagged` | AI sends it, Notification alerts | Done in W5.6 |
 | `task.references_removed`, `workspace.erasure_requested`, `workspace.deleted`, `user.account_deleted` | Deferred | W6 |
 
 Auth also has five local email events: verification, existing account, password reset, password
@@ -136,7 +136,7 @@ changed and invitation. The first four are in W3.1, the last in W3.2.
 | | | Account cleanup | W6 |
 | GitCI (9) | Two outbox polls, log fetch and clustering run as split workers | Webhook receipts, delivery attempts | W5.1 |
 | | | Outbox cleanup, failure retention, cluster purge | W5.2 |
-| AI (2) | None | Risk scan, risk data purge | W5.6 |
+| AI (2) | Risk scan, risk data purge | None | Done in W5.6 |
 | Notification (8) | Device cleanup, email dispatch, digests, email retention, orphan removal, inbox purge | None | Done in W5.3 |
 | | | Chat webhook delivery and retention | W5.4 |
 

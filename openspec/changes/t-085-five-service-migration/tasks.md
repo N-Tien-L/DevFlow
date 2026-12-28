@@ -139,7 +139,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
   - [x] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
   - [ ] 14.7.5 W5.5: MCP over SSE. Stretch.
-  - [ ] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
+  - [x] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
 - [ ] 14.8 W6, deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
   - [ ] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
   - [ ] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
