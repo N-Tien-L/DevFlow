@@ -51,11 +51,11 @@ export function Breadcrumbs({ workspace, boardName }: { workspace: WorkspaceSumm
       <ol className="flex min-w-0 items-center gap-1.5 text-xs sm:gap-2 sm:text-sm">
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
-          // Phones show the last two levels.
+          // Up to small desktops only the last two levels fit beside the search.
           const early = index < crumbs.length - 2;
           return (
-            <li key={index} className={clsx('min-w-0 items-center gap-1.5 sm:gap-2', early ? 'hidden sm:flex' : 'flex', !last && 'max-w-[45%]')}>
-              {index > 0 && <ChevronRightIcon className={clsx('size-3 shrink-0 text-[var(--df-ink-muted)]', index === crumbs.length - 2 && 'max-sm:hidden')} />}
+            <li key={index} className={clsx('min-w-0 items-center gap-1.5 sm:gap-2', early ? 'hidden xl:flex' : 'flex', !last && 'max-w-[45%]')}>
+              {index > 0 && <ChevronRightIcon className={clsx('size-3 shrink-0 text-[var(--df-ink-muted)]', index === crumbs.length - 2 && 'max-xl:hidden')} />}
               {crumb.to && !last
                 ? <Link to={crumb.to} className="truncate rounded-sm py-1 font-semibold text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]">{crumb.label}</Link>
                 : <span aria-current={last ? 'page' : undefined} className={clsx('truncate', last ? 'font-extrabold' : 'font-semibold text-[var(--df-ink-muted)]')}>{crumb.label}</span>}

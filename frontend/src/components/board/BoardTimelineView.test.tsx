@@ -199,6 +199,15 @@ describe('BoardTimelineView', () => {
     });
     expect(props.onOpenTask).toHaveBeenCalledWith(TASK_1, bar1);
 
+    // The task list jumps to a bar without opening it.
+    const jump = container?.querySelector<HTMLSelectElement>('[data-testid="timeline-jump"]') as HTMLSelectElement;
+    await act(async () => {
+      jump.value = TASK_2;
+      jump.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(document.activeElement).toBe(bar2);
+    expect(props.onOpenTask).toHaveBeenCalledTimes(1);
+
     // Switching zoom to Week and stepping next period triggers new bounded schedule fetches.
     const beforeCount = requestedPaths.length;
     await act(async () => {

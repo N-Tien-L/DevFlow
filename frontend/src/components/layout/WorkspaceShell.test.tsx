@@ -694,7 +694,7 @@ describe('WorkspaceShell', () => {
     await flush();
     expect(triggers()).toEqual([expect.stringContaining('Alpha Team'), expect.stringContaining('Sprint 5')]);
     expect(Array.from(container?.querySelectorAll('nav[aria-label="Breadcrumb"] li') ?? []).map((item) => item.textContent))
-      .toEqual(['Alpha Team', 'Sprint 5', 'Backlog & Sprint']);
+      .toEqual(['Alpha Team', 'Sprint 5', 'Backlog & Sprints']);
 
     await render(
       <BoardTopBar

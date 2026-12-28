@@ -332,8 +332,21 @@ describe('BoardListView', () => {
     act(() => openDetail.click());
     expect(onOpen).toHaveBeenCalledWith(t2.id, openDetail);
 
+    // Without the preview the status is a column instead of a group row, and a title opens the detail.
+    const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="list-preview-toggle"]');
+    expect(container?.querySelector('tbody th[scope="row"]')).not.toBeNull();
+    act(() => toggle?.click());
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(container?.querySelector('aside')).toBeNull();
+    expect(container?.querySelector('tbody th[scope="row"]')).toBeNull();
+    act(() => secondTitle?.click());
+    expect(onOpen).toHaveBeenLastCalledWith(t2.id, secondTitle);
+    act(() => toggle?.click());
+    expect(container?.querySelector('aside h2')?.textContent).toBe(t2.title);
+
     act(() => { media.matches = false; media.dispatchEvent(new Event('change')); });
     expect(container?.querySelector('aside')).toBeNull();
+    expect(container?.querySelector('[data-testid="list-preview-toggle"]')).toBeNull();
     act(() => secondTitle?.click());
     expect(onOpen).toHaveBeenLastCalledWith(t2.id, secondTitle);
   });

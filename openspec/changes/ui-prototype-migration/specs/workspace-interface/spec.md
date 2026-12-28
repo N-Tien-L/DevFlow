@@ -5,7 +5,8 @@ Signed-in pages SHALL share one sidebar and one sticky header that provides the 
 
 #### Scenario: Board uses the shared header
 - **WHEN** a signed-in user opens a board
-- **THEN** the workspace and board pickers and the synchronization state appear in the shared header
+- **THEN** the shared header names the workspace and the board and shows the synchronization state
+- **AND** the sidebar offers the menus to change workspace or board and to create a board
 - **AND** the page has exactly one account menu and one notification bell
 - **AND** no header control covers another at any width from 320 px
 
@@ -68,6 +69,22 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 #### Scenario: Unsaved draft during a remote update
 - **WHEN** another user changes a task while its detail view has unsaved edits
 - **THEN** the draft is kept and the existing conflict choices are offered
+
+#### Scenario: Opening a task from its card
+
+- **WHEN** a person clicks an empty part of a task card
+- **THEN** the task detail opens, and closing it returns the focus to the card
+- **AND** dragging the card or using its controls does not open the detail
+
+#### Scenario: Choosing a calendar day
+
+- **WHEN** a person chooses a day in the month calendar with the pointer or the arrow keys
+- **THEN** the panel beside the month lists every loaded task whose dates include that day
+
+#### Scenario: Full task table
+
+- **WHEN** a person turns off the preview of the task list on a wide screen
+- **THEN** the table shows its status and other columns, and choosing a task title opens the detail
 
 ### Requirement: No unsupported prototype features
 The product SHALL NOT show prototype features that have no backend, or demo controls.

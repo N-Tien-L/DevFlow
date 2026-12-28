@@ -17,9 +17,9 @@
 
 ## 3. B3 Board and task pages (after lane A's first pull request)
 
-- [ ] 3.1 Board, columns, cards and toolbar, and create-board dialog
-- [ ] 3.2 List, calendar, timeline and backlog
-- [ ] 3.3 Task detail, AI and CI panels, and chat
-- [ ] 3.4 Move the board pickers to the sidebar if the shell can own that state
+- [x] 3.1 Board, columns, cards and toolbar, and create-board dialog
+- [x] 3.2 List, calendar, timeline, backlog, chat, AI board draft and the audit log body
+- [ ] 3.3 Task detail with its AI and CI panels, and the column and board settings dialogs
+- [x] 3.4 Move the board pickers to the sidebar
 - [ ] 3.5 Verify as in 1.6
 - [ ] 3.6 Refresh the affected Product Registry records after the merges
