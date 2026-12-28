@@ -40,6 +40,10 @@ subprojects {
         useJUnitPlatform()
         // CI keeps no test reports, so the log must carry the failure message, not only its line.
         testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        // The service shards of CI divide the classes of one service over their two workers.
+        if (project.name.startsWith("service-")) {
+            providers.gradleProperty("ciServiceForks").orNull?.let { maxParallelForks = it.toInt() }
+        }
 
         // Keep Docker Desktop context overrides available to Testcontainers in the test JVM,
         // even when a user-level .testcontainers.properties forces another strategy.
@@ -181,8 +185,9 @@ subprojects {
 
 // scripts/ci/backend_shards.py has the same list and fails when a shard misses a report.
 val ciServiceShards = mapOf(
-    "services-a" to setOf("service-auth", "service-board"),
-    "services-b" to setOf("service-ai", "service-gitci", "service-notification"),
+    "services-a" to setOf("service-board"),
+    "services-b" to setOf("service-auth", "service-notification"),
+    "services-c" to setOf("service-ai", "service-gitci"),
 )
 
 tasks.register("ciModulesCheck") {

@@ -9,13 +9,15 @@ from xml.etree import ElementTree
 
 
 PG_DOMAINS = {
-    "app-pg-a": {"auth", "board", "integration"},
+    "app-pg-a": {"board"},
     "app-pg-b": {"ai", "config", "gitci", "notification", "schema"},
+    "app-pg-c": {"auth", "integration"},
 }
 # backend/build.gradle.kts has the same list. A project that is in no list belongs to "modules".
 SERVICE_SHARDS = {
-    "services-a": {"service-auth", "service-board"},
-    "services-b": {"service-ai", "service-gitci", "service-notification"},
+    "services-a": {"service-board"},
+    "services-b": {"service-auth", "service-notification"},
+    "services-c": {"service-ai", "service-gitci"},
 }
 PG_SUPPORT = {"CiMultiModuleTestBase", "GitCiPostgresSupport", "MultiModulePostgresSupport"}
 XML_RESULTS = "build/test-results"
