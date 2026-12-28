@@ -95,13 +95,43 @@ class BoardGitEventHintsTest {
         assertThat(data.sourceColumnId()).isEqualTo(todo);
         assertThat(data.destinationColumnId()).isEqualTo(inProgress);
         assertThat(data.fromPosition()).isEqualTo(3);
-        assertThat(data.toPosition()).isEqualTo(3);
+        assertThat(data.toPosition()).isZero();
         assertThat(data.affectedColumnIds()).containsExactly(todo, inProgress);
         assertThat(data.changedFields()).containsExactly("columnId", "position");
         assertThat(data.refresh()).containsExactly(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL);
 
         assertThat(consume(commit)).isEqualTo(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED);
         assertThat(hints).hasSize(1);
+    }
+
+    @Test
+    void aGitMoveGoesToTheEndOfItsColumnAndReachesTheReports() throws Exception {
+        UUID before = task("Before", 1);
+        UUID after = task("After", 5);
+        UUID working = id("INSERT INTO tasks (column_id, title, \"position\") VALUES (?, 'Working', 0) RETURNING id",
+                inProgress);
+        jdbc.update("""
+                INSERT INTO tasks (column_id, title, "position", is_archived, archived_at)
+                VALUES (?, 'Archived', 9, true, now())
+                """, inProgress);
+
+        consume(event("git.commit_linked", task, workspace, 1));
+
+        assertThat(place(task)).isEqualTo("1 v1");
+        assertThat(place(working)).isEqualTo("0 v0");
+        assertThat(place(before)).isEqualTo("0 v1");
+        assertThat(place(after)).isEqualTo("1 v1");
+        assertThat(hints.getFirst().data().toPosition()).isEqualTo(1);
+        consume(event("git.pr_merged", task, workspace, 2));
+        consume(event("git.pr_merged", task, workspace, 3));
+        assertThat(jdbc.queryForList("""
+                SELECT from_category || '>' || to_category FROM task_status_transitions
+                WHERE board_id = ? AND task_id = ?
+                """, String.class, board, task)).containsExactlyInAnyOrder("TODO>IN_PROGRESS", "IN_PROGRESS>DONE");
+    }
+
+    private String place(UUID id) {
+        return jdbc.queryForObject("SELECT \"position\" || ' v' || version FROM tasks WHERE id = ?", String.class, id);
     }
 
     @Test
