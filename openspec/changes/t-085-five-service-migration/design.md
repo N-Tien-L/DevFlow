@@ -658,6 +658,14 @@ Auth coordinates. A committed deletion is final; there is no cancel.
   `PENDING` until storage has confirmed all of them. That is enough for the first pass, not for the
   second, so there is no receipt while a file is left. A new file waits until its upload link has
   expired, so that the link cannot create it again.
+- **Size.** A statement may take 20 s and a Board transaction 25 s. Past that nothing is deleted, however
+  often Auth calls, so large data goes in batches with a transaction each: 10,000 commits, 2,000
+  pipelines, 2,000 files. A call that ends early leaves less for the next one.
+  Measured on 29 December 2026 on PostgreSQL with two processors. A repository with 200,000 commits,
+  50,000 pipelines and 50,000 failures in 2,000 clusters needed one statement of 14.4 s before. Now
+  the longest transaction takes 1.8 s, about 18 s in all. Every foreign key of GitCI has an index,
+  `ci_failures.cluster_id` included. A workspace has at most 9,999 cards. With 100,000 comments, 400,000
+  audit rows and 50,000 files Board needs 14 to 15 s in all, and its longest transaction 4.1 s.
 - **Failure.** Retry without end, with a growing delay of at most 5 minutes. Expose the number of
   open jobs and the age of the oldest, and log a warning with the participant, never the
   workspace name.
