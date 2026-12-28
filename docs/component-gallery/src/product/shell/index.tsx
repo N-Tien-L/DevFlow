@@ -186,7 +186,7 @@ export default function ProductShell({ page, scope, navigate, switchScope, chang
             </div>
           </div>
         </header>
-        <main ref={main} tabIndex={-1} className="min-w-0 scroll-mt-24 px-3 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:scroll-mt-16 sm:px-5 sm:py-5 xl:px-6 xl:py-6">
+        <main ref={main} tabIndex={-1} className="min-w-0 scroll-mt-24 px-3 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:scroll-mt-16 sm:px-5 sm:py-5 lg:pb-20 xl:px-6 xl:pt-6">
           <h1 className="sr-only">{currentPageLabel} — {currentBoardName}</h1>
           {children}
         </main>

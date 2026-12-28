@@ -1,3 +1,4 @@
+import { priorityLabels } from "./automationLabels";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -242,7 +243,7 @@ export function MyTasks({ work, open }: { work: BoardWork; open: (id: string, sc
             <button className="break-words text-left font-medium hover:underline" onClick={() => open(task.id, scope)}>
               {task.id} · {title(task)}
             </button>
-            <p className="text-xs text-muted-foreground">{status(task.column)} · {task.priority} · {date(task.due)}</p>
+            <p className="text-xs text-muted-foreground">{status(task.column)} · {t(...priorityLabels[task.priority])} · {date(task.due)}</p>
           </div>
           <a className="text-sm text-primary underline" href={path("board", scope)}>{board.name}</a>
         </li>;

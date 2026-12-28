@@ -232,7 +232,7 @@ export function SprintsPage({ work, boardId, openTask }: {
                     {t("Hoàn tất", "Completed")} {sprint.completedAt ?? "—"} · {sprint.taskIds.length} {t("task", "tasks")}
                   </span>
                 </div>
-                <Badge variant="outline">COMPLETED</Badge>
+                <Badge variant="outline">{t(...sprintStatusLabels.COMPLETED)}</Badge>
               </li>
             ))}
           </ul>
