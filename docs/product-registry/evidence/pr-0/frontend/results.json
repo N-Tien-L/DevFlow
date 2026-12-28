@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-23",
+  "base": "e9cb0b396ec20572ac8d09a737fdb4fc4e831821",
+  "branch": "feature/T-048-pr-0-ui-foundations",
+  "scope": "Local frontend with a disposable test workspace and the production API code. No remote deployment.",
+  "files": {
+    "frontend/src/components/board/TaskDetailModal.test.tsx": "af45dd2a146769c1e6b4be8ad4fb4dfee9f12f189dbc80b63af962b0585674f2",
+    "frontend/src/components/board/TaskDetailModal.tsx": "c7f38fbda55e021c29babf02ddd8675f3371ce8596b923902fc106423afa1cce",
+    "frontend/src/components/common/UiPrimitives.test.tsx": "0f9db73518b3e747acb945d9b9a738a9b8114fa707a0710c15ba121907c16c8e",
+    "frontend/src/components/common/UiPrimitives.tsx": "f42ce55154f56fdd197188f72fddc84021c3f22abeaaa65978ab1a7338de9abf",
+    "frontend/src/index.css": "f9cc7fd5955f551881f0b566521488e5adf6c87d76ea9c74f34d8db08746b4cb",
+    "frontend/src/pages/BoardPage.crud.test.tsx": "7807c1a9ff52b757a1e7f7d059fa3434dccaccde5747a82e41502b858b7104f0",
+    "frontend/src/pages/BoardPage.tsx": "5f2b06da47a2704a7ec9e485b2e8c51012b70e3a49187cefd4f2562fca726651"
+  },
+  "frontend": {
+    "lint": 0,
+    "build": 0,
+    "vitest": {
+      "passed": 836,
+      "files": 106
+    }
+  },
+  "flows": [
+    "PASS select workspace",
+    "PASS filter tasks",
+    "PASS Enter Escape returns focus",
+    "PASS cancel preserves draft and focus",
+    "PASS task edit",
+    "PASS restore title",
+    "PASS comment",
+    "PASS move In Progress",
+    "PASS move To Do",
+    "PASS account view",
+    "PASS real empty board",
+    "STOMP connections before/after 2 4",
+    "PASS STOMP reconnected after offline",
+    "PASS notification inbox",
+    "PASS conflict preserves draft",
+    "PASS conflict merge persisted",
+    "PASS simulated 503 then live retry",
+    "PASS archived board read-only",
+    "PASS touch open and close"
+  ],
+  "keyboard": [
+    "backward [ 'BUTTON', 'Bỏ thay đổi', true ]",
+    "forward [ 'BUTTON', 'Tiếp tục sửa', true ]",
+    "restored true"
+  ],
+  "table": "table [[\"col\",\"col\",\"col\",\"col\",\"col\"],[\"row\",\"empty\",\"empty\"],[\"value\",\"value\",\"value\",\"value\",\"value\"],[\"row\",\"empty\",\"empty\"],[\"value\",\"value\",\"value\",\"value\",\"value\"],[\"row\",\"empty\",\"empty\"],[\"value\",\"value\",\"value\",\"value\",\"value\"]]",
+  "fontFallback": [
+    "fallback vi 3 [ 0, false ]",
+    "fallback en 6 [ 0, false ]"
+  ],
+  "axe": {
+    "cases": 12,
+    "violations": 0,
+    "incomplete": [
+      "1440-vi-light",
+      "1440-vi-dark",
+      "1440-en-light",
+      "1440-en-dark"
+    ]
+  },
+  "commit": "1997358274ce3a4751feae86644ca3cfed7c9f33",
+  "backend": {
+    "check": 0,
+    "verifyModuleBoundaries": 0,
+    "tests": 3145,
+    "skipped": 1,
+    "failures": 0,
+    "errors": 0
+  }
+}

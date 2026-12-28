@@ -1,0 +1,43 @@
+{
+  "base": "http://127.0.0.1:4180/",
+  "chromium": "160.0.8195.19",
+  "cases": [
+    {
+      "name": "table",
+      "width": 1440,
+      "height": 900,
+      "passed": true
+    },
+    {
+      "name": "dashboard",
+      "width": 1440,
+      "height": 900,
+      "passed": true
+    },
+    {
+      "name": "ai",
+      "width": 1440,
+      "height": 900,
+      "passed": true
+    },
+    {
+      "name": "table",
+      "width": 390,
+      "height": 844,
+      "passed": true
+    },
+    {
+      "name": "dashboard",
+      "width": 390,
+      "height": 844,
+      "passed": true
+    },
+    {
+      "name": "ai",
+      "width": 390,
+      "height": 844,
+      "passed": true
+    }
+  ],
+  "errors": []
+}

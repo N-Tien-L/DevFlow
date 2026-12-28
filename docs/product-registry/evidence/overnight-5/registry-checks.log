@@ -1,0 +1,159 @@
+=== generate.mjs ===
+{"generated":["PRODUCT_MAP.md","SCREEN_REGISTRY.md","FEATURE_REGISTRY.md","INTERACTION_REGISTRY.md","DESIGN_DECISIONS.md","IMPLEMENTATION_MATRIX.md","UI_ASSET_REGISTRY.md","GAP_BACKLOG.md"],"changed":1,"records":{"screens":47,"capabilities":73,"interactions":81,"decisions":25,"gaps":60}}
+GENERATE_EXIT=0
+=== validate.mjs ===
+{
+  "ok": true,
+  "counts": {
+    "screens": 47,
+    "capabilities": 73,
+    "interactions": 81,
+    "decisions": 25,
+    "gaps": 60,
+    "routes": 147,
+    "uiAssets": 29
+  },
+  "errors": [],
+  "warnings": []
+}
+VALIDATE_EXIT=0
+=== check-stale.mjs ===
+Baseline NEEDS_REVERIFICATION · revision fields changed 2
+Production paths changed 54 · preview paths changed 4
+Evidence STALE_EVIDENCE · affected evidence records 72
+Affected: {"screens":14,"capabilities":32,"interactions":26,"decisions":16,"gaps":28,"routes":47,"uiAssets":9}
+CHECK_STALE_EXIT=0
+=== test.mjs ===
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ '22431c0593136a17ddff47fa819183479fe8d6d562a781b415addba4c1aebaeb'
+- '9dd7a1ea13df0b956c2350e284a72260e2a7f6cba296a75b6359d4078e513785'
+
+    at file:///home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/scripts/test.mjs:64:12
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)
+    at node:internal/modules/esm/loader:383:11
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '22431c0593136a17ddff47fa819183479fe8d6d562a781b415addba4c1aebaeb',
+  expected: '9dd7a1ea13df0b956c2350e284a72260e2a7f6cba296a75b6359d4078e513785',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.14.0
+TEST_EXIT=1
+=== query stats ===
+{
+  "kind": "stats",
+  "baseline": {
+    "branch": "feature/devflow-ui-prototype",
+    "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+    "originDevelop": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
+    "mergeBase": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
+    "ahead": 3,
+    "behind": 0,
+    "capturedAt": "2026-12-22T14:53:19.845Z"
+  },
+  "counts": {
+    "screens": 47,
+    "capabilities": 73,
+    "interactions": 81,
+    "decisions": 25,
+    "gaps": 60,
+    "routes": 147,
+    "uiAssets": 29
+  },
+  "screenProduction": {
+    "IMPLEMENTED": 41,
+    "NOT_IMPLEMENTED": 1,
+    "PARTIAL": 3,
+    "NOT_APPLICABLE": 2
+  },
+  "screenPrototype": {
+    "IMPLEMENTED": 30,
+    "PARTIAL": 8,
+    "NOT_IMPLEMENTED": 4,
+    "UNKNOWN": 3,
+    "NOT_APPLICABLE": 2
+  },
+  "capabilityBackend": {
+    "IMPLEMENTED": 65,
+    "NOT_APPLICABLE": 5,
+    "PARTIAL": 2,
+    "SPEC_ONLY": 1
+  },
+  "capabilityProduction": {
+    "IMPLEMENTED": 65,
+    "NOT_IMPLEMENTED": 1,
+    "PARTIAL": 4,
+    "NOT_APPLICABLE": 2,
+    "UNKNOWN": 1
+  },
+  "capabilityPrototype": {
+    "IMPLEMENTED": 28,
+    "PARTIAL": 31,
+    "NOT_IMPLEMENTED": 8,
+    "UNKNOWN": 5,
+    "NOT_APPLICABLE": 1
+  },
+  "interactionPrototype": {
+    "IMPLEMENTED": 52,
+    "PARTIAL": 17,
+    "NOT_IMPLEMENTED": 8,
+    "UNKNOWN": 4
+  },
+  "decisions": {
+    "APPROVED": 15,
+    "NEEDS_REVIEW": 7,
+    "PROPOSED": 2,
+    "SUPERSEDED": 1
+  },
+  "gaps": {
+    "PARTIALLY_RESOLVED": 26,
+    "NEEDS_REVERIFICATION": 1,
+    "RESOLVED": 24,
+    "DEFERRED": 7,
+    "OPEN": 2
+  },
+  "fullProductGaps": {
+    "PARTIALLY_RESOLVED": 26,
+    "NEEDS_REVERIFICATION": 1,
+    "RESOLVED": 24,
+    "DEFERRED": 6,
+    "OPEN": 2
+  },
+  "verification": {
+    "SOURCE_VERIFIED": 144,
+    "TEST_PASSED": 25,
+    "RUNTIME_VERIFIED": 6,
+    "TEST_EXISTS": 25,
+    "NOT_VERIFIED": 1
+  },
+  "parity": {
+    "NOT_VERIFIED": 61,
+    "MISSING": 7,
+    "PARTIAL": 2,
+    "MISMATCH": 2,
+    "NOT_APPLICABLE": 1
+  },
+  "migration": {
+    "BLOCKED": 8,
+    "NOT_ASSESSED": 65
+  },
+  "galleryAssets": {
+    "GALLERY_READY": 28,
+    "INVENTORIED": 1
+  }
+}
+=== git diff --check ===
+DIFF_CHECK_EXIT=0

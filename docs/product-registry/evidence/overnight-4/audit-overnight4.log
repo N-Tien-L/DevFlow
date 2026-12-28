@@ -1,0 +1,44 @@
+[desktop/vi/light] dashboard: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] my-tasks: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] board: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] backlog: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] sprints: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] calendar: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] timeline: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] sprint: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] reports: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] automation: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] triage: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] notifications: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] settings: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] settings/general: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] settings/audit: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/light] studio/board: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] dashboard: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] my-tasks: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] board: overflow=0 axe=1 h1=true btnNoName=0
+[mobile/en/dark] backlog: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] sprints: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] calendar: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] timeline: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] sprint: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] reports: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] automation: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] triage: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] notifications: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] settings: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] settings/general: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] settings/audit: overflow=0 axe=0 h1=true btnNoName=0
+[mobile/en/dark] studio/board: overflow=0 axe=0 h1=true btnNoName=0
+[desktop/vi/dark] dashboard: overflow=0 axe=0
+[desktop/vi/dark] board: overflow=0 axe=1
+[desktop/vi/dark] triage: overflow=0 axe=0
+[desktop/vi/dark] notifications: overflow=0 axe=0
+[desktop/vi/dark] settings: overflow=0 axe=0
+[desktop/en/light] dashboard: overflow=0 axe=0
+[desktop/en/light] board: overflow=0 axe=0
+[desktop/en/light] triage: overflow=0 axe=0
+[desktop/en/light] notifications: overflow=0 axe=0
+[desktop/en/light] settings: overflow=0 axe=0
+WROTE: /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/overnight-4/audit-overnight4-results.json
+SUMMARY: routes=32, overflowRoutes=0, axeRoutes=1, totalAxe=1, consoleErrors=0, pageErrors=0, failedRequests=0

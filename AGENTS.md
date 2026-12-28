@@ -104,6 +104,16 @@ Enabled per project; Claude Code offers to install them on first run. Setup step
 | [`git-workflow.md`](.agents/rules/git-workflow.md) | Branch naming (`feature/T-XXX-...`), commit messages (Conventional Commits), PR guidelines |
 | [`module-boundaries.md`](.agents/rules/module-boundaries.md) | Dependency rules, event-driven isolation, forbidden patterns |
 | [`response-formatting.md`](.agents/rules/response-formatting.md) | Chat output formatting (no Mermaid/KaTeX in chat, DevFlow ASCII diagrams, link format) |
+| [`product-registry.md`](.agents/rules/product-registry.md) | Product Registry usage: query before UI/prototype/feature planning, check staleness, reuse existing screens/capabilities/interactions, update canonical JSON + evidence |
+
+### Product Registry
+
+Use the [Registry README](docs/product-registry/README.md) before UI, prototype, feature planning or frontend migration work. Canonical JSON tracks logical screens, routes, Gallery UI assets, capabilities, interactions, decisions and gaps.
+
+- Run `node docs/product-registry/scripts/check-stale.mjs`, then query the affected module. Inspect production evidence on `origin/develop`, scoped owner decisions, existing Gallery assets and Prototype variants before proposing a change.
+- Review UI in Component Gallery, record owner approval, apply the approved UI in Product Prototype, verify business parity and assess migration readiness before production integration and verification.
+- Check relevant demo, wireframe and design references before using `NEW`. Record the requirement and duplicate-check evidence.
+- Update affected canonical records, evidence and gap lifecycle. Run `generate.mjs`, `validate.mjs` and `check-stale.mjs`. Report unverified or stale evidence. See [the Registry agent rules](.agents/rules/product-registry.md) for scope and queries.
 
 ---
 

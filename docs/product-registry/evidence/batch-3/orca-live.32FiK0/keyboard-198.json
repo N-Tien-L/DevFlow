@@ -1,0 +1,50 @@
+{
+  "id": "90213804-02c8-4418-82ff-79062d3cf79c",
+  "ok": true,
+  "result": {
+    "pressed": "Space",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "      - StaticText \"2\"",
+          "      - StaticText \"/\"",
+          "      - StaticText \"50\"",
+          "      - status",
+          "        - StaticText \"1/1 tasks · 1 selected on page · 2 across the table\"",
+          "      - region \"Horizontally scrollable table\" [ref=e307] focusable [tabindex]",
+          "        - table \"Task table\"",
+          "          - caption",
+          "            - StaticText \"Task table\"",
+          "          - rowgroup",
+          "            - row",
+          "              - columnheader \"Select all on this page\" [ref=e356]",
+          "                - checkbox \"Select all on this page\" [checked=true, ref=e374]",
+          "              - columnheader \"ID\" [ref=e357]",
+          "                - button \"ID\" [ref=e375]",
+          "              - columnheader \"Task\" [ref=e358]",
+          "                - button \"Task\" [ref=e376]",
+          "              - columnheader \"Status\" [ref=e359]",
+          "                - button \"Status\" [ref=e377]",
+          "              - columnheader \"Priority\" [ref=e360]",
+          "                - button \"Priority\" [ref=e378]",
+          "              - columnheader \"Assignee\" [ref=e361]",
+          "                - button \"Assignee\" [ref=e379]",
+          "              - columnheader \"Due date\" [ref=e362]",
+          "                - button \"Due date\" [ref=e380]",
+          "              - columnheader \"Label\" [ref=e363]",
+          "                - button \"Label\" [ref=e381]",
+          "          - row",
+          "            - cell \"Select T-198\" [ref=e420]",
+          "              - checkbox \"Select T-198\" [checked=true, ref=e428]"
+        ],
+        "removedLines": 30,
+        "full": false,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

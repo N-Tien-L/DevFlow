@@ -1,0 +1,95 @@
+=== tests/batch-2-model.mjs ===
+✔ GAP-011 checks the current workspace role at the adapter boundary (1.363929ms)
+✔ GAP-012 validates invites and keeps exactly one owner after transfer (0.558026ms)
+✔ GAP-013 validates ownership, workspace board and exact name before mock erasure (0.253439ms)
+✔ GAP-014 exports the whole filtered sample and denies unauthorized or failed requests (6.003531ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14.746392
+=== tests/batch-3-model.mjs ===
+✔ 019 · column mutations are atomic and WIP is advisory (2.770148ms)
+✔ 020 · archive is read-only, restore is flag-only, delete repairs routing (0.606827ms)
+✔ 021 · presets scope permissions and updates preserve filter and order (0.876297ms)
+✔ 022 · partial batch, replay, permission change, retry, and server limits (0.367034ms)
+✔ 017 · assigned active tasks span two boards and support date bounds and paging (5.230449ms)
+✔ 018 · activity and drill-down use one board and distinguish absent source (0.418692ms)
+✔ 021 · a saved multi-label preset uses OR within labels and AND across criteria (0.521086ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13.493062
+=== tests/batch-4-model.mjs ===
+PASS GAP-021: OVERDUE excludes DONE and custom DONE columns, keeps TODAY/THIS_WEEK
+PASS GAP-023: backlog ranking, single active sprint, complete destination, conflict & completed immutability
+PASS GAP-024: schedule validation blocks reversed ranges and handles month boundary
+PASS GAP-027: custom fields roles, 0/empty, type/option errors, deleted field preserves valid values
+PASS GAP-026: automation rules, idempotent replay, templates, recurring cadence math
+PASS GAP-025: reports distinguish missing source from 0 and compute thresholds accurately
+PASS GAP-028: CSV formula neutralization, BOM, Vietnamese, includeArchived, valid PDF
+PASS E2E model chain: template -> custom field -> sprint -> schedule -> complete -> report -> export
+
+ALL 8/8 BATCH-4 MODEL TESTS PASSED
+=== tests/batch-5-model.mjs ===
+PASS Carry-over GAP-028: PDF multi-page (45/46/120, archived on/off) matches CSV via pdfinfo+pdftotext
+PASS GAP-029: title 255/256 emoji code points, desc 10k/10001, urgent, unassigned, reversed dates, XSS sanitize, archived lock
+PASS GAP-030: drag lock, If-Match conflict, wrong-board/duplicate/stale realtime drop, remote-delete lock
+PASS GAP-031: archive, restore, paging, MEMBER forbidden delete, deep-link states, undo never resurrects deleted
+PASS GAP-032: multi-labels CRUD, duplicate conflict, 429, idempotent attach/detach, OR filter
+PASS GAP-033: story points 0 vs null, self/cycle/cross-board dependency guards, live blocked counts
+PASS GAP-034: 5k/5001 emoji, mention scope, send-error draft, dup guard, author-only edit, ADMIN delete, reactions
+PASS Multi-Assignee contract: dedupe, precedence, limit 10, outsider guard, filter/My Tasks, CSV export
+
+ALL 8/8 BATCH-5 MODEL TEST GROUPS PASSED
+=== tests/batch-6-model.mjs ===
+PASS GAP-038: boards & connections scoped strictly to workspace
+PASS GAP-038: register validates format, duplicate, archived board, role & returns one-time fake secret
+PASS GAP-038: rotate secret checks role, workspace scope, archived board & increments version
+PASS GAP-039: safe URL check blocks javascript:, data: and credentialed URLs
+PASS GAP-039: batch summary enforces MAX=50 and distinguishes multi-PR same number across repos
+PASS GAP-039: provider down & late stale head check rejection
+PASS GAP-040: browse/paginate scoped by repository & reject cross-workspace access
+PASS GAP-040: submit sample failure deduplicates retry & supports fallback method
+PASS GAP-035: checklist add/edit/reorder/delete/rollback preserves AI items and enforces 50 limit
+PASS GAP-035: self watcher toggle is independent and blocked when archived
+PASS GAP-036: rejects executable/html, checks quota, simulates presign/upload/confirm/expired & idempotent retry
+PASS GAP-037: activity pagination scoped to taskId
+PASS GAP-037: presence handles join/leave dedupe, disconnect stale, board clear & drops late snapshot
+
+ALL 13 BATCH-6 MODEL TESTS PASSED
+=== tests/batch-7-model.mjs ===
+PASS B6-followup: checklist persists in sessionStore across workspace/board/task
+PASS GAP-042: two repos same PR #142 have distinct identity keys
+PASS GAP-042: late webhook dropped and client override to PASSED blocked
+PASS GAP-042: new head SHA accepted & wrong repo rejected
+PASS GAP-043: task summary handles no-input, Git error fallback, archived, denied
+PASS GAP-044: board draft enforces role, schema, timeout, idempotency, workspace scope
+PASS GAP-045: suggested fix error codes, null diff, MCP UUIDs, markdown formatting
+PASS GAP-046: safe markdown parser, href sanitizer, grounded reply
+BATCH_7_MODEL_TESTS=8/8 PASS
+=== tests/batch-8-model.mjs ===
+PASS: GAP-054: computeRetryDelayMs respects Retry-After floor and jitter
+PASS: GAP-054: createIdempotencyGuard blocks duplicate in-flight or completed writes
+PASS: GAP-047: reconcileIncomingEvent dedupes eventId and updates authoritative unread only once
+PASS: GAP-047: appendInboxPage loads more items, dedupes overlaps, and keeps server unread authoritative
+PASS: GAP-047: markReadFailure records retryable failure and markReadSuccess updates authoritative count
+PASS: GAP-047: resolveNoticeLink handles archived, cross-workspace, and missing references safely
+PASS: GAP-048: toggleLocalUnreadPreview marks local only and preserves authoritativeUnreadCount
+PASS: GAP-049: validatePreferencesDraft rejects invalid zoneId and empty digestTime
+PASS: GAP-049: savePreferences returns 409 on stale version and preserves push/DND fields on success
+PASS: GAP-049: buildDigestPreview returns empty when no category uses DAILY
+PASS: GAP-049: board mute cascades to task effectiveMuted without erasing task preference
+PASS: GAP-050: maskWebhookUrl masks secret path and rejects unsafe URLs
+PASS: GAP-050: sanitizeErrorForWebhook never leaks raw credential URL
+PASS: GAP-050: create/update/disable/delete/test webhook enforce OWNER/ADMIN and keep URL on metadata update
+PASS: GAP-050: workspace webhook isolation keeps devflow and studio separate
+
+ALL 15/15 BATCH-8 MODEL TESTS PASSED

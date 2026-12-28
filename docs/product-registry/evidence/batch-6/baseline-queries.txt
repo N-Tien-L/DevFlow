@@ -1,0 +1,74 @@
+=== prototype-gaps: task ===
+# prototype-gaps (4 of 4)
+- GAP-035 · Checklist thủ công và theo dõi · NEEDS_REVERIFICATION
+- GAP-036 · Quản lý tệp an toàn · NEEDS_REVERIFICATION
+- GAP-037 · Lịch sử thay đổi và người đang xem · NEEDS_REVERIFICATION
+- GAP-060 · Design/behavior drift: prototype task title and comment length limits · OPEN
+=== reusable: task ===
+# reusable (1 of 1)
+- UI-BOARD-002 · Task detail · SHARED
+=== prototype-gaps: gitci ===
+# prototype-gaps (4 of 4)
+- GAP-042 · Phân biệt bằng chứng provider với mô phỏng run · NEEDS_REVERIFICATION
+- GAP-038 · Kết nối kho và bàn giao secret một lần · NEEDS_REVERIFICATION
+- GAP-039 · Đọc đúng bằng chứng Git và CI theo task · NEEDS_REVERIFICATION
+- GAP-040 · Phân cụm lỗi theo repository · OPEN
+=== reusable: gitci ===
+# reusable (1 of 1)
+- UI-CI-001 · CI triage · SHARED
+=== GAP-035 ===
+GAP-035 [P1] Checklist thủ công và theo dõi · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Checklist thủ công và theo dõi. — Tick tiêu chí demo hoặc mục AI, thiếu biên tập danh sách và watcher. Hệ quả — Không thể quản lý tiến độ độc lập AI.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng add/edit/reorder/remove/toggle và badge, thử mục 51, subscribe/unsubscribe chính mình và hiển thị danh sách.
+Verification: Cao · Playwright một phần (morning) + source.
+Screens: SCR-BOARD-007 · Caps: CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005
+=== GAP-036 ===
+GAP-036 [P1] Quản lý tệp an toàn · NEEDS_REVERIFICATION · next:REUSE
+Finding: Quản lý tệp an toàn. — Không có file panel. Hệ quả — Mất tài liệu gắn task.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng chọn/kéo tệp, quota/type, presign → upload → confirm, retry khi URL hết hạn, preview tải xuống và xác nhận xóa, không giữ URL tạm.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-007 · Caps: CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005
+=== GAP-037 ===
+GAP-037 [P1] Lịch sử thay đổi và người đang xem · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Lịch sử thay đổi và người đang xem. — Online cố định, lịch sử CI không phải activity của task. Hệ quả — Dễ hiểu sai ai đang làm việc.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng lịch sử theo trang, presence snapshot và event vào/rời, mất kết nối đánh dấu cũ, đổi board bỏ người cũ.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-002, SCR-BOARD-007 · Caps: CAP-TASK-008, CAP-RT-002
+=== GAP-038 ===
+GAP-038 [P1] Kết nối kho và bàn giao secret một lần · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Kết nối kho và bàn giao secret một lần. — Kho/board chọn sẵn, sau connect hoặc rotate chỉ báo trạng thái. Hệ quả — Không hoàn tất cấu hình webhook ở GitHub.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Chọn board cùng workspace, nhập repo hợp lệ, lỗi trùng, show/copy URL và secret giả một lần, xoay có xác nhận và hướng dẫn cập nhật, quay lại không lộ.
+Verification: Cao · Playwright một phần (settings-actions (gallery)) + source.
+Screens: SCR-WORK-006 · Caps: CAP-WORK-005, CAP-WORK-008, CAP-GITCI-001, CAP-GITCI-004
+=== GAP-039 ===
+GAP-039 [P1] Đọc đúng bằng chứng Git và CI theo task · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Đọc đúng bằng chứng Git và CI theo task. — Vài PR/branch/run cố định, thiếu lịch sử commit, reviewer/check chi tiết theo head và stale. Hệ quả — Chọn nhầm attempt hoặc nhầm trạng thái duyệt.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Map task-summaries theo batch, activity và PR page, check theo prId. Thử nhiều PR, head mới, provider down, stale, không liên kết, URL không tin cậy.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-007, SCR-GITCI-001 · Caps: CAP-GITCI-001, CAP-GITCI-002, CAP-TASK-002
+=== GAP-040 ===
+GAP-040 [P1] Phân cụm lỗi theo repository · OPEN · next:REUSE
+Finding: Phân cụm lỗi theo repository. — Chỉ lọc failed/passed, không có cluster. Hệ quả — Không phát hiện các lỗi lặp.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm browse theo repository, phân trang, submit failure, hiển thị phương pháp và fallback, chặn sai scope.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-GITCI-003 · Caps: CAP-GITCI-003
+=== GAP-041 ===
+GAP-041 [P0] Phân biệt attribution với trách nhiệm xử lý · DEFERRED · next:DEFER
+Finding: Git actor và assignee không tạo quyền nhận ca. Không lưu handoff ngoài hợp đồng. — Claim, help, handoff, nhận/từ chối và lịch sử là state local tách assignee. Chưa có owner entity/API. Hệ quả — Hai người có thể tin mình đã nhận cùng lỗi.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Tách nhãn mô phỏng và ẩn hành động trong bản tích hợp. Nếu duyệt ticket mới, thử hai người nhận đồng thời, giữ owner cũ đến accept, không đổi task assignee.
+Verification: Owner decision/OpenSpec before implementation; verification required before closing.
+Screens: SCR-GITCI-001, SCR-GITCI-002 · Caps: CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-003, CAP-FAIL-001, CAP-AI-005, CAP-MCP-001
+=== GAP-042 ===
+GAP-042 [P0] Phân biệt bằng chứng provider với mô phỏng run · NEEDS_REVERIFICATION · next:ALIGN
+Finding: Chỉ coi run và check do provider xác nhận là bằng chứng. — Log STOMP chi tiết, thời gian và gửi fix/chạy lại/CI đạt do fixture và Demo điều khiển. Hệ quả — Có thể hiểu đã gửi code hoặc đã có bằng chứng thật.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Gắn nguồn và attempt, giữ demo sandbox riêng. Production chỉ hiển thị check/status/link có thật, không tạo run hay chuyển đạt tại client. Thử pending, log thiếu và webhook muộn.
+Verification: Cao · Playwright một phần (morning) + source.
+Screens: SCR-GITCI-001, SCR-GITCI-002 · Caps: CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-003, CAP-FAIL-001, CAP-AI-005, CAP-MCP-001

@@ -1,0 +1,168 @@
+page: fe76eb0d-53f7-4b05-b9ee-6eb2c7414385
+DevFlow · Sprint 14 — http://127.0.0.1:4180/#product/board
+- generic "Skip to main contentDevFlowWorkspaceDevFlowPlatformWorkDashboardMy TasksBoardBacklogPlanningTimeline" [ref=e1] clickable [onclick]
+  - button "Skip to main content" [ref=e2]
+  - button "Workspace DevFlow" [expanded=false, ref=e11]
+  - button "Platform · Board" [expanded=false, ref=e39]
+  - navigation "Main navigation" [ref=e12]
+    - button "Dashboard" [ref=e54]
+    - button "My Tasks" [ref=e55]
+    - button "Board" [ref=e56]
+    - button "Backlog" [ref=e57]
+    - button "Timeline" [ref=e58] hint="icon:lucide-chart-gantt"
+    - button "Calendar" [ref=e59] hint="icon:lucide-calendar-days"
+    - button "Sprint" [ref=e60]
+    - button "AI triage" [ref=e61]
+    - button "Notifications" [ref=e62]
+    - button "Settings" [ref=e63]
+  - button "Search Ctrl K · Search tasks or pages" [expanded=false, ref=e4]
+  - button "Notifications · 4 unread" [expanded=false, ref=e5]
+  - button "Demo" [expanded=false, ref=e13]
+  - button "AM · Account menu · Alex Morgan" [expanded=false, ref=e6]
+  - navigation "Breadcrumb" [ref=e7]
+  - button "VI · Switch to Vietnamese" [ref=e8]
+  - button "Switch to dark theme" [ref=e9]
+  - heading "Sprint 14" [level=2, ref=e158]
+  - button "TL Online" [ref=e159]
+  - button "XL Online" [ref=e160]
+  - button "AL Away" [ref=e161]
+  - button "Shortcuts" [ref=e162]
+  - button "New task" [ref=e163]
+  - button "Kanban" [ref=e164]
+  - button "List" [ref=e165]
+  - button "Timeline" [ref=e166] hint="icon:lucide-chart-gantt"
+  - button "Calendar" [ref=e167] hint="icon:lucide-calendar-days"
+  - searchbox "Search board" [ref=e172]
+  - button "Board settings" [expanded=false, ref=e168]
+  - button "Filters" [expanded=false, ref=e169]
+  - button "Progress and activity" [expanded=false, ref=e170]
+  - region "Task board" [ref=e171] focusable [tabindex]
+    - region "Backlog" [ref=e173]
+      - heading "Backlog 3" [level=3, ref=e177]
+      - article "T-198 aiStandardize ProblemDetail for the AI moduleTLNo dateBacklogIn progressIn reviewDone" [ref=e181] clickable [onclick]
+        - button "Drag card T-198 ai" [ref=e196]
+        - button "Standardize ProblemDetail for the AI module" [ref=e197]
+        - combobox "Move card T-198" [expanded=false, ref=e226]: Backlog
+          - option "Backlog" [selected, ref=e241] hint="in:T-198 ai Standardize ProblemDetail for the AI"
+          - option "In progress" [ref=e242] hint="in:T-198 ai Standardize ProblemDetail for the AI"
+          - option "In review" [ref=e243] hint="in:T-198 ai Standardize ProblemDetail for the AI"
+          - option "Done" [ref=e244] hint="in:T-198 ai Standardize ProblemDetail for the AI"
+      - article "T-189 gitciRate-limit GitHub webhooksXL29 Dec 2026BacklogIn progressIn reviewDone" [ref=e182] clickable [onclick]
+        - button "Drag card T-189 gitci" [ref=e198]
+        - button "Rate-limit GitHub webhooks" [ref=e199]
+        - combobox "Move card T-189" [expanded=false, ref=e227]: Backlog
+          - option "Backlog" [selected, ref=e245] hint="in:T-189 gitci Rate-limit GitHub webhooks XL 29 "
+          - option "In progress" [ref=e246] hint="in:T-189 gitci Rate-limit GitHub webhooks XL 29 "
+          - option "In review" [ref=e247] hint="in:T-189 gitci Rate-limit GitHub webhooks XL 29 "
+          - option "Done" [ref=e248] hint="in:T-189 gitci Rate-limit GitHub webhooks XL 29 "
+      - article "T-207 notifyConfigure Slack, Discord, and Teams notificationsTL30 Dec 2026BacklogIn progressIn revie" [ref=e183] clickable [onclick]
+        - button "Drag card T-207 notify" [ref=e200]
+        - button "Configure Slack, Discord, and Teams notifications" [ref=e201]
+        - combobox "Move card T-207" [expanded=false, ref=e228]: Backlog
+          - option "Backlog" [selected, ref=e249] hint="in:T-207 notify Configure Slack, Discord, and Te"
+          - option "In progress" [ref=e250] hint="in:T-207 notify Configure Slack, Discord, and Te"
+          - option "In review" [ref=e251] hint="in:T-207 notify Configure Slack, Discord, and Te"
+          - option "Done" [ref=e252] hint="in:T-207 notify Configure Slack, Discord, and Te"
+    - region "In progress" [ref=e174]
+      - heading "In progress 4" [level=3, ref=e178]
+      - article "T-204 uiNavigate to tasks from the command paletteXL21 Dec 2026BacklogIn progressIn reviewDone" [ref=e184] clickable [onclick]
+        - button "Drag card T-204 ui" [ref=e202]
+        - button "Navigate to tasks from the command palette" [ref=e203]
+        - combobox "Move card T-204" [expanded=false, ref=e229]: In progress
+          - option "Backlog" [ref=e253] hint="in:T-204 ui Navigate to tasks from the command p"
+          - option "In progress" [selected, ref=e254] hint="in:T-204 ui Navigate to tasks from the command p"
+          - option "In review" [ref=e255] hint="in:T-204 ui Navigate to tasks from the command p"
+          - option "Done" [ref=e256] hint="in:T-204 ui Navigate to tasks from the command p"
+      - article "T-196 boardOptimize board projection queriesTL23 Dec 2026BacklogIn progressIn reviewDone" [ref=e185] clickable [onclick]
+        - button "Drag card T-196 board" [ref=e204]
+        - button "Optimize board projection queries" [ref=e205]
+        - combobox "Move card T-196" [expanded=false, ref=e230]: In progress
+          - option "Backlog" [ref=e257] hint="in:T-196 board Optimize board projection queries"
+          - option "In progress" [selected, ref=e258] hint="in:T-196 board Optimize board projection queries"
+          - option "In review" [ref=e259] hint="in:T-196 board Optimize board projection queries"
+          - option "Done" [ref=e260] hint="in:T-196 board Optimize board projection queries"
+      - article "T-187 gitciRetry CI pipelines with backoffXL22 Dec 2026BacklogIn progressIn reviewDone" [ref=e186] clickable [onclick]
+        - button "Drag card T-187 gitci" [ref=e206]
+        - button "Retry CI pipelines with backoff" [ref=e207]
+        - combobox "Move card T-187" [expanded=false, ref=e231]: In progress
+          - option "Backlog" [ref=e261] hint="in:T-187 gitci Retry CI pipelines with backoff X"
+          - option "In progress" [selected, ref=e262] hint="in:T-187 gitci Retry CI pipelines with backoff X"
+          - option "In review" [ref=e263] hint="in:T-187 gitci Retry CI pipelines with backoff X"
+          - option "Done" [ref=e264] hint="in:T-187 gitci Retry CI pipelines with backoff X"
+      - article "T-205 uiLocalize keyboard shortcuts and presence statusXL22 Dec 2026BacklogIn progressIn reviewDone" [ref=e187] clickable [onclick]
+        - button "Drag card T-205 ui" [ref=e208]
+        - button "Localize keyboard shortcuts and presence status" [ref=e209]
+        - combobox "Move card T-205" [expanded=false, ref=e232]: In progress
+          - option "Backlog" [ref=e265] hint="in:T-205 ui Localize keyboard shortcuts and pres"
+          - option "In progress" [selected, ref=e266] hint="in:T-205 ui Localize keyboard shortcuts and pres"
+          - option "In review" [ref=e267] hint="in:T-205 ui Localize keyboard shortcuts and pres"
+          - option "Done" [ref=e268] hint="in:T-205 ui Localize keyboard shortcuts and pres"
+    - region "In review" [ref=e175]
+      - heading "In review 5" [level=3, ref=e179]
+      - article "T-201 boardResync the board over STOMP after reconnectingTL16 Dec 2026BacklogIn progressIn reviewDon" [ref=e188] clickable [onclick]
+        - button "Drag card T-201 board" [ref=e210]
+        - button "Resync the board over STOMP after reconnecting" [ref=e211]
+        - combobox "Move card T-201" [expanded=false, ref=e233]: In review
+          - option "Backlog" [ref=e269] hint="in:T-201 board Resync the board over STOMP after"
+          - option "In progress" [ref=e270] hint="in:T-201 board Resync the board over STOMP after"
+          - option "In review" [selected, ref=e271] hint="in:T-201 board Resync the board over STOMP after"
+          - option "Done" [ref=e272] hint="in:T-201 board Resync the board over STOMP after"
+      - article "T-181 aiScore risk for large pull requestsTL18 Dec 2026BacklogIn progressIn reviewDone" [ref=e189] clickable [onclick]
+        - button "Drag card T-181 ai" [ref=e212]
+        - button "Score risk for large pull requests" [ref=e213]
+        - combobox "Move card T-181" [expanded=false, ref=e234]: In review
+          - option "Backlog" [ref=e273] hint="in:T-181 ai Score risk for large pull requests T"
+          - option "In progress" [ref=e274] hint="in:T-181 ai Score risk for large pull requests T"
+          - option "In review" [selected, ref=e275] hint="in:T-181 ai Score risk for large pull requests T"
+          - option "Done" [ref=e276] hint="in:T-181 ai Score risk for large pull requests T"
+      - article "T-173 notifyWeekly email digestXL24 Dec 2026BacklogIn progressIn reviewDone" [ref=e190] clickable [onclick]
+        - button "Drag card T-173 notify" [ref=e214]
+        - button "Weekly email digest" [ref=e215]
+        - combobox "Move card T-173" [expanded=false, ref=e235]: In review
+          - option "Backlog" [ref=e277] hint="in:T-173 notify Weekly email digest XL 24 Dec 20"
+          - option "In progress" [ref=e278] hint="in:T-173 notify Weekly email digest XL 24 Dec 20"
+          - option "In review" [selected, ref=e279] hint="in:T-173 notify Weekly email digest XL 24 Dec 20"
+          - option "Done" [ref=e280] hint="in:T-173 notify Weekly email digest XL 24 Dec 20"
+      - article "T-206 aiReview the AI checklist for a CI failureTL23 Dec 2026BacklogIn progressIn reviewDone" [ref=e191] clickable [onclick]
+        - button "Drag card T-206 ai" [ref=e216]
+        - button "Review the AI checklist for a CI failure" [ref=e217]
+        - combobox "Move card T-206" [expanded=false, ref=e236]: In review
+          - option "Backlog" [ref=e281] hint="in:T-206 ai Review the AI checklist for a CI fai"
+          - option "In progress" [ref=e282] hint="in:T-206 ai Review the AI checklist for a CI fai"
+          - option "In review" [selected, ref=e283] hint="in:T-206 ai Review the AI checklist for a CI fai"
+          - option "Done" [ref=e284] hint="in:T-206 ai Review the AI checklist for a CI fai"
+      - article "T-208 boardKeep task link warnings visible after resyncAL17 Dec 2026BacklogIn progressIn reviewDone" [ref=e192] clickable [onclick]
+        - button "Drag card T-208 board" [ref=e218]
+        - button "Keep task link warnings visible after resync" [ref=e219]
+        - combobox "Move card T-208" [expanded=false, ref=e237]: In review
+          - option "Backlog" [ref=e285] hint="in:T-208 board Keep task link warnings visible a"
+          - option "In progress" [ref=e286] hint="in:T-208 board Keep task link warnings visible a"
+          - option "In review" [selected, ref=e287] hint="in:T-208 board Keep task link warnings visible a"
+          - option "Done" [ref=e288] hint="in:T-208 board Keep task link warnings visible a"
+    - region "Done" [ref=e176]
+      - heading "Done 3" [level=3, ref=e180]
+      - article "T-165 authSign in with Google OAuthTL16 Dec 2026BacklogIn progressIn reviewDone" [ref=e193] clickable [onclick]
+        - button "Drag card T-165 auth" [ref=e220]
+        - button "Sign in with Google OAuth" [ref=e221]
+        - combobox "Move card T-165" [expanded=false, ref=e238]: Done
+          - option "Backlog" [ref=e289] hint="in:T-165 auth Sign in with Google OAuth TL 16 De"
+          - option "In progress" [ref=e290] hint="in:T-165 auth Sign in with Google OAuth TL 16 De"
+          - option "In review" [ref=e291] hint="in:T-165 auth Sign in with Google OAuth TL 16 De"
+          - option "Done" [selected, ref=e292] hint="in:T-165 auth Sign in with Google OAuth TL 16 De"
+      - article "T-160 boardCreate a Flyway migration for the boardXL16 Dec 2026BacklogIn progressIn reviewDone" [ref=e194] clickable [onclick]
+        - button "Drag card T-160 board" [ref=e222]
+        - button "Create a Flyway migration for the board" [ref=e223]
+        - combobox "Move card T-160" [expanded=false, ref=e239]: Done
+          - option "Backlog" [ref=e293] hint="in:T-160 board Create a Flyway migration for the"
+          - option "In progress" [ref=e294] hint="in:T-160 board Create a Flyway migration for the"
+          - option "In review" [ref=e295] hint="in:T-160 board Create a Flyway migration for the"
+          - option "Done" [selected, ref=e296] hint="in:T-160 board Create a Flyway migration for the"
+      - article "T-209 boardEnable reactions on task commentsTLNo dateBacklogIn progressIn reviewDone" [ref=e195] clickable [onclick]
+        - button "Drag card T-209 board" [ref=e224]
+        - button "Enable reactions on task comments" [ref=e225]
+        - combobox "Move card T-209" [expanded=false, ref=e240]: Done
+          - option "Backlog" [ref=e297] hint="in:T-209 board Enable reactions on task comments"
+          - option "In progress" [ref=e298] hint="in:T-209 board Enable reactions on task comments"
+          - option "In review" [ref=e299] hint="in:T-209 board Enable reactions on task comments"
+          - option "Done" [selected, ref=e300] hint="in:T-209 board Enable reactions on task comments"
+  - region "Notifications alt+T" [ref=e3]

@@ -1,0 +1,146 @@
+Baseline IN_SYNC · revision fields changed 0
+Production paths changed 0 · preview paths changed 0
+Evidence NO_FINGERPRINT_DRIFT_FOUND · affected evidence records 0
+Affected: {"screens":0,"capabilities":0,"interactions":0,"decisions":0,"gaps":0,"routes":0,"uiAssets":0}
+exit=0
+# Module: workspace
+
+Screens (8)
+- SCR-WORK-008 · Invitation accept · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:PRESERVE
+- SCR-WORK-001 · Workspace selection · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:PRESERVE
+- SCR-WORK-002 · Create workspace · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:PRESERVE
+- SCR-WORK-003 · Workspace members · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+- SCR-WORK-004 · Workspace settings · prod:IMPLEMENTED/API_CONNECTED proto:NOT_IMPLEMENTED/LOCAL_STATE design:PROPOSED next:REUSE
+- SCR-WORK-005 · Workspace audit logs · prod:IMPLEMENTED/API_CONNECTED proto:NOT_IMPLEMENTED/NOT_APPLICABLE design:PROPOSED next:REUSE
+- SCR-WORK-006 · Repository connections · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+- SCR-WORK-007 · Workspace webhook settings · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+
+Capabilities (9)
+- CAP-WORK-001 · Workspace selection and creation · backend:IMPLEMENTED prod:IMPLEMENTED proto:IMPLEMENTED next:PRESERVE
+- CAP-WORK-002 · Workspace settings lifecycle · backend:IMPLEMENTED prod:IMPLEMENTED proto:NOT_IMPLEMENTED next:REUSE
+- CAP-WORK-003 · Membership and invitations management · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-WORK-004 · Invitation acceptance · backend:IMPLEMENTED prod:IMPLEMENTED proto:IMPLEMENTED next:PRESERVE
+- CAP-WORK-005 · GitHub repository onboarding · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-WORK-006 · Workspace chat webhook destinations · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-WORK-007 · Workspace audit log and export · backend:IMPLEMENTED prod:IMPLEMENTED proto:NOT_IMPLEMENTED next:REUSE
+- CAP-WORK-008 · Role-based access control · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-WORK-009 · Workspace and board navigation · backend:IMPLEMENTED prod:IMPLEMENTED proto:IMPLEMENTED next:PRESERVE
+
+Interactions (9)
+- INT-AUTH-008 · Accept workspace invitation · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-AUTH-009 · Create workspace and first board then task · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:MERGE
+- INT-WORK-001 · Switch workspace and board · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-WORK-002 · Invite, change role, revoke member/invitation · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-WORK-003 · Rename workspace, set default board, delete workspace · proto:NOT_IMPLEMENTED/NOT_APPLICABLE prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-WORK-004 · Connect repository and rotate webhook secret · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-WORK-005 · Toggle and test chat webhook channel · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-WORK-006 · Filter and export audit logs · proto:NOT_APPLICABLE/NOT_APPLICABLE prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-NOTIF-007 · Simulate webhook retry after delivery failure · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+
+Decisions (3)
+- DEC-001 · Choose Direction C hybrid (sidebar A + B voice/list/illustration) · APPROVED · DRIFT
+- DEC-003 · Sidebar navigation from Direction A with workspace/board switchers · APPROVED · DRIFT
+- DEC-011 · Shared settings frame with personal and workspace sections separated · APPROVED · DRIFT
+
+Gaps (17)
+- GAP-004 [P0] Giữ phiên, kết thúc và quay lại đúng ngữ cảnh · undefined · next:undefined
+- GAP-009 [P0] Vào workspace và board đầu tiên · undefined · next:undefined
+- GAP-010 [P0] Nhận và duyệt lời mời · undefined · next:undefined
+- GAP-011 [P0] Áp đúng quyền đọc và ghi từng vai · undefined · next:undefined
+- GAP-019 [P0] Quản lý cấu trúc board · undefined · next:undefined
+- GAP-012 [P1] Quản lý đầy đủ vòng đời thành viên · undefined · next:undefined
+- GAP-013 [P1] Cấu hình và xóa workspace có kiểm soát · undefined · next:undefined
+- GAP-014 [P1] Điều tra và xuất nhật ký · undefined · next:undefined
+- GAP-015 [P1] Tìm task qua workspace và mở sâu từ mọi trang · undefined · next:undefined
+- GAP-016 [P1] Bảo toàn shortcut, theme và ngôn ngữ · undefined · next:undefined
+- GAP-018 [P1] Đọc tiến độ và lịch sử board · undefined · next:undefined
+- GAP-021 [P1] Dùng cùng điều kiện lọc và preset · undefined · next:undefined
+- GAP-022 [P1] Preview và thực hiện thao tác hàng loạt · undefined · next:undefined
+- GAP-024 [P1] Điều chỉnh lịch theo khoảng ngày · undefined · next:undefined
+- GAP-028 [P1] Xuất board theo phạm vi · undefined · next:undefined
+- GAP-038 [P1] Kết nối kho và bàn giao secret một lần · undefined · next:undefined
+- GAP-050 [P1] Quản lý đích và loại sự kiện · undefined · next:undefined
+exit=0
+# Module: shell
+
+Screens (4)
+- SCR-BOARD-016 · Keyboard shortcuts help dialog · prod:IMPLEMENTED/LOCAL_STATE proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:PRESERVE
+- SCR-SHELL-001 · Application shell · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:ALIGN
+- SCR-SHELL-002 · Mobile navigation drawer · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:PRESERVE
+- SCR-SHELL-003 · Error boundary and route fallback · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:PROPOSED next:EXTEND
+
+Capabilities (4)
+- CAP-SHELL-001 · Application shell and responsive navigation · backend:NOT_APPLICABLE prod:IMPLEMENTED proto:IMPLEMENTED next:ALIGN
+- CAP-SHELL-003 · Theme and language preferences · backend:NOT_APPLICABLE prod:IMPLEMENTED proto:IMPLEMENTED next:ALIGN
+- CAP-SHELL-004 · Keyboard shortcuts · backend:NOT_APPLICABLE prod:IMPLEMENTED proto:IMPLEMENTED next:ALIGN
+- CAP-SHELL-005 · Error handling and resilience · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+
+Interactions (10)
+- INT-AUTH-006 · Session expiry and renewal with return-to · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:ALIGN
+- INT-AUTH-007 · Sign out · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-SHELL-003 · Toggle language and theme · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/LOCAL_STATE next:ALIGN
+- INT-SHELL-004 · Open mobile navigation drawer and switch context · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-SHELL-005 · Use board keyboard shortcuts · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/LOCAL_STATE next:ALIGN
+- INT-SHELL-006 · Open deep link and handle invalid/unknown route · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-A11Y-001 · Skip to main content and focus management · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/LOCAL_STATE next:EXTEND
+- INT-A11Y-002 · Switch language preserving open task/filter · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/LOCAL_STATE next:ALIGN
+- INT-A11Y-003 · Handle expired session modal and return to source · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:ALIGN
+- INT-A11Y-004 · Recover from route/render error or unknown link · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+
+Decisions (6)
+- DEC-001 · Choose Direction C hybrid (sidebar A + B voice/list/illustration) · APPROVED · DRIFT
+- DEC-003 · Sidebar navigation from Direction A with workspace/board switchers · APPROVED · DRIFT
+- DEC-012 · Warm Manrope/terracotta token system (--df-*) · APPROVED · DRIFT
+- DEC-013 · Use shared primitives (UiPrimitives + shadcn/Radix wrappers), Kibo reference, optional TanStack/Mantine/DnD decisions by slice · NEEDS_REVIEW · DRIFT
+- DEC-014 · Unified Gallery → Prototype → Production workflow · APPROVED · DRIFT
+- DEC-018 · Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity · NEEDS_REVIEW · DRIFT
+
+Gaps (5)
+- GAP-004 [P0] Giữ phiên, kết thúc và quay lại đúng ngữ cảnh · undefined · next:undefined
+- GAP-015 [P1] Tìm task qua workspace và mở sâu từ mọi trang · undefined · next:undefined
+- GAP-016 [P1] Bảo toàn shortcut, theme và ngôn ngữ · undefined · next:undefined
+- GAP-054 [P1] Khôi phục lỗi và trạng thái chờ nhất quán · undefined · next:undefined
+- GAP-055 [P2] Tách regression legacy khỏi product · undefined · next:undefined
+exit=0
+GAP-011 [P0] Áp đúng quyền đọc và ghi từng vai · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Áp đúng quyền đọc và ghi từng vai. — Chỉ Owner/Member. Member thấy tên repo và kênh read-only, không có nhánh Admin. Hệ quả — Thiết kế có thể làm lộ cấu hình quản trị.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng ba fixture role. M chỉ đọc roster và cài đặt riêng, không tải repo/kênh. A quản lý tích hợp và mời MEMBER, không nâng quyền. O có quyền owner. Hạ quyền đóng panel cũ.
+Verification: Cao · Playwright một phần (probe, keyboard-search-settings) + source.
+Screens: SCR-WORK-003, SCR-WORK-006, SCR-WORK-007 · Caps: CAP-WORK-003, CAP-WORK-005, CAP-WORK-006, CAP-WORK-008, CAP-GITCI-001, CAP-GITCI-004
+exit=0
+GAP-012 [P1] Quản lý đầy đủ vòng đời thành viên · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Quản lý đầy đủ vòng đời thành viên. — 4 người cố định, email chọn sẵn, đổi role và thu hồi cục bộ. Thiếu chuyển chủ và loại người. Hệ quả — Không thể bàn giao an toàn.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Bổ sung tìm/phân trang, email và role hợp lệ, duplicate/expired, xác nhận revoke/remove/transfer, bảo toàn một owner và nạp lại quyền.
+Verification: Cao · Playwright một phần (settings-actions và confirm) + source.
+Screens: SCR-WORK-003 · Caps: CAP-WORK-003, CAP-WORK-008
+exit=0
+GAP-013 [P1] Cấu hình và xóa workspace có kiểm soát · OPEN · next:REUSE
+Finding: Cấu hình và xóa workspace có kiểm soát. — Bốn tab không có tên và board mặc định hoặc xóa. Hệ quả — Sai điểm vào mặc định, thiếu đường xóa.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm form tên/default board và trạng thái chưa lưu, O nhập đúng tên mới xóa, erasure unavailable ở lại và thử lại, thành công ra picker.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-WORK-004 · Caps: CAP-WORK-002, CAP-WORK-008
+exit=0
+GAP-014 [P1] Điều tra và xuất nhật ký · OPEN · next:REUSE
+Finding: Điều tra và xuất nhật ký. — Không có trang audit. Feed không phải nhật ký bảo mật. Hệ quả — Quản trị mất khả năng truy dấu.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng phân trang lọc nguồn AUTH/BOARD, action, actor, thời gian. CSV và JSON theo filter, không export page, có busy/limit/403.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-WORK-005 · Caps: CAP-WORK-007, CAP-WORK-008
+exit=0
+GAP-015 [P1] Tìm task qua workspace và mở sâu từ mọi trang · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Tìm task qua workspace và mở sâu từ mọi trang. — Ctrl K và hash chỉ cho fixture, không mang workspace, board ID và query task thật. Hệ quả — Link từ bên ngoài có thể mở nhầm board.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Giữ /boards/:boardId?task=… và ?workspace=…, map UUID với taskKey, hủy query cũ khi đổi scope. Back giữ lọc và focus, archived/404 có lối về.
+Verification: Cao · Playwright một phần (deep-links, touch, morning) + source.
+Screens: SCR-AI-002, SCR-SHELL-001 · Caps: CAP-WORK-009, CAP-SHELL-001, CAP-SHELL-002, CAP-SHELL-003, CAP-SHELL-004, CAP-SEARCH-001
+exit=0
+GAP-016 [P1] Bảo toàn shortcut, theme và ngôn ngữ · PARTIALLY_RESOLVED · next:EXTEND
+Finding: Bảo toàn shortcut, theme và ngôn ngữ. — Từ Kanban phím 3 mở Sprint thay Timeline, sau phím 2 không chuyển tiếp bằng 3. Reload từ EN/dark trở lại VI/dark (App.tsx L414). Hệ quả — Phím quen thuộc dẫn sai chức năng.
+Reusable: production:See related capabilities productionFrontend/backend evidence; prototype:Prototype interaction exists (mock/local state)
+Acceptance: Đưa 3 về Timeline, 4 Calendar, tách điều hướng Sprint, thử N và / khi IME, kiểm tra giữ locale/theme sau tải lại và chuỗi lỗi dài.
+Verification: Cao · Playwright một phần (keyboard-reduced-motion, keyboard-search-settings, reload) + source.
+Screens: SCR-SHELL-001, SCR-BOARD-016 · Caps: CAP-WORK-009, CAP-SHELL-001, CAP-SHELL-003, CAP-SHELL-004, CAP-A11Y-001, CAP-I18N-001
+exit=0

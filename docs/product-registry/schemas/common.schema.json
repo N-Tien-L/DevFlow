@@ -1,0 +1,283 @@
+{
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "path"
+      ]
+    },
+    "surface": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "IMPLEMENTED",
+            "PARTIAL",
+            "VISUAL_ONLY",
+            "NOT_IMPLEMENTED",
+            "SPEC_ONLY",
+            "UNKNOWN",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "dataBinding": {
+          "type": "string",
+          "enum": [
+            "STATIC",
+            "FIXTURE",
+            "LOCAL_STATE",
+            "COMPOSED",
+            "API_CONNECTED",
+            "REALTIME_CONNECTED",
+            "UNKNOWN",
+            "NOT_APPLICABLE",
+            "SERVER_MANAGED"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/evidence"
+          }
+        },
+        "checkedScope": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/evidence"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "dataBinding",
+        "evidence"
+      ]
+    },
+    "surfaces": {
+      "type": "object",
+      "properties": {
+        "backend": {
+          "$ref": "common.schema.json#/$defs/surface"
+        },
+        "productionFrontend": {
+          "$ref": "common.schema.json#/$defs/surface"
+        },
+        "frontendDemo": {
+          "$ref": "common.schema.json#/$defs/surface"
+        },
+        "gallery": {
+          "$ref": "common.schema.json#/$defs/surface"
+        },
+        "prototype": {
+          "$ref": "common.schema.json#/$defs/surface"
+        }
+      },
+      "required": [
+        "backend",
+        "productionFrontend",
+        "frontendDemo",
+        "gallery",
+        "prototype"
+      ],
+      "additionalProperties": false
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "HISTORICAL_RUNTIME",
+            "RUNTIME_RESULT",
+            "TEST_DEFINITION",
+            "TEST_RESULT"
+          ]
+        },
+        "surface": {
+          "type": "string",
+          "enum": [
+            "prototype",
+            "backend",
+            "productionFrontend",
+            "frontendDemo",
+            "gallery"
+          ]
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "recordedRevision": {
+          "type": "string"
+        },
+        "observedAt": {
+          "type": "string"
+        },
+        "resultPointer": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fingerprints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "required": [
+        "ref",
+        "path",
+        "kind",
+        "surface",
+        "scenario",
+        "result",
+        "scope",
+        "recordedRevision"
+      ]
+    },
+    "delivery": {
+      "type": "object",
+      "properties": {
+        "galleryReadiness": {
+          "type": "string",
+          "enum": [
+            "GALLERY_READY",
+            "NOT_ASSESSED"
+          ]
+        },
+        "designApproval": {
+          "type": "string",
+          "enum": [
+            "APPROVED",
+            "PROPOSED",
+            "REJECTED",
+            "SUPERSEDED",
+            "NEEDS_REVIEW",
+            "UNKNOWN"
+          ]
+        },
+        "businessParity": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "MISMATCH",
+            "MISSING",
+            "NOT_VERIFIED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "contractCompatibility": {
+          "type": "string",
+          "enum": [
+            "VERIFIED",
+            "PARTIAL",
+            "MISMATCH",
+            "NOT_ASSESSED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "migrationReadiness": {
+          "type": "string",
+          "enum": [
+            "READY",
+            "PARTIAL",
+            "BLOCKED",
+            "NOT_ASSESSED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "blockerGapIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "approvalDecisionIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mockDependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "productionAdapters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reviewedInteractionIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/evidence"
+          }
+        }
+      },
+      "required": [
+        "galleryReadiness",
+        "designApproval",
+        "businessParity",
+        "contractCompatibility",
+        "migrationReadiness",
+        "blockerGapIds",
+        "dimensions"
+      ]
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "12eb7621-96ba-45aa-bee0-8a50882dfe7a",
+  "ok": true,
+  "result": {
+    "entries": [
+      {
+        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4=",
+        "method": "GET",
+        "status": 200,
+        "mimeType": "image/svg+xml",
+        "timestamp": 1797950142814
+      },
+      {
+        "url": "http://127.0.0.1:4180/src/sections/TableSection.tsx?t=1797947222639",
+        "method": "GET",
+        "status": 200,
+        "mimeType": "text/javascript",
+        "timestamp": 1797950163314
+      },
+      {
+        "url": "http://127.0.0.1:4180/node_modules/.vite/deps/@tanstack_react-table.js?v=c6737b8b",
+        "method": "GET",
+        "status": 200,
+        "mimeType": "text/javascript",
+        "timestamp": 1797950163314
+      },
+      {
+        "url": "http://127.0.0.1:4180/src/components/ui/checkbox.tsx",
+        "method": "GET",
+        "status": 200,
+        "mimeType": "text/javascript",
+        "timestamp": 1797950163314
+      },
+      {
+        "url": "http://127.0.0.1:4180/src/components/ui/table.tsx",
+        "method": "GET",
+        "status": 200,
+        "mimeType": "text/javascript",
+        "timestamp": 1797950163314
+      },
+      {
+        "url": "http://127.0.0.1:4180/node_modules/.vite/deps/chunk-OGK3XBCO.js?v=c6737b8b",
+        "method": "GET",
+        "status": 200,
+        "mimeType": "text/javascript",
+        "timestamp": 1797950163314
+      }
+    ],
+    "truncated": false
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

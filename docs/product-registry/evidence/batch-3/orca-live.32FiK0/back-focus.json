@@ -1,0 +1,11 @@
+{
+  "id": "f7eec548-f176-420d-83dc-903054a037b3",
+  "ok": true,
+  "result": {
+    "result": "{\"focus\":\"T-201 · Resync the board over STOMP after reconnecting\",\"hash\":\"#product/my-tasks\"}",
+    "origin": "http://127.0.0.1:4180/#product/my-tasks"
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

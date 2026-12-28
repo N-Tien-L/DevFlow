@@ -1,0 +1,17 @@
+PASS morning (5 steps)
+PASS planning (4 steps)
+keyboard-search-settings Switch board and workspace without leaking tasks, notices or filters locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('main').getByText(/no sample data/i).first() to be visible[22m
+
+FAIL keyboard-search-settings (1 steps)
+PASS keyboard-reduced-motion (1 steps)
+PASS touch (2 steps)
+recovery Inbox stays readable offline and retries sync on an archived link locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('main').getByText('Đã đồng bộ').first() to be visible[22m
+
+FAIL recovery (0 steps)
+PASS deep-links (1 steps)
+/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-3/product-runs/journeys-6odfo5/summary.json
+exit=1

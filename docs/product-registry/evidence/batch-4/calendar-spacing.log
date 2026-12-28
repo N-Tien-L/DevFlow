@@ -1,0 +1,9 @@
+1840 { unused: 0, day: 96, month: 20, gap: 22, overflow: 0 }
+1440 { unused: 0, day: 96, month: 20, gap: 21, overflow: 0 }
+1280 { unused: 0, day: 96, month: 20, gap: 15, overflow: 0 }
+1024 { unused: 0, day: 80, month: 18, gap: 6, overflow: 0 }
+768 { unused: 0, day: 60, month: 16, gap: 6, overflow: 0 }
+640 { unused: 0, day: 60, month: 16, gap: 4, overflow: 0 }
+560 { unused: 0, day: 60, month: 16, gap: 4, overflow: 0 }
+390 { unused: 0, day: 48, month: 16, gap: 4, overflow: 0 }
+320 { unused: 0, day: 48, month: 16, gap: 4, overflow: 0 }

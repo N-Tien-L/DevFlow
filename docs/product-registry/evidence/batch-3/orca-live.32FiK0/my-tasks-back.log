@@ -1,0 +1,99 @@
+page: fe76eb0d-53f7-4b05-b9ee-6eb2c7414385
+DevFlow · Sprint 14 — http://127.0.0.1:4180/#product/my-tasks
+- generic "Skip to main contentDevFlowWorkspaceDevFlowPlatformWorkDashboardMy TasksBoardBacklogPlanningTimeline" [ref=e1] clickable [onclick]
+  - button "Skip to main content" [ref=e2]
+  - button "Workspace DevFlow" [expanded=false, ref=e11]
+  - button "Platform · Board" [expanded=false, ref=e39]
+  - navigation "Main navigation" [ref=e12]
+    - button "Dashboard" [ref=e54]
+    - button "My Tasks" [ref=e55]
+    - button "Board" [ref=e56]
+    - button "Backlog" [ref=e57]
+    - button "Timeline" [ref=e58]
+    - button "Calendar" [ref=e59]
+    - button "Sprint" [ref=e60]
+    - button "AI triage" [ref=e61]
+    - button "Notifications" [ref=e62]
+    - button "Settings" [ref=e63]
+  - button "Search Ctrl K · Search tasks or pages" [expanded=false, ref=e4]
+  - button "Notifications · 4 unread" [expanded=false, ref=e5]
+  - button "Demo" [expanded=false, ref=e13]
+  - button "AM · Account menu · Alex Morgan" [expanded=false, ref=e6]
+  - navigation "Breadcrumb" [ref=e7]
+  - button "VI · Switch to Vietnamese" [ref=e8]
+  - button "Switch to dark theme" [ref=e9]
+  - heading "My Tasks" [level=2, ref=e67]
+  - combobox "Workspace" [expanded=false, ref=e70]: Any
+    - option "Any" [selected, ref=e117]
+    - option "DevFlow" [ref=e118]
+    - option "Studio" [ref=e119]
+  - combobox "Priority" [expanded=false, ref=e71]: Any
+    - option "Any" [selected, ref=e120]
+    - option "low" [ref=e121]
+    - option "medium" [ref=e122]
+    - option "high" [ref=e123]
+    - option "urgent" [ref=e124]
+  - combobox "Status" [expanded=false, ref=e72]: Any
+    - option "Any" [selected, ref=e125]
+    - option "TODO" [ref=e126]
+    - option "IN_PROGRESS" [ref=e127]
+    - option "IN_REVIEW" [ref=e128]
+    - option "DONE" [ref=e129]
+  - spinbutton "Month Month" [ref=e130]: 0
+  - spinbutton "Day Day" [ref=e131]: 0
+  - spinbutton "Year Year" [ref=e132]: 0
+  - button "Show date picker Show date picker" [ref=e75] hint="id:picker"
+  - spinbutton "Month Month" [ref=e133]: 0
+  - spinbutton "Day Day" [ref=e134]: 0
+  - spinbutton "Year Year" [ref=e135]: 0
+  - button "Show date picker Show date picker" [ref=e76] hint="id:picker"
+  - combobox "Sort" [expanded=false, ref=e73]: Due
+    - option "Due" [selected, ref=e136]
+    - option "Priority" [ref=e137]
+    - option "Status" [ref=e138]
+  - combobox "Order" [expanded=false, ref=e74]: Ascending
+    - option "Ascending" [selected, ref=e139]
+    - option "Descending" [ref=e140]
+  - button "T-302 · Check sample device 1" [ref=e77]
+  - link "Mobile" [ref=e78] hint="in:T-302 · Check sample device 1 Backlog · low ·"
+  - button "T-303 · Check sample device 2" [ref=e79]
+  - link "Mobile" [ref=e80] hint="in:T-303 · Check sample device 2 Backlog · low ·"
+  - button "T-304 · Check sample device 3" [ref=e81]
+  - link "Mobile" [ref=e82] hint="in:T-304 · Check sample device 3 Backlog · low ·"
+  - button "T-305 · Check sample device 4" [ref=e83]
+  - link "Mobile" [ref=e84] hint="in:T-305 · Check sample device 4 Backlog · low ·"
+  - button "T-165 · Sign in with Google OAuth" [ref=e85]
+  - link "Platform" [ref=e86] hint="in:T-165 · Sign in with Google OAuth Done · medi"
+  - button "T-201 · Resync the board over STOMP after reconnecting" [ref=e87]
+  - link "Platform" [ref=e88] hint="in:T-201 · Resync the board over STOMP after rec"
+  - button "T-306 · Check sample device 5" [ref=e89]
+  - link "Mobile" [ref=e90] hint="in:T-306 · Check sample device 5 Backlog · low ·"
+  - button "T-307 · Check sample device 6" [ref=e91]
+  - link "Mobile" [ref=e92] hint="in:T-307 · Check sample device 6 Backlog · low ·"
+  - button "T-181 · Score risk for large pull requests" [ref=e93]
+  - link "Platform" [ref=e94] hint="in:T-181 · Score risk for large pull requests In"
+  - button "T-308 · Check sample device 7" [ref=e95]
+  - link "Mobile" [ref=e96] hint="in:T-308 · Check sample device 7 Backlog · low ·"
+  - button "T-309 · Check sample device 8" [ref=e97]
+  - link "Mobile" [ref=e98] hint="in:T-309 · Check sample device 8 Backlog · low ·"
+  - button "T-310 · Check sample device 9" [ref=e99]
+  - link "Mobile" [ref=e100] hint="in:T-310 · Check sample device 9 Backlog · low ·"
+  - button "T-311 · Check sample device 10" [ref=e101]
+  - link "Mobile" [ref=e102] hint="in:T-311 · Check sample device 10 Backlog · low "
+  - button "T-312 · Check sample device 11" [ref=e103]
+  - link "Mobile" [ref=e104] hint="in:T-312 · Check sample device 11 Backlog · low "
+  - button "T-196 · Optimize board projection queries" [ref=e105]
+  - link "Platform" [ref=e106] hint="in:T-196 · Optimize board projection queries In "
+  - button "T-206 · Review the AI checklist for a CI failure" [ref=e107]
+  - link "Platform" [ref=e108] hint="in:T-206 · Review the AI checklist for a CI fail"
+  - button "T-313 · Check sample device 12" [ref=e109]
+  - link "Mobile" [ref=e110] hint="in:T-313 · Check sample device 12 Backlog · low "
+  - button "T-314 · Check sample device 13" [ref=e111]
+  - link "Mobile" [ref=e112] hint="in:T-314 · Check sample device 13 Backlog · low "
+  - button "T-315 · Check sample device 14" [ref=e113]
+  - link "Mobile" [ref=e114] hint="in:T-315 · Check sample device 14 Backlog · low "
+  - button "T-316 · Check sample device 15" [ref=e115]
+  - link "Mobile" [ref=e116] hint="in:T-316 · Check sample device 15 Backlog · low "
+  - button "Previous page" [disabled, ref=e68]
+  - button "Next page" [ref=e69]
+  - region "Notifications alt+T" [ref=e3]

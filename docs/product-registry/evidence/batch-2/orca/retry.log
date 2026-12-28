@@ -1,0 +1,54 @@
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.1' (uid=1000 pid=453986 comm="/usr/bin/python3 /usr/bin/orca --debug-file /home/" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[454082]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=453986 comm="/usr/bin/python3 /usr/bin/orca --debug-file /home/" label="unconfined")
+dbus-daemon[454082]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='ca.desrt.dconf' requested by ':1.0' (uid=1000 pid=453986 comm="/usr/bin/python3 /usr/bin/orca --debug-file /home/" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'ca.desrt.dconf'
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.gtk.vfs.Daemon' requested by ':1.0' (uid=1000 pid=453986 comm="/usr/bin/python3 /usr/bin/orca --debug-file /home/" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.gtk.vfs.Daemon'
+fusermount3: failed to access mountpoint /run/user/1000/gvfs: Permission denied
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.10' (uid=1000 pid=454847 comm="/home/tn-lam/.cache/ms-playwright/chromium-1259/ch" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.11' (uid=1000 pid=454883 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.11' (uid=1000 pid=454883 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gnome' requested by ':1.11' (uid=1000 pid=454883 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+** (xdg-desktop-portal-gnome:454915): WARNING **: 19:19:49.117: Failed to open service channel Wayland connection, portals dialogs may missbehave (Cannot invoke method; proxy is for the well-known name org.gnome.Mutter.ServiceChannel without an owner, and proxy was constructed with the G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START flag).
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.gnome.Settings.GlobalShortcutsProvider' requested by ':1.14' (uid=1000 pid=454915 comm="/usr/libexec/xdg-desktop-portal-gnome" label="unconfined")
+
+** (process:454931): WARNING **: 19:19:49.227: Failed to open service channel Wayland connection, portal dialogs may misbehave (Cannot invoke method; proxy is for the well-known name org.gnome.Mutter.ServiceChannel without an owner, and proxy was constructed with the G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START flag).
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.gnome.Settings.GlobalShortcutsProvider'
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gnome'
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.11' (uid=1000 pid=454883 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Activating service name='org.freedesktop.secrets' requested by ':1.11' (uid=1000 pid=454883 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+discover_other_daemon: 1GNOME_KEYRING_CONTROL=/run/user/1000/keyring
+dbus-daemon[453971]: [session uid=1000 pid=453971 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+Headed Chromium command → Mobile task → Escape → restored search focus: PASS
+browser_exit=0
+3825:19:19:51.413578 - WEB: Generating speech for document object [combo box: 'Command palette' (0x77b50c740e40)] 
+3831:19:19:51.414671 - SPEECH GENERATOR: speech_generator.SpeechGenerator._generate_combo_box for [combo box: 'Command palette' (0x77b50c740e40)]  args: {'dialect': '',
+3847:19:19:51.415924 - SPEECH GENERATOR: default voice requested for [combo box: 'Command palette' (0x77b50c740e40)]  language='en', dialect='' Unmodified voice={'established': False}
+3856:19:19:52.422310 - WEB SPEECH GENERATOR: _generate_accessible_name: [Command palette, {'established': 'False', 'family': "{'dialect': '', 'lang': 'en', 'name': 'English (Great Britain)'}"}]
+3858:19:19:52.422443 - SPEECH PRESENTER: Adjusting 'Command palette' from [combo box: 'Command palette' (0x77b50c740e40)]  start_offset: None
+3869:19:19:52.424048 - SPEECH PRESENTER: Adjusted text: 'Command palette'
+3870:19:19:52.424140 - SPEECH GENERATOR: _generate_accessible_label_and_name: [Command palette, {'established': 'False', 'family': "{'dialect': '', 'lang': 'en', 'name': 'English (Great Britain)'}"}]
+3871:19:19:52.424207 - WEB SPEECH GENERATOR: _generate_accessible_label_and_name: [Command palette, {'established': 'False', 'family': "{'dialect': '', 'lang': 'en', 'name': 'English (Great Britain)'}"}]
+3885:19:19:52.425662 - SPEECH GENERATOR: system voice requested for [combo box: 'Command palette' (0x77b50c740e40)]  language='en', dialect='' Unmodified voice={'established': False}
+3907:19:19:52.426333 - SPEECH GENERATOR: default voice requested for [combo box: 'Command palette' (0x77b50c740e40)]  language='en', dialect='' Unmodified voice={'established': False}
+3913:19:19:52.426542 - SPEECH GENERATOR: _generate_value: [Command palette, {'established': 'False', 'family': "{'dialect': '', 'lang': 'en', 'name': 'English (Great Britain)'}"}]
+3953:19:19:52.427494 - SPEECH GENERATOR: system voice requested for [combo box: 'Command palette' (0x77b50c740e40)]  language='en', dialect='' Unmodified voice={'established': False}
+4009:19:19:52.439990 - SPEECH GENERATOR: speech_generator.SpeechGenerator._generate_section for [section (0x77b50e2843c0)]  args: {'ancestorOf': "[combo box: 'Command palette' (0x77b50c740e40)] ",
+4020:19:19:52.440807 - SPEECH GENERATOR: speech_generator.SpeechGenerator._generate_dialog for [dialog: 'Command palette' (0x77b50cb057c0)]  args: {'ancestorOf': "[combo box: 'Command palette' (0x77b50c740e40)] ",
+4043:19:19:52.442689 - SPEECH GENERATOR: default voice requested for [dialog: 'Command palette' (0x77b50cb057c0)]  language='', dialect='' Unmodified voice={'established': False}
+4044:19:19:52.442829 - SPEECH GENERATOR: Reported locale of [dialog: 'Command palette' (0x77b50cb057c0)]  is C
+4051:19:19:52.443130 - WEB SPEECH GENERATOR: _generate_accessible_name: [Command palette, {'established': 'False', 'family': "{'dialect': '', 'lang': 'C', 'name': ''}"}]
+4053:19:19:52.443236 - SPEECH PRESENTER: Adjusting 'Command palette' from [dialog: 'Command palette' (0x77b50cb057c0)]  start_offset: None
+4061:19:19:52.443905 - SPEECH PRESENTER: Adjusted text: 'Command palette'
+4062:19:19:52.443975 - SPEECH GENERATOR: _generate_accessible_label_and_name: [Command palette, {'established': 'False', 'family': "{'dialect': '', 'lang': 'C', 'name': ''}"}]
+A connection to the bus can't be made
+
+(/usr/libexec/xdg-desktop-portal:454883): xdg-desktop-portal-WARNING **: 19:19:53.109: Failed to create secret proxy: Error calling StartServiceByName for org.freedesktop.secrets: The connection is closed
+exit=0

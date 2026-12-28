@@ -1,0 +1,104 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/verified/build
+
+vite v6.4.6 building for production...
+
+(!) outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/verified/build is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 5716 modules transformed.
+rendering chunks...
+computing gzip size...
+../product-registry/evidence/batch-2/verified/build/index.html                                     0.42 kB │ gzip:   0.29 kB
+../product-registry/evidence/batch-2/verified/build/assets/index-DnF1DOsl.css                    538.15 kB │ gzip:  79.98 kB
+../product-registry/evidence/batch-2/verified/build/assets/check-M3thnie3.js                       0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/verified/build/assets/chevron-down-uNTwL3Op.js                0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/verified/build/assets/chevron-right-D_liZqFI.js               0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/verified/build/assets/arrow-up-right-DnllAlmD.js              0.20 kB │ gzip:   0.18 kB
+../product-registry/evidence/batch-2/verified/build/assets/git-branch-DPKVhDFm.js                  0.26 kB │ gzip:   0.22 kB
+../product-registry/evidence/batch-2/verified/build/assets/copy-H9mPwcYq.js                        0.27 kB │ gzip:   0.23 kB
+../product-registry/evidence/batch-2/verified/build/assets/list-checks-BUGwn7d2.js                 0.31 kB │ gzip:   0.21 kB
+../product-registry/evidence/batch-2/verified/build/assets/folder-open-CCCvL0r4.js                 0.33 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/verified/build/assets/users-Ccw4GyS2.js                       0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/verified/build/assets/circle-exclamation-point-CTYKrxt9.js    0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/verified/build/assets/arrow-right-B2hD-AiP.js                 0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/verified/build/assets/shield-check-8L0sZq6t.js                0.35 kB │ gzip:   0.27 kB
+../product-registry/evidence/batch-2/verified/build/assets/kiboDates-Cm13Vr1i.js                   0.36 kB │ gzip:   0.26 kB
+../product-registry/evidence/batch-2/verified/build/assets/bot-hViaxWvz.js                         0.36 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/verified/build/assets/layout-grid-DbAT1SVh.js                 0.38 kB │ gzip:   0.21 kB
+../product-registry/evidence/batch-2/verified/build/assets/trash-BKpusYYu.js                       0.38 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/verified/build/assets/key-round-QGee3_9T.js                   0.39 kB │ gzip:   0.28 kB
+../product-registry/evidence/batch-2/verified/build/assets/clock-3-PX75guIN.js                     0.41 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/verified/build/assets/shield-exclamation-point-DBYirCXA.js    0.42 kB │ gzip:   0.31 kB
+../product-registry/evidence/batch-2/verified/build/assets/bell-ring-DJzaoEEy.js                   0.43 kB │ gzip:   0.30 kB
+../product-registry/evidence/batch-2/verified/build/assets/rocket-Cmdilosz.js                      0.49 kB │ gzip:   0.32 kB
+../product-registry/evidence/batch-2/verified/build/assets/sparkles-2spNMiR2.js                    0.55 kB │ gzip:   0.32 kB
+../product-registry/evidence/batch-2/verified/build/assets/wand-sparkles-BUYEWppc.js               0.57 kB │ gzip:   0.33 kB
+../product-registry/evidence/batch-2/verified/build/assets/label-DSCnIlny.js                       0.70 kB │ gzip:   0.45 kB
+../product-registry/evidence/batch-2/verified/build/assets/with-selector-6Bvvy2jc.js               2.33 kB │ gzip:   1.01 kB
+../product-registry/evidence/batch-2/verified/build/assets/dialog-bMFqStoZ.js                      2.39 kB │ gzip:   0.92 kB
+../product-registry/evidence/batch-2/verified/build/assets/diff-D97Zzqfu.js                        2.57 kB │ gzip:   0.70 kB
+../product-registry/evidence/batch-2/verified/build/assets/shared-Cdg8RDfi.js                      2.65 kB │ gzip:   0.99 kB
+../product-registry/evidence/batch-2/verified/build/assets/TeamReview-BAoH7eQR.js                  2.70 kB │ gzip:   1.45 kB
+../product-registry/evidence/batch-2/verified/build/assets/json-Cp-IABpG.js                        2.82 kB │ gzip:   0.78 kB
+../product-registry/evidence/batch-2/verified/build/assets/sheet-ts6i39ne.js                       2.90 kB │ gzip:   0.94 kB
+../product-registry/evidence/batch-2/verified/build/assets/avatar-DV-7eBZo.js                      2.96 kB │ gzip:   1.29 kB
+../product-registry/evidence/batch-2/verified/build/assets/measure-Bk3f_INR.js                     3.13 kB │ gzip:   1.36 kB
+../product-registry/evidence/batch-2/verified/build/assets/chevron-left-D4imfV9S.js                3.74 kB │ gzip:   1.70 kB
+../product-registry/evidence/batch-2/verified/build/assets/FeedbackSection-b4Nx3nUi.js             3.98 kB │ gzip:   1.76 kB
+../product-registry/evidence/batch-2/verified/build/assets/PipelineEvidence-BgOuFtFE.js            4.72 kB │ gzip:   2.19 kB
+../product-registry/evidence/batch-2/verified/build/assets/SprintReview-D57gR79K.js                5.04 kB │ gzip:   2.24 kB
+../product-registry/evidence/batch-2/verified/build/assets/checkbox-eIPUPwb2.js                    5.28 kB │ gzip:   2.19 kB
+../product-registry/evidence/batch-2/verified/build/assets/context-menu-CcjqoFld.js                5.30 kB │ gzip:   1.97 kB
+../product-registry/evidence/batch-2/verified/build/assets/x-DUVoiVb2.js                           5.89 kB │ gzip:   2.28 kB
+../product-registry/evidence/batch-2/verified/build/assets/dropdown-menu-D6PLMepj.js               7.20 kB │ gzip:   2.14 kB
+../product-registry/evidence/batch-2/verified/build/assets/badge-B-TFXKIl.js                       8.12 kB │ gzip:   3.16 kB
+../product-registry/evidence/batch-2/verified/build/assets/ReviewSettings-C_wdJXhj.js              8.99 kB │ gzip:   3.10 kB
+../product-registry/evidence/batch-2/verified/build/assets/Dashboard-CokQH0N7.js                  10.17 kB │ gzip:   3.75 kB
+../product-registry/evidence/batch-2/verified/build/assets/yaml-Buea-lGh.js                       10.51 kB │ gzip:   2.27 kB
+../product-registry/evidence/batch-2/verified/build/assets/github-light-DAi9KRSo.js               11.18 kB │ gzip:   2.51 kB
+../product-registry/evidence/batch-2/verified/build/assets/Combination-CJIt58VV.js                11.32 kB │ gzip:   4.35 kB
+../product-registry/evidence/batch-2/verified/build/assets/github-dark-DHJKELXO.js                11.41 kB │ gzip:   2.55 kB
+../product-registry/evidence/batch-2/verified/build/assets/Members-Bx1h7jRW.js                    11.74 kB │ gzip:   4.77 kB
+../product-registry/evidence/batch-2/verified/build/assets/Inbox-wu9eP3vK.js                      12.63 kB │ gzip:   5.12 kB
+../product-registry/evidence/batch-2/verified/build/assets/KiboCalendar-BKMrwE1N.js               13.80 kB │ gzip:   5.04 kB
+../product-registry/evidence/batch-2/verified/build/assets/DashboardViews-C0wfS2o4.js             15.74 kB │ gzip:   5.92 kB
+../product-registry/evidence/batch-2/verified/build/assets/drag-measure-BHLUYzGH.js               15.93 kB │ gzip:   5.77 kB
+../product-registry/evidence/batch-2/verified/build/assets/TaskDetail-iZGzMuxF.js                 16.70 kB │ gzip:   6.61 kB
+../product-registry/evidence/batch-2/verified/build/assets/command-B8KbRB_q.js                    17.71 kB │ gzip:   6.21 kB
+../product-registry/evidence/batch-2/verified/build/assets/Delivery-CC4J44Nj.js                   18.94 kB │ gzip:   6.79 kB
+../product-registry/evidence/batch-2/verified/build/assets/startOfMonth-6KB8uUxk.js               21.26 kB │ gzip:   6.00 kB
+../product-registry/evidence/batch-2/verified/build/assets/DashboardChart-Bl0nKtmt.js             22.02 kB │ gzip:   7.92 kB
+../product-registry/evidence/batch-2/verified/build/assets/sql-DkvoVjww.js                        23.67 kB │ gzip:   7.48 kB
+../product-registry/evidence/batch-2/verified/build/assets/Triage-DH7jNr_a.js                     24.12 kB │ gzip:   8.24 kB
+../product-registry/evidence/batch-2/verified/build/assets/index-C60nSwkP.js                      24.16 kB │ gzip:   8.33 kB
+../product-registry/evidence/batch-2/verified/build/assets/account-6JVqAYS4.js                    28.39 kB │ gzip:   9.46 kB
+../product-registry/evidence/batch-2/verified/build/assets/auth-O4jVxDst.js                       29.82 kB │ gzip:  10.08 kB
+../product-registry/evidence/batch-2/verified/build/assets/onboarding-D5h28Zwr.js                 32.03 kB │ gzip:   9.28 kB
+../product-registry/evidence/batch-2/verified/build/assets/KiboRoadmap-BlKO-zvM.js                32.95 kB │ gzip:  11.89 kB
+../product-registry/evidence/batch-2/verified/build/assets/layout-fetched-CDPKM-EY.js             39.84 kB │ gzip:  12.87 kB
+../product-registry/evidence/batch-2/verified/build/assets/shellscript-Yzrsuije.js                41.48 kB │ gzip:   6.09 kB
+../product-registry/evidence/batch-2/verified/build/assets/AiSection-C5EMvEWb.js                  49.49 kB │ gzip:  14.95 kB
+../product-registry/evidence/batch-2/verified/build/assets/css-Z72CF80r.js                        53.37 kB │ gzip:  12.44 kB
+../product-registry/evidence/batch-2/verified/build/assets/ThemeAdapter-Dpe6yQqE.js               55.48 kB │ gzip:  18.16 kB
+../product-registry/evidence/batch-2/verified/build/assets/html-BlS82ilI.js                       57.25 kB │ gzip:  11.69 kB
+../product-registry/evidence/batch-2/verified/build/assets/markdown-Cvjx9yec.js                   59.34 kB │ gzip:   5.64 kB
+../product-registry/evidence/batch-2/verified/build/assets/TableSection-CkjMSeJ8.js               62.03 kB │ gzip:  18.82 kB
+../product-registry/evidence/batch-2/verified/build/assets/calendar-Fy7YyEk5.js                   65.42 kB │ gzip:  19.74 kB
+../product-registry/evidence/batch-2/verified/build/assets/index-qAY7_1qE.js                      68.77 kB │ gzip:  22.94 kB
+../product-registry/evidence/batch-2/verified/build/assets/python-B6aJPvgy.js                     69.95 kB │ gzip:   9.13 kB
+../product-registry/evidence/batch-2/verified/build/assets/ShadcnSection-18nhzqzL.js              81.01 kB │ gzip:  23.31 kB
+../product-registry/evidence/batch-2/verified/build/assets/spotlight.store-COXHx8hl.js           104.03 kB │ gzip:  33.23 kB
+../product-registry/evidence/batch-2/verified/build/assets/KiboSection-uRkXtaX3.js               121.97 kB │ gzip:  45.54 kB
+../product-registry/evidence/batch-2/verified/build/assets/javascript-wDzz0qaB.js                174.83 kB │ gzip:  16.51 kB
+../product-registry/evidence/batch-2/verified/build/assets/tsx-COt5Ahok.js                       175.54 kB │ gzip:  16.51 kB
+../product-registry/evidence/batch-2/verified/build/assets/jsx-g9-lgVsj.js                       177.79 kB │ gzip:  16.61 kB
+../product-registry/evidence/batch-2/verified/build/assets/typescript-BPQ3VLAy.js                181.08 kB │ gzip:  16.04 kB
+../product-registry/evidence/batch-2/verified/build/assets/AiCodeHighlight-BibOAw61.js           195.17 kB │ gzip:  65.08 kB
+../product-registry/evidence/batch-2/verified/build/assets/MantineSection-1sSvzOXL.js            211.97 kB │ gzip:  60.55 kB
+../product-registry/evidence/batch-2/verified/build/assets/CartesianChart-DvbTE4gB.js            343.71 kB │ gzip: 103.66 kB
+../product-registry/evidence/batch-2/verified/build/assets/index-C2uvkEQB.js                     453.57 kB │ gzip: 149.48 kB
+✓ built in 6.56s
+exit=0

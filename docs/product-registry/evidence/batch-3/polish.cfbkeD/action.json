@@ -1,0 +1,61 @@
+{
+  "id": "0fb7345b-4119-4153-9e61-58f6aadbb433",
+  "ok": true,
+  "result": {
+    "clicked": "@e187",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "      - button \"Clear selection\" [ref=e197]",
+          "      - button \"Visible columns\" [expanded=false, ref=e161]",
+          "      - LabelText",
+          "        - StaticText \"Bulk action\"",
+          "        - combobox \"Bulk action\" [expanded=false, ref=e199]: Archive",
+          "          - MenuListPopup",
+          "            - option \"Archive\" [selected, ref=e200]",
+          "            - option \"Move\" [ref=e201]",
+          "            - option \"Assign\" [ref=e202]",
+          "            - option \"Priority\" [ref=e203]",
+          "      - button \"Preview\" [ref=e198]",
+          "      - StaticText \"1\"",
+          "      - StaticText \"/\"",
+          "      - StaticText \"50\"",
+          "      - status",
+          "        - StaticText \"1/1 tasks · 1 selected on page · 1 across the table\"",
+          "      - region \"Horizontally scrollable table\" [ref=e162] focusable [tabindex]",
+          "        - table \"Task table\"",
+          "          - caption",
+          "            - StaticText \"Task table\"",
+          "          - rowgroup",
+          "            - row",
+          "              - columnheader \"Select all on this page\" [ref=e179]",
+          "                - checkbox \"Select all on this page\" [checked=true, ref=e189]",
+          "              - columnheader \"ID\" [ref=e180]",
+          "                - button \"ID\" [ref=e190]",
+          "              - columnheader \"Task\" [ref=e181]",
+          "                - button \"Task\" [ref=e191]",
+          "              - columnheader \"Status\" [ref=e182]",
+          "                - button \"Status\" [ref=e192]",
+          "              - columnheader \"Priority\" [ref=e183]",
+          "                - button \"Priority\" [ref=e193]",
+          "              - columnheader \"Assignee\" [ref=e184]",
+          "                - button \"Assignee\" [ref=e194]",
+          "              - columnheader \"Due date\" [ref=e185]",
+          "                - button \"Due date\" [ref=e195]",
+          "              - columnheader \"Label\" [ref=e186]",
+          "                - button \"Label\" [ref=e196]",
+          "          - row",
+          "            - cell \"Select T-201\" [ref=e168]",
+          "              - checkbox \"Select T-201\" [checked=true, ref=e187]"
+        ],
+        "removedLines": 28,
+        "full": false,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

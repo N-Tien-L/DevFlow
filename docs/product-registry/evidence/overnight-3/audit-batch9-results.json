@@ -1,0 +1,992 @@
+{
+  "startedAt": "2026-12-22T17:57:14.556Z",
+  "baseUrl": "http://127.0.0.1:4180/",
+  "routeMatrix": [
+    {
+      "route": "dashboard",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 8,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "my-tasks",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 9,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "board",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 16,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 1,
+      "axe": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "samples": [
+            ".bg-sky-600",
+            ".group-data-\\[size\\=sm\\]\\/avatar\\:text-xs.bg-emerald-600[data-slot=\"avatar-fallback\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "route": "backlog",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 16,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "sprints",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 22,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "calendar",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 22,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "timeline",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 24,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "sprint",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 25,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "reports",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 31,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "automation",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 32,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "triage",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 36,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 1,
+      "axe": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1,
+          "samples": [
+            ".hover\\:bg-primary\\/80.text-primary-foreground[data-variant=\"default\"] > .opacity-80.ml-1.text-xs"
+          ]
+        }
+      ]
+    },
+    {
+      "route": "notifications",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 40,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 42,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings/general",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 42,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings/audit",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 41,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "studio/board",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "light",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 36,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "vi",
+        "isDark": false
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "dashboard",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 8,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "my-tasks",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 9,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "board",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 16,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 1,
+      "axe": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "samples": [
+            ".bg-sky-600",
+            ".group-data-\\[size\\=sm\\]\\/avatar\\:text-xs.bg-emerald-600[data-slot=\"avatar-fallback\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "route": "backlog",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 16,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "sprints",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 22,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "calendar",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 22,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "timeline",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 24,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "sprint",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 25,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "reports",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 31,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "automation",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 32,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "triage",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 36,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "notifications",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 40,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 42,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings/general",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 42,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings/audit",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 41,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "studio/board",
+      "viewport": "390x844",
+      "lang": "en",
+      "theme": "dark",
+      "layout": {
+        "hOverflow": 0,
+        "bodyOverflow": 0,
+        "scrollWidth": 390,
+        "clientWidth": 390,
+        "hasH1": false,
+        "h1Text": null,
+        "headingCount": 36,
+        "hasMain": true,
+        "emptyText": false,
+        "badImages": [],
+        "buttonsWithoutName": [],
+        "buttonsWithoutNameCount": 0,
+        "lang": "en",
+        "isDark": true
+      },
+      "axeCount": 0,
+      "axe": []
+    }
+  ],
+  "appearanceChecks": [
+    {
+      "route": "dashboard",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "dark",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "board",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "dark",
+      "overflow": 0,
+      "axeCount": 1,
+      "axe": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "samples": [
+            ".bg-sky-600",
+            ".group-data-\\[size\\=sm\\]\\/avatar\\:text-xs.bg-emerald-600[data-slot=\"avatar-fallback\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "route": "triage",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "dark",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "notifications",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "dark",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "lang": "vi",
+      "theme": "dark",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "dashboard",
+      "viewport": "1440x900",
+      "lang": "en",
+      "theme": "light",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "board",
+      "viewport": "1440x900",
+      "lang": "en",
+      "theme": "light",
+      "overflow": 0,
+      "axeCount": 1,
+      "axe": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 2,
+          "samples": [
+            ".bg-sky-600",
+            ".group-data-\\[size\\=sm\\]\\/avatar\\:text-xs.bg-emerald-600[data-slot=\"avatar-fallback\"]"
+          ]
+        }
+      ]
+    },
+    {
+      "route": "triage",
+      "viewport": "1440x900",
+      "lang": "en",
+      "theme": "light",
+      "overflow": 0,
+      "axeCount": 1,
+      "axe": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": 1,
+          "samples": [
+            ".hover\\:bg-primary\\/80.bg-primary[data-variant=\"default\"] > .opacity-80.ml-1.text-xs"
+          ]
+        }
+      ]
+    },
+    {
+      "route": "notifications",
+      "viewport": "1440x900",
+      "lang": "en",
+      "theme": "light",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    },
+    {
+      "route": "settings",
+      "viewport": "1440x900",
+      "lang": "en",
+      "theme": "light",
+      "overflow": 0,
+      "axeCount": 0,
+      "axe": []
+    }
+  ],
+  "smokeChecks": [
+    {
+      "id": "invalid-route-guard",
+      "ok": false,
+      "finalUrl": "http://127.0.0.1:4180/#product/nonexistent-xyz",
+      "snippet": "Đang mở DevFlow…"
+    },
+    {
+      "id": "cross-workspace-url-guard",
+      "ok": false,
+      "finalUrl": "http://127.0.0.1:4180/#product/board",
+      "snippet": "Đến nội dung chính DevFlow Không gian làm việc DevFlow Platform Công việc Tổng quan Việc của tôi Bảng Kanban Danh sách công việc Lập kế hoạch sprint Kế hoạch Tiến độ Lịch Sprin"
+    },
+    {
+      "id": "keyboard-focus-task-config-dialog",
+      "taskId": "T-198",
+      "focusInDialog": true,
+      "dialogClosedAfterEsc": true,
+      "focusReturnedToConfig": false
+    },
+    {
+      "id": "multi-assignee-persist-after-reload",
+      "taskId": "T-198",
+      "beforeAssignees": 2,
+      "memberBtnCount": 10,
+      "metaBeforeReload": "TL XL TL, XL",
+      "metaAfterReload": "TL TL",
+      "persisted": false
+    },
+    {
+      "id": "workspace-isolation-board-tasks",
+      "coreCount": 15,
+      "studioCount": 0,
+      "overlap": [],
+      "ok": false
+    },
+    {
+      "id": "dashboard-scope-note",
+      "ok": true,
+      "text": "Phạm vi: dữ liệu mẫu trên board đang tải (GAP-051/052 đang hoãn). Nguồn CI/PR thật chưa kết nối nên đánh dấu thiếu dữ liệu. Tuỳ biến ghim/đã xem chỉ lưu cục bộ; đổi vai trò hiển thị không thay đổi quyền workspace."
+    },
+    {
+      "id": "settings-webhooks-masking",
+      "webhookCards": 3,
+      "leaksRawSecret": false,
+      "ok": true
+    },
+    {
+      "id": "inbox-controls-present",
+      "hasLoadMore": true,
+      "hasLocalUnread": false
+    },
+    {
+      "id": "triage-ci-ai-present",
+      "hasRunOrPr": true,
+      "length": 1375
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "finishedAt": "2026-12-22T17:57:43.749Z"
+}

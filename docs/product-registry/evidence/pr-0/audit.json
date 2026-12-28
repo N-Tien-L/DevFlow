@@ -1,0 +1,2374 @@
+{
+  "ok": true,
+  "status": "NEEDS_REVERIFICATION",
+  "baseline": {
+    "branch": "feature/devflow-ui-prototype",
+    "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+    "originDevelop": "91d6d5c1f8c4d4921d3f214111c8d407b7891747"
+  },
+  "current": {
+    "branch": "feature/devflow-ui-prototype",
+    "head": "a6f0a18a659d9e11add6c1e1bcb9b411df0047aa",
+    "originDevelop": "e9cb0b396ec20572ac8d09a737fdb4fc4e831821"
+  },
+  "revisionDrift": [
+    "head",
+    "originDevelop"
+  ],
+  "productionContractDrift": [
+    "backend/ai-impl/src/main/java/io/devflow/ai/internal/tasks/MyTasksService.java",
+    "backend/app/src/main/resources/db/migration/V49__add_task_assignees.sql",
+    "backend/app/src/test/java/io/devflow/board/api/BoardScheduleAndWipH2IntegrationTest.java",
+    "backend/app/src/test/java/io/devflow/board/api/TaskDependenciesAndEstimationH2IntegrationTest.java",
+    "backend/app/src/test/java/io/devflow/board/api/TaskMultiAssigneeApiH2IntegrationTest.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/BacklogTaskItem.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/BoardBulkActionRequest.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/BoardScheduleTaskItem.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/CreateTaskRequest.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/TaskContext.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/TaskListItem.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/TaskResponse.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/TaskSummary.java",
+    "backend/board-api/src/main/java/io/devflow/board/api/UpdateTaskRequest.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/AccountCleanupProcessor.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BacklogTaskAssembler.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardApiException.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationEngine.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardCsvExporter.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardExportService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardExportSnapshot.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardJacksonConfiguration.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardPdfExporter.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardReportsService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/BoardTaskTemplateService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/TaskAssigneeReader.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/entity/TaskAssigneeEntity.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/entity/TaskAssigneeId.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/entity/TaskEntity.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/repository/TaskAssigneeRepository.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/repository/TaskAssigneeRow.java",
+    "backend/board-impl/src/main/java/io/devflow/board/internal/repository/TaskRepository.java",
+    "backend/board-impl/src/test/java/io/devflow/board/internal/TaskAssigneeReaderTest.java",
+    "backend/common/src/main/java/io/devflow/common/entity/BaseEntity.java",
+    "backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationEventListeners.java",
+    "frontend/src/api/boardApi.ts",
+    "frontend/src/board/boardFilters.ts",
+    "frontend/src/board/boardValidation.ts",
+    "frontend/src/components/board/AssigneeAvatarStack.tsx",
+    "frontend/src/components/board/BoardColumnView.tsx",
+    "frontend/src/components/board/BulkActionToolbar.test.tsx",
+    "frontend/src/components/board/BulkActionToolbar.tsx",
+    "frontend/src/components/board/CreateTaskModal.test.tsx",
+    "frontend/src/components/board/CreateTaskModal.tsx",
+    "frontend/src/components/board/TaskAssigneeMultiPicker.test.tsx",
+    "frontend/src/components/board/TaskAssigneeMultiPicker.tsx",
+    "frontend/src/components/board/TaskCard.tsx",
+    "frontend/src/components/board/TaskDetailModal.tsx",
+    "frontend/src/pages/BoardPage.tsx",
+    "frontend/src/types/board.ts"
+  ],
+  "prototypeSourceDrift": [],
+  "changedDesignSources": [],
+  "recordedDesignDrift": [
+    "DEC-003",
+    "DEC-013",
+    "DEC-017",
+    "DEC-018",
+    "DEC-022",
+    "DEC-023",
+    "DEC-024"
+  ],
+  "evidenceFreshness": {
+    "status": "STALE_EVIDENCE",
+    "staleEvidence": [
+      {
+        "id": "SCR-AUTH-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-AUTH-004",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-008",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "SCR-WORK-004",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "SCR-WORK-004",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/ui-polish/results.json"
+      },
+      {
+        "id": "SCR-WORK-004",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "SCR-WORK-005",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "SCR-WORK-005",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/ui-polish/results.json"
+      },
+      {
+        "id": "SCR-WORK-005",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "SCR-BOARD-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-008",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-009",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-016",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/src/Board.tsx",
+          "docs/component-gallery/src/sections/KiboCalendar.tsx",
+          "docs/component-gallery/src/sections/SprintReview.tsx",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/shell/navigation.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-AUTH-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-WORK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-WORK-002",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-WORK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "CAP-WORK-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-WORK-004",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-WORK-007",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-WORK-007",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "CAP-BOARD-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-BOARD-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-TASK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-SEARCH-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/product/shell/quick-actions.tsx",
+          "docs/component-gallery/src/product/workspace/search.ts",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-AUTH-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-AUTH-008",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-AUTH-009",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-WORK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-WORK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-WORK-003",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-WORK-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "INT-WORK-006",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-WORK-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "INT-BOARD-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-BOARD-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-BOARD-005",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-BOARD-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-TASK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-SEARCH-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/product/shell/quick-actions.tsx",
+          "docs/component-gallery/src/product/workspace/search.ts",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-A11Y-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "GAP-011",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-019",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+          "docs/component-gallery/src/product/board-review/session.ts",
+          "docs/component-gallery/src/product/board-review/model.ts",
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/sections/TableSection.tsx",
+          "docs/component-gallery/src/Board.tsx",
+          "docs/component-gallery/tests/batch-3-product-board.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/prototype-results.json"
+      },
+      {
+        "id": "GAP-023",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/tests/batch-4-e2e.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-4/results.json"
+      },
+      {
+        "id": "GAP-029",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/taskOps.ts",
+          "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+          "docs/component-gallery/tests/batch-5-model.mjs",
+          "docs/component-gallery/tests/batch-5-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-030",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/taskOps.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/tests/batch-5-model.mjs",
+          "docs/component-gallery/tests/batch-5-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-012",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/model.ts",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-013",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "GAP-013",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/results.json"
+      },
+      {
+        "id": "GAP-013",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/index.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/prototype-results.json"
+      },
+      {
+        "id": "GAP-014",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/contract.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "GAP-015",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/product/shell/quick-actions.tsx",
+          "docs/component-gallery/src/product/workspace/search.ts",
+          "docs/component-gallery/tests/batch-2-browser.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-016",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/src/Board.tsx",
+          "docs/component-gallery/src/sections/KiboCalendar.tsx",
+          "docs/component-gallery/src/sections/SprintReview.tsx",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/shell/navigation.tsx",
+          "docs/component-gallery/tests/batch-2-browser.mjs",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-017",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+          "docs/component-gallery/src/product/board-review/session.ts",
+          "docs/component-gallery/src/product/board-review/model.ts",
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/sections/TableSection.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/tests/batch-3-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/prototype-results.json"
+      },
+      {
+        "id": "GAP-020",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+          "docs/component-gallery/src/product/board-review/session.ts",
+          "docs/component-gallery/src/product/board-review/model.ts",
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/sections/TableSection.tsx",
+          "docs/component-gallery/src/Board.tsx",
+          "docs/component-gallery/tests/batch-3-product-board.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/prototype-results.json"
+      },
+      {
+        "id": "GAP-021",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts",
+          "docs/component-gallery/src/product/board-review/session.ts"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/polish.cfbkeD/results.json"
+      },
+      {
+        "id": "GAP-021",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/model.ts",
+          "docs/component-gallery/tests/batch-4-model.mjs",
+          "docs/component-gallery/tests/batch-4-e2e.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-4/results.json"
+      },
+      {
+        "id": "GAP-022",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+          "docs/component-gallery/src/product/board-review/session.ts",
+          "docs/component-gallery/src/product/board-review/model.ts",
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/sections/TableSection.tsx",
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/tests/batch-3-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-3/prototype-results.json"
+      },
+      {
+        "id": "GAP-025",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/reports.ts",
+          "docs/component-gallery/src/product/board-review/ReportsPage.tsx",
+          "docs/component-gallery/tests/batch-4-e2e.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-4/results.json"
+      },
+      {
+        "id": "GAP-026",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/automation.ts",
+          "docs/component-gallery/tests/batch-4-e2e.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-4/results.json"
+      },
+      {
+        "id": "GAP-027",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/sections/TaskDetail.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-4/results.json"
+      },
+      {
+        "id": "GAP-028",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/export.ts",
+          "docs/component-gallery/tests/batch-4-e2e.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-4/results.json"
+      },
+      {
+        "id": "GAP-028",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/export.ts",
+          "docs/component-gallery/tests/batch-5-model.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-031",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/taskOps.ts",
+          "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+          "docs/component-gallery/tests/batch-5-model.mjs",
+          "docs/component-gallery/tests/batch-5-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-032",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+          "docs/component-gallery/tests/batch-5-model.mjs",
+          "docs/component-gallery/tests/batch-5-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-033",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+          "docs/component-gallery/tests/batch-5-model.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-034",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+          "docs/component-gallery/tests/batch-5-model.mjs",
+          "docs/component-gallery/tests/batch-5-product.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-5/results.json"
+      },
+      {
+        "id": "GAP-053",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/shell/index.tsx",
+          "docs/component-gallery/src/sections/TaskDetail.tsx",
+          "docs/component-gallery/tests/review-axe.mjs",
+          "docs/component-gallery/tests/table.mjs",
+          "docs/component-gallery/tests/product-harness.mjs",
+          "docs/component-gallery/src/sections/TableSection.tsx",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx",
+          "docs/component-gallery/src/sections/KiboCalendar.tsx",
+          "docs/component-gallery/src/sections/SprintReview.tsx",
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/gap-053.json"
+      }
+    ]
+  },
+  "contentChanges": [],
+  "newRelatedFiles": [],
+  "removedGalleryFiles": [],
+  "affectedCounts": {
+    "screens": 14,
+    "capabilities": 32,
+    "interactions": 26,
+    "decisions": 16,
+    "gaps": 28,
+    "routes": 47,
+    "uiAssets": 9
+  },
+  "affected": {
+    "screens": [
+      {
+        "id": "SCR-WORK-002",
+        "paths": [],
+        "linkedRecords": [
+          "INT-AUTH-009"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-001",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-002",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx",
+          "frontend/src/components/board/BoardColumnView.tsx"
+        ],
+        "linkedRecords": [
+          "CAP-BOARD-001",
+          "CAP-BOARD-002",
+          "CAP-BOARD-003",
+          "CAP-BOARD-004",
+          "CAP-BOARD-005",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008",
+          "DEC-005",
+          "DEC-022",
+          "RTE-029",
+          "RTE-031",
+          "UI-BOARD-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-003",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-003",
+          "CAP-BOARD-005"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-006",
+        "paths": [],
+        "linkedRecords": [
+          "INT-DASH-004"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-007",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": [
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "CAP-TASK-007",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004",
+          "DEC-006",
+          "DEC-023",
+          "GAP-060",
+          "RTE-029",
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-008",
+        "paths": [
+          "frontend/src/components/board/CreateTaskModal.tsx",
+          "frontend/src/components/board/CreateTaskModal.test.tsx"
+        ],
+        "linkedRecords": [
+          "CAP-TASK-001",
+          "INT-BOARD-005",
+          "INT-TASK-003",
+          "DEC-006",
+          "RTE-031"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-009",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-011",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001",
+          "DEC-005"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-012",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001",
+          "DEC-005"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-013",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-TASK-007"
+        ]
+      },
+      {
+        "id": "SCR-GITCI-001",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "INT-GITCI-003"
+        ]
+      },
+      {
+        "id": "SCR-SHELL-003",
+        "paths": [],
+        "linkedRecords": [
+          "INT-SHELL-006"
+        ]
+      },
+      {
+        "id": "SCR-ALT-002",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-022",
+          "DEC-023"
+        ]
+      }
+    ],
+    "capabilities": [
+      {
+        "id": "CAP-WORK-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001",
+          "INT-AUTH-009"
+        ]
+      },
+      {
+        "id": "CAP-WORK-008",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-DASH-001",
+        "paths": [],
+        "linkedRecords": [
+          "INT-SHELL-006"
+        ]
+      },
+      {
+        "id": "CAP-DASH-002",
+        "paths": [],
+        "linkedRecords": [
+          "INT-DASH-004"
+        ]
+      },
+      {
+        "id": "CAP-DASH-003",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-DASH-004",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-001",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-001",
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-002",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx",
+          "frontend/src/components/board/BoardColumnView.tsx",
+          "frontend/src/components/board/TaskCard.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "INT-BOARD-006",
+          "UI-BOARD-001"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-003",
+        "paths": [
+          "frontend/src/components/board/BulkActionToolbar.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-004",
+        "paths": [
+          "frontend/src/board/boardFilters.ts"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "INT-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-005",
+        "paths": [
+          "frontend/src/components/board/BulkActionToolbar.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-007",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-010",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-011",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-012",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-TASK-001",
+        "paths": [
+          "frontend/src/components/board/CreateTaskModal.tsx",
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "frontend/src/board/boardValidation.ts",
+          "frontend/src/components/board/CreateTaskModal.test.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007",
+          "SCR-BOARD-008",
+          "INT-BOARD-005",
+          "INT-TASK-002",
+          "INT-TASK-003",
+          "GAP-060",
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-TASK-002",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007",
+          "INT-TASK-001"
+        ]
+      },
+      {
+        "id": "CAP-TASK-003",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "frontend/src/board/boardValidation.ts"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "INT-TASK-004",
+          "GAP-060",
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-TASK-004",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-TASK-005",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-TASK-006",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-TASK-007",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-TASK-008",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-GITCI-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "CAP-GITCI-002",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-GITCI-001",
+          "INT-GITCI-003"
+        ]
+      },
+      {
+        "id": "CAP-GITCI-003",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "CAP-FAIL-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "CAP-AI-003",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "CAP-AI-005",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "CAP-RT-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-RT-002",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-A11Y-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      }
+    ],
+    "interactions": [
+      {
+        "id": "INT-AUTH-009",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "INT-SHELL-006",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "INT-DASH-004",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "INT-BOARD-001",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "INT-BOARD-002",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "INT-BOARD-003",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "INT-BOARD-004",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-003"
+        ]
+      },
+      {
+        "id": "INT-BOARD-005",
+        "paths": [
+          "frontend/src/components/board/CreateTaskModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-008",
+          "CAP-TASK-001"
+        ]
+      },
+      {
+        "id": "INT-BOARD-006",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx",
+          "frontend/src/components/board/BoardColumnView.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-002"
+        ]
+      },
+      {
+        "id": "INT-BOARD-007",
+        "paths": [
+          "frontend/src/board/boardFilters.ts"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-004"
+        ]
+      },
+      {
+        "id": "INT-BOARD-008",
+        "paths": [
+          "frontend/src/components/board/BulkActionToolbar.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-005"
+        ]
+      },
+      {
+        "id": "INT-BOARD-009",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-TASK-007"
+        ]
+      },
+      {
+        "id": "INT-BOARD-012",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "INT-BOARD-014",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "INT-TASK-001",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-002",
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "INT-TASK-002",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "frontend/src/board/boardValidation.ts"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "GAP-060"
+        ]
+      },
+      {
+        "id": "INT-TASK-003",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "frontend/src/components/board/CreateTaskModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-008",
+          "CAP-TASK-001"
+        ]
+      },
+      {
+        "id": "INT-TASK-004",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-003",
+          "GAP-060"
+        ]
+      },
+      {
+        "id": "INT-TASK-005",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-003"
+        ]
+      },
+      {
+        "id": "INT-TASK-006",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "INT-TASK-007",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "INT-TASK-008",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "INT-TASK-009",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "INT-GITCI-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "INT-GITCI-003",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "INT-AI-003",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      }
+    ],
+    "decisions": [
+      {
+        "id": "DEC-003",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-004",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "DEC-005",
+        "paths": [
+          "frontend/src/components/board/BoardColumnView.tsx",
+          "frontend/src/components/board/TaskCard.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "UI-BOARD-001"
+        ]
+      },
+      {
+        "id": "DEC-006",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-BOARD-008",
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-007",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001",
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-008",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-009",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "DEC-012",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-013",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-015",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "DEC-016",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "DEC-018",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-020",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "DEC-022",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-023",
+        "paths": [
+          "frontend/src/board/boardValidation.ts",
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "GAP-060"
+        ]
+      },
+      {
+        "id": "DEC-025",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      }
+    ],
+    "gaps": [
+      {
+        "id": "GAP-009",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001",
+          "CAP-BOARD-001",
+          "INT-AUTH-009"
+        ]
+      },
+      {
+        "id": "GAP-019",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001",
+          "CAP-BOARD-002",
+          "CAP-BOARD-003",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "GAP-023",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-003",
+          "CAP-BOARD-005"
+        ]
+      },
+      {
+        "id": "GAP-029",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-BOARD-008",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-BOARD-005",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-003",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-030",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007",
+          "CAP-BOARD-002",
+          "INT-BOARD-006"
+        ]
+      },
+      {
+        "id": "GAP-041",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001",
+          "INT-GITCI-003"
+        ]
+      },
+      {
+        "id": "GAP-042",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001",
+          "INT-GITCI-003"
+        ]
+      },
+      {
+        "id": "GAP-017",
+        "paths": [],
+        "linkedRecords": [
+          "INT-DASH-004"
+        ]
+      },
+      {
+        "id": "GAP-018",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "GAP-020",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "GAP-021",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001",
+          "CAP-BOARD-002",
+          "CAP-BOARD-003",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "GAP-022",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001",
+          "CAP-BOARD-002",
+          "CAP-BOARD-003",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "GAP-024",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001",
+          "CAP-BOARD-002",
+          "CAP-BOARD-003",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "GAP-027",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-028",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001",
+          "CAP-BOARD-002",
+          "CAP-BOARD-003",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008"
+        ]
+      },
+      {
+        "id": "GAP-031",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-032",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-033",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-034",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-035",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-036",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-002",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "INT-TASK-002",
+          "INT-TASK-004"
+        ]
+      },
+      {
+        "id": "GAP-037",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "GAP-039",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "SCR-GITCI-001",
+          "CAP-TASK-002"
+        ]
+      },
+      {
+        "id": "GAP-043",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-002"
+        ]
+      },
+      {
+        "id": "GAP-045",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "GAP-054",
+        "paths": [],
+        "linkedRecords": [
+          "INT-SHELL-006"
+        ]
+      },
+      {
+        "id": "GAP-053",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007",
+          "INT-BOARD-006",
+          "INT-BOARD-007",
+          "INT-BOARD-008",
+          "INT-TASK-001",
+          "INT-TASK-002"
+        ]
+      },
+      {
+        "id": "GAP-060",
+        "paths": [
+          "frontend/src/board/boardValidation.ts",
+          "frontend/src/components/board/TaskDetailModal.tsx",
+          "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-003",
+          "INT-TASK-002",
+          "INT-TASK-004",
+          "DEC-023"
+        ]
+      }
+    ],
+    "routes": [
+      {
+        "id": "RTE-014",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "RTE-015",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-028",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-029",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-031",
+        "paths": [
+          "frontend/src/components/board/CreateTaskModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-008"
+        ]
+      },
+      {
+        "id": "RTE-033",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "RTE-034",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-035",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-036",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-037",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-038",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-039",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-056",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "RTE-058",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-060",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "RTE-063",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-065",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-066",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-067",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "RTE-071",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-072",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-074",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-075",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-076",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-008"
+        ]
+      },
+      {
+        "id": "RTE-077",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "RTE-078",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-094",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-095",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-097",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-098",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "RTE-101",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-102",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-104",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-105",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "RTE-108",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-110",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-116",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-117",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-120",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-125",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-126",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-127",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-001"
+        ]
+      },
+      {
+        "id": "RTE-134",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "RTE-135",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-136",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-137",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      },
+      {
+        "id": "RTE-138",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-007"
+        ]
+      }
+    ],
+    "uiAssets": [
+      {
+        "id": "UI-BOARD-001",
+        "paths": [
+          "frontend/src/pages/BoardPage.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-002",
+          "DEC-005"
+        ]
+      },
+      {
+        "id": "UI-BOARD-002",
+        "paths": [
+          "frontend/src/components/board/TaskDetailModal.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-BOARD-007",
+          "CAP-TASK-001",
+          "CAP-TASK-003",
+          "INT-TASK-001",
+          "DEC-006"
+        ]
+      },
+      {
+        "id": "UI-BOARD-003",
+        "paths": [],
+        "linkedRecords": [
+          "CAP-BOARD-003"
+        ]
+      },
+      {
+        "id": "UI-BOARD-004",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "UI-BOARD-005",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002"
+        ]
+      },
+      {
+        "id": "UI-BOARD-007",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "DEC-022"
+        ]
+      },
+      {
+        "id": "UI-CI-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-GITCI-001"
+        ]
+      },
+      {
+        "id": "UI-BOARD-008",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "CAP-BOARD-001"
+        ]
+      },
+      {
+        "id": "UI-SHOWCASE-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-BOARD-002",
+          "SCR-BOARD-007",
+          "CAP-BOARD-001",
+          "INT-DASH-004"
+        ]
+      }
+    ]
+  }
+}

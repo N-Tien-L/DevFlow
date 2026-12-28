@@ -1,0 +1,422 @@
+[
+  {
+    "route": "board",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 5,
+        "example": "<span class=\"ml-auto text-xs font-semibold tabular-nums text-muted-foreground\">4</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "detail",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "backlog",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "calendar",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 9,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "triage",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "notifications",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "settings",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "dashboard",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/board",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 6,
+        "example": "<h3 class=\"flex items-center gap-2 px-1.5 pt-0.5 pb-3 text-sm font-bold\"><span class=\"size-2 rounded-full\" style=\"background: var(--chart-2);\"></span>Đang làm <span class=\"ml-auto text-xs font-semibold tabular-nums text-",
+        "reason": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+      }
+    ]
+  },
+  {
+    "route": "compare/table",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/calendar",
+    "lang": "vi",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 9,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "board",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 6,
+        "example": "<h3 class=\"flex items-center gap-2 px-1.5 pt-0.5 pb-3 text-sm font-bold\"><span class=\"size-2 rounded-full\" style=\"background: var(--chart-2);\"></span>In progress <span class=\"ml-auto text-xs font-semibold tabular-nums te",
+        "reason": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+      }
+    ]
+  },
+  {
+    "route": "detail",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "backlog",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "calendar",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 11,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "triage",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "notifications",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "settings",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "dashboard",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/board",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 6,
+        "example": "<h3 class=\"flex items-center gap-2 px-1.5 pt-0.5 pb-3 text-sm font-bold\"><span class=\"size-2 rounded-full\" style=\"background: var(--chart-2);\"></span>In progress <span class=\"ml-auto text-xs font-semibold tabular-nums te",
+        "reason": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+      }
+    ]
+  },
+  {
+    "route": "compare/table",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/calendar",
+    "lang": "en",
+    "theme": "light",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 9,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "board",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 5,
+        "example": "<span class=\"ml-auto text-xs font-semibold tabular-nums text-muted-foreground\">4</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "detail",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "backlog",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "calendar",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 11,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "triage",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "notifications",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "settings",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "dashboard",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/board",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 6,
+        "example": "<h3 class=\"flex items-center gap-2 px-1.5 pt-0.5 pb-3 text-sm font-bold\"><span class=\"size-2 rounded-full\" style=\"background: var(--chart-2);\"></span>Đang làm <span class=\"ml-auto text-xs font-semibold tabular-nums text-",
+        "reason": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+      }
+    ]
+  },
+  {
+    "route": "compare/table",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/calendar",
+    "lang": "vi",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 9,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "board",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 6,
+        "example": "<h3 class=\"flex items-center gap-2 px-1.5 pt-0.5 pb-3 text-sm font-bold\"><span class=\"size-2 rounded-full\" style=\"background: var(--chart-2);\"></span>In progress <span class=\"ml-auto text-xs font-semibold tabular-nums te",
+        "reason": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+      }
+    ]
+  },
+  {
+    "route": "detail",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "backlog",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "calendar",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 11,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  },
+  {
+    "route": "triage",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "notifications",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "settings",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "dashboard",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/board",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 6,
+        "example": "<h3 class=\"flex items-center gap-2 px-1.5 pt-0.5 pb-3 text-sm font-bold\"><span class=\"size-2 rounded-full\" style=\"background: var(--chart-2);\"></span>In progress <span class=\"ml-auto text-xs font-semibold tabular-nums te",
+        "reason": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+      }
+    ]
+  },
+  {
+    "route": "compare/table",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": []
+  },
+  {
+    "route": "compare/calendar",
+    "lang": "en",
+    "theme": "dark",
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "count": 9,
+        "example": "<span class=\"month-count rounded-full px-1 font-bold tabular-nums bg-primary-foreground text-primary\">3</span>",
+        "reason": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+      }
+    ]
+  }
+]

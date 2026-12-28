@@ -1,0 +1,5 @@
+PASS batch-5 desktop E2E (T-323): create -> labels+dup -> drag-lock -> conflict+reload -> comment+mention+reaction -> archive -> restore -> my-tasks
+PASS batch-5 matrix 1440x900 vi light
+PASS batch-5 matrix 1440x900 en dark
+PASS batch-5 matrix 390x844 vi dark
+PASS batch-5 matrix 390x844 en light

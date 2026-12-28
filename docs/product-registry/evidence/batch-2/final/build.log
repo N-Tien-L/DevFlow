@@ -1,0 +1,14 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/final/build
+
+src/product/workspace/ReviewSettings.tsx(7,81): error TS6133: 'sampleWorkspaces' is declared but its value is never read.
+src/product/workspace/ReviewSettings.tsx(13,40): error TS2304: Cannot find name 'initialSpaces'.
+src/product/workspace/ReviewSettings.tsx(17,33): error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/product/workspace/ReviewSettings.tsx(19,29): error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/product/workspace/ReviewSettings.tsx(24,15): error TS7006: Parameter 'current' implicitly has an 'any' type.
+src/product/workspace/ReviewSettings.tsx(24,48): error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/product/workspace/ReviewSettings.tsx(24,106): error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/product/workspace/ReviewSettings.tsx(34,23): error TS7006: Parameter 'item' implicitly has an 'any' type.
+src/product/workspace/ReviewSettings.tsx(45,23): error TS7006: Parameter 'item' implicitly has an 'any' type.
+exit=1

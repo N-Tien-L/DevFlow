@@ -1,0 +1,10 @@
+PASS GAP-021: OVERDUE excludes DONE and custom DONE columns, keeps TODAY/THIS_WEEK
+PASS GAP-023: backlog ranking, single active sprint, complete destination, conflict & completed immutability
+PASS GAP-024: schedule validation blocks reversed ranges and handles month boundary
+PASS GAP-027: custom fields roles, 0/empty, type/option errors, deleted field preserves valid values
+PASS GAP-026: automation rules, idempotent replay, templates, recurring cadence math
+PASS GAP-025: reports distinguish missing source from 0 and compute thresholds accurately
+PASS GAP-028: CSV formula neutralization, BOM, Vietnamese, includeArchived, valid PDF
+PASS E2E model chain: template -> custom field -> sprint -> schedule -> complete -> report -> export
+
+ALL 8/8 BATCH-4 MODEL TESTS PASSED

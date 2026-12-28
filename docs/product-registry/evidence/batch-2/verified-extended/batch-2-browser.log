@@ -1,0 +1,9 @@
+011 { width: 1440, height: 900 } PASS
+011 { width: 390, height: 844 } PASS
+012 { width: 1440, height: 900 } PASS
+012 { width: 390, height: 844 } PASS
+015 { width: 1440, height: 900 } PASS
+015 { width: 390, height: 844 } PASS
+016 { width: 1440, height: 900 } PASS
+016 { width: 390, height: 844 } PASS
+exit=0

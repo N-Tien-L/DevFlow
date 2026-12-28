@@ -1,0 +1,58 @@
+/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype
+feature/devflow-ui-prototype
+1882cb94066bdf7a251b9a5e0447ef9c1e0a0770
+91d6d5c1f8c4d4921d3f214111c8d407b7891747
+ M .agents/rules/product-registry.md
+ M AGENTS.md
+ M docs/component-gallery/src/main.tsx
+ M docs/component-gallery/src/product/shell/index.tsx
+ M docs/component-gallery/src/sections/TaskDetail.tsx
+ M docs/component-gallery/src/theme.tsx
+ M docs/component-gallery/tests/review-axe.mjs
+ M docs/component-gallery/tests/table.mjs
+ M docs/component-gallery/tests/triage-matrix.mjs
+ M docs/product-registry/CHANGELOG.md
+ M docs/product-registry/DESIGN_DECISIONS.md
+ M docs/product-registry/FEATURE_REGISTRY.md
+ M docs/product-registry/GAP_BACKLOG.md
+ M docs/product-registry/IMPLEMENTATION_MATRIX.md
+ M docs/product-registry/INTERACTION_REGISTRY.md
+ M docs/product-registry/PRODUCT_MAP.md
+ M docs/product-registry/README.md
+ M docs/product-registry/SCREEN_REGISTRY.md
+ M docs/product-registry/VERIFICATION_REPORT.md
+ M docs/product-registry/data/capabilities.json
+ M docs/product-registry/data/decisions.json
+ M docs/product-registry/data/gaps.json
+ M docs/product-registry/data/interactions.json
+ M docs/product-registry/data/metadata.json
+ M docs/product-registry/data/screens.json
+ M docs/product-registry/schemas/capability.schema.json
+ M docs/product-registry/schemas/decision.schema.json
+ M docs/product-registry/schemas/gap.schema.json
+ M docs/product-registry/schemas/interaction.schema.json
+ M docs/product-registry/schemas/metadata.schema.json
+ M docs/product-registry/schemas/screen.schema.json
+ M docs/product-registry/scripts/check-stale.mjs
+ M docs/product-registry/scripts/generate.mjs
+ M docs/product-registry/scripts/lib.mjs
+ M docs/product-registry/scripts/query.mjs
+ M docs/product-registry/scripts/validate.mjs
+?? .commandcode/taste/taste.md
+?? docs/product-registry/BATCH_2_PROMPT.md
+?? docs/product-registry/OWNER_APPROVALS.md
+?? docs/product-registry/UI_ASSET_REGISTRY.md
+?? docs/product-registry/data/routes.json
+?? docs/product-registry/data/ui-assets.json
+?? docs/product-registry/evidence/batch-1-5/GAP-053.md
+?? docs/product-registry/evidence/batch-1-5/README.md
+?? docs/product-registry/evidence/batch-1-5/access-check.mjs
+?? docs/product-registry/evidence/batch-1-5/focus-check.mjs
+?? docs/product-registry/evidence/batch-1-5/frames.mjs
+?? docs/product-registry/evidence/batch-1-5/gap-053.json
+?? docs/product-registry/evidence/batch-1-5/measure.mjs
+?? docs/product-registry/evidence/batch-1-5/results.json
+?? docs/product-registry/schemas/common.schema.json
+?? docs/product-registry/schemas/route.schema.json
+?? docs/product-registry/schemas/ui-asset.schema.json
+?? docs/product-registry/scripts/test.mjs

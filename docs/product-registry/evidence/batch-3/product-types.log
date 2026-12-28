@@ -1,0 +1,3 @@
+src/product/index.tsx(135,20): error TS2322: Type '"backlog" | "board" | "triage" | "notifications" | "settings"' is not assignable to type '"dashboard" | "triage" | "notifications" | "settings"'.
+  Type '"backlog"' is not assignable to type '"dashboard" | "triage" | "notifications" | "settings"'.
+src/sections/TableSection.tsx(73,8): error TS2339: Property 'urgent' does not exist on type '{ high: string; medium: string; low: string; }'.

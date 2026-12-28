@@ -1,0 +1,51 @@
+{"generated":["PRODUCT_MAP.md","SCREEN_REGISTRY.md","FEATURE_REGISTRY.md","INTERACTION_REGISTRY.md","DESIGN_DECISIONS.md","IMPLEMENTATION_MATRIX.md","UI_ASSET_REGISTRY.md","GAP_BACKLOG.md"],"changed":6,"records":{"screens":47,"capabilities":73,"interactions":81,"decisions":25,"gaps":60}}
+generate exit=0
+{
+  "ok": true,
+  "counts": {
+    "screens": 47,
+    "capabilities": 73,
+    "interactions": 81,
+    "decisions": 25,
+    "gaps": 60,
+    "routes": 135,
+    "uiAssets": 29
+  },
+  "errors": [],
+  "warnings": []
+}
+validate exit=0
+Baseline NEEDS_REVERIFICATION · revision fields changed 0
+Production paths changed 0 · preview paths changed 10
+Evidence STALE_EVIDENCE · affected evidence records 52
+Affected: {"screens":19,"capabilities":20,"interactions":25,"decisions":16,"gaps":11,"routes":46,"uiAssets":27}
+check-stale exit=0
+node:internal/modules/esm/module_job:702
+    return this.module.evaluateSync();
+                       ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ '00138a0918b52b8db1b600089eb97aff020371ef02400bbb5be261546fe4b171'
+- '5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f'
+
+    at file:///home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/scripts/test.mjs:64:12
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)
+    at node:internal/modules/esm/loader:383:11
+    at TracingChannel.traceSync (node:diagnostics_channel:557:14)
+    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)
+    at node:internal/main/run_main_module:33:47 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '00138a0918b52b8db1b600089eb97aff020371ef02400bbb5be261546fe4b171',
+  expected: '5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.14.0
+test exit=1
+git diff --check exit=0

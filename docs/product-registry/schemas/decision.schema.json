@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry design decision record",
+  "type": "object",
+  "required": [
+    "id",
+    "scope",
+    "title",
+    "selectedDesign",
+    "alternatives",
+    "approvalEvidence",
+    "currentImplementation",
+    "affectedScreenIds",
+    "affectedComponents",
+    "knownDeviations",
+    "status",
+    "supersededBy",
+    "evidence",
+    "approvalScope",
+    "driftStatus"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^DEC-[0-9]{3}$"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "selectedDesign": {
+      "type": "string"
+    },
+    "alternatives": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "approvalEvidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "currentImplementation": {
+      "type": "object"
+    },
+    "affectedScreenIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "affectedComponents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "knownDeviations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "APPROVED",
+        "PROPOSED",
+        "REJECTED",
+        "SUPERSEDED",
+        "NEEDS_REVIEW",
+        "UNKNOWN"
+      ]
+    },
+    "supersededBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "notes": {
+      "type": "string"
+    },
+    "approvalScope": {
+      "type": "string",
+      "enum": [
+        "DESIGN_DIRECTION",
+        "COMPONENT_DESIGN",
+        "WORKFLOW",
+        "UNCONFIRMED"
+      ]
+    },
+    "driftStatus": {
+      "type": "string",
+      "enum": [
+        "SOURCE_CONFIRMED",
+        "NEEDS_REVIEW",
+        "NOT_ASSESSED"
+      ]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "general": "PASS",
+  "audit": "PASS",
+  "viewports": [
+    "1440x900",
+    "390x844"
+  ],
+  "run": "integrated.log"
+}
