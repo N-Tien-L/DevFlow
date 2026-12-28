@@ -175,6 +175,7 @@ export const pagesVi = {
   'deleteAccount.effectWorkspaces': 'Bạn rời khỏi mọi workspace đang tham gia. Workspace chỉ có mình bạn sẽ bị xoá cùng toàn bộ board và công việc.',
   'deleteAccount.effectTasks': 'Công việc đang giao cho bạn trở thành chưa giao. Bình luận và lịch sử vẫn được giữ cho nhóm, với tác giả hiển thị là “Người dùng đã xoá”.',
   'deleteAccount.effectNotifications': 'Thông báo của bạn và các lời mời gửi tới email của bạn bị xoá.',
+  'deleteAccount.effectLater': 'Bạn mất quyền truy cập ngay. Board và thông báo được dọn sau đó vài phút.',
   'deleteAccount.rateLimited': 'Bạn thử quá nhiều lần. Vui lòng đợi rồi thử lại.',
   'deleteAccount.sessionRefreshed': 'Phiên đăng nhập vừa được làm mới nên yêu cầu chưa được xử lý. Hãy bấm xoá lại.',
   'deleteAccount.unknownResult': 'Chưa rõ tài khoản đã bị xoá hay chưa vì không nhận được phản hồi từ máy chủ. Hãy thử lại; nếu tài khoản đã bị xoá, bạn sẽ được đăng xuất.',

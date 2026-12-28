@@ -14,7 +14,6 @@ import { LogOutIcon } from '../components/common/Icons';
 import { Avatar } from '../components/common/UiPrimitives';
 import { useSignInMethods } from '../hooks/useSignInMethods';
 import { PersonalAccessTokenSection } from '../components/account/PersonalAccessTokenSection';
-import { isFeatureAvailable } from '../config/features';
 import { translate } from '../i18n/translate';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -94,7 +93,7 @@ export default function AccountPage() {
         <PersonalAccessTokenSection />
         <NotificationSettingsSection />
 
-        {isFeatureAvailable('accountDeletion') && <section
+        <section
           aria-labelledby="account-delete-heading"
           className="rounded-xl border border-rose-200/90 bg-rose-50/40 p-4 dark:border-rose-500/30 dark:bg-rose-500/5"
         >
@@ -112,10 +111,10 @@ export default function AccountPage() {
           >
             {t('account.deleteAction')}
           </button>
-        </section>}
+        </section>
       </div>
 
-      {deleteOpen && isFeatureAvailable('accountDeletion') && (
+      {deleteOpen && (
         <DeleteAccountDialog
           onClose={closeDeleteDialog}
           methods={signInMethods.status === 'ready' ? signInMethods.methods : null}

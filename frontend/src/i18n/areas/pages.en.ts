@@ -177,6 +177,7 @@ export const pagesEn: Record<keyof typeof pagesVi, string> = {
   'deleteAccount.effectWorkspaces': 'You leave every workspace you belong to. Workspaces with only you in them are deleted with all their boards and tasks.',
   'deleteAccount.effectTasks': 'Tasks assigned to you become unassigned. Comments and history stay for the team, with the author shown as “Deleted user”.',
   'deleteAccount.effectNotifications': 'Your notifications and invitations sent to your email are deleted.',
+  'deleteAccount.effectLater': 'You lose access right away. The boards and notifications are cleaned up a few minutes later.',
   'deleteAccount.rateLimited': 'Too many attempts. Please wait and try again.',
   'deleteAccount.sessionRefreshed': 'Your session was just refreshed, so the request wasn’t processed. Press delete again.',
   'deleteAccount.unknownResult': 'We can’t tell whether the account was deleted because the server didn’t respond. Try again; if it was deleted, you’ll be signed out.',
