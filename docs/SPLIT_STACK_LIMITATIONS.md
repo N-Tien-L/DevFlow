@@ -68,7 +68,7 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   services erase their rows and files a moment later, and once more at least three minutes after that, for a request
   that was still running. A stopped service follows after its restart. The 90-day receipt appears when all four are done.
 - Deleting an account answers 202 as well. All sessions and tokens end at once. Until Board and Notification have
-  followed, comments and history show no name instead of "Deleted user", and cards can still be assigned to nobody known.
+  followed, comments and history show no name instead of "Deleted user", and cards stay assigned to the account.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.
 - As in the monolith, a member who has a board open when somebody deletes it moves to another board. The notice that
   the board was deleted disappears as soon as that board has loaded.
