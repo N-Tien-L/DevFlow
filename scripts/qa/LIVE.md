@@ -139,3 +139,26 @@ For both scopes require TEST_EMAIL and TEST_EMAIL_ADDRESS to match the same
 test Gmail inbox. Check mail, discord, github and ai profiles with preflight.py.
 Use the ordinary local JDK and a recent Compose v2. Evidence records the scope
 and per-step results. A blocked split run cannot be closed by a receiver pass.
+
+## Reference run on 2026-12-28
+
+The following observations apply to the integration environment, not production.
+Auth and Gateway passed GitHub callback, exchange, linked account, logout and
+protected redirect. Cloudflare rejected absent and invalid challenges and
+accepted a real widget login that returned the user's workspace.
+
+After #181, the split lab replayed the B-05 sandbox run twice with the same
+delivery ID. The final clean run on the #182 code through c9d46ff0 observed
+READY log retrieval, COMPLETE AI work, LLM source, one CI item and matching
+text in Chromium before and after reload. The Discord and SMTP workers each
+reported SENT with one attempt. Gmail contained the matching task link.
+An earlier fresh run ended at a generic assertion with insufficient evidence
+to attribute the failure. The runner now polls for enrichment and records
+the individual states rather than assuming completion after five seconds.
+
+Mobile commit a73cba4 reproduced B-06 with two CI cards. An isolated copy
+with [the proposed mobile patch](../../docs/reviews/2026-12-28-t085/mobile-fixes.patch)
+showed one CI card, count 1 and matching summary on the same lab. The clean
+rerun also passed with the patched copy. This does not establish that the
+mobile repository has integrated the patch. B-09, daily digest, Discord UI
+and a new externally delivered webhook were outside this run.
