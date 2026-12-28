@@ -47,7 +47,9 @@ export function hasOpenModalOverlay(): boolean {
   if (typeof document === 'undefined') {
     return false;
   }
-  return document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') !== null;
+  // The closed AI chat panel stays mounted as an inert dialog, and must not count as open.
+  return Array.from(document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]'))
+    .some((element) => element.closest('[inert]') === null);
 }
 
 export interface UseBoardShortcutsOptions {
