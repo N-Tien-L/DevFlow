@@ -45,8 +45,22 @@ Sign-in, registration, password, verification, invitation and workspace onboardi
 Account, workspace settings, members, repositories, webhooks, notifications, My tasks, reports and automation SHALL use the approved prototype layout with their existing data and permissions.
 
 #### Scenario: Repository connection actions
-- **WHEN** an owner or admin opens a connected repository
-- **THEN** they can test the connection and, after confirming, disconnect it through the existing API
+- **WHEN** a workspace owner opens the repositories page
+- **THEN** they can test each connection and, after confirming, disconnect it through the existing API
+- **AND** an admin, whom the API does not allow to do either, is not offered these actions
+
+#### Scenario: Rotating a repository secret
+- **WHEN** an owner or admin chooses to rotate a secret
+- **THEN** the product explains that the old secret stops working and rotates it only after confirmation
+
+#### Scenario: Disconnect with an unknown result
+- **WHEN** the connection fails before the disconnect is answered
+- **THEN** the product reloads the list instead of claiming success or failure
+
+#### Scenario: Notifications page
+- **WHEN** a signed-in user opens the notifications page
+- **THEN** they can filter the list, read an item in full, mark it or all items as read, mute its task and open the task
+- **AND** the page and the notification bell show the same read state
 
 ### Requirement: Approved board and task pages
 Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHALL use the approved prototype layout and SHALL keep drag and drop, keyboard shortcuts, drafts, version conflict handling and realtime updates.

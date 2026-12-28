@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import App from '../App';
 import * as authModule from '../auth/AuthProvider';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { useNotificationStore } from '../stores/notificationStore';
@@ -22,7 +23,7 @@ let host: HTMLDivElement;
 const request = vi.fn();
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 const button = (text: string) => {
-  const found = [...host.querySelectorAll('button')].find((element) => element.textContent?.includes(text));
+  const found = Array.from(host.querySelectorAll('button')).find((element) => element.textContent?.includes(text));
   if (!found) throw new Error(`No button "${text}"`);
   return found;
 };
@@ -112,7 +113,7 @@ it('asks once after a failed load, then again only when the user retries', async
   expect(calls('GET', '/api/v1/notifications')).toBe(1);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('offline');
   serve({ 'GET /api/v1/notifications': list() });
-  await click('Tải lại');
+  await click('Thử tải lại');
   expect(calls('GET', '/api/v1/notifications')).toBe(2);
   expect(host.textContent).toContain('Bạn chưa có thông báo nào');
 });
@@ -123,4 +124,16 @@ it('loads the list again after a reconnect marks it stale', async () => {
   await act(async () => useNotificationStore.getState().markStale());
   await settle();
   expect(calls('GET', '/api/v1/notifications')).toBe(2);
+});
+
+it('has one search button, in the header', async () => {
+  serve({ 'GET /api/v1/notifications': list() });
+  window.history.replaceState(null, '', '/notifications');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  await act(async () => root.render(<I18nProvider><BrowserRouter><App /></BrowserRouter></I18nProvider>));
+  await vi.waitFor(() => expect(host.querySelector('h1')?.textContent).toContain('Thông báo'));
+  const search = Array.from(host.querySelectorAll('button')).filter((element) => element.textContent?.includes('Tìm kiếm'));
+  expect(search).toHaveLength(1);
+  expect(search[0].closest('.df-utilities')).not.toBeNull();
+  window.history.replaceState(null, '', '/');
 });

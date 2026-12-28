@@ -955,7 +955,6 @@ export const pagesEn: Record<keyof typeof pagesVi, string> = {
   'mfa.hint': 'Protect sign-in with a code from an authenticator app.',
   'mfa.on': 'On',
   'mfa.off': 'Off',
-  'pat.none': 'You have no access tokens.',
   'members.count': '{count} members',
   'webhooks.new': 'Add webhook',
   'notification.pageHint': 'Updates from tasks, comments, pull requests and CI in your workspaces.',

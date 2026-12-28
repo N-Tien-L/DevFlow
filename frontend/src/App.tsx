@@ -96,7 +96,7 @@ function AuthenticatedApp() {
   // A proposal from one board must never inherit another board's destination columns.
   const chatScope = pathname.match(/^\/(boards|workspaces)\/[^/]+/i)?.[0]
     ?? new URLSearchParams(search).get('workspace') ?? '';
-  const inWorkspace = /^\/(account|workspaces|boards|my-tasks)(?:\/|$)/i.test(pathname);
+  const inWorkspace = /^\/(account|workspaces|boards|my-tasks|notifications)(?:\/|$)/i.test(pathname);
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--df-canvas)]">

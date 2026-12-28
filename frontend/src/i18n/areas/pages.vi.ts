@@ -953,7 +953,6 @@ export const pagesVi = {
   'mfa.hint': 'Bảo vệ đăng nhập bằng mã từ ứng dụng xác thực.',
   'mfa.on': 'Đang bật',
   'mfa.off': 'Chưa bật',
-  'pat.none': 'Chưa có token truy cập nào.',
   'members.count': '{count} thành viên',
   'webhooks.new': 'Thêm webhook',
   'notification.pageHint': 'Cập nhật từ công việc, bình luận, PR và CI trong các workspace của bạn.',

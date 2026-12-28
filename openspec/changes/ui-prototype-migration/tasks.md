@@ -9,11 +9,11 @@
 
 ## 2. B2 Administration and personal pages
 
-- [ ] 2.1 Account, security, tokens and notification settings
-- [ ] 2.2 Workspace settings, members, audit log and webhooks
-- [ ] 2.3 Repositories, including test connection and disconnect
-- [ ] 2.4 Notifications, My tasks, reports and automation
-- [ ] 2.5 Verify as in 1.6
+- [x] 2.1 Account, security, tokens and notification settings
+- [x] 2.2 Workspace settings, members, audit log and webhooks
+- [x] 2.3 Repositories, including test connection and disconnect
+- [x] 2.4 Notifications, My tasks, reports and automation
+- [x] 2.5 Verify as in 1.6
 
 ## 3. B3 Board and task pages (after lane A's first pull request)
 
