@@ -168,7 +168,13 @@ public class GlobalExceptionHandler {
         problem.setProperty("code", ex.getCode());
         problem.setProperty("timestamp", Instant.now().toString());
 
-        return ResponseEntity.status(ex.getStatus()).body(problem);
+        var response = ResponseEntity.status(ex.getStatus());
+        if ("DATABASE_BUSY".equals(ex.getCode())) {
+            // The same hint as from the monolith's DatabaseBusyExceptionResolver.
+            problem.setProperty("retryAfterSeconds", 2L);
+            response.header(HttpHeaders.RETRY_AFTER, "2");
+        }
+        return response.body(problem);
     }
 
     @ExceptionHandler(WorkspaceNameMismatchException.class)
