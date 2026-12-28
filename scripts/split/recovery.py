@@ -29,6 +29,7 @@ OWNERS = ('auth', 'board', 'gitci', 'ai', 'notification')
 PRODUCERS = ('board', 'gitci', 'ai')
 CONSUMERS = ('board', 'gitci', 'ai', 'notification')
 APPS = ('gateway',) + OWNERS
+RELEASED = ('web', *APPS, 'minio')
 OBJECTS = 'attachments.tar'  # Only a public host has it, see Stack.hosted.
 MEMBERS = {'manifest.json', OBJECTS} | {f'{owner}.dump' for owner in OWNERS}
 OPERATOR = re.compile(r'[A-Za-z0-9._@-]{1,64}')
@@ -84,6 +85,29 @@ def project_lock(project):
         except BlockingIOError:
             raise Refused(f'Another recovery operation is running for {project}') from None
         yield
+
+
+def private_temp(stack):
+    """Where a public host keeps plain dumps meanwhile: on its disk, because /tmp may be in memory. Call it under the lock."""
+    folder = stack.secrets.parent / 'tmp'
+    folder.mkdir(mode=0o700, exist_ok=True)
+    folder.chmod(0o700)
+    for leftover in folder.iterdir():  # A power cut or kill -9 leaves plain data behind.
+        shutil.rmtree(leftover)
+    tempfile.tempdir = str(folder)
+
+
+def require_space(needs):
+    """`needs` lists (directory, bytes). Directories of one file system share its free space."""
+    total = {}
+    for folder, size in needs:
+        device = os.stat(folder).st_dev
+        total[device] = (folder, total.get(device, (folder, 0))[1] + size)
+    for folder, size in total.values():
+        size += 64 << 20
+        free = shutil.disk_usage(folder).free
+        if free < size:
+            raise Refused(f'{folder} has {free >> 20} MiB free but this needs about {size >> 20} MiB. Nothing was stopped or changed')
 
 
 # ---- encrypted recovery set ----
@@ -342,6 +366,40 @@ def require_no_owner_databases(stack):
         raise Refused('Restore target already holds owner databases')
 
 
+# ---- release of a public host ----
+
+def checkout_commit():
+    return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+
+
+def release_facts(stack):
+    """The commit of this checkout and the images of the containers, which must be of the same release."""
+    commit, images = checkout_commit(), {}
+    containers = stack.compose('ps', '-aq', *RELEASED).stdout.decode().split()
+    if containers:
+        listing = subprocess.check_output(['docker', 'inspect', '--format', '{{.Config.Image}} {{.Image}}', *containers], text=True)
+        images = dict(line.split() for line in listing.splitlines())
+    other = sorted(name for name in images if not name.endswith(':' + commit[:12]))
+    if other:
+        raise Refused(f'These containers are not of the checked out release {commit[:12]}: ' + ' '.join(other))
+    return {'commit': commit, 'images': images}
+
+
+def check_release(manifest):
+    """Another release may not know the events and the schema of the set, even when its migrations are the same."""
+    release = manifest.get('release')
+    if not release:
+        raise Refused('The set does not name its commit, so it is not from a public host')
+    if release['commit'] != checkout_commit():
+        raise Refused(f"The set belongs to commit {release['commit']}. Check it out: git checkout --detach {release['commit']}")
+    for name, image in release['images'].items():
+        here = subprocess.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', name], capture_output=True, text=True)
+        if here.returncode:
+            raise Refused(f'Image {name} is not on this machine')
+        if here.stdout.strip() != image:
+            print(f'NOTE: {name} is another build of the same commit than in the set', flush=True)
+
+
 # ---- per-owner facts ----
 
 HISTORY_SQL = """SELECT coalesce(json_agg(json_build_object('version', version, 'script', script,
@@ -498,6 +556,15 @@ def key_fingerprint(backup_key, content):
 
 # ---- backup ----
 
+def backup_size(stack):
+    """An upper estimate: a dump is smaller than its database."""
+    size = int(stack.sql('postgres', "SELECT coalesce(sum(pg_database_size(oid)), 0) FROM pg_database WHERE datname LIKE 'devflow%';"))
+    if stack.hosted:
+        size += int(stack.compose('run', '-T', '--rm', '--no-deps', '--label', f'{RECOVERY_LABEL}={stack.project}',
+                                  '--entrypoint', 'du', 'minio', '-sk', '/data').stdout.split()[0]) << 10
+    return size
+
+
 def backup(stack, target, key_path, leave_stopped=False):
     key = load_key(key_path)
     destination, target, containers, fenced, complete = target, None, [], False, False
@@ -509,6 +576,10 @@ def backup(stack, target, key_path, leave_stopped=False):
             raise Refused('PostgreSQL must be running')
         gitci_key = read_gitci_key(stack)
         stack.check_mounted_key(gitci_key)
+        release = release_facts(stack) if stack.hosted else None
+        size = backup_size(stack)
+        # The dumps and their archive are plain files, the encrypted set comes on top.
+        require_space([(tempfile.gettempdir(), 2 * size), (target, size)])
         # A signed URL still works while Board is stopped, so storage and its public door stop too.
         services = (('web',) + APPS + ('minio',)) if stack.hosted else APPS
         stopped = [app for app in services if app in running]
@@ -555,8 +626,11 @@ def backup(stack, target, key_path, leave_stopped=False):
                 'off_host': {'verified': False},
                 'excluded': ['stack secrets', 'signing keys', 'redis (ephemeral)', 'broker messages'],
                 'gitci_key_fingerprint': key_fingerprint(key, gitci_key),
+                'release': release,
             }
             seal(manifest, files, key_path, target, claimed=True)
+            if release:  # For people and hosted.sh. A restore trusts only the copy in the sealed manifest.
+                (target / 'commit').write_text(release['commit'] + '\n')
         complete = True
     except BaseException:
         with uninterrupted():
@@ -803,11 +877,17 @@ def resume(stack, operator, reason, accept_source_loss=False):
 def restore(stack, source, key_path, hold, operator, reason, accept_source_loss=False):
     key = load_key(key_path)
     started = time.monotonic()
+    archive = Path(source) / 'data.enc'
+    if archive.is_file():
+        # The archive with its files, later the files with the attachments read back.
+        require_space([(tempfile.gettempdir(), 2 * archive.stat().st_size)])
     with tempfile.TemporaryDirectory() as temp:
         # Everything up to require_empty_target is read-only.
         manifest = open_set(source, key_path, temp)
         if manifest.get('format') != SET_FORMAT:
             raise Refused('Recovery set was written by another version of this tool')
+        if stack.hosted:
+            check_release(manifest)
         check_history(manifest['databases'], allow_newer=stack.hosted)
         gitci_key = read_gitci_key(stack)
         key_id = hashlib.sha256(gitci_key).hexdigest()
@@ -949,6 +1029,8 @@ def main(argv=None):
         with project_lock(stack.project):
             # Backup and restore do not know the data of the web overlay, so only operator commands accept it.
             stack.check_policy(allow_web=args.command in ('replay', 'ci-summaries'))
+            if stack.hosted:
+                private_temp(stack)
             try:
                 return run(stack, args, parser)
             except Refused:
