@@ -226,6 +226,15 @@ class AiCiSummaryProviderIntegrationTest {
         assertThat(resolve(attempt, "something", "operator")).isEqualTo(2);
         assertThat(CALLS).hasValue(1);
 
+        String unknown = UUID.randomUUID().toString();
+        assertThat(resolve(unknown, "give-up", "wrong")).isEqualTo(3);
+        assertThat(resolve(unknown, "give-up", "operator")).isEqualTo(3);
+        assertThat(output.getAll()).contains("CI_SUMMARY attempt=" + unknown + " outcome=DENIED_403",
+                "CI_SUMMARY attempt=" + unknown + " outcome=NOT_UNCERTAIN");
+        assertThat(jdbc.queryForList("SELECT outcome FROM split_transport_replay_audit WHERE event_id = ?::uuid",
+                String.class, unknown)).as("a refusal without a job is audited too")
+                .containsExactly("CI_SUMMARY_DENIED_403");
+
         answer(200, GOOD, 0);
         assertThat(resolve(attempt, "pay-again", "operator")).isZero();
         assertThat(await(event, "COMPLETE")).isTrue();
@@ -330,6 +339,19 @@ class AiCiSummaryProviderIntegrationTest {
         assertThat(await(undecided, "UNCERTAIN")).isTrue();
         assertThat(summary(undecided)).isEmpty();
         assertThat(CALLS).hasValue(2);
+    }
+
+    @Test
+    void anAnswerWithoutChoicesDoesNotPutTheExcerptInTheLogs(CapturedOutput output) throws Exception {
+        ai("provider.key");
+        answer(200, WITHOUT_CHOICES, 0);
+        answer(200, WITHOUT_CHOICES, 0);
+        var event = failure();
+        deliver(event);
+
+        assertThat(await(event, "COMPLETE")).isTrue();
+        assertThat(PROMPTS).isNotEmpty().allMatch(prompt -> prompt.contains("excerpt-canary"));
+        assertThat(output.getAll()).doesNotContain("excerpt-canary", "hunter2");
     }
 
     @Test
@@ -500,6 +522,8 @@ class AiCiSummaryProviderIntegrationTest {
                 """.formatted(pipeline, failure, failure, "a".repeat(40)));
     }
 
+    private static final String WITHOUT_CHOICES = "without choices";
+
     private static void answer(int status, String content, int delayMs) {
         synchronized (ANSWERS) {
             ANSWERS.add(new Answer(status, content, delayMs));
@@ -525,6 +549,9 @@ class AiCiSummaryProviderIntegrationTest {
                             "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
                                     "message", Map.of("role", "assistant", "content", answer.content()))),
                             "usage", Map.of("prompt_tokens", 1, "completion_tokens", 1, "total_tokens", 2));
+            if (WITHOUT_CHOICES.equals(answer.content())) {
+                body = Map.of("id", "stub", "object", "chat.completion", "created", 1, "model", "stub-model");
+            }
             byte[] bytes = JSON.writeValueAsBytes(body);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(answer.status(), bytes.length);

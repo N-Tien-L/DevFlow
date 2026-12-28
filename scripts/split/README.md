@@ -274,8 +274,8 @@ done < events.txt
 ```
 
 They carry no status categories, so they add no completion. Until they are replayed, new
-events of the same tasks stay parked in AI. `replay.sh` refuses a stack with the web overlay. There,
-run `java -jar /opt/devflow/boot.jar replay` with the same options inside the AI container, as below.
+events of the same tasks stay parked in AI. On the demo stack use `scripts/split/demo.sh replay`
+with the same arguments. `demo.sh up` creates its `replay_token`.
 
 ### CI summaries with an unknown result
 
@@ -284,17 +284,17 @@ never sent again by itself. AI logs a warning, and the gauge `devflow.split.ai.j
 on the management port counts these jobs. Check the provider's usage page, then decide:
 
 ```sh
-docker exec devflow-demo-ai-1 java -jar /opt/devflow/boot.jar ci-summaries list
-docker exec -i -e SPLIT_OPERATOR_REPLAY_TOKEN_FILE=/tmp/operator devflow-demo-ai-1 sh -c '
-  umask 077; cat > /tmp/operator
-  java -jar /opt/devflow/boot.jar ci-summaries resolve --attempt KEY --decision give-up \
-    --operator NAME --reason TEXT --token-file /tmp/operator
-  rm /tmp/operator' < FILE
+scripts/split/demo.sh ci-summaries list
+scripts/split/demo.sh ci-summaries resolve --attempt KEY --decision give-up \
+  --operator NAME --reason TEXT --token-file FILE
 ```
 
-FILE holds the operator token. `give-up` publishes the text that no summary is available.
-`pay-again` instead permits one new attempt while GitCI still has the log excerpt. Both are
-recorded in AI's `split_transport_replay_audit`, and one decision cannot be used twice.
+On a stack without the web overlay call `scripts/split/recovery.py ci-summaries` instead. FILE
+holds the operator token, which is compared with `SPLIT_SECRETS/replay_token`. `give-up` publishes
+the text that no summary is available. `pay-again` instead permits one new attempt. Use it only
+while GitCI still has the log excerpt: after that the job ends and publishes nothing, not even that
+text. Decisions and refusals are recorded in AI's `split_transport_replay_audit`, and one decision
+cannot be used twice.
 
 ## Remaining external prerequisite
 
