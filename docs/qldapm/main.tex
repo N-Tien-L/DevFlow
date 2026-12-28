@@ -1,0 +1,1733 @@
+
+
+
+
+
+\documentclass[12pt,a4paper]{report}
+\ifdefined\pdfmapfile\pdfmapfile{+vnrtext.map}\pdfmapfile{+vnrother.map}\fi
+
+% =====================================================
+% GÓI HỖ TRỢ TIẾNG VIỆT
+% =====================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+
+% =====================================================
+% ĐỊNH DẠNG TRANG
+% =====================================================
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=3cm,right=2cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{indentfirst}
+\setlength{\parindent}{1.5em}
+
+% =====================================================
+% ĐỒ HỌA, BẢNG BIỂU
+% =====================================================
+\usepackage[table]{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage{longtable}
+
+% =====================================================
+% TOÁN HỌC
+% =====================================================
+\usepackage{amsmath}
+
+% =====================================================
+% MỤC LỤC, LIÊN KẾT
+% =====================================================
+\usepackage[titles]{tocloft}
+\usepackage[
+    hypertexnames=false,
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue,
+    citecolor=blue
+]{hyperref}
+
+% =====================================================
+% ĐỊNH DẠNG CHƯƠNG
+% =====================================================
+\usepackage{titlesec}
+
+% Định dạng số thứ tự chương (La Mã) và phần (Ả Rập)
+\renewcommand{\thechapter}{\Roman{chapter}}
+\renewcommand{\thesection}{\arabic{chapter}.\arabic{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
+
+\titleformat{\chapter}[block]
+{\normalfont\bfseries\large\centering}
+{\MakeUppercase{\chaptertitlename}\ \thechapter.}
+{0.5em}
+{\MakeUppercase}
+
+\titleformat{\section}[block]
+{\normalfont\bfseries\normalsize}
+{\thesection.\ }
+{0.5em}
+{}
+
+\titleformat{\subsection}[block]
+{\normalfont\bfseries\normalsize}
+{\thesubsection.\ }
+{0.5em}
+{}
+
+% =====================================================
+% MỤC LỤC (CẤU HÌNH TOCLOFT)
+% =====================================================
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cftchappagefont}{\bfseries}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}} % Hiện dấu chấm lửng cho chương
+
+% Định dạng chương trong mục lục: Chương I. TÊN CHƯƠNG
+\renewcommand{\cftchappresnum}{Chương\ }
+\renewcommand{\cftchapaftersnum}{.}
+\setlength{\cftchapnumwidth}{2.8cm}
+
+% Định dạng phần trong mục lục: 1.1. Tên phần
+\renewcommand{\cftsecaftersnum}{.}
+\setlength{\cftsecnumwidth}{1.2cm}
+
+\renewcommand{\cftsubsecaftersnum}{.}
+\setlength{\cftsubsecnumwidth}{1.5cm}
+
+% Lệnh tùy chỉnh để gom hình và bảng chung một trang
+\makeatletter
+\setlength{\cfttabnumwidth}{3.8em}
+\setlength{\cftfignumwidth}{3.8em}
+\setlength{\cftbeforetabskip}{0.5pt}
+\setlength{\cftbeforefigskip}{0.5pt}
+\newcommand{\customlistoffigures}{%
+    \section*{Danh mục hình vẽ và biểu đồ}\phantomsection\addcontentsline{toc}{chapter}{Danh mục hình vẽ và biểu đồ}%
+    {\small\@starttoc{lof}}%
+}
+\newcommand{\customlistoftables}{%
+    \section*{Danh mục bảng số liệu}\phantomsection\addcontentsline{toc}{chapter}{Danh mục bảng số liệu}%
+    {\small\@starttoc{lot}}%
+}
+\makeatother
+
+% =====================================================
+% HEADER / FOOTER
+% =====================================================
+\usepackage{fancyhdr}
+
+\setlength{\headheight}{14pt}\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Báo cáo môn Quản lý dự án phần mềm}
+\fancyhead[R]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% =====================================================
+% CÁC LỆNH TÙY CHỈNH
+% =====================================================
+\newcommand{\blankpage}{
+    \newpage
+    \thispagestyle{empty}
+    \null
+    \newpage
+}
+
+\newcommand{\coverpage}{
+    \thispagestyle{empty}
+    \pagenumbering{gobble}
+}
+
+\setcounter{tocdepth}{2}
+\setlength{\emergencystretch}{3em}
+\newcommand{\pr}[1]{\href{https://github.com/N-Tien-L/DevFlow/pull/#1}{PR \##1}}
+\newcommand{\runid}[1]{\href{https://github.com/N-Tien-L/DevFlow/actions/runs/#1}{#1}}
+
+% =====================================================
+% BẮT ĐẦU TÀI LIỆU
+% =====================================================
+\begin{document}
+
+% Đánh số hình, bảng, phương trình theo chương
+\numberwithin{figure}{chapter}
+\numberwithin{table}{chapter}
+\numberwithin{equation}{chapter}
+
+% =====================================================
+% TRANG BÌA
+% =====================================================
+\coverpage
+
+\begin{titlepage}
+\AddToHookNext{shipout/foreground}{%
+\begin{tikzpicture}[remember picture,overlay]
+\draw[line width=1.35pt] ([xshift=21mm,yshift=-14mm]current page.north west) rectangle ([xshift=-11mm,yshift=14mm]current page.south east);
+\draw[line width=.45pt] ([xshift=23mm,yshift=-16mm]current page.north west) rectangle ([xshift=-13mm,yshift=16mm]current page.south east);
+\end{tikzpicture}}
+\begin{center}
+
+{\large \textbf{BỘ KHOA HỌC VÀ CÔNG NGHỆ}}\\[0.3cm]
+{\large \textbf{HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG}}\\[0.2cm]
+
+\rule{0.7\textwidth}{0.5pt}\\[0.4cm]
+
+\includegraphics[height=3.5cm,keepaspectratio]{images/ptit-icon.png}\\[0.4cm]
+
+{\Large \textbf{BÁO CÁO}}\\[0.2cm]
+{\LARGE \textbf{ĐỒ ÁN MÔN HỌC}}\\[0.2cm]
+{\large \textbf{Quản lý dự án phần mềm}}\\[0.6cm]
+
+\begin{minipage}{0.9\textwidth}
+\centering
+{\Large \textbf{
+ĐỀ TÀI:\\[0.3cm]
+DevFlow - Hệ thống quản lý dự án phần mềm tích hợp Git, CI/CD và trợ lý AI
+}}
+\end{minipage}
+
+\vfill
+
+\begin{flushleft}
+\hspace{2.2cm}
+\begin{minipage}{0.75\textwidth}
+\textbf{Môn học:} Quản lý dự án phần mềm\\[0.3cm]
+\textbf{Giảng viên hướng dẫn:} Lý Tuấn Anh\\[0.3cm]
+\textbf{Thực hiện bởi nhóm sinh viên:}\\[0.2cm]
+1. Lâm Nhật Tiên \hfill Mã SV: N23DCCN198\\[0.2cm]
+2. Lê Viết Xuân \hfill Mã SV: N23DCCN069
+\end{minipage}
+\end{flushleft}
+
+\vfill
+
+{\large \textbf{TP. Hồ Chí Minh, tháng 12/2026}}
+
+\end{center}
+\end{titlepage}
+
+% =====================================================
+% BÌA PHỤ
+% =====================================================
+\begin{titlepage}
+\begin{center}
+{\large \textbf{BỘ KHOA HỌC VÀ CÔNG NGHỆ}}\\[0.3cm]
+{\large \textbf{HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG}}\\[1.5cm]
+{\Large \textbf{BÁO CÁO ĐỒ ÁN MÔN HỌC}}\\[0.3cm]
+{\large Quản lý dự án phần mềm}\\[1.5cm]
+{\LARGE \textbf{DevFlow}}\\[0.3cm]
+{\large Hệ thống quản lý dự án phần mềm tích hợp Git, CI/CD và trợ lý AI}
+\vfill
+\begin{flushleft}
+\hspace{2cm}
+\begin{minipage}{0.78\textwidth}
+\textbf{Giảng viên hướng dẫn:} Lý Tuấn Anh\\[0.4cm]
+\textbf{Sinh viên thực hiện:}\\[0.2cm]
+1. Lâm Nhật Tiên \hfill N23DCCN198\\[0.2cm]
+2. Lê Viết Xuân \hfill N23DCCN069
+\end{minipage}
+\end{flushleft}
+\vfill
+{\large TP. Hồ Chí Minh, tháng 12/2026}
+\end{center}
+\end{titlepage}
+
+% Đánh số trang La Mã cho phần đầu báo cáo
+\pagenumbering{roman}
+
+% =====================================================
+% BẢNG ĐÓNG GÓP VÀ ĐÁNH GIÁ ĐỒNG ĐẲNG
+% =====================================================
+\chapter*{BẢNG ĐÓNG GÓP THÀNH VIÊN VÀ ĐÁNH GIÁ NỘI BỘ}
+\addcontentsline{toc}{chapter}{Bảng đóng góp thành viên và đánh giá nội bộ}
+\vspace{-0.6cm}
+\noindent\textbf{1. Phân công và kết quả đóng góp}\par\medskip
+\begingroup\small
+\renewcommand{\arraystretch}{1.25}
+\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Thành viên} & \textbf{Quản lý và phối hợp} & \textbf{Phát triển và kiểm thử}\\
+\midrule
+\textbf{Lâm Nhật Tiên}\newline N23DCCN198\newline Trưởng nhóm &
+Lập hiến chương, xác định ưu tiên và điều phối các kỳ rà soát. Theo dõi thay đổi phạm vi trên Trello và OpenSpec. Lập kế hoạch chuyển đổi sang năm dịch vụ. &
+Phát triển xác thực, quản lý thành viên, thông báo, AI và MCP. Triển khai các dịch vụ và kiểm tra tích hợp. Rà soát webhook và bộ kiểm thử liên mô-đun của Xuân (PR 32, 44).\\
+\addlinespace[6pt]\midrule
+\textbf{Lê Viết Xuân}\newline N23DCCN069\newline Thành viên &
+Phân rã công việc cho bảng Kanban và tích hợp Git/CI. Phối hợp kiểm tra các luồng liên mô-đun, đối chiếu API với ứng dụng di động và chuẩn bị môi trường chạy thử. &
+Phát triển bảng công việc, đồng bộ thời gian thực, tích hợp Git/CI và ứng dụng Expo. Thiết lập Docker, Grafana và kiểm thử tích hợp. Rà soát giao diện thông báo của Tiên (PR 38).\\
+\bottomrule
+\end{tabularx}
+\endgroup
+
+\vspace{0.7cm}
+\noindent\textbf{2. Đánh giá chéo và xác nhận của từng thành viên}\par\medskip
+\begingroup\small
+\renewcommand{\arraystretch}{1.25}
+\noindent\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3cm}>{\raggedright\arraybackslash}X>{\centering\arraybackslash}p{4cm}@{}}
+\toprule
+\textbf{Người được}\newline\textbf{đánh giá} & \textbf{Mức độ hoàn thành và nhận xét} & \textbf{Người đánh giá}\newline\textit{(Ký và ghi rõ họ tên)}\\
+\midrule
+Lâm Nhật Tiên & Hoàn thành tốt công việc.\par\vspace{.55cm}\dotfill\par\vspace{.35cm}\dotfill & \mbox{}\par\vspace{1.95cm}Lê Viết Xuân\\
+\midrule
+Lê Viết Xuân & Hoàn thành tốt công việc.\par\vspace{.55cm}\dotfill\par\vspace{.35cm}\dotfill & \mbox{}\par\vspace{1.95cm}Lâm Nhật Tiên\\
+\bottomrule
+\end{tabularx}
+\endgroup
+
+% =====================================================
+% LỜI CAM ĐOAN VÀ LỜI CẢM ƠN
+% =====================================================
+\chapter*{LỜI CAM ĐOAN}
+\addcontentsline{toc}{chapter}{Lời cam đoan}
+Chúng em xin cam đoan báo cáo này phản ánh trung thực quá trình nhóm lập kế hoạch, tổ chức, theo dõi và điều chỉnh dự án DevFlow. Chúng em không sao chép trái phép nội dung hoặc kết quả nghiên cứu của cá nhân, tổ chức khác. Các tài liệu, số liệu và ý tưởng tham khảo đều được ghi rõ nguồn trong báo cáo.
+
+Chúng em trình bày kết quả thực hiện dựa trên biên bản họp, lịch sử công việc trên Trello, các thay đổi trên GitHub và hồ sơ kiểm thử. Báo cáo phân biệt kết quả đã ghi nhận đến ngày 28/12/2026 với các ước tính và kế hoạch sau thời điểm này.
+
+Chúng em chịu trách nhiệm trước giảng viên và Học viện về tính trung thực của nội dung báo cáo và những minh chứng đã cung cấp.
+
+\vspace{1cm}
+\begin{flushright}
+\begin{tabular}{c}
+TP. Hồ Chí Minh, ngày \ldots\ tháng \ldots\ năm 2026\\[0.5cm]
+\textbf{ĐẠI DIỆN NHÓM SINH VIÊN}\\[0.1cm]
+\textit{(Ký và ghi rõ họ tên)}
+\end{tabular}
+\end{flushright}
+
+\chapter*{LỜI CẢM ƠN}
+\addcontentsline{toc}{chapter}{Lời cảm ơn}
+Nhóm xin chân thành cảm ơn giảng viên hướng dẫn Lý Tuấn Anh đã định hướng và góp ý trong quá trình thực hiện báo cáo học phần Quản lý dự án phần mềm. Nhóm cũng cảm ơn các bạn lập trình viên đã chia sẻ nhu cầu và khó khăn trong quy trình quản lý công việc, Git và CI/CD; những thông tin đó giúp nhóm xác định vấn đề và phạm vi sản phẩm DevFlow. Cuối cùng, nhóm cảm ơn các thành viên đã phối hợp phân tích, phát triển và rà soát các hạng mục của dự án.
+
+% =====================================================
+% TÓM TẮT TIẾNG VIỆT VÀ ABSTRACT TIẾNG ANH
+% =====================================================
+\chapter*{TÓM TẮT BÁO CÁO}
+\addcontentsline{toc}{chapter}{Tóm tắt báo cáo}
+DevFlow là đồ án của học phần Phát triển phần mềm hướng dịch vụ. Trong học phần Quản lý dự án phần mềm (QLDAPM), nhóm sử dụng quá trình xây dựng DevFlow để phân tích cách hai sinh viên lập kế hoạch, phân công và kiểm soát thay đổi. Sản phẩm kết nối bảng công việc với Git, CI và trợ lý AI. Từ yêu cầu ghi trên Trello, nhóm xác định ưu tiên theo MoSCoW và phân rã công việc theo WBS.
+
+Từ kế hoạch năm sprint dành cho web, hai sinh viên đã mở rộng lộ trình lên tám giai đoạn, mười sprint và bổ sung ứng dụng Expo cùng việc chuyển đổi sang năm dịch vụ. Báo cáo đối chiếu hiến chương, bảy biên bản họp, thẻ Trello, đặc tả OpenSpec và lịch sử tích hợp để phân tích cách nhóm phân công, xử lý phụ thuộc và kiểm soát thay đổi. Nhóm báo cáo công tác quản lý ngày 29/12/2026, sáu ngày trước buổi báo cáo đồ án DevFlow của học phần Phát triển phần mềm hướng dịch vụ ngày 04/01/2027. Do đó, báo cáo đánh giá một dự án đang triển khai.
+
+Ngày 28/12/2026, nhóm ghi nhận 76 thẻ Done trong 107 thẻ công việc sau khi loại thẻ mẫu. Bốn lượt CI gần nhất đến phiên bản \texttt{75bbb8ff} đều thành công. Tuy vậy, việc đối chiếu T-085 cho thấy một thẻ có thể bao gồm nhiều lần tích hợp và vẫn cần kiểm chứng trên cả web và thiết bị di động. Bài học chính là gắn quyết định thay đổi phạm vi với người chịu trách nhiệm, thời gian kiểm thử và bằng chứng nghiệm thu cho từng đầu ra.
+
+\chapter*{ABSTRACT}
+\addcontentsline{toc}{chapter}{Abstract}
+DevFlow is a project for the Service-Oriented Software Development course. The two students use its development as a case study for the Software Project Management course. DevFlow connects task boards with Git, CI and an AI assistant. The team recorded requirements in Trello, applied MoSCoW prioritization and created a work breakdown structure.
+
+The two students expanded the roadmap to eight phases and ten sprints, adding an Expo mobile client and a transition to five services. This report compares the charter, seven meeting records, Trello cards, OpenSpec decisions and integration history. The team presents its management findings on 29 December 2026. The DevFlow presentation for Service-Oriented Software Development follows on 4 January 2027. The assessment therefore covers work in progress as of 28 December and distinguishes observed results from planned verification.
+
+On 28 December, 76 of 107 work cards were marked Done after excluding one template. The four most recent CI runs through revision \texttt{75bbb8ff} passed. Ticket T-085 illustrates why these figures require context. A single card can span many merged changes while acceptance on web and mobile remains open. The main lesson is to assign responsibility, verification time and acceptance evidence whenever scope changes.
+
+% =====================================================
+% MỤC LỤC VÀ CÁC DANH MỤC
+% =====================================================
+\tableofcontents
+\clearpage
+
+\chapter*{DANH MỤC TỪ VIẾT TẮT VÀ THUẬT NGỮ}
+\addcontentsline{toc}{chapter}{Danh mục từ viết tắt và thuật ngữ}
+\begin{table}[H]
+\centering
+\small\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|l|>{\raggedright\arraybackslash}p{4.9cm}|>{\raggedright\arraybackslash}X|}
+\hline
+\textbf{Từ viết tắt} & \textbf{Tên đầy đủ} & \textbf{Ý nghĩa} \\
+\hline
+API & Application Programming Interface & Giao diện lập trình ứng dụng \\
+AI & Artificial Intelligence & Trí tuệ nhân tạo \\
+CI/CD & Continuous Integration / Continuous Delivery & Tích hợp liên tục / phân phối liên tục \\
+DoD & Definition of Done & Tiêu chuẩn hoàn thành \\
+FR & Functional Requirement & Yêu cầu chức năng \\
+IDE & Integrated Development Environment & Môi trường phát triển tích hợp \\
+MCP & Model Context Protocol & Giao thức kết nối công cụ AI với ngữ cảnh và công cụ \\
+MVP & Minimum Viable Product & Sản phẩm khả dụng tối thiểu \\
+NFR & Non-Functional Requirement & Yêu cầu phi chức năng \\
+PaaS & Platform as a Service & Nền tảng cung cấp môi trường triển khai ứng dụng \\
+PM & Project Management & Quản lý dự án \\
+RACI & Responsible, Accountable, Consulted, Informed & Ma trận trách nhiệm \\
+SaaS & Software as a Service & Phần mềm cung cấp như một dịch vụ \\
+SDLC & Software Development Life Cycle & Vòng đời phát triển phần mềm \\
+SOA & Service-Oriented Architecture & Kiến trúc hướng dịch vụ \\
+STOMP & Simple Text Oriented Messaging Protocol & Giao thức nhắn tin dùng cho đồng bộ thời gian thực \\
+WBS & Work Breakdown Structure & Cấu trúc phân rã công việc \\
+\hline
+\end{tabularx}
+\end{table}
+
+\customlistoftables
+
+\vspace{0.25cm}
+\customlistoffigures
+
+\clearpage
+
+% Chuyển sang đánh số trang Ả Rập cho nội dung chính
+\pagenumbering{arabic}
+
+% =====================================================
+% PHẦN NỘI DUNG CHÍNH
+% =====================================================
+\chapter{TỔNG QUAN DỰ ÁN VÀ KHỞI TẠO}
+\section{Giới thiệu dự án}
+Khi một bản dựng thất bại, lập trình viên thường phải mở bảng công việc, tra lại thay đổi trên Git rồi đọc nhật ký kiểm thử để xác định thẻ nào bị ảnh hưởng. Trong thời gian đó, trưởng nhóm khó biết lỗi đang cản trở công việc nào nếu trạng thái thẻ chưa được cập nhật.
+
+DevFlow giúp lập trình viên và các nhóm phát triển nhỏ theo dõi công việc trên bảng Kanban, liên kết thẻ với thay đổi mã nguồn và xem kết quả tích hợp liên tục (CI). Trợ lý AI hỗ trợ phân rã công việc và tóm tắt lỗi. Người phụ trách có thể dựa vào các thông tin này để phân công và điều chỉnh thứ tự ưu tiên \cite{persona}, \cite{product}.
+
+Ban đầu, nhóm dự kiến xây dựng ứng dụng web trong năm sprint. Khi bổ sung ứng dụng di động Expo và chuyển dần sang kiến trúc năm dịch vụ, hai thành viên phải điều chỉnh kế hoạch và dành thêm thời gian kiểm tra các chức năng dùng chung \cite{plan}, \cite{split}.
+
+\section{Mục đích thực hiện và phạm vi báo cáo}
+DevFlow là đồ án của học phần Phát triển phần mềm hướng dịch vụ. Trong học phần Quản lý dự án phần mềm (QLDAPM), nhóm sử dụng chính quá trình phát triển DevFlow để phân tích cách lập kế hoạch, phối hợp và kiểm soát thay đổi.
+
+
+
+\begin{table}[H]\centering\small
+\caption{Mục đích và sản phẩm trình bày trong từng học phần}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Nội dung} & \textbf{Quản lý dự án phần mềm} & \textbf{Phát triển phần mềm hướng dịch vụ} \\\midrule
+Ngày báo cáo & 29/12/2026 & 04/01/2027 \\
+Mục tiêu & Vận dụng kiến thức quản lý vào một dự án đang triển khai. & Xây dựng hệ thống phần mềm hướng dịch vụ. \\
+Trọng tâm & Lập kế hoạch, phân công, giám sát và điều chỉnh. & Thiết kế kiến trúc, phát triển và tích hợp dịch vụ. \\
+Bàn giao & Báo cáo quản lý và minh chứng quá trình làm việc. & Hệ thống DevFlow, mã nguồn, tài liệu kỹ thuật và bản trình diễn. \\
+
+
+\bottomrule
+\end{tabularx}\end{table}
+
+Dữ liệu chốt ngày 28/12/2026. Công việc sau mốc này là kế hoạch dự kiến.
+
+\section{Thông tin khởi tạo dự án}
+\begin{table}[H]\centering\small
+\caption[Tóm tắt hiến chương và các điều chỉnh chính]{Tóm tắt hiến chương và các điều chỉnh chính \cite{plan}, \cite{charter}}
+\begin{tabularx}{\linewidth}{@{}p{4.7cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Thuộc tính} & \textbf{Thông tin dự án}\\\midrule
+Tên và loại dự án & DevFlow, dự án phát triển phần mềm\\
+Ngày khởi tạo & 09/09/2026\\
+Mốc báo cáo đồ án & 04/01/2027\\
+Nhân sự & Hai sinh viên, gồm Lâm Nhật Tiên (trưởng nhóm) và Lê Viết Xuân\\
+Giảng viên hướng dẫn & Lý Tuấn Anh\\
+Người dùng mục tiêu & Lập trình viên, nhóm phát triển nhỏ và trưởng nhóm\\
+Phương pháp quản lý & Agile, Scrum rút gọn và bảng Kanban\\
+Kế hoạch ban đầu & 5 sprint trong khoảng 10--12 tuần, tập trung vào web\\
+Kế hoạch điều chỉnh & 10 sprint trong 8 giai đoạn, bổ sung ứng dụng Expo và chuyển đổi kiến trúc\\
+Công cụ quản lý & Trello, GitHub, GitHub Actions và OpenSpec\\
+Nền tảng sản phẩm & Web và thiết bị di động\\
+\bottomrule
+\end{tabularx}\end{table}
+
+\section{Mục tiêu và các ràng buộc của dự án}
+\subsection{Mục tiêu}
+Về sản phẩm, nhóm hướng tới một quy trình liên tục từ giao việc, theo dõi thay đổi trên Git đến xử lý lỗi CI/CD với sự hỗ trợ của AI. Về quản lý, nhóm đặt mục tiêu phân công theo năng lực, theo dõi tiến độ từng sprint và kiểm soát tác động của yêu cầu mới đến nguồn lực, chất lượng và thời hạn bàn giao.
+
+\subsection{Các ràng buộc}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item \textbf{Nhân lực.} Hai thành viên cùng đảm nhiệm phát triển, kiểm thử và rà soát chéo.
+\item \textbf{Thời gian.} Hai buổi báo cáo cách nhau sáu ngày, trong khi lịch học kỳ đã cố định.
+\item \textbf{Chi phí.} Nhóm ưu tiên thiết bị sẵn có và kiểm soát mức sử dụng các dịch vụ tính phí.
+\item \textbf{Phạm vi.} Mỗi yêu cầu bổ sung đòi hỏi nhóm xem lại thứ tự ưu tiên và phần việc có thể lùi.
+\item \textbf{Kỹ thuật.} Các dịch vụ phụ thuộc lẫn nhau. Thay đổi giao diện dữ liệu có thể khiến cả web và ứng dụng di động phải kiểm thử lại.
+\end{itemize}
+
+\chapter{MÔ HÌNH VÀ PHƯƠNG PHÁP QUẢN LÝ DỰ ÁN}
+\section{Mô hình phát triển được lựa chọn}
+Nhóm lựa chọn cách tổ chức phát triển tăng dần theo giai đoạn, chia kế hoạch ban đầu thành năm sprint và ưu tiên bàn giao từng phần có thể tích hợp. Đây là cách tiếp cận phù hợp với sản phẩm phần mềm có nhiều miền chức năng, nhóm nhỏ và thời hạn học kỳ cố định. Scrum Guide mô tả cách tiếp cận lặp và tăng dần như một phương tiện kiểm soát rủi ro và cải thiện khả năng dự đoán \cite{scrum}. Hiến chương v2.0 gọi cách làm của nhóm là Scrum rút gọn \cite{charter}. Nhóm vận dụng sprint, backlog và rà soát định kỳ, kết hợp bảng Kanban để quan sát trạng thái công việc.
+Khi bổ sung ứng dụng di động, nhóm phải xác định đầu ra mới, người phụ trách và những luồng cần kiểm tra lại trên cả hai nền tảng. Đây là cơ sở để điều chỉnh công việc qua từng kỳ rà soát.
+Việc chia giai đoạn giúp nhóm sớm tích hợp nền tảng và luồng người dùng cốt lõi trước khi mở rộng sang tự động hóa, AI và phát hành. Sau mỗi giai đoạn, phần mềm, kiểm thử và phạm vi còn lại có thể được xem xét để điều chỉnh thứ tự ưu tiên trong giới hạn đã thống nhất \cite{plan}.
+
+\section{Quy trình làm việc và các giai đoạn dự án}
+Chu trình quản lý một hạng mục gồm: xác định nhu cầu; ghi nhận yêu cầu và tiêu chí chấp nhận; phân rã thành ticket; gán người phụ trách và ưu tiên; phát triển theo nhánh Git; kiểm thử và review; cập nhật trạng thái Trello; sau đó tích hợp vào nhánh chung. Definition of Done trong hiến chương yêu cầu có kiểm thử tự động, kiểm tra dữ liệu phía máy chủ, phản hồi lỗi theo chuẩn dự án và xác minh ranh giới module \cite{charter}.
+
+Lộ trình cấp cao theo \textbf{baseline gốc (Charter v1.0)} gồm 5 sprint (khoảng 10 tuần kế hoạch, khung 10–12 tuần có dự phòng) \cite{plan}, \cite{charter}:
+\begin{enumerate}
+    \item \textbf{Sprint 1 — Nền tảng và định danh (2 tuần):} cơ sở dữ liệu ban đầu, xác thực JWT, workspace và giao diện quản lý người dùng.
+    \item \textbf{Sprint 2 — Bảng Kanban (2,5 tuần):} dữ liệu board/task, API, kéo thả và đồng bộ WebSocket.
+    \item \textbf{Sprint 3 — Git và CI (2 tuần):} tiếp nhận webhook có xác thực, liên kết commit/nhánh với task và tự động cập nhật trạng thái.
+    \item \textbf{Sprint 4 — AI và MCP (2 tuần):} tích hợp Spring AI, phân rã task, tóm tắt lỗi, chat và adapter MCP.
+    \item \textbf{Sprint 5 — Hoàn thiện và phát hành (1,5 tuần):} gia cố chất lượng, thông báo, giám sát và triển khai.
+\end{enumerate}
+
+Từ lộ trình 5 giai đoạn gốc, dự án mở rộng theo \textbf{Charter v2.0} \cite{charter}:
+\begin{itemize}
+    \item \textbf{Phase 6 — Hoàn thiện cốt lõi (Sprint 6):} cải thiện trải nghiệm sử dụng và các luồng thao tác chính trên bảng công việc.
+    \item \textbf{Phase 7 — Vận hành và theo dõi (Sprint 7--8):} phân loại lỗi CI, cảnh báo, audit log và quản lý sprint.
+    \item \textbf{Phase 8 — Bảo mật và giao diện (Sprint 9--10):} xác thực đa yếu tố (MFA), củng cố phiên đăng nhập và nâng cấp giao diện.
+    \item \textbf{AI bổ sung:} đánh giá chất lượng AI, hỏi đáp có dẫn chứng và tóm tắt lỗi CI.
+    \item \textbf{Mobile Expo:} xây dựng ứng dụng di động đồng hành với bản web.
+    \item \textbf{Chuyển đổi 5 service và demo:} tách 5 dịch vụ độc lập, mỗi dịch vụ một cơ sở dữ liệu riêng, kèm cấu hình bản trình diễn ngày 04/01.
+    \item \textbf{Báo cáo QLDAPM ngày 29/12:} đối chiếu kế hoạch và thực tế, trình bày cách phối hợp và các quyết định điều chỉnh.
+    \item \textbf{Báo cáo DevFlow ngày 04/01:} chuẩn bị phiên bản trình diễn, hồ sơ kỹ thuật và kịch bản kiểm tra.
+\end{itemize}
+
+\section{Vai trò, trách nhiệm và cơ chế phối hợp}
+Hai sinh viên trực tiếp tổ chức và thực hiện công việc. Giảng viên hướng dẫn góp ý về phạm vi và kết quả. Nhu cầu của lập trình viên và trưởng nhóm trong hồ sơ Discovery giúp nhóm lựa chọn các tình huống kiểm tra sản phẩm \cite{persona}, \cite{charter}.
+Hiến chương v2.0 phân công theo mô hình \emph{Vertical Slice} (feature ownership), từ backend tới frontend và kiểm thử. Ma trận RACI dưới đây cập nhật đúng theo Charter v2.0; A là chịu trách nhiệm cuối cùng, R là trực tiếp thực hiện, C là được tham vấn và I là được thông tin \cite{charter}.
+
+\begin{table}[H]
+\centering
+\caption{Ma trận trách nhiệm RACI cấp cao của dự án (Charter v2.0)}
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}X|c|c|c|}
+\hline
+\textbf{Gói công việc} & \textbf{Lâm Nhật Tiên} & \textbf{Lê Viết Xuân} & \textbf{GV/Hội đồng} \\
+\hline
+Quản trị dự án, scope, DoD, Charter & A/R & C & I \\
+Kiến trúc \& ranh giới module & A & R & C \\
+Auth, bảo mật, MFA/session & A/R & I & I \\
+Board, realtime & C & A/R & I \\
+GitCI, webhook & C & A/R & I \\
+AI, MCP, notification & A/R & C & I \\
+Mobile (Expo) \& five-service (\texttt{T-085}) & A/R & R & I \\
+Hạ tầng demo, CI gate, backup/rollback & A/R & R & A (nghiệm thu) \\
+\hline
+\end{tabularx}
+\end{table}
+
+Nhóm sử dụng Trello làm nơi quản lý backlog và trạng thái công việc, Git/GitHub để quản lý mã nguồn và review thay đổi, cùng các công cụ trong repo để kiểm thử và chạy hệ thống. Hiến chương quy định họp rà soát tiến độ hằng tuần; các quyết định ảnh hưởng phạm vi cần được ghi lại để cả hai thành viên cùng nắm \cite{charter}.
+
+\section{Công cụ quản lý và kiểm soát phiên bản}
+Trello lưu hiến chương, kết quả discovery, danh sách ticket, checklist và trạng thái công việc. Các cột của bảng phát triển phân biệt backlog, việc sẵn sàng thực hiện, đang làm, chờ review và hoàn tất. Ticket là đơn vị theo dõi có thể truy về tính năng và đầu ra tương ứng. Nhóm dùng quy ước nhánh \texttt{feature/T-XXX-...}, mã ticket trong tên nhánh/commit và Conventional Commits; hiến chương yêu cầu pull request được review trước khi hợp nhất \cite{charter}.
+
+Git là nguồn quản lý phiên bản và căn cứ để review thay đổi. Docker Compose hỗ trợ khởi chạy môi trường local gồm các dịch vụ của hệ thống; CI chạy kiểm tra tự động cho thay đổi. Prometheus và Grafana được chọn cho quan sát số liệu vận hành theo kế hoạch kiến trúc \cite{plan}, \cite{architecture}. Việc dùng các công cụ này không thay thế tiêu chí nghiệm thu: mỗi đầu ra vẫn cần được đối chiếu với ticket, kiểm thử và Definition of Done.
+
+\section{Cơ sở lựa chọn mô hình}
+Quy mô hai thành viên và thời hạn một học kỳ khiến việc vận hành nhiều dịch vụ độc lập có thể làm tăng chi phí triển khai, cấu hình và xử lý lỗi phân tán. Ở giai đoạn đầu, nhóm chọn kiến trúc nguyên khối để giảm số thành phần cần vận hành nhưng vẫn giữ ranh giới nghiệp vụ trong code. Lộ trình theo giai đoạn cho phép kiểm soát tích hợp và tập trung nguồn lực vào MVP trước; phân loại MoSCoW giúp nhóm xác định tính năng thiết yếu, tính năng quan trọng, phần có thể làm nếu còn năng lực và nội dung được loại khỏi đợt bàn giao \cite{charter}, \cite{architecture}, \cite{moscow}.
+
+MoSCoW là kỹ thuật ưu tiên hóa yêu cầu theo bốn nhóm Must Have, Should Have, Could Have và Won't Have this time; hướng dẫn của Agile Business Consortium nhấn mạnh việc phân biệt yêu cầu bắt buộc với yêu cầu có thể trì hoãn khi giới hạn thời gian \cite{moscow}. Cách áp dụng cụ thể vào DevFlow được trình bày ở Chương III.
+
+\section{Cách nhóm vận dụng Agile, Scrum và Kanban}
+Tiên và Xuân dùng mục tiêu sprint để chọn việc cần làm, dùng bảng Kanban trên Trello để theo dõi từng thẻ và điều chỉnh ưu tiên dựa trên kết quả rà soát. Sơ đồ dưới đây minh họa cách nhóm kết hợp các thực hành này trong một vòng làm việc \cite{charter}, \cite{scrum}, \cite{board}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=teal!65!black,rounded corners=3pt,fill=teal!5,align=center,text width=8.7cm,minimum height=1.16cm,font=\small,inner sep=3pt},
+  flow/.style={-{Stealth[length=2.5mm]},thick,draw=teal!65!black},
+  note/.style={font=\footnotesize,align=center,fill=white,inner sep=3pt}]
+\node[box] (a) at (0,0) {\textbf{Chọn việc cho sprint}\\Ưu tiên thẻ trong Backlog, thống nhất mục tiêu.};
+\node[box] (b) at (0,-1.62) {\textbf{Phân công \enspace · \enspace To Do}\\Giao người phụ trách và chốt tiêu chí hoàn thành.};
+\node[box] (c) at (0,-3.24) {\textbf{Thực hiện \enspace · \enspace In Progress}\\Phát triển trên nhánh riêng và kiểm thử thay đổi.};
+\node[box] (d) at (0,-4.86) {\textbf{Rà soát \enspace · \enspace In Review}\\Mở PR, kiểm tra kết quả CI và rà soát chéo.};
+\node[box] (e) at (0,-6.82) {\textbf{Hoàn thành \enspace · \enspace Done}\\Hợp nhất mã, đối chiếu tiêu chí và cập nhật thẻ.};
+\node[box,fill=teal!12] (f) at (0,-8.85) {\textbf{Rà soát tiến độ cùng nhóm}\\Đối chiếu Trello với GitHub và ghi quyết định vào biên bản.};
+\foreach \x/\y in {a/b,b/c,c/d,e/f} \draw[flow] (\x) -- (\y);
+\draw[flow] (d) -- node[note,right,xshift=3pt]{Đạt yêu cầu} (e);
+\draw[flow] (d.east) -- (6,-4.86) -- node[note]{Cần sửa\\và thử lại} (6,-3.24) -- (c.east);
+\draw[flow] (f.west) -- (-6,-8.85) -- node[note]{Điều chỉnh\\ưu tiên cho\\sprint sau} (-6,0) -- (a.west);
+\end{tikzpicture}
+\caption{Quy trình làm việc theo sprint và luồng thẻ Trello của nhóm DevFlow}
+\label{fig:devflow-sprint}
+\end{figure}
+
+Ví dụ, khi Xuân mở \pr{44} cho bộ kiểm thử liên mô-đun, Tiên chạy lại các phép thử, kiểm tra khả năng tích hợp với \pr{42} và ghi nhận xét trên GitHub. Hai thành viên dựa vào kết quả này để xác định thay đổi có thể hợp nhất và những điểm cần theo dõi tiếp.
+
+\section{Điểm bàn giao giữa hai thành viên}
+Phân công theo chức năng giúp mỗi người chịu trách nhiệm từ yêu cầu đến kiểm thử. Khó khăn xuất hiện ở những luồng đi qua cả hai miền. Bảng dưới phân tích điểm giao dựa trên phân công của hiến chương. Cột cuối là tiêu chí để hai người đối chiếu khi nhận việc, không thay thế biên bản phê duyệt từng PR.
+
+\begin{table}[H]\centering\small
+\caption{Phối hợp theo đầu ra có thể kiểm tra}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Luồng} & \textbf{Đóng góp chuyên môn} & \textbf{Điểm kiểm tra chung} \\\midrule
+Thêm thành viên & Tiên xử lý quyền trong workspace. Xuân kiểm soát thao tác trên bảng. & Thành viên mới thấy đúng bảng. Sau khi thu hồi quyền, người đó không còn đọc được dữ liệu. \\
+Lỗi bản dựng & Xuân tiếp nhận sự kiện và lấy log. Tiên xử lý tóm tắt và thông báo. & Một lần chạy CI liên kết đúng công việc và người nhận, kể cả khi gửi lại sự kiện. \\
+Phiên di động & Xuân tích hợp ứng dụng Expo. Tiên đối chiếu hợp đồng xác thực và phiên. & Đăng xuất trên thiết bị phải chấm dứt quyền sử dụng phiên theo thiết kế. \\
+Đóng gói demo & Xuân phụ trách môi trường cục bộ. Tiên phụ trách điều kiện phát hành. & Hai người cùng xác định phiên bản, dữ liệu minh họa và điều kiện dừng. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Một điểm bàn giao hiệu quả cần nêu dữ liệu đầu vào, kết quả mong đợi và trường hợp từ chối. Chẳng hạn, cùng một sự kiện gửi hai lần có thể tạo hai thông báo dù từng dịch vụ đều trả kết quả thành công. Khi tái hiện lỗi, nhóm cần giữ mã sự kiện và thời gian nhận ở hai đầu để khoanh vùng, tránh chuyển việc qua lại chỉ dựa trên ảnh chụp giao diện.
+
+\section{Tái dựng một sprint từ hồ sơ dự án}
+Sprint 6 tập trung vào những thao tác người dùng phải thực hiện thường xuyên. Sáu ticket T-053 đến T-058 cho phép đối chiếu ba nguồn độc lập về mục đích sử dụng, gồm ma trận phân công trong kế hoạch \cite{plan}, trạng thái trên Trello \cite{board} và lịch sử thay đổi trên GitHub. Bảng ghi người theo kế hoạch, không gán toàn bộ công sức dựa trên tài khoản mở PR.
+
+\begin{table}[H]\centering\small
+\caption{Phân công và dấu vết triển khai Sprint 6}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mã và đầu mối} & \textbf{Đầu ra được chọn} & \textbf{Thay đổi và lưu đặc tả} \\\midrule
+T-053, Xuân & Gắn nhãn và lọc công việc theo điều kiện. & Triển khai \pr{73}, lưu đặc tả \pr{76}. \\
+T-054, Xuân & Lưu trữ thẻ và quản lý bình luận. & Triển khai \pr{70}, lưu đặc tả \pr{80}. \\
+T-055, Xuân & Tìm kiếm trong workspace và danh sách việc cá nhân. & Triển khai \pr{75}, lưu đặc tả \pr{79}. \\
+T-056, Tiên & Thông báo khi bình luận và nhắc tên thành viên. & Triển khai \pr{72}, lưu đặc tả \pr{77}. \\
+T-057, Tiên & Quản lý thành viên, lời mời và mã truy cập cá nhân. & Triển khai \pr{71}, lưu đặc tả \pr{93}. \\
+T-058, Tiên & Hướng dẫn kết nối kho GitHub và thiết lập webhook. & Triển khai \pr{74}, lưu đặc tả \pr{78}. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Cả sáu thẻ ở Done vào ngày đối chiếu. Các PR triển khai đều được hợp nhất ngày 12/12 theo giờ Việt Nam. Riêng T-057 có PR lưu đặc tả ngày 14/12. Nếu tính toàn bộ PR là tính năng mới, sáu đầu ra sẽ bị đếm lặp. Trường hợp này cũng cho thấy cần lưu ngày hoàn thành nghiệp vụ và ngày cập nhật tài liệu riêng.
+
+Một số PR do tài khoản khác với người đứng tên kế hoạch mở. Ví dụ T-053 được giao cho Xuân trong ma trận, trong khi Tiên mở PR 73. Dữ liệu đó xác nhận sự khác nhau giữa hai trường thông tin. Để đánh giá đóng góp cá nhân, cần xem thêm nội dung thay đổi, hoạt động rà soát và xác nhận của cả hai thành viên.
+\chapter{QUẢN LÝ PHẠM VI DỰ ÁN}
+\section{Thu thập và phân tích yêu cầu}
+Phạm vi được hình thành từ vấn đề người dùng, phân tích thị trường, hành trình phát triển phần mềm và khả năng thực hiện trong khung 10–12 tuần của nhóm hai người. Hồ sơ Discovery trên Trello xác định các hoạt động thu thập gồm phỏng vấn lập trình viên, lập bản đồ hành trình SDLC, phân tích log CI/CD, xây dựng persona, pain point và kịch bản Jobs-to-be-Done \cite{persona}, \cite{market}. Đây là cơ sở định hướng yêu cầu; các kết quả khảo sát chi tiết cần được lưu kèm hồ sơ nếu báo cáo cần trình bày số liệu định lượng.
+
+Yêu cầu được chia thành yêu cầu chức năng (hành vi và năng lực sản phẩm) và yêu cầu phi chức năng (chất lượng, bảo mật, hiệu năng, vận hành). Quy trình truy vết của nhóm đi từ nhu cầu người dùng tới giải pháp, module, ticket và kiểm thử; các thẻ Discovery ghi nhận ma trận truy vết từ pain point qua tính năng tới kiến trúc và ticket triển khai \cite{product}, \cite{requirements}.
+
+\section{Phạm vi sản phẩm và phạm vi dự án}
+\subsection{Phạm vi sản phẩm}
+Trong phạm vi sản phẩm là một nền tảng quản lý dự án dành cho lập trình viên với các nhóm năng lực sau:
+\begin{itemize}
+    \item Quản lý tài khoản, workspace và thành viên; bảo vệ đăng nhập và dữ liệu người dùng.
+    \item Quản lý board, cột và task theo Kanban; theo dõi người phụ trách, mức ưu tiên và thông tin task; đồng bộ thay đổi cho nhiều người dùng.
+    \item Kết nối hoạt động Git/CI với công việc: nhận webhook, xác định task liên quan, cập nhật trạng thái và hiển thị thông tin build.
+    \item Hỗ trợ AI cho phân rã yêu cầu, hỏi đáp thông tin dự án và tóm tắt lỗi CI; cung cấp các điểm truy cập chat/MCP theo phạm vi ưu tiên.
+    \item Hỗ trợ thông báo, quan sát vận hành, kiểm thử và triển khai theo các hạng mục được ưu tiên trong Trello.
+\end{itemize}
+
+\subsection{Phạm vi dự án}
+Phạm vi dự án bao gồm hoạt động quản lý để phân tích, thiết kế, phát triển, kiểm thử, tích hợp và chuẩn bị bàn giao sản phẩm. Các đầu ra quản lý gồm hiến chương, yêu cầu, phân loại MoSCoW, phân rã ticket/WBS, phân công, kế hoạch giai đoạn, tiêu chí DoD, tài liệu kiểm thử, hướng dẫn cài đặt và demo. PMI mô tả WBS là sự phân rã có thứ bậc của toàn bộ phạm vi công việc thành các phần có thể quản lý để tạo ra đầu ra dự án \cite{wbs}. Do đó, WBS của DevFlow được tổ chức theo nhóm đầu ra như sau:
+
+\begin{enumerate}
+    \item Quản trị dự án: charter, discovery, yêu cầu, phạm vi, kế hoạch, rủi ro và tài liệu nghiệm thu.
+    \item Nền tảng và định danh: cơ sở dữ liệu ban đầu, tài khoản, xác thực, workspace.
+    \item Quản lý công việc: board, cột, task, giao diện Kanban, đồng bộ thời gian thực.
+    \item Tích hợp Git/CI: schema, webhook, parser, sự kiện miền, chuyển trạng thái và hiển thị trạng thái.
+    \item Năng lực AI và cộng tác: cấu hình AI, phân rã task, hỏi đáp, tóm tắt lỗi, chat/MCP và notification.
+    \item Chất lượng và phát hành: kiểm thử, bảo mật, giám sát, Docker, triển khai cloud và tài liệu hướng dẫn.
+\end{enumerate}
+Các ticket Trello phân rã những nhóm đầu ra này thành các hạng mục kỹ thuật có người phụ trách và checklist; danh sách chi tiết được quản lý trên bảng phát triển \cite{charter}.
+
+\subsection{Phân loại ưu tiên MoSCoW ban đầu}
+Theo hồ sơ Discovery ban đầu \cite{scope}, nhóm phân loại như sau.
+\begin{itemize}
+    \item \textbf{Must Have:} xác thực JWT; board Kanban và đồng bộ thời gian thực; webhook Git có HMAC; liên kết Git với task và tự động chuyển trạng thái; tiếp nhận lỗi CI; tóm tắt CI bằng AI; phân rã task và chat gateway.
+    \item \textbf{Should Have:} MCP server cho công cụ AI trong IDE; thông báo trong ứng dụng; dashboard Grafana; audit logging.
+    \item \textbf{Could Have:} gom nhóm lỗi CI lặp lại; cảnh báo rủi ro trễ hạn; khởi tạo dự án từ template.
+    \item \textbf{Won't Have trong phạm vi ban đầu:} luồng phê duyệt hành chính nhiều cấp; form builder tùy biến; CRM/email marketing; phân quyền doanh nghiệp nhiều tầng; mở rộng tích hợp tràn lan ngoài phạm vi đã chọn.
+\end{itemize}
+MoSCoW dùng để quản lý thứ tự ưu tiên, không tự động chứng minh một tính năng đã hoàn thành. Trạng thái bàn giao của từng hạng mục cần căn cứ vào ticket, kiểm thử và nghiệm thu \cite{moscow}.
+
+\section{Cấu trúc phân rã công việc (WBS)}
+WBS cấp cao dưới đây diễn đạt phạm vi theo đầu ra, từ đó các ticket kỹ thuật được theo dõi trên Trello. Cách phân rã hướng đầu ra phù hợp với mục tiêu WBS là mô tả toàn bộ công việc cần thiết để tạo sản phẩm bàn giao \cite{wbs}.
+
+\begin{table}[H]
+\centering
+\caption{WBS cơ sở trước khi bổ sung ứng dụng di động}
+\begin{tabularx}{\textwidth}{|c|X|X|}
+\hline
+\textbf{Mã WBS} & \textbf{Gói công việc} & \textbf{Đầu ra chính} \\
+\hline
+1.0 & Quản trị và phân tích dự án & Charter, yêu cầu, phạm vi, backlog, kế hoạch và rủi ro \\
+2.0 & Nền tảng và định danh & Schema nền tảng, Auth, JWT, workspace \\
+3.0 & Bảng quản lý công việc & Board, cột, task, Kanban và đồng bộ thời gian thực \\
+4.0 & Tích hợp Git và CI & Webhook, liên kết task, sự kiện, cập nhật trạng thái và trạng thái CI \\
+5.0 & AI và cộng tác & Phân rã task, hỏi đáp, tóm tắt lỗi, chat/MCP và notification \\
+6.0 & Chất lượng và phát hành & Kiểm thử, bảo mật, giám sát, triển khai và hướng dẫn \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Sản phẩm bàn giao và tiêu chí nghiệm thu}
+
+
+Nhóm dự kiến bàn giao DevFlow trên web và Expo cùng mã nguồn, tài liệu kiến trúc, cấu hình và kịch bản trình diễn. Các tiêu chí sau giúp nhóm đánh giá mức độ sẵn sàng của sản phẩm \cite{split}, \cite{charter}.
+\begin{itemize}
+    \item Chức năng bàn giao truy vết được về yêu cầu và ticket đã thống nhất.
+    \item Kiểm thử phù hợp được thực thi; lỗi nghiêm trọng được xử lý hoặc ghi nhận rõ.
+    \item Kiểm tra ranh giới module không phát hiện phụ thuộc triển khai chéo bị cấm.
+    \item API xác thực đầu vào phía máy chủ và trả lỗi theo quy ước; không để lộ chi tiết nội bộ.
+    \item Đo và lưu bằng chứng cho mục tiêu hiệu năng API, đồng bộ WebSocket và chất lượng tóm tắt AI đã nêu trong Hiến chương.
+    \item Có hướng dẫn chạy/cài đặt và bản demo để giảng viên/hội đồng kiểm tra.
+\end{itemize}
+Các ngưỡng định lượng là tiêu chí mục tiêu; chỉ kết luận đạt khi có kết quả đo hoặc kiểm thử tương ứng \cite{product}, \cite{charter}.
+
+\section{Quy trình kiểm soát thay đổi phạm vi}
+Khi phát sinh yêu cầu mới hoặc thay đổi, nhóm ghi nhận nội dung và lý do trên Trello, xác định yêu cầu liên quan, sau đó phân tích ảnh hưởng tới đầu ra, thời gian, nguồn lực, phụ thuộc kỹ thuật, chất lượng và rủi ro. Nhóm phân loại lại theo MoSCoW; nếu thêm hạng mục mới trong điều kiện thời hạn cố định, cần nêu rõ hạng mục nào được lùi hoặc loại khỏi đợt bàn giao. Sau khi thống nhất, nhóm cập nhật ticket, tiêu chí chấp nhận, WBS và kế hoạch sprint để bảo đảm các tài liệu cùng phản ánh một phạm vi \cite{charter}, \cite{moscow}, \cite{wbs}, \cite{scope}.
+
+Các yêu cầu thuộc Won't Have không được đưa vào triển khai hiện tại nếu chưa có quyết định điều chỉnh phạm vi. Những hạng mục Could Have chỉ được nhận khi không làm ảnh hưởng các cam kết Must Have và tiêu chí chất lượng. Cách kiểm soát này giúp tránh mở rộng phạm vi ngoài năng lực nhóm và thời gian đã ấn định.
+
+\subsection*{Nhật ký kiểm soát thay đổi phạm vi (Change Control Log: v1.0 $\rightarrow$ v2.0)}
+Để thể hiện minh bạch việc mở rộng phạm vi so với kế hoạch gốc 5 sprint (theo đúng tinh thần \emph{Integrated Change Control} của PMBOK), bảng~\ref{tab:change-control-log} tổng hợp các mốc quyết định thực tế gắn với bằng chứng trên GitHub và Trello:
+
+\begin{table}[H]
+\centering
+\caption{Nhật ký thay đổi phạm vi và kiến trúc (v1.0 $\rightarrow$ v2.0)}
+\label{tab:change-control-log}
+\begin{tabularx}{\textwidth}{|c|p{2.5cm}|X|p{3.0cm}|}
+\hline
+\textbf{Phiên bản} & \textbf{Ngày quyết định} & \textbf{Nội dung thay đổi chính} & \textbf{Bằng chứng repo} \\
+\hline
+v1.0 & 09--16/09/2026 & Baseline ban đầu: Modular Monolith, 5 phase / 5 sprint, chỉ web. & \texttt{18cc7325}, \texttt{39f6ccb4} \\
+\hline
+v1.1 & 23/10/2026 & Căn chỉnh kế hoạch theo catalog ticket đã rà soát. & PR \#17 (\texttt{a29d5645}) \\
+\hline
+v1.2 & 30/11--03/12/2026 & Bổ sung GitHub sign-in (\texttt{T-049}), ghi nhận hướng CI auto-fix (\texttt{T-035}), nâng Java 21 LTS. & \texttt{5574fd74}, \texttt{bf22f219} \\
+\hline
+v1.3 & 12/12/2026 & \textbf{Mở rộng phạm vi:} thêm Phase 6--8 (Sprint 6--10, \texttt{T-053..T-077}) tiếp nối 5 giai đoạn gốc. & PR \#69 (\texttt{a71c5280}) \\
+\hline
+v1.4 & 21--22/12/2026 & Bổ sung \textbf{Mobile Expo} (\texttt{M-003}) và kế hoạch tách \textbf{5 service + restricted demo} (\texttt{T-085}); mốc báo cáo đồ án ngày 04/01/2027. & \texttt{065ccdfb}, PR \#119 (\texttt{91d6d5c1}) \\
+\hline
+v2.0 & Trước 29/12/2026 & Hợp nhất v1.1--v1.4 vào Charter v2.0 trên Trello; tách riêng cho QLDAPM; loại AI closed-loop khỏi phạm vi. & Card \emph{Project Charter v2.0} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\pagebreak[3]\noindent\textbf{Truy vết bổ sung cho phạm vi mở rộng (RTM Trace 7--8):}\nopagebreak
+\begin{itemize}
+    \item \textbf{Trace 7 --- Ứng dụng Mobile Expo (\texttt{DevFlow-mobile}):} Nhu cầu theo dõi task và nhận thông báo ngoài trình duyệt $\rightarrow$ OAuth PKCE, REST ETag, push/DND, STOMP realtime $\rightarrow$ \texttt{M-001..M-022} (PR \#1--\#6 repo mobile, backend PR \#128).
+    \item \textbf{Trace 8 --- Chuyển đổi kiến trúc:} yêu cầu cô lập dữ liệu và duy trì chức năng $\rightarrow$ T-085 $\rightarrow$ \pr{119}, \pr{150}, \pr{151} và các đợt triển khai đến \pr{171} $\rightarrow$ đối chiếu chức năng, phục hồi và nghiệm thu \cite{split}.
+\end{itemize}
+
+\section{Điều chỉnh WBS khi bổ sung sản phẩm bàn giao}
+WBS ban đầu gom kiểm thử, triển khai và hướng dẫn vào gói 6.0. Khi có thêm ứng dụng di động, một bản dựng web thành công không còn đại diện cho cả sản phẩm. Bảng sau phân rã lại phần mở rộng để chỉ ra trách nhiệm và bằng chứng cần thu. Các mã bổ sung dùng để phân tích trong báo cáo, còn mã ticket giữ nguyên theo Trello.
+
+\begin{table}[H]\centering\small
+\caption{Phần bổ sung của WBS theo đầu ra}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Gói bổ sung} & \textbf{Sản phẩm và đầu mối} & \textbf{Điều kiện khép gói} \\\midrule
+1.1 Phạm vi & Tiên tổng hợp thay đổi Charter, danh sách ưu tiên và quyết định T-085. & Ghi ngày hiệu lực và ngoại lệ, liên kết tới quyết định thay thế yêu cầu cũ. \\
+3.1 Điều phối & Xuân phụ trách backlog, sprint, lịch, báo cáo và thao tác hàng loạt. & Đối chiếu dữ liệu sau thao tác, quyền truy cập và kết quả xuất báo cáo. \\
+5.1 AI & Hai thành viên phối hợp về dữ liệu đánh giá và chức năng AI. & Lưu bộ mẫu, cách tính điểm và giới hạn áp dụng của kết quả. \\
+7.0 Di động & Xuân phụ trách Expo, phối hợp với Tiên về xác thực, dữ liệu và thông báo. & Bản dựng xác định được phiên bản, kịch bản trên thiết bị và danh sách sai lệch. \\
+8.0 Chuyển đổi & Tiên điều phối T-085, hai thành viên kiểm tra các chức năng phụ trách. & Đối chiếu với hệ thống cũ, thử gián đoạn và khôi phục, ghi ngoại lệ. \\
+1.2 Báo cáo quản lý & Hai thành viên tổng hợp minh chứng cho ngày 29/12. & Số liệu có thời điểm, sai lệch được giải thích, kế hoạch tiếp theo có đầu mối. \\
+6.1 Đồ án & Cả hai chuẩn bị bản dựng và kịch bản cho ngày 04/01. & Phiên bản thống nhất, phân vai diễn tập và danh sách việc chưa nghiệm thu. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Khi tổng hợp nguồn lực, phần đăng nhập di động được tính vào gói tích hợp thiết bị nếu đó là công việc trên ứng dụng. Thay đổi cơ chế cấp phiên thuộc phần định danh. Một phép thử xuyên suốt có thể chứng minh cả hai đầu ra, nhưng thời gian thực hiện phép thử chỉ được ghi một lần.
+
+\section{Quyết định thay đổi phạm vi ngày 27/12}
+T-085 cho thấy sự khác nhau giữa một cấu hình an toàn và phạm vi sản phẩm. Đề xuất ban đầu giới hạn người dùng và thao tác trong bản trình diễn. Quyết định tiếp theo yêu cầu đưa các chức năng của ứng dụng cũ sang năm dịch vụ. Vì vậy, nếu chỉ đọc mô tả thẻ ban đầu, người kiểm thử có thể bỏ sót những chức năng vừa được đưa trở lại \cite{split}.
+
+\begin{table}[H]\centering\small
+\caption{Phân tích tác động của thay đổi T-085}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Đối tượng} & \textbf{Điều chỉnh} & \textbf{Hành động kiểm soát} \\\midrule
+Chức năng & Mở theo từng nhóm sau khi kiểm tra tương đương. & Ghi rõ nhóm đã hoạt động, nhóm đang thử và nhóm còn đóng. \\
+Lịch trình & Tăng khối lượng tích hợp trong khi ngày báo cáo DevFlow giữ nguyên. & Ưu tiên luồng dùng chung giữa web và Expo, dành thời gian cho lỗi phát sinh. \\
+Dữ liệu & Một thao tác có thể tác động tới nhiều kho dữ liệu. & Xác định chủ sở hữu và kiểm tra trạng thái sau khi dịch vụ bị gián đoạn. \\
+Ngoại lệ & Xóa dữ liệu liên dịch vụ và nhật ký tổng hợp có thể lùi nếu thiếu thời gian. & Nếu lùi, giữ thao tác đóng và công khai giới hạn khi trình diễn. \\
+Phát hành & Mở truy cập từ xa cần quyết định riêng. & Tách biên bản kiểm thử cục bộ khỏi phê duyệt đưa hệ thống lên mạng. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Với MoSCoW điều chỉnh, web, Expo và những luồng thiết yếu trên năm dịch vụ là điều kiện của buổi báo cáo DevFlow. Các mở rộng sang nhà cung cấp Git khác (T-071) và cơ chế cài GitHub App (T-070) vẫn ở Backlog. Đối với gom nhóm lỗi CI, việc từng xếp vào Could Have chỉ mô tả lựa chọn ban đầu. Đến ngày 28/12, lịch sử đã ghi nhận phần triển khai trên kiến trúc mới qua \pr{169}.
+
+
+\section{Phân xử yêu cầu khi tài liệu khác phiên bản}
+Hiến chương v2.0 ghi phạm vi sản phẩm mà nhóm dùng làm căn cứ theo dõi tiến độ. Đặc tả T-085 bổ sung quyết định về cách triển khai. Hai nguồn cùng dùng khái niệm bản trình diễn có giới hạn nhưng khác nhau về cách áp dụng cho từng thao tác. Nhóm cần ghi rõ điểm nào thuộc mục tiêu sản phẩm và điểm nào thuộc quyền mở dịch vụ \cite{split}, \cite{charter}.
+
+\begin{table}[H]\centering\small
+\caption{MoSCoW cho sản phẩm DevFlow dự kiến trình diễn ngày 04/01}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Nhóm} & \textbf{Phạm vi theo hiến chương} & \textbf{Cách áp dụng khi nghiệm thu} \\\midrule
+Must Have & Xác thực, workspace, bảng thời gian thực, tự chuyển thẻ theo Git, tóm tắt CI, chat AI, web, Expo và năm dịch vụ. & Ưu tiên kịch bản liên tục, chỉ rõ từng bước đã thử và thành phần còn thiếu. \\
+Should Have & MCP, thông báo, giám sát, nhật ký, MFA, sprint, báo cáo và cải tiến giao diện. & Đối chiếu chức năng đã có ở hệ thống cũ. Ghi nhận sai lệch nếu bản mới chưa đáp ứng. \\
+Could hoặc Later & T-070, T-071, T-083, T-084 và phát hành rộng qua T-043, T-044. & Tách các mục mở rộng khỏi cam kết trình diễn và lập quyết định riêng nếu đưa vào lại. \\
+Ngoài phạm vi & Phê duyệt nhiều cấp, CRM, SSO doanh nghiệp, làm việc ngoại tuyến và nhập dữ liệu Trello. & Không lấy việc thiếu các hạng mục này làm căn cứ đánh trượt phần cốt lõi. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+M-019 là ví dụ cần giải thích khi đọc bảng công việc. Thẻ liên quan bộ nhớ đệm và đồng bộ ngoại tuyến vẫn ở In Progress, trong khi hiến chương loại hoạt động ngoại tuyến khỏi phạm vi sản phẩm cam kết trong kế hoạch. Nhóm có thể tiếp tục thử nghiệm việc này, nhưng không cộng nó vào số tiêu chí bắt buộc đã đạt. Vì lý do đó, ca TC07 trong Phụ lục C chỉ là kiểm tra bổ sung.
+
+Tương tự, mục tiêu duy trì chức năng trong T-085 không tự động cho phép mở hệ thống ra Internet. Đối với từng thao tác, nhóm đối chiếu quyết định ngày 27/12 với kết quả kiểm tra trước khi thay đổi cấu hình truy cập.
+\chapter{QUẢN LÝ TIẾN ĐỘ VÀ THỜI GIAN}
+\section{Danh sách công việc và quan hệ phụ thuộc}
+Các công việc được phân rã từ đầu ra dự án thành các ticket có mã T-XXX trên Trello. Quan hệ phụ thuộc chính được tổ chức theo luồng: nền tảng dữ liệu và xác thực trước khi hoàn thiện board; board và hợp đồng sự kiện trước khi tự động hóa Git; dữ liệu Git/CI trước khi tóm tắt bằng AI; các luồng nghiệp vụ trước khi kiểm thử liên module và phát hành. Những phụ thuộc này được phản ánh trong mô tả ticket, lộ trình sprint và tài liệu kỹ thuật của nhóm \cite{plan}, \cite{charter}, \cite{architecture}.
+
+Đường găng ở mức kế hoạch đi qua các đầu ra có nhiều phụ thuộc: auth/workspace, board và realtime, Git/CI webhook cùng liên kết task, sau đó là AI và tích hợp cuối. Hạng mục có thể làm song song gồm giao diện với API sau khi hợp đồng dữ liệu ổn định, tài liệu cài đặt với kiểm thử, và giám sát với giai đoạn hardening. Việc xác nhận phụ thuộc trước khi đưa ticket vào sprint giúp tránh triển khai giao diện hoặc adapter dựa trên hợp đồng backend chưa ổn định.
+
+\section{Ước lượng thời gian và nguồn lực}
+Hiến chương đưa ra khung 10–12 tuần cho nhóm hai thành viên. Lộ trình 5 sprint ước lượng lần lượt 2, 2.5, 2, 2 và 1.5 tuần, tương đương khoảng 10 tuần kế hoạch; thời gian còn lại trong khung tổng thể là dự phòng cho tích hợp, xử lý lỗi và nghiệm thu. Đây là ước lượng cấp cao theo giai đoạn, không có dữ liệu Trello về story points, giờ công hoặc sai lệch thực tế đủ để lập phân tích sai số định lượng \cite{plan}, \cite{charter}.
+
+Nguồn lực nhân sự được bố trí theo quyền sở hữu module: Lâm Nhật Tiên điều phối và phụ trách auth, AI, notification, cloud release; Lê Viết Xuân phụ trách board, Git/CI, Docker local và Grafana. Mỗi thành viên tham gia review, tích hợp và bàn giao chung theo RACI. Ước lượng chi tiết nên tiếp tục được cập nhật ở cấp ticket dựa trên công việc còn lại, không suy ra giờ công từ số lượng ticket.
+
+\section{Kế hoạch tiến độ và các mốc quan trọng}
+\begin{table}[H]
+\centering
+\caption{Kế hoạch tiến độ cơ sở theo Hiến chương dự án}
+\begin{tabularx}{\textwidth}{|c|X|c|X|}
+\hline
+\textbf{Giai đoạn} & \textbf{Trọng tâm} & \textbf{Thời lượng} & \textbf{Mốc bàn giao dự kiến} \\
+\hline
+Sprint 1 & Nền tảng dữ liệu, Auth, JWT, workspace & 2 tuần & Đăng nhập và quản lý workspace cốt lõi \\
+Sprint 2 & Board, task, kéo thả, WebSocket & 2.5 tuần & Kanban đồng bộ giữa các client \\
+Sprint 3 & Webhook, liên kết Git, trạng thái task, CI ingest & 2 tuần & Luồng Git/CI gắn với task \\
+Sprint 4 & AI, phân rã task, tóm tắt log, chat/MCP & 2 tuần & Các năng lực AI tích hợp theo phạm vi ưu tiên \\
+Sprint 5 & Hardening, thông báo, observability, cloud & 1.5 tuần & Bản phát hành và bộ bằng chứng nghiệm thu \\
+\hline
+\end{tabularx}
+\end{table}
+
+Kế hoạch chi tiết trong Implementation Plan có mốc lịch dự kiến bắt đầu từ tháng 9/2026; Hiến chương dùng thời lượng tương đối theo sprint. Khi hai tài liệu khác nhau về ngày hoặc phân bổ công việc, báo cáo lấy thời lượng cấp sprint từ Hiến chương làm baseline và xem ngày cụ thể là lịch triển khai cần được cập nhật theo Trello \cite{plan}, \cite{charter}.
+
+\section{Theo dõi tiến độ thực tế}
+Trello là nguồn trạng thái công việc. Tại thời điểm rà soát ngày 28/10/2026, các danh sách phát triển ghi nhận 29 thẻ ở Done, 18 thẻ ở Backlog và không có thẻ ở To Do, In Progress hoặc In Review. Con số này là ảnh chụp trạng thái ticket, không tương đương tỷ lệ hoàn thành theo effort vì các thẻ có quy mô khác nhau và board còn chứa thẻ mẫu/điều phối. Một biên bản Trello trước đó ghi nhận nền tảng/Auth ở mức 5/9, Kanban 4/9, Git/CI 0/7, AI/MCP 0/7 và hardening/deploy 0/6 tại thời điểm cuộc họp \cite{meet1}.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp trạng thái thẻ trên Trello ngày 28/10/2026}
+\begin{tabular}{|l|r|}
+\hline
+\textbf{Danh sách Trello} & \textbf{Số thẻ} \\
+\hline
+Done & 29 \\
+Backlog & 18 \\
+To Do & 0 \\
+In Progress & 0 \\
+In Review & 0 \\
+\hline
+\textbf{Tổng số thẻ trong các danh sách phát triển} & \textbf{47} \\
+\hline
+\end{tabular}
+\end{table}
+Phụ lục A lưu danh mục cập nhật ngày 28/12. Bảng trên chỉ dùng để đối chiếu với giai đoạn đầu. Việc thay đổi cách phân loại thẻ từ tháng 10 khiến hai tập dữ liệu không hoàn toàn đồng nhất.
+
+Hai nguồn trạng thái nên được đọc theo thời điểm: biên bản là mốc lịch sử, còn cột Trello hiện tại phản ánh tiến độ ticket mới hơn. Báo cáo không nội suy phần trăm hoàn thành khi chưa có trọng số effort hoặc baseline đo được. Để kiểm soát tốt hơn, nhóm cần ghi ngày cập nhật, người phụ trách, trạng thái, trở ngại và bằng chứng nghiệm thu cho mỗi mốc.
+
+\section{Xử lý chậm tiến độ và điều chỉnh kế hoạch}
+Khi ticket trễ hoặc phát sinh phụ thuộc, nhóm cần xác định nguyên nhân và phần công việc bị ảnh hưởng; cập nhật dự báo thời lượng; sau đó bảo vệ các yêu cầu Must Have bằng cách chuyển Should/Could Have sang đợt sau nếu cần. Mọi thay đổi phải được ghi trên Trello và phản ánh trong lịch sprint, checklist và tài liệu bàn giao. Các rủi ro có tác động lớn như tích hợp Git/CI, độ tin cậy AI và triển khai cloud cần được đưa ra rà soát sớm thay vì chờ đến sprint cuối.
+
+\subsection{Rút ngắn tiến độ và bảo vệ thời hạn}
+Khi phạm vi tăng trong khi ngày báo cáo đồ án 04/01/2027 được giữ cố định, nhóm phải xem xét ba quyết định có tác dụng khác nhau đối với lịch trình.
+\begin{itemize}
+    \item \textbf{Làm song song (fast-tracking).} Trong tháng 12, nhóm triển khai ứng dụng di động trong lúc tiếp tục hoàn thiện API. Cách làm này giảm thời gian chờ nhưng tạo nguy cơ phải sửa lại giao diện khi dữ liệu thay đổi. M-022 là đầu mối đối chiếu những khác biệt còn lại.
+    \item \textbf{Điều chỉnh phạm vi.} T-070 và T-071 còn ở Backlog. Yêu cầu đưa hệ thống lên môi trường công khai có quyết định riêng. Việc mở chức năng trên năm dịch vụ tuân theo quyết định ngày 27/12 \cite{split}.
+    \item \textbf{Dự phòng.} Bản nguyên khối hỗ trợ so sánh khi phát hiện lỗi. Nếu phải minh họa bằng bản cũ, nhóm cần nêu rõ giới hạn và giữ trạng thái chưa đạt cho yêu cầu năm dịch vụ. Hồ sơ chưa đủ căn cứ xác nhận việc bổ sung nguồn lực để rút ngắn lịch (crashing).
+
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{images/chart-burnup.pdf}
+\caption{Biểu đồ Burn-up (Tổng phạm vi vs. Hoàn thành) từ Tuần 2 đến Tuần 7}
+\label{fig:chart-burnup}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{images/chart-gantt.pdf}
+\caption{Gantt của DevFlow. Báo cáo QLDAPM ngày 29/12 nằm trong giai đoạn cuối. Phần sau 28/12 đến buổi báo cáo đồ án 04/01 là dự kiến.}
+\label{fig:chart-gantt}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{images/chart-velocity.pdf}
+\caption{Nhịp độ tích hợp: số PR merge và phiên bản Flyway tích lũy (Tuần 3--7)}
+\label{fig:chart-velocity}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tabular}{lr l}
+\toprule Trạng thái & Số thẻ & Phân bố trên 107 thẻ công việc\\\midrule
+Done & 76 & \textcolor{teal}{\rule{7.6cm}{9pt}}\\
+In Review & 18 & \textcolor{blue!55!black}{\rule{1.8cm}{9pt}}\\
+In Progress & 2 & \textcolor{orange!90!black}{\rule{0.2cm}{9pt}}\\
+To Do & 0 & \\
+Backlog & 11 & \textcolor{gray}{\rule{1.1cm}{9pt}}\\\bottomrule
+\end{tabular}
+\caption{Phân bố công việc ngày 28/12/2026 sau khi loại một thẻ mẫu}
+\label{fig:chart-trello-status}
+\end{figure}
+
+\section{Đọc tiến độ qua hai nguồn dữ liệu}
+Từ biên bản 006 đến 007, số thẻ Done tăng từ 74 lên 75 dù có thêm 19 PR tích hợp. Sau biên bản 007, số thẻ Done tăng thêm một. Riêng giữa hai mốc mã nguồn 2ad43c9 và 75bbb8ff có 41 commit, trong đó 32 tiêu đề chứa mã T-085. Một ticket lớn làm cho số thẻ dịch chuyển chậm hơn số thay đổi kỹ thuật.
+
+\begin{table}[H]\centering\small
+\caption{Đối chiếu trạng thái giữa hai lần ghi nhận}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Cột Trello} & \textbf{Ngày 27/12 \cite{meet7}} & \textbf{Ngày 28/12 \cite{board}} \\\midrule
+Backlog & 13 thẻ & 12 thẻ, gồm một thẻ mẫu \\
+To Do & 0 thẻ & 0 thẻ \\
+In Progress & 2 thẻ & 2 thẻ, M-019 và M-020 \\
+In Review & 18 thẻ & 18 thẻ \\
+Done & 75 thẻ & 76 thẻ \\
+Tổng thô & 108 thẻ & 108 thẻ \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Sau khi bỏ thẻ mẫu, tỷ lệ thẻ Done là 76/107, xấp xỉ 71,0 phần trăm. Còn 31 thẻ ngoài Done, trong đó 18 thẻ ở In Review. Nếu chỉ nhìn cột In Progress, người lập kế hoạch sẽ bỏ qua lượng việc đang chờ phản hồi. Tuy nhiên, thiếu thời điểm vào từng cột nên chưa thể kết luận thẻ nào đã chờ quá lâu.
+
+Trong lần rà soát tiếp theo, nhóm cần tách việc chờ người kiểm tra khỏi việc đã kiểm tra nhưng chưa cập nhật. Đối với T-085, có thể chia checklist theo nhóm chức năng và theo điều kiện nghiệm thu. Khi đó mỗi cập nhật trả lời được phần nào đã tích hợp và phần nào vẫn chặn buổi báo cáo DevFlow.
+
+
+\section{Khi số việc hoàn thành tăng nhưng phần còn lại cũng tăng}
+Ở kỳ 004, khoảng cách giữa đường phạm vi và đường hoàn thành trên biểu đồ Burn-up chỉ còn bốn thẻ. Ba kỳ sau, khoảng cách này là 33. Để giải thích diễn biến đó, nhóm tính sự thay đổi của từng đường giữa hai lần ghi nhận. Bảng giữ cách đếm thô của biểu đồ lịch sử để tránh áp quy tắc loại thẻ mẫu của ngày 28/12 cho những ngày chưa có danh mục tương ứng.
+
+\begin{table}[H]\centering\small
+\caption{Biến động phạm vi và số thẻ ngoài Done qua các kỳ}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Kỳ đối chiếu} & \textbf{Thay đổi của tổng thẻ và số Done} & \textbf{Số thẻ ngoài Done tại cuối kỳ} \\\midrule
+002 đến 003 & Tổng tăng 4, Done tăng 7. & Giảm từ 17 xuống 14. \\
+003 đến 004 & Tổng tăng 3, Done tăng 13. & Giảm từ 14 xuống 4. \\
+004 đến 005 & Tổng tăng 25, Done tăng 15. & Tăng từ 4 lên 14. \\
+005 đến 006 & Tổng tăng 27, Done tăng 11. & Tăng từ 14 lên 30. \\
+006 đến 007 & Tổng tăng 4, Done tăng 1. & Tăng từ 30 lên 33. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Trong khoảng 07/12 đến 27/12, tổng số thẻ tăng từ 52 lên 108, trong khi số Done tăng từ 48 lên 75. Phần còn lại tăng ròng 29 thẻ vì mức tăng phạm vi là 56 thẻ, lớn hơn mức tăng 27 thẻ Done. Đợt mở rộng giai đoạn 6 đến 8 và việc bổ sung Mobile trùng với hai bước tăng lớn nhất. Việc tạo nhiều ticket để phân rã yêu cầu cũng góp phần làm thay đổi thước đo này.
+
+Nếu chỉ nhìn số Done, nhóm có thể bỏ qua áp lực mới lên thời gian kiểm tra. Ngược lại, nếu chỉ nhìn số việc còn lại, người đọc dễ bỏ qua 27 thẻ Done tăng thêm. Đọc hai đường cùng nhau giúp xác định lúc cần đánh giá lại phạm vi. Để dự báo ngày hoàn thành còn phải tách phần bắt buộc cho bảo vệ khỏi các việc có thể lùi và ước lượng công sức còn lại của từng phần.
+\section{Hai mốc báo cáo và các công việc phụ thuộc}
+Từ ngày chốt số liệu 28/12 đến ngày báo cáo QLDAPM 29/12 có một ngày lịch. Giữa hai buổi báo cáo 29/12 và 04/01 là sáu ngày lịch. Nếu dành hai ngày báo cáo cho trình bày, chỉ có năm ngày trọn vẹn ở giữa, từ 30/12 đến 03/01. Lịch học, ngày nghỉ và khả năng sử dụng thiết bị còn có thể thu hẹp thời gian này. Nhóm sắp xếp công việc theo quan hệ phụ thuộc của T-085 \cite{split}.
+
+\begin{table}[H]\centering\small
+\caption{Trình tự dự kiến để chuẩn bị bản trình diễn}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Bước} & \textbf{Điều kiện bắt đầu} & \textbf{Quyết định đầu ra} \\\midrule
+1. Xác định phạm vi & Chốt những hành vi cần giữ trên web và Expo. & Lập danh mục đối chiếu với bản cũ và nêu rõ ngoại lệ. \\
+2. Tích hợp & Các dịch vụ cung cấp dữ liệu cho luồng đã chọn. & Thử phiên, quyền và đồng bộ. Chuyển lỗi cho đúng người phụ trách. \\
+3. Phục hồi & Luồng chính đã chạy trên môi trường thử. & Kiểm tra gián đoạn và đối soát dữ liệu trước khi đóng phiên bản. \\
+4. Chốt bản dựng & Có kết quả thử và danh sách tồn đọng. & Ghi mã nguồn, cấu hình và phiên bản ứng dụng trên thiết bị. \\
+5. Diễn tập & Hai thành viên sử dụng cùng bản dựng. & Thử hai lượt có bấm giờ, ghi nhận lỗi và chỉ mở truy cập khi đủ điều kiện. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Nhóm có thể chuẩn bị lời trình bày và dữ liệu minh họa trong lúc kiểm tra tích hợp. Ngược lại, xác nhận khôi phục trên phiên bản cũ không đủ để bỏ qua phép thử khi phiên bản mới thay đổi cấu trúc dữ liệu. Quan hệ này giúp nhận diện việc có thể làm song song. Để tính đường găng theo CPM còn cần thời lượng từng hoạt động và các ràng buộc nguồn lực.
+
+
+\section{Nhịp tích hợp và phần việc sau khi lập trình}
+Để quan sát việc chuyển giao, nhóm chọn sáu ticket cùng Sprint 6. Thời gian mở và hợp nhất lấy từ GitHub, quy đổi sang giờ Việt Nam và trình bày đến phút. Các khoảng này chỉ phản ánh thời gian PR tồn tại ở trạng thái mở, không tính phần công việc diễn ra trước khi tác giả mở PR.
+
+\begin{table}[H]\centering\small
+\caption{Khoảng thời gian mở sáu PR ngày 12/12/2026}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Ticket} & \textbf{Mở và hợp nhất} & \textbf{Điểm cần điều phối} \\\midrule
+T-054, \pr{70} & 14:28 đến 16:17 & Lưu trữ thẻ và hành vi bình luận. \\
+T-057, \pr{71} & 14:35 đến 17:44 & Thành viên, quyền và lời mời. \\
+T-056, \pr{72} & 14:40 đến 17:50 & Nhắc tên người nhận thông báo. \\
+T-053, \pr{73} & 14:41 đến 17:40 & Nhãn và điều kiện lọc trên bảng. \\
+T-058, \pr{74} & 15:22 đến 18:10 & Liên kết kho mã và webhook. \\
+T-055, \pr{75} & 17:18 đến 18:25 & Tìm kiếm và danh sách cá nhân. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Lúc 15 giờ 30 có năm PR trong mẫu cùng mở. Nếu người rà soát chỉ xử lý theo thứ tự tạo, thay đổi về quyền có thể được xem độc lập với thay đổi về thông báo. Cách kiểm tra phù hợp hơn là ghép các yêu cầu giao nhau. Chẳng hạn, sau khi thay đổi tư cách thành viên ở T-057, nhóm cần thử lại việc nhắc tên ở T-056.
+
+Trong khoảng từ 16 giờ 17 đến 18 giờ 25, sáu thay đổi lần lượt được đưa vào nhánh chung. Khoảng chồng lấn chứng minh các PR tồn tại đồng thời. Nó chưa chứng minh năm công việc được lập trình đồng thời, cũng chưa đo được thời gian từng người thực sự dành cho review. Khi lập lịch lần sau, nên dành một khoảng kiểm tra chung sau khi hợp nhất nhóm thay đổi có liên quan.
+\chapter{QUẢN LÝ CHI PHÍ VÀ NGUỒN LỰC}
+\section{Cơ cấu nhóm dự án và phân công công việc}
+Nhóm gồm hai thành viên kỹ thuật full-stack. Lâm Nhật Tiên giữ vai trò Project Leader/Project Manager, accountable cho quản trị dự án, phạm vi, DoD và charter; đồng thời responsible cho auth, AI, notification và cloud release. Lê Viết Xuân là Technical Co-Lead, accountable/responsible cho board, Git/CI, hạ tầng Docker local và Grafana. Hai thành viên cùng chịu trách nhiệm cho gói nghiệm thu cuối; giảng viên/hội đồng được tham vấn hoặc thông tin theo ma trận RACI \cite{charter}.
+
+\section{Kế hoạch nguồn lực nhân sự và công nghệ}
+Nguồn lực nhân sự được phân bổ theo miền nghiệp vụ để giảm chồng lấn: Auth/Identity và AI/Notification do Tiên phụ trách; Board và Git/CI do Xuân phụ trách. Các phần giao cắt gồm hợp đồng sự kiện, tích hợp liên module, review và triển khai cần được hai thành viên phối hợp. Cách phân công này bám theo quyền sở hữu dọc từ API và nghiệp vụ đến giao diện, đồng thời vẫn giữ trách nhiệm chung về chất lượng \cite{charter}.
+
+Máy chủ sử dụng Java 21 và Spring Boot. Web dùng React, ứng dụng di động dùng Expo. Việc chuyển đổi làm tăng nhu cầu chạy đồng thời năm dịch vụ, cổng truy cập, RabbitMQ và các cơ sở dữ liệu. Nhóm cần tính cả thiết bị di động, thời gian dựng môi trường và thời gian kiểm tra sau mỗi lần thay đổi cấu hình \cite{split}.
+
+\section{Ước lượng và phân bổ chi phí}
+Tài liệu dự án và Trello hiện không cung cấp ngân sách tiền mặt, bảng giờ công, hóa đơn dịch vụ hoặc số dư cloud credit. Vì vậy, báo cáo không gán một con số chi phí giả định và không kết luận dự án có chi phí bằng không. Chi phí cần quản lý gồm công sức của hai thành viên, tài nguyên phát triển (máy tính và kết nối mạng), dịch vụ quản lý mã nguồn/PM, môi trường cơ sở dữ liệu, hosting, tên miền và các lượt gọi mô hình AI nếu dùng nhà cung cấp tính phí.
+
+Kế hoạch kiểm soát chi phí là ưu tiên công cụ sẵn có và cấu hình local; trước khi bật dịch vụ trả phí, ghi nhà cung cấp, hạn mức, người phê duyệt và dự báo sử dụng; theo dõi usage trong thời gian thử nghiệm; tắt tài nguyên không dùng. Trước khi nộp bản cuối, nhóm cần điền số tiền thực tế nếu có phát sinh và tách rõ chi phí dự kiến với khoản đã thanh toán.
+
+\section{Theo dõi mức sử dụng nguồn lực}
+Trello và Git cung cấp dấu vết phân công, trạng thái và thay đổi mã; đây là căn cứ định tính để nhận biết thành viên quá tải hoặc công việc bị đình trệ. Chưa có bảng timesheet hoặc dữ liệu effort chuẩn hóa nên chưa thể so sánh năng suất hay tính variance theo giờ. Việc theo dõi tiếp nên ghi effort ước lượng/thực tế ở cấp ticket, phụ thuộc, thời gian chờ review và chi phí dịch vụ, nhưng không dùng số lượng commit đơn lẻ làm thước đo hiệu quả cá nhân.
+
+\section{Năng lực của nhóm và chi phí cơ hội}
+Kế hoạch đầu có mười tuần công việc theo lịch. Nếu cả hai thành viên đều tham gia đầy đủ trong mười tuần, quy mô tham chiếu là 20 người-tuần. Đây là giới hạn lý thuyết theo giả định, chưa trừ lịch học, thời gian chờ hoặc công việc khác. Mở rộng lên mười sprint không đủ căn cứ để nhân đôi con số này.
+
+\begin{table}[H]\centering\small
+\caption{Phân tích độ nhạy theo thời gian dành cho dự án}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Giả định mỗi người} & \textbf{Năng lực trong 10 tuần} & \textbf{Nếu dành 20 phần trăm cho tích hợp và review} \\\midrule
+6 giờ mỗi tuần & 120 giờ cho cả nhóm & 24 giờ phối hợp, 96 giờ cho các việc khác \\
+10 giờ mỗi tuần & 200 giờ cho cả nhóm & 40 giờ phối hợp, 160 giờ cho các việc khác \\
+15 giờ mỗi tuần & 300 giờ cho cả nhóm & 60 giờ phối hợp, 240 giờ cho các việc khác \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Ba kịch bản chỉ minh họa tác động của mức độ sẵn sàng. Tỷ lệ 20 phần trăm là giả định phân tích, chưa được đo. Ví dụ, trong kịch bản giữa, nếu hai người cùng dành ba giờ cho một buổi kiểm tra trên thiết bị, nhóm sử dụng sáu giờ công, tương ứng 15 phần trăm quỹ phối hợp. Nếu phải làm lại sau một thay đổi API, phần thời gian đó sẽ cạnh tranh trực tiếp với công việc kiểm tra còn lại.
+
+Trong thực tế, hai người không hoàn toàn thay thế được cho nhau. Thời gian còn trống của người làm giao diện khó bù ngay cho việc chờ xác nhận cấu hình cấp phiên. Do đó kế hoạch ngắn hạn cần ghi cả người có thể ra quyết định và người có thể thử lại độc lập.
+
+\section{Kiểm soát chi phí theo nguồn phát sinh}
+Chi phí tiền mặt, giá trị thời gian và công cụ đã có sẵn được theo dõi riêng. Ví dụ, dùng máy cá nhân không tạo hóa đơn thuê máy, nhưng vẫn giới hạn số môi trường có thể chạy cùng lúc. Khi một phép thử cần máy chủ và thiết bị thật, nhóm phải đặt lịch sử dụng cả hai.
+
+\begin{table}[H]\centering\small
+\caption{Căn cứ lập dự toán và đối chiếu chi phí}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Nguồn} & \textbf{Đơn vị cần ghi} & \textbf{Căn cứ đối soát} \\\midrule
+Nhân công & Giờ thực hiện, chờ, review và sửa lại theo ticket. & Nhật ký công việc và xác nhận của người thực hiện. Tách giờ quy đổi khỏi tiền chi. \\
+Hạ tầng & Giờ máy chạy, dung lượng lưu trữ, dữ liệu truyền. & Bảng sử dụng dịch vụ, thời điểm bật và tắt, tín dụng còn lại. \\
+Mô hình AI & Lượt gọi, lượng đầu vào và đầu ra, số lần thử lại. & Thống kê từ nhà cung cấp theo kỳ và theo mục đích sử dụng. \\
+CI và bản dựng & Phút thực thi theo môi trường, số lần tạo bản dựng. & Lịch sử workflow và hạn mức của tài khoản. \\
+Thiết bị & Số buổi thử và thiết bị cần mượn hoặc thuê. & Lịch sử dụng và chứng từ nếu có chi phí. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Với dịch vụ tính theo mức dùng, dự toán cho một đợt thử bằng tổng của từng lượng sử dụng nhân đơn giá tương ứng, sau khi áp dụng hạn mức miễn phí theo điều khoản dịch vụ. Chi phí một lần như tên miền được ghi riêng. Nếu cùng một tài khoản AI phục vụ cả phát triển và tính năng trong sản phẩm, cần phân loại theo mục đích trước khi tổng hợp để tránh ghi trùng.
+
+Đối với đợt trình diễn DevFlow, phương án kiểm soát là xác định người được phép bật dịch vụ, giới hạn chi và thời điểm kiểm tra lại. Khi kết thúc, người phụ trách đối soát số liệu rồi dừng tài nguyên tạm. Hồ sơ hiện có không đủ để kết luận số tiền thực trả hoặc mức tiết kiệm.
+
+\section{Phân bổ nhân lực giữa hai mốc báo cáo}
+Hai sinh viên cùng tham gia viết báo cáo quản lý và hoàn thiện DevFlow. Nếu cả hai đều chỉnh tài liệu đến sát buổi trình bày, việc kiểm thử trên thiết bị sẽ thiếu người đối chiếu phía máy chủ. Phương án dưới đây tách công việc có thể làm riêng khỏi thời điểm cần cả hai người. Đây là kế hoạch đề xuất tại ngày 28/12.
+
+\begin{table}[H]\centering\small
+\caption{Phân công dự kiến từ khi chốt dữ liệu đến khi trình diễn}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Khoảng thời gian} & \textbf{Lâm Nhật Tiên} & \textbf{Lê Viết Xuân} \\\midrule
+28 đến 29/12 & Đối chiếu Charter, phạm vi, rủi ro và các số liệu trong báo cáo QLDAPM. & Rà soát minh chứng Trello, PR, kết quả thử và các thay đổi liên quan đến Mobile. \\
+30 đến 31/12 & Kiểm tra phiên, quyền và đường đi của thông báo qua các dịch vụ. & Đối chiếu luồng web và Expo, tái hiện sai lệch trên thiết bị. \\
+01 đến 02/01 & Xác minh bản sửa, cấu hình và khả năng phục hồi theo lịch hai người thống nhất. & Thử lại các luồng bị ảnh hưởng và ghi điều kiện tái hiện. \\
+03/01 & Phối hợp diễn tập, ghi thời lượng và quyết định xử lý ngoại lệ. & Chuẩn bị thiết bị, dữ liệu minh họa và kiểm tra lại trình tự thao tác. \\
+04/01 & Trình bày quyết định kiến trúc và giới hạn của bản dựng. & Minh họa luồng sử dụng và phối hợp trả lời câu hỏi về tích hợp. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Trước ngày 29/12, cả hai cần thống nhất cách đọc số liệu và phân biệt kết quả đã có với kế hoạch. Sau buổi báo cáo, thời gian phối hợp nên dành trước cho các lỗi liên quan nhiều dịch vụ. Nếu thiếu thời gian, nhóm ưu tiên kiểm tra quyền và tính toàn vẹn dữ liệu rồi mới xem xét phần mở rộng. Lịch này không được dùng làm bảng chấm công thực tế.
+
+\chapter{QUẢN LÝ CHẤT LƯỢNG VÀ KIỂM THỬ}
+\section{Mục tiêu và tiêu chuẩn chất lượng}
+Chất lượng hồ sơ dự án được kiểm tra bằng cách chọn một nhận định, tìm nguồn và tái hiện phép đối chiếu. Chẳng hạn, số 76 thẻ Done chỉ có ý nghĩa khi biết ngày chốt, những cột được đếm và cách xử lý thẻ mẫu. Với mỗi quyết định, người đọc cần nhận diện được lý do, ảnh hưởng và hành động tiếp theo.\par
+
+Chất lượng sản phẩm DevFlow được quản lý theo hai lớp: đáp ứng hành vi mà người dùng cần và đáp ứng yêu cầu phi chức năng để vận hành an toàn. Hiến chương đặt các mục tiêu kỹ thuật về ranh giới module, P95 CRUD dưới 200 ms, đồng bộ WebSocket dưới một giây và độ chính xác tóm tắt CI từ 90\% trở lên trên bộ kiểm thử. Đặc tả bổ sung bảo mật, observability, hiệu năng, resilience, privacy và input integrity \cite{product}, \cite{charter}. Các mục tiêu này cần được xác minh bằng bằng chứng đúng phạm vi đo.
+
+\section{Quy trình đảm bảo chất lượng}
+Quy trình chất lượng áp dụng từ ticket đến tích hợp: xác định tiêu chí chấp nhận; kiểm tra dữ liệu đầu vào và quyền truy cập; viết unit/integration test phù hợp; review pull request; chạy backend check và kiểm tra module boundary; chạy lint/build frontend; sau đó mới cập nhật trạng thái Done. Workflow CI trong repo định nghĩa backend check cùng verifyModuleBoundaries và frontend lint/build trên pull request hoặc push vào develop/main \cite{ci}.
+
+\section{Chiến lược và kế hoạch kiểm thử}
+Kế hoạch kiểm thử gồm các lớp sau:
+\begin{itemize}
+    \item \textbf{Unit test:} kiểm tra logic nghiệp vụ, validator, bảo mật token và event payload.
+    \item \textbf{API/integration test:} xác nhận phản hồi endpoint, xác thực/phân quyền, truy cập repository và migration trên PostgreSQL.
+    \item \textbf{Kiểm tra kiến trúc:} chạy \texttt{verifyModuleBoundaries} để phát hiện phụ thuộc impl-to-impl.
+    \item \textbf{Frontend:} lint và build TypeScript; kiểm tra thao tác board và xử lý trạng thái giao diện.
+    \item \textbf{End-to-end/production:} chạy luồng đăng nhập, board realtime, Git/CI, AI và MCP trên môi trường tích hợp; cần thực hiện trước nghiệm thu cuối.
+\end{itemize}
+Kiểm thử liên mô-đun theo T-041 thuộc phạm vi kiến trúc ban đầu. Khi chuyển sang năm tiến trình, nhóm cần bổ sung tình huống mất kết nối, giao lại sự kiện và khôi phục dữ liệu \cite{split}.
+
+\section{Quản lý lỗi và tiêu chí nghiệm thu}
+Lỗi được ghi thành ticket có mô tả bước tái hiện, kết quả thực tế, kết quả mong đợi, mức độ ảnh hưởng và môi trường xảy ra. Lỗi bảo mật, mất dữ liệu hoặc vi phạm ranh giới module cần chặn phát hành; lỗi giao diện mức thấp có thể được ưu tiên theo ảnh hưởng và thời hạn. Ticket chỉ được xem là Done khi đạt DoD, có kiểm thử phù hợp và review theo quy ước dự án \cite{plan}, \cite{charter}.
+
+\section{Kết quả kiểm thử và đánh giá chất lượng}
+Repo lưu một hồ sơ kiểm thử tại ngày 15/10/2026, baseline commit 4bf5d17, cho migration Git/CI V6. Hồ sơ ghi nhận lệnh backend \texttt{check :verifyModuleBoundaries} đạt PASS với 267 test, 0 failure, 0 error, 0 skipped; trong đó 84 test thuộc gitci. Frontend \texttt{npm run build} cũng được ghi PASS \cite{tests}. Đây là kết quả tại commit nêu trong hồ sơ, không phải lần chạy mới trên toàn bộ HEAD hiện tại.
+
+Hồ sơ T-020 còn ghi nhận các phép đo ở tầng database: truy vấn mẫu có p95 34.66 ms trên 320 mẫu; migration từ V5 sang V6 với 5,000 task mất khoảng 405.9 ms; cascade repository có 1,000 commit mất khoảng 47.4 ms. Tài liệu cảnh báo rõ đây là benchmark phụ thuộc host và không tương đương SLA API; do đó không dùng các số liệu này để tuyên bố mục tiêu P95 API dưới 200 ms đã đạt \cite{tests}. Chưa tìm thấy trong Trello/repo bằng chứng đo E2E công khai, xác nhận ngưỡng AI 90\% hoặc nghiệm thu production; các nội dung đó cần đo bổ sung.
+
+\subsection{Bằng chứng tích hợp ngày 28/12/2026}
+Trên nhánh \texttt{develop}, bốn lượt chạy gần nhất tính đến \texttt{75bbb8ff} đều thành công \cite{run}. Tại lần chạy cuối, cả mười công việc trong workflow đều thành công, gồm kiểm tra thay đổi, công cụ, đặc tả, kiến trúc tách dịch vụ, giao diện, bốn nhóm kiểm tra máy chủ và CI Gate. Đây là kết quả truy xuất từ GitHub Actions. Số công việc trong workflow khác với số ca kiểm thử.
+
+\pr{128} và \pr{129} đã được hợp nhất. Phần máy chủ của M-022 có thay đổi về API và đăng xuất trên PostgreSQL. Trên Trello, M-019 và M-020 còn ở In Progress. Việc nghiệm thu bản Expo cần thông tin bản dựng và kết quả quan sát trên thiết bị.
+
+\section{Từ tiêu chí hoàn thành đến bằng chứng nghiệm thu}
+Khi phạm vi thay đổi, nhóm phải xác định lại bằng chứng nào có thể sử dụng tiếp. Chẳng hạn, kiểm tra quyền trong một dịch vụ vẫn có giá trị với nghiệp vụ đó. Tuy nhiên, sau khi đưa cổng truy cập vào hệ thống, cần thử thêm trường hợp thông tin phiên không còn hiệu lực khi chuyển tiếp yêu cầu.
+
+\begin{table}[H]\centering\small
+\caption{Các mức xác nhận chất lượng}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mức} & \textbf{Bằng chứng quan sát được} & \textbf{Điều còn phải xác nhận} \\\midrule
+Yêu cầu & Mô tả thẻ, tình huống trong OpenSpec, phiên bản quyết định. & Các trường hợp biên và ngoại lệ đã được hai bên hiểu giống nhau. \\
+Mã nguồn & PR đã hợp nhất, tệp thay đổi và mã commit. & Thay đổi hoạt động trong cấu hình dự kiến dùng để trình diễn. \\
+Kiểm tra tự động & Kết quả CI gắn với đúng commit. & Phạm vi của bộ thử, cấu hình giả lập và tình huống chưa bao phủ. \\
+Kiểm tra tích hợp & Dấu vết cùng một thao tác qua các thành phần. & Kết quả trên thiết bị, hành vi khi mất kết nối và tính nhất quán sau phục hồi. \\
+Nghiệm thu & Biên bản đối chiếu từng tiêu chí với phiên bản bàn giao. & Người xác nhận, vấn đề còn mở và điều kiện chấp nhận ngoại lệ. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Một ca điển hình là người dùng mở bảng, sau đó bị thu hồi tư cách thành viên. Kiểm tra lấy dữ liệu lần đầu có thể thành công, song người dùng vẫn có khả năng nhận cập nhật qua kết nối đã mở. Phép thử cần quan sát cả yêu cầu mới lẫn kết nối cũ. Nếu phát hiện dữ liệu tiếp tục được gửi, nhóm phải chặn việc mở chức năng và lưu dấu vết đã loại thông tin nhạy cảm để sửa lỗi.
+
+\section{Phương pháp kiểm chứng các mục tiêu định lượng}
+Ba chỉ tiêu từ hiến chương đo ba hiện tượng khác nhau. Mỗi chỉ tiêu cần một đơn vị quan sát và quy tắc loại mẫu. Bảng dưới là thiết kế đo đề xuất cho bản bàn giao. Chưa có kết quả đầy đủ để xác nhận đạt cả ba ngưỡng.
+
+\begin{table}[H]\centering\small
+\caption{Thiết kế đo theo tiêu chí ban đầu}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Chỉ tiêu} & \textbf{Cách thu mẫu} & \textbf{Cách đọc kết quả} \\\midrule
+P95 API dưới 200 ms & Tách theo thao tác, tải đồng thời và kích thước dữ liệu. Ghi cả lỗi và thời gian chờ. & Sắp xếp thời gian phản hồi, lấy phân vị 95 theo quy tắc đã chọn. Báo riêng tỷ lệ lỗi. \\
+Đồng bộ dưới một giây & Dùng hai phiên trên cùng đồng hồ đo. Gắn mã cho thay đổi và ghi thời điểm phiên nhận hiển thị. & Báo độ trễ từng mẫu, số lần mất sự kiện và điều kiện mạng. Không loại âm thầm mẫu quá hạn. \\
+AI từ 90 phần trăm & Chuẩn bị log có nhãn nguyên nhân, quy tắc chấm và tập kiểm tra độc lập. & Chia số câu trả lời đúng cho tổng mẫu hợp lệ, công bố số lần không trả lời và các nhóm lỗi. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Ví dụ minh họa, nếu có 50 log hợp lệ thì cần tối thiểu 45 kết quả đúng để đạt 90 phần trăm trên tập đó. Nếu phần lớn log cùng một nguyên nhân, kết quả chung có thể che khuất khả năng xử lý lỗi hiếm. Vì vậy cần trình bày thêm kết quả theo nhóm nguyên nhân. T-079 ghi nhận công việc xây dựng công cụ đánh giá, còn việc đạt ngưỡng phải dựa trên kết quả chạy có thể kiểm tra.
+
+
+\section{Một lần rà soát làm rõ giới hạn của phép thử}
+Ngày 29/11, Xuân là tác giả \pr{44} về kiểm thử liên mô-đun T-041. Tiên ghi nhận đã kiểm tra độc lập tại phiên bản \texttt{781c520} và thử kết hợp với \pr{42}. Nhận xét này có giá trị vì ghi rõ phạm vi đã thử và hai điểm mà kết quả thành công chưa giải quyết được.
+
+\begin{table}[H]\centering\small
+\caption{Phân tích nhận xét phê duyệt PR 44}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Nội dung} & \textbf{Quan sát trong nhận xét} & \textbf{Ý nghĩa quản lý chất lượng} \\\midrule
+Kiểm tra chung & 115 bộ kiểm thử với 1.008 ca, không có ca thất bại. & Cho biết phạm vi chạy tại phiên bản cụ thể, không cộng với 267 ca ở mốc tháng 10. \\
+Tương thích & Sau khi kết hợp với PR 42 ở máy cục bộ, 37/37 ca tích hợp thành công. & Hai thay đổi có thể được xem xét thứ tự hợp nhất mà giảm rủi ro xung đột. \\
+Dữ liệu kiểm tra & Phần AI nhận tham chiếu tới log, không nhận toàn bộ nội dung log thật trong ca thử. & Không dùng kết quả này để khẳng định mọi dữ liệu nhạy cảm đã được lọc ở bước AI. \\
+Điều kiện thất bại & Phép kiểm tra ngoại lệ chung có thể chấp nhận cả trường hợp hết thời gian. & Cần kiểm tra lý do từ chối cụ thể để phân biệt xử lý đúng với gián đoạn môi trường. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Người rà soát đánh giá hai phát hiện sau là có thể xử lý tiếp mà không chặn hợp nhất. Đây là quyết định về mức độ nghiêm trọng tại thời điểm review. Để kết luận chúng đã được khắc phục, cần đối chiếu thay đổi tiếp theo và kết quả chạy lại.
+
+Ví dụ này cho thấy một bộ kiểm thử lớn vẫn có thể bỏ sót câu hỏi nghiệp vụ quan trọng. Khi mô tả kết quả trong báo cáo, nhóm giữ nguyên đơn vị và phiên bản của từng lần chạy. Số 37 là kết quả của một lần kiểm tra tích hợp riêng, không dùng để nâng tổng số ca của lần chạy Gradle.
+\chapter{QUẢN LÝ RỦI RO DỰ ÁN}
+
+\section{Rủi ro do hai buổi báo cáo cách nhau sáu ngày}
+Hai mốc cùng sử dụng nhân lực và tài liệu của một dự án. Rủi ro phát sinh khi mã thay đổi sau lúc chốt số liệu, khi cả hai thành viên cùng bận chuẩn bị thuyết trình hoặc khi phát hiện lỗi quá muộn để kiểm tra lại. Nhóm xem đây là trường hợp cụ thể của rủi ro tiến độ và phụ thuộc nhân sự trong ma trận cuối chương.
+
+Nếu có thay đổi sau ngày 28/12, nhóm giữ bản báo cáo QLDAPM theo mốc đã công bố và ghi thay đổi trong hồ sơ kỹ thuật của phiên bản mới. Nếu buổi thử chung bị lùi, hai thành viên cần sắp xếp lại thời gian kiểm tra trên thiết bị trước khi nhận thêm tính năng. Khi lỗi liên quan quyền truy cập chưa được xử lý, nhóm giữ chức năng đó ở trạng thái đóng và nêu rõ giới hạn khi báo cáo ngày 04/01.
+\section{Phương pháp nhận diện rủi ro}
+Rủi ro được nhận diện từ giới hạn thời gian và nhân sự trong Hiến chương, phụ thuộc giữa các module trong kiến trúc, các yêu cầu SaaS về bảo mật/độ tin cậy, cùng trạng thái ticket và checklist trên Trello \cite{product}, \cite{charter}, \cite{architecture}. Mỗi rủi ro được mô tả theo nguyên nhân, sự kiện không mong muốn, ảnh hưởng, xác suất và biện pháp ứng phó. Đánh giá dưới đây là đánh giá định tính cho kế hoạch và cần được cập nhật tại buổi rà soát hằng tuần.
+
+\section{Danh mục và phân loại rủi ro}
+\begin{table}[H]
+\centering
+\caption{Danh mục rủi ro chính của dự án}
+\small
+\begin{tabularx}{\textwidth}{|c|X|c|c|X|}
+\hline
+\textbf{Mã} & \textbf{Rủi ro} & \textbf{Khả năng} & \textbf{Ảnh hưởng} & \textbf{Ứng phó / phụ trách} \\
+\hline
+G1 & Phạm vi Must Have rộng hơn khả năng nhóm hai người trong 10–12 tuần & Cao & Cao & Bảo vệ MVP, đẩy Could Have sang giai đoạn sau; PM rà soát MoSCoW hằng tuần \\
+G2 & Phụ thuộc hoặc hợp đồng sự kiện giữa board, gitci, AI và notification chưa ổn định & Trung bình & Cao & Chốt DTO/event contract sớm, tích hợp theo luồng dọc và bổ sung test liên module; hai technical lead phối hợp \\
+G3 & Webhook giả mạo, phát lại hoặc dữ liệu đầu vào gây truy cập trái phép & Trung bình & Cao & HMAC, kiểm tra quyền sở hữu, giới hạn payload/rate, chống replay phù hợp; owner gitci/auth \\
+G4 & LLM trả lời sai, không ổn định hoặc nhà cung cấp không sẵn sàng & Cao & Trung bình & Fallback xác định, timeout/retry có giới hạn, đánh giá bằng bộ test; owner AI \\
+G5 & Hạng mục production deploy, domain, CORS hoặc WebSocket cấu hình sai & Trung bình & Cao & Thử staging sớm, kiểm tra API/WS/HTTPS theo checklist T-043/T-044; owner cloud release \\
+G6 & Thiếu kiểm thử E2E và kiểm chứng tiêu chí đo lường trước nghiệm thu & Trung bình & Cao & Ưu tiên T-041 và kịch bản demo, lưu log/test report, đối chiếu từng DoD; cả nhóm \\
+G7 & Tập trung kiến thức vào một thành viên làm tăng rủi ro nghẽn hoặc mất khả năng bàn giao & Trung bình & Cao & Review chéo, tài liệu hóa, chia sẻ quyền truy cập và luân phiên trình bày; PM/co-lead \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Đánh giá xác suất và mức độ ảnh hưởng}
+Thang đánh giá định tính gồm thấp, trung bình và cao. Khả năng cao nghĩa là yếu tố có thể xuất hiện thường xuyên trong bối cảnh hiện tại; ảnh hưởng cao nghĩa là có thể làm trễ mốc chính, khiến luồng cốt lõi không dùng được hoặc gây vi phạm bảo mật. G1, G2, G3, G5 và G6 được ưu tiên xử lý trước vì ảnh hưởng trực tiếp tới phạm vi, tích hợp và điều kiện nghiệm thu. Ma trận không thay cho xác suất thống kê; nhóm chưa có dữ liệu lịch sử đủ để định lượng xác suất hay tổn thất tiền tệ.
+
+\section{Kế hoạch ứng phó và theo dõi rủi ro}
+PM cập nhật trạng thái rủi ro cùng backlog mỗi tuần; khi rủi ro xảy ra, ghi nhận vấn đề, người xử lý, hành động và tác động đến thời gian/phạm vi. Rủi ro về phạm vi được xử lý bằng MoSCoW; rủi ro tích hợp bằng hợp đồng module và kiểm thử; rủi ro bảo mật bằng xác thực, phân quyền và kiểm tra đầu vào; rủi ro phát hành bằng checklist cloud và kiểm tra end-to-end. Chỉ đóng rủi ro khi có bằng chứng rằng nguyên nhân đã được loại bỏ hoặc mức rủi ro còn lại được nhóm chấp nhận.
+
+\subsection{Xếp hạng ưu tiên trước buổi báo cáo DevFlow}
+Bảng~\ref{tab:risk-pxi} và Hình~\ref{fig:chart-risk-heatmap} chấm điểm 5 rủi ro trọng yếu theo thang $1\text{--}5$ cho Xác suất ($P$) và Tác động ($I$), phục vụ ưu tiên hóa nguồn lực trước mốc báo cáo đồ án ngày 04/01/2027. Mã G dùng cho sổ rủi ro gốc, mã R dùng cho đợt rà soát cuối kỳ. Điểm tích là công cụ xếp thứ tự thảo luận, không quy đổi thành xác suất hay thiệt hại tài chính.
+
+\begin{table}[H]
+\centering
+\caption{Đánh giá rủi ro theo điểm P $\times$ I (mốc 27/12/2026)}
+\label{tab:risk-pxi}
+\begin{tabularx}{\textwidth}{|c|p{3.4cm}|c|c|c|p{2.0cm}|X|}
+\hline
+\textbf{Mã} & \textbf{Rủi ro} & \textbf{P} & \textbf{I} & \textbf{Điểm} & \textbf{Owner} & \textbf{Ứng phó / Dự phòng} \\
+\hline
+R1 & \texttt{T-085} (5 service) trễ mốc 04/01 & 4 & 5 & 20 & Tiên & Giữ monolith fallback; kiểm tra Gate A/B; restricted demo. \\
+\hline
+R2 & Scope creep (Phase 8, AI mở rộng) & 3 & 4 & 12 & Tiên & Giữ Non-goals; mọi thay đổi qua OpenSpec \& Charter. \\
+\hline
+R3 & Nhóm 2 người, phụ thuộc chéo & 3 & 4 & 12 & Cả hai & Vertical slice, ưu tiên review chéo phần giao nhau. \\
+\hline
+R4 & Hạ tầng / chi phí demo (HTTPS, RAM) & 3 & 3 & 9 & Cả hai & Restricted profile, đo giới hạn tài nguyên, backup/rollback. \\
+\hline
+R5 & Hạn mức / chi phí API LLM & 3 & 2 & 6 & Tiên & Dữ liệu tổng hợp, giới hạn lời gọi \& fallback. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{images/chart-risk-heatmap.pdf}
+\caption{Ma trận đánh giá rủi ro 5$\times$5 (Probability $\times$ Impact)}
+\label{fig:chart-risk-heatmap}
+\end{figure}
+
+\section{Từ cảnh báo đến quyết định ứng phó}
+Rủi ro chậm chuyển đổi có điểm cao nhất trong đợt rà soát. Để sử dụng kết quả xếp hạng, nhóm cần chỉ rõ tín hiệu nào khiến người phụ trách phải hành động. Bảng dưới là phương án xử lý trước buổi báo cáo DevFlow dựa trên những điều kiện kiểm chứng còn mở của T-085.
+
+\begin{table}[H]\centering\small
+\caption{Ngưỡng hành động và điều kiện kết thúc theo dõi}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Tín hiệu} & \textbf{Phản ứng ưu tiên} & \textbf{Căn cứ để đóng} \\\midrule
+Sai lệch dữ liệu & Dừng mở chức năng nếu một thay đổi đã xác nhận biến mất sau khởi động lại. Tiên điều phối đối soát. & Thử lại cùng kịch bản, so sánh số bản ghi và trạng thái ở dịch vụ nhận. \\
+Lệch quyền & Hai thành viên cô lập thao tác và kiểm tra phiên khi người đã bị thu hồi quyền vẫn nhận dữ liệu. & Thử cả phiên cũ và đăng nhập mới trên web, thiết bị di động. \\
+Bản dựng lệch & Xuân ghi phiên bản API và ứng dụng Expo, tái hiện trên thiết bị. & Chạy lại luồng trên đúng cặp phiên bản đã chốt. \\
+Gián đoạn AI & Tiên kiểm tra giới hạn sử dụng và trạng thái nhà cung cấp. & Tách kết quả dùng dữ liệu minh họa khỏi kết quả sử dụng mô hình thật. \\
+Trễ rà soát & PM kiểm tra thẻ còn thiếu người nhận hoặc thiếu bằng chứng. & Người phụ trách xác nhận việc còn lại và gắn liên kết vào thẻ. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Độ lệch trạng thái giữa GitHub và Trello đã xuất hiện trong dữ liệu, vì vậy cần ghi nó vào danh sách vấn đề hiện hữu. Ngược lại, mất dữ liệu khi khởi động lại là kịch bản cần kiểm thử. Phân biệt hai trường hợp giúp nhóm tránh báo cáo một sự cố chưa xảy ra và vẫn có hành động cụ thể đối với vấn đề đã quan sát.
+
+
+\section{Phân tích một tình huống chậm diễn tập}
+Giả sử bảng web nhận thay đổi nhưng thiết bị Expo không nhận được thông báo khi diễn tập. Đây là kịch bản phân tích rủi ro, chưa phải sự cố được xác nhận. Hai thành viên cần thu hẹp nguyên nhân trước khi quyết định tiếp tục hoặc dừng buổi thử.
+
+\begin{table}[H]\centering\small
+\caption{Phân vai xử lý khi thông báo không đến thiết bị}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mốc xử lý} & \textbf{Xuân} & \textbf{Tiên} \\\midrule
+Xác nhận & Ghi bản ứng dụng, trạng thái mạng và thao tác tạo sự kiện. & Đối chiếu tài khoản thử, quyền truy cập và cấu hình nhận thông báo. \\
+Khoanh vùng & Kiểm tra thẻ có thay đổi sau khi tải lại và có nhận cập nhật trên web hay không. & Kiểm tra sự kiện có đến hộp thư, có bị lọc bởi tùy chọn nhận tin hay không. \\
+Thử lại & Lặp lại bằng thiết bị đã xác định, giữ nguyên các điều kiện còn lại. & Đối chiếu số lần nhận, mã sự kiện và thời điểm chuyển tiếp. \\
+Quyết định & Ghi rõ phần thao tác trên thiết bị chưa thể minh họa. & Cập nhật giới hạn trên kịch bản và xác định việc cần kiểm chứng lại. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Nếu thông báo đã có trong hộp thư nhưng không xuất hiện trên thiết bị, nhóm có căn cứ tách vấn đề chuyển tiếp khỏi vấn đề lưu dữ liệu. Nếu thiết bị nhận thông báo của người khác, mức ảnh hưởng thay đổi ngay. Khi đó phải chặn luồng liên quan, bảo vệ dữ liệu và xác minh lại quyền trước khi tiếp tục. Hai tình huống có cùng biểu hiện ban đầu nhưng dẫn đến quyết định rất khác nhau.
+\chapter{QUẢN LÝ TRUYỀN THÔNG VÀ CÔNG CỤ THEO DÕI}
+\section{Kế hoạch truyền thông trong nhóm}
+Trao đổi được chia thành cập nhật bất đồng bộ và rà soát định kỳ. Trello dùng để ghi trạng thái, phụ thuộc, checklist và quyết định phạm vi; GitHub pull request dùng để trao đổi kỹ thuật và review; tài liệu trong repo lưu quyết định có tính dài hạn. Hiến chương yêu cầu PM chủ trì họp rà soát tiến độ hằng tuần; vấn đề cần quyết định về phạm vi hoặc rủi ro cao được đưa vào cuộc họp thay vì chỉ trao đổi rời rạc \cite{charter}.
+
+Mỗi lần bàn giao, người phụ trách cần ghi phiên bản đã thử, vấn đề phát hiện và người xử lý tiếp theo. Khi thay đổi kiến trúc, nhóm phải xác định phép thử nào cần chạy lại trước khi dùng kết quả cũ làm minh chứng.
+
+\section{Lịch họp và cơ chế báo cáo tiến độ}
+Bảy biên bản trên Trello cho thấy nội dung trao đổi chuyển dần từ mức hoàn thành theo chức năng sang đối chiếu ticket, PR và rủi ro tích hợp. Họp 001 ghi số hạng mục đã có của từng miền. Từ Họp 002, số thẻ Done trở thành một chỉ báo thường xuyên. Họp 007 còn ghi rõ thời điểm cập nhật số liệu và đánh dấu nội dung biểu quyết, thời hạn chờ xác nhận \cite{meet1}, \cite{meet7}.
+
+Vì các mốc ghi nhận cách nhau không đều, báo cáo dùng thứ tự biên bản để so sánh. Tên gọi tuần trên thẻ không bảo đảm hai lần đo cách nhau đúng bảy ngày. Số lượng PR giữa các mốc vì thế chưa thể dùng trực tiếp làm vận tốc sprint.
+
+\section{Công cụ quản lý công việc và tài liệu}
+\begin{table}[H]
+\centering
+\caption{Công cụ sử dụng và mục đích trong dự án}
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Công cụ} & \textbf{Mục đích} \\
+\hline
+Trello & Hiến chương, discovery, ticket, ưu tiên, trạng thái và checklist nghiệm thu \\
+
+OpenSpec & Ghi lý do, thay đổi hành vi, quyết định thay thế và danh sách kiểm chứng \\
+Git/GitHub & Quản lý mã nguồn, nhánh, lịch sử commit, pull request và review \\
+Gradle / npm & Build và chạy kiểm tra backend/frontend \\
+Docker Compose & Dựng môi trường local gồm PostgreSQL, backend, frontend và observability \\
+GitHub Actions & Tự động chạy backend check, module-boundary verification, frontend lint và build \\
+Prometheus / Grafana & Thu thập và trực quan hóa metrics theo cấu hình repo \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Quản lý mã nguồn, nhánh và yêu cầu hợp nhất}
+Hiến chương quy định nhánh theo mẫu \texttt{feature/T-XXX-description}, commit theo Conventional Commits và review pull request trước khi hợp nhất. Pull request cần gắn với ticket, nêu thay đổi, rủi ro và cách kiểm tra; CI là cổng phản hồi tự động trước khi merge. Báo cáo không suy ra rằng tất cả PR đều có phê duyệt độc lập chỉ từ trạng thái đã hợp nhất.
+
+\section{Theo dõi CI/CD và chia sẻ bản demo}
+Kết quả CI được gắn với từng phiên bản để hai thành viên cùng kiểm tra khi bàn giao \cite{run}. Ba thẻ T-043, T-044 và T-045 vẫn nằm trong Backlog ngày 28/12. Khi chia sẻ bản demo cần ghi rõ phạm vi truy cập, phiên bản và người xác nhận. Mật khẩu, mã phiên và khóa dịch vụ không đưa vào biên bản hoặc ảnh minh họa.
+
+\section{Các quyết định qua từng kỳ rà soát}
+Nhìn lại chuỗi họp, một thay đổi quan trọng là đơn vị theo dõi. Ban đầu nhóm hỏi từng miền nghiệp vụ đã làm được những gì. Khi số đầu việc tăng, câu hỏi chuyển sang phần nào đã tích hợp và ai cần kiểm chứng tiếp. Các nhận xét dưới đây là phân tích của nhóm từ biên bản ở Phụ lục A.
+
+\begin{table}[H]\centering\small
+\caption{Từ thông tin tiến độ đến nội dung cần trao đổi}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Biên bản} & \textbf{Thông tin nổi bật} & \textbf{Hàm ý điều phối} \\\midrule
+001 và 002 & Nền tảng và bảng công việc hình thành sớm. Cách đếm chuyển từ hạng mục sang thẻ. & Thống nhất đơn vị đo trước khi so sánh, xác định phần giao diện còn thiếu. \\
+003 và 004 & Git/CI, MCP và giám sát được tích hợp qua nhiều PR. & Cần xem cả luồng từ sự kiện tới người nhận thay vì kiểm tra riêng từng thành phần. \\
+005 & Phạm vi mở rộng thêm các giai đoạn sau kế hoạch gốc. & Cập nhật ưu tiên, người chịu trách nhiệm và phần công việc bị thay thế. \\
+006 & Ứng dụng di động xuất hiện bên cạnh các nhiệm vụ AI. & Đồng bộ thay đổi API, lịch có thiết bị và trách nhiệm tái hiện lỗi. \\
+007 & Có thêm 19 PR tích hợp, số Done tăng một thẻ. & Kiểm tra từng phần của ticket lớn và phân biệt chờ xác nhận với chờ triển khai. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Biên bản hữu ích nhất ở lần họp tiếp theo khi người đọc có thể kiểm tra lại quyết định cũ. Ví dụ với M-022, câu hỏi cần đặt sau khi hợp nhất phần máy chủ là phiên bản ứng dụng nào đã được thử và sai lệch nào còn tồn tại. Nếu chỉ ghi “đã merge”, người phụ trách thiết bị vẫn thiếu thông tin để khép công việc.
+
+\section{Nghiên cứu tình huống điều phối T-085}
+T-085 liên quan cả hai thành viên vì cùng lúc thay đổi cách chạy hệ thống và nơi kiểm chứng các chức năng đã có. Đường đi từ thẻ Trello tới các PR minh họa cách những công cụ khác nhau bổ sung thông tin cho nhau \cite{split}.
+
+\begin{table}[H]\centering\small
+\caption{Truy vết quyết định và triển khai theo nhóm thay đổi}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Nguồn} & \textbf{Việc được ghi nhận} & \textbf{Giá trị khi bàn giao} \\\midrule
+Trello T-085 & Một đầu mối theo dõi yêu cầu chuyển đổi. & Giữ mục tiêu chung dù thay đổi được chia thành nhiều phần. \\
+OpenSpec, \pr{119} & Đề xuất, thiết kế và danh sách việc cần kiểm tra. & Người nhận việc có thể tra điều kiện chấp nhận và phụ thuộc. \\
+\pr{150}, \pr{151} & Cập nhật mục tiêu tương đương chức năng và kế hoạch triển khai. & Giảm nguy cơ hai người áp dụng hai phiên bản yêu cầu khác nhau. \\
+\pr{152}, \pr{158} & Giao diện web cục bộ và cập nhật trực tiếp. & Tạo điểm đối chiếu giữa hành vi trên trình duyệt với sự kiện máy chủ. \\
+\pr{166}, \pr{169}, \pr{171} & Tiếp nhận webhook, xử lý log, tóm tắt CI. & Nối ba bước trong cùng luồng, làm cơ sở chọn ca thử liên dịch vụ. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Một thông báo bàn giao cho luồng CI nên chứa mã bản dựng, liên kết tới lần chạy, thẻ liên quan và hành vi còn cần thử. Người phụ trách Git/CI xác định sự kiện đã nhận, người phụ trách AI kiểm tra nội dung và người nhận. Nếu thông báo thiếu, cả hai có thể lần theo cùng một sự kiện. Bảng chỉ ghi phạm vi thay đổi của PR, không khẳng định đã diễn tập thành công luồng này.
+
+\section{Trách nhiệm khi sử dụng công cụ AI}
+DevFlow có hai bối cảnh sử dụng AI. Trong sản phẩm, AI giúp người dùng hiểu log và phân rã công việc. Trong quá trình phát triển, các chỉ dẫn trong kho mã hỗ trợ công cụ lập trình đọc đúng phạm vi, thực hiện thay đổi và chạy kiểm tra. Hai hoạt động cần các tiêu chí đánh giá riêng \cite{agents}.
+
+\begin{table}[H]\centering\small
+\caption{Kiểm soát đầu ra của công cụ hỗ trợ lập trình}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Giai đoạn} & \textbf{Công cụ có thể hỗ trợ} & \textbf{Trách nhiệm của sinh viên} \\\midrule
+Làm rõ yêu cầu & Tổng hợp những phần liên quan trong tài liệu và phát hiện mâu thuẫn. & Chọn nguồn có hiệu lực, quyết định phạm vi và giải thích lý do. \\
+Triển khai & Đề xuất phương án và ca thử theo đặc tả. & Đọc thay đổi, đối chiếu quy tắc dự án và kiểm tra trường hợp bị từ chối. \\
+Rà soát & Tìm vị trí có nguy cơ sai lệch giữa mô tả và mã. & Tái hiện phát hiện, đánh giá mức ảnh hưởng và quyết định chấp nhận. \\
+Báo cáo & Tổng hợp lịch sử và lập bảng đối chiếu. & Kiểm tra nguồn, bảo vệ dữ liệu cá nhân và trình bày đúng giới hạn bằng chứng. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Một ví dụ về kiểm soát thông tin là khi công cụ đọc thẻ T-085 ban đầu và kết luận chỉ cần trình diễn một số thao tác. Người phụ trách phải kiểm tra ngày hiệu lực của quyết định trong OpenSpec trước khi sử dụng kết luận đó. Tương tự, bản tóm tắt kết quả CI cần đối chiếu với từng công việc thực tế. Kho mã có hướng dẫn sử dụng công cụ, nhưng chưa có nhật ký giờ công đối chứng để lượng hóa năng suất tăng thêm.
+
+
+\section{Minh chứng rà soát chéo giữa hai thành viên}
+Hoạt động review được đối chiếu trực tiếp với trường tác giả và bản ghi phê duyệt trên GitHub. Ba trường hợp dưới đây được chọn vì có nhận xét cụ thể về hành vi hoặc kết quả thử. Các liên kết trong bảng dẫn tới lịch sử trao đổi của từng PR.
+
+\begin{table}[H]\centering\small
+\caption{Ví dụ trao đổi kỹ thuật theo cả hai chiều}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Thay đổi} & \textbf{Người thực hiện và rà soát} & \textbf{Nội dung phản hồi} \\\midrule
+\pr{32}, T-021, ngày 21/11 & Xuân mở PR. Tiên phê duyệt. & Kiểm tra xác thực webhook, giới hạn kích thước dữ liệu và tránh xử lý trùng lần gửi. \\
+\pr{38}, T-040B, ngày 24/11 & Tiên mở PR. Xuân phê duyệt. & Nhận xét về giao diện thông báo, hoàn tác cập nhật khi gặp lỗi và đồng bộ đúng người nhận. \\
+\pr{44}, T-041, ngày 29/11 & Xuân mở PR. Tiên phê duyệt sau khi kiểm tra độc lập. & Ghi rõ phiên bản, kết quả chạy, khả năng kết hợp với PR 42 và điểm cần sửa tiếp. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Ba ví dụ cho thấy việc rà soát có thể diễn ra theo cả hai chiều dù hai người có phạm vi chuyên môn khác nhau. Người phụ trách giao diện đặt câu hỏi về hành vi có thể quan sát được, còn người phụ trách tích hợp xem xét cách một sự kiện được tiếp nhận và xử lý. Đây là một lợi ích cụ thể của phân công theo chức năng kết hợp kiểm tra chéo.
+
+Mẫu này chỉ gồm các thay đổi có bản ghi phê duyệt. Chẳng hạn, ở thời điểm truy vấn, PR 128 đã hợp nhất nhưng trường review trên GitHub không có bản ghi. Không thể từ đó suy ra hai người chưa từng trao đổi qua kênh khác. Tuy nhiên, nếu cần chứng minh việc phê duyệt cho người ngoài nhóm, bằng chứng hiện có cho PR này chưa tương đương ba trường hợp trong bảng.
+\chapter{ĐÁNH GIÁ KẾT QUẢ VÀ KINH NGHIỆM THỰC THI}
+
+\section{Tự đánh giá công tác quản lý dự án}
+Bảng dưới đây đối chiếu từng hoạt động quản lý với minh chứng thu thập được và những vấn đề nhóm còn cần cải thiện.
+
+\begin{table}[H]\centering\small
+\caption{Đối chiếu hoạt động quản lý với bằng chứng thực tế}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Nội dung} & \textbf{Bằng chứng và kết quả} & \textbf{Hạn chế hoặc việc cần cải thiện} \\\midrule
+Lập kế hoạch & Charter, WBS và ma trận sprint cho phép tái dựng kế hoạch năm sprint ban đầu. & Thiếu ước lượng công sức đồng nhất để so sánh chính xác từng sprint. \\
+Phân công & Sprint 6 có đầu mối theo ticket. PR 32, 38 và 44 cho thấy hai chiều rà soát. & Người mở PR có thể khác người được giao. Cần đối chiếu thêm khi đánh giá cá nhân. \\
+Kiểm soát thay đổi & Có thể truy từ quyết định T-085 đến các nhóm PR và yêu cầu thử lại. & Một thẻ lớn che khuất trạng thái từng đầu ra. Cần cập nhật checklist theo đợt. \\
+Tiến độ và chi phí & Bảy biên bản, biểu đồ và dữ liệu Git giúp nhận diện thời điểm phạm vi tăng. & Chưa đủ giờ công và chứng từ để kết luận mức vượt ngân sách. \\
+Chất lượng và rủi ro & Có CI, nhận xét rà soát độc lập và ma trận ưu tiên. & Cần đối chiếu hành vi trên bản dựng cuối, đặc biệt khi nhiều dịch vụ phối hợp. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Nhóm có thể giải thích vì sao khối lượng còn lại tăng dù nhiều thẻ đã hoàn thành. Tuy nhiên, nhóm chưa thể dự báo chính xác số giờ cần để xử lý toàn bộ phần việc còn lại. Kết luận này dẫn tới quyết định ưu tiên kiểm chứng các luồng phụ thuộc lẫn nhau trong sáu ngày giữa hai buổi báo cáo.
+\section{Tiến độ sản phẩm so với mục tiêu của đồ án DevFlow}
+Đến ngày 28/12/2026, nhóm đã tích hợp nhiều chức năng vượt ra ngoài bảng Kanban ban đầu. Để đánh giá mức độ đáp ứng, báo cáo sử dụng hai mốc so sánh. Mốc thứ nhất là mục tiêu sản phẩm web khi khởi tạo. Mốc thứ hai là tập chức năng cần trình diễn trên năm dịch vụ và ứng dụng di động. Một kết quả có thể đủ để chứng minh tiến bộ ở mốc đầu mà vẫn còn việc ở mốc sau.
+
+\begin{table}[H]\centering\small
+\caption{Đánh giá kết quả theo phạm vi bàn giao}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mục tiêu} & \textbf{Bằng chứng hiện có} & \textbf{Nhận định tại ngày chốt} \\\midrule
+Định danh và cộng tác & T-072 ở Done. \pr{154}, \pr{157} và \pr{163} bổ sung tài khoản, workspace và vai trò trên hệ thống mới. & Đã tích hợp nhiều thao tác. Cần đối chiếu quyền ở các phiên đang hoạt động. \\
+Quản lý bảng & Phụ lục B minh họa bảng Kanban và thao tác hàng loạt. \pr{155} và \pr{165} bổ sung sprint, bộ lọc, quy tắc và sửa hàng loạt. & Phạm vi đã mở rộng. Cần thử quy trình liên tục trên bản dựng cuối. \\
+Git và AI & Có thay đổi nhận webhook, gom lỗi và tóm tắt đến \pr{171}. & Có căn cứ về triển khai, chưa xác nhận ngưỡng chính xác 90 phần trăm. \\
+Di động & M-022 có \pr{128} ở máy chủ. M-019 và M-020 đang thực hiện. & Chưa đủ hồ sơ nghiệm thu trên thiết bị. \\
+Phát hành & CI thành công tại 75bbb8ff. T-043 đến T-045 còn trong Backlog. & Chưa xác nhận triển khai công khai hoặc bàn giao trọn bộ. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+\section{Đánh giá phạm vi, tiến độ, chi phí và chất lượng}
+Phạm vi tăng từ năm lên mười sprint theo lộ trình, đồng thời phát sinh công việc chuyển đổi không thể mô tả đầy đủ chỉ bằng số sprint. Việc tách thành nhiều PR giúp theo dõi từng thay đổi. Tuy nhiên, khi nhiều PR cùng gắn với T-085, chỉ báo số thẻ hoàn thành trở nên kém nhạy với tiến độ kỹ thuật.
+
+Hai thành viên duy trì được hoạt động tích hợp trong giai đoạn cuối. Chênh lệch giữa ngày khởi tạo kho mã 09/09/2026 và ngày chốt 28/12/2026 là 110 ngày lịch, tức 15 tuần 5 ngày. Khoảng quan sát này dài hơn khung dự kiến 10 đến 12 tuần. Đây là thời gian đã trôi qua với phạm vi thay đổi, không thể dùng để kết luận nhóm trễ từng ấy tuần với phạm vi ban đầu.
+
+Bốn lượt CI thành công cho thấy tính ổn định của các lần kiểm tra đã chạy. Các chỉ tiêu phản hồi API, đồng bộ thời gian thực và độ chính xác AI vẫn cần số đo theo phương pháp ở Chương VI. Thiếu dữ liệu chi phí và giá trị công việc theo kỳ nên chưa thể tính chỉ số hiệu quả chi phí hay tiến độ theo phương pháp giá trị thu được.
+
+\section{Phân tích chênh lệch giữa kế hoạch và thực hiện}
+Việc mở rộng có tài liệu ghi nhận, nhưng mức độ đồng bộ giữa các công cụ chưa đồng đều. Bằng chứng rõ nhất nằm ở hai thẻ M-022 và T-085. Cả hai đã có thay đổi trên nhánh tích hợp trong khi trạng thái trên bảng vẫn là Backlog. Có hai khả năng cần kiểm tra với người phụ trách, gồm chậm cập nhật và còn tiêu chí chưa được đáp ứng.
+
+\begin{table}[H]\centering\small
+\caption{Những vấn đề quản trị quan sát được}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Quan sát} & \textbf{Tác động} & \textbf{Cách cải tiến} \\\midrule
+Charter được hợp nhất sau nhiều thay đổi & Người mới đọc kế hoạch có thể đánh giá theo phạm vi cũ. & Ghi phiên bản quyết định vào thẻ ngay khi đổi mục tiêu. \\
+T-085 gồm nhiều đầu ra & Không nhìn thấy mức hoàn thành ở từng nhóm chức năng. & Chia checklist theo đợt và gắn từng kết quả thử với nhóm tương ứng. \\
+18 thẻ ở In Review & Khó biết việc nào cần phản hồi ngay. & Ghi người nhận, ngày chuyển trạng thái và lý do chờ. \\
+Ảnh thử nghiệm thiếu mã phiên bản & Dễ nhầm minh chứng giao diện với nghiệm thu bản cuối. & Gắn phiên bản và môi trường vào từng loại minh chứng. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Điểm mạnh của nhóm là còn giữ được lịch sử để tái dựng quá trình thay đổi. Điểm hạn chế là phải đối chiếu nhiều nguồn trước khi kết luận một việc đã hoàn thành. Cải tiến có chi phí thấp nhất là thêm liên kết hai chiều giữa thẻ và kết quả kiểm tra, đồng thời ghi một câu mô tả việc còn thiếu ngay khi bàn giao.
+\section{Bài học kinh nghiệm}
+\begin{itemize}
+    \item Cần chốt phạm vi MVP và tiêu chí chấp nhận trước khi phân rã ticket; mỗi yêu cầu cần truy vết đến người phụ trách và bằng chứng nghiệm thu.
+    \item Chia theo module giúp giao quyền sở hữu rõ ràng, nhưng tích hợp liên module cần được lập kế hoạch sớm và kiểm thử theo luồng người dùng.
+    \item Ticket Done, code đã merge, kiểm thử pass và triển khai production là các trạng thái khác nhau; báo cáo cần ghi đúng bằng chứng tương ứng.
+    \item NFR định lượng chỉ có giá trị khi kèm phương pháp đo, môi trường, kích thước mẫu và revision. Benchmark DB không thay cho latency API, còn đánh giá AI cần có bộ test đại diện.
+    \item Nhóm nhỏ cần tài liệu hóa quyết định, review chéo và phân bổ dự phòng cho tích hợp để giảm phụ thuộc cá nhân.
+\end{itemize}
+
+
+\section{Đánh giá hiệu quả phối hợp và cách cải tiến}
+Có thể kiểm tra hiệu quả phân công bằng cách đặt cùng một câu hỏi ở ba thời điểm. Trước khi làm, ai chịu trách nhiệm về kết quả? Trong khi thực hiện, ai phát hiện sai lệch? Khi bàn giao, bằng chứng nào giúp người còn lại tự xác nhận? Sprint 6 cho thấy kế hoạch và người mở PR có thể khác nhau. T-041 minh họa giá trị của việc thử lại độc lập. T-085 cho thấy khó khăn khi một thẻ đại diện cho cả đợt chuyển đổi.
+
+\begin{table}[H]\centering\small
+\caption{Đề xuất cải tiến cho chu kỳ làm việc tiếp theo}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Quyết định} & \textbf{Căn cứ từ dự án} & \textbf{Cách đánh giá sau một chu kỳ} \\\midrule
+Duy trì review có minh chứng & PR 44 ghi lại cả kết quả chạy và giới hạn của phép thử. & Lấy mẫu PR có rủi ro cao và kiểm tra khả năng tái hiện từ nhận xét. \\
+Điều chỉnh cách chia thẻ & T-085 xuất hiện trong 32 tiêu đề commit giữa hai mốc đối chiếu. & Kiểm tra từng nhóm chức năng đã có đầu mối, kết quả thử và việc còn vướng hay chưa. \\
+Ghi nhận thời gian chờ & Có 18 thẻ In Review nhưng chưa đủ lịch sử để phân loại nguyên nhân. & Đo khoảng từ lúc yêu cầu đến phản hồi đầu tiên và tách thời gian chờ thử lại. \\
+Đồng bộ tài liệu & T-057 được lưu đặc tả sau ngày hợp nhất thay đổi nghiệp vụ. & Đối chiếu danh sách thay đổi chưa cập nhật đặc tả vào cuối sprint. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Ở chu kỳ đầu áp dụng, mục đích của việc đo là tạo mốc so sánh. Chẳng hạn, nếu thời gian chờ phản hồi dài do thiếu thiết bị, giải pháp phù hợp là đặt lịch thử trước. Nếu phần lớn thời gian lại nằm giữa lúc thử xong và lúc cập nhật Trello, nhóm cần sửa bước đóng thẻ. Cùng một chỉ báo chậm có thể dẫn đến hai biện pháp khác nhau.
+
+Đối với nhóm hai người, biểu mẫu theo dõi chỉ nên giữ thông tin giúp ra quyết định. Một thẻ đã có liên kết tới PR và kết quả CI không cần chép lại toàn bộ nhật ký. Phần cần viết thêm là ngoại lệ, người xử lý tiếp theo và điều kiện để kết thúc công việc.
+\section{Kế hoạch hoàn thiện DevFlow đến ngày 04/01/2027}
+Nhóm dự kiến rà soát góp ý, cập nhật kế hoạch thử nghiệm và xác định các kết quả cần kiểm tra lại sau mỗi thay đổi trên bản dựng trình diễn.
+
+\begin{table}[H]\centering\small
+\caption{Đề xuất thứ tự công việc sau mốc báo cáo}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Thời điểm} & \textbf{Ưu tiên} & \textbf{Căn cứ ra quyết định} \\\midrule
+Trước khi chốt bản & Xác định sai lệch trên web và Expo, kiểm tra luồng liên dịch vụ và khôi phục. & Chưa mở thao tác nếu không bảo đảm quyền và tính toàn vẹn dữ liệu. \\
+Khi chốt bản & Lưu phiên bản, kết quả CI, điều kiện chạy và nội dung còn thiếu. & Mỗi tuyên bố trong slide có một minh chứng cùng phiên bản hoặc ghi rõ thời điểm. \\
+Trước 04/01 & Diễn tập hai lượt và phân vai xử lý lỗi. & Ghi thời lượng, bước gián đoạn và cách cả hai thành viên phối hợp. \\
+Sau 04/01 & Xử lý ngoại lệ còn lại, đánh giá hiệu năng và chi phí vận hành. & Quyết định phát hành rộng dựa trên số đo và phê duyệt riêng. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Qua quá trình thực hiện, nhóm nhận thấy phần việc khó dự báo nhất nằm ở điểm nối giữa các chức năng. Khi bổ sung Expo, một thay đổi nhỏ về phiên có thể kéo theo kiểm tra lại trên cả máy chủ và thiết bị. Khi tách dịch vụ, một thông báo đúng trên bản cũ cần được xác minh lại qua nhiều tiến trình. Vì thế, mỗi lần mở rộng phạm vi cần dành ngay thời gian cho người nhận việc kiểm tra kết quả. Đây là điều nhóm sẽ đưa vào bước lập kế hoạch cho các dự án tiếp theo.
+
+\cleardoublepage\phantomsection\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\begingroup
+\small
+\begin{thebibliography}{99}
+\raggedright
+\setlength{\itemsep}{5pt}
+\setlength{\parsep}{0pt}
+\urlstyle{same}
+\bibitem{persona} Nhóm DevFlow, ``Nghiên cứu khách hàng và thấu cảm người dùng,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/jQ1dCg2V}
+\bibitem{product} Nhóm DevFlow, ``DevFlow — Đặc tả sản phẩm \& tính năng,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/blob/75bbb8ff/docs/PRODUCT_SPEC_VI.md}
+\bibitem{plan} Nhóm DevFlow, ``DevFlow — Kế hoạch triển khai dự án tổng quan,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/blob/75bbb8ff/docs/IMPLEMENTATION_PLAN_VI.md}
+\bibitem{split} Nhóm DevFlow, ``T-085 — Đề xuất, thiết kế và kế hoạch chuyển đổi sang năm dịch vụ,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/tree/75bbb8ff/openspec/changes/t-085-five-service-migration}
+\bibitem{charter} Nhóm DevFlow, ``Hiến chương dự án DevFlow (QLDAPM), phiên bản 2.0,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/syTqVfH6}
+\bibitem{scrum} K. Schwaber and J. Sutherland, \emph{The Scrum Guide: The Definitive Guide to Scrum: The Rules of the Game}, Nov. 2020. Accessed: Oct. 28, 2026. [Online]. Available: \url{https://scrumguides.org/scrum-guide.html}
+\bibitem{architecture} Nhóm DevFlow, ``DevFlow — Tài liệu kiến trúc hệ thống,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/blob/75bbb8ff/docs/ARCHITECTURE_VI.md}
+\bibitem{moscow} Agile Business Consortium, ``What is MoSCoW prioritization?'' May 28, 2026. Accessed: Oct. 28, 2026. [Online]. Available: \url{https://www.agilebusiness.org/resource/what-is-moscow-prioritization/}
+\bibitem{board} Nhóm DevFlow, ``DevFlow Development,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/b/CKoJR2cC/development}
+\bibitem{market} Nhóm DevFlow, ``Phân tích thị trường và đối thủ cạnh tranh,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/FO9do3aZ}
+\bibitem{requirements} Nhóm DevFlow, ``Thu thập và phân loại yêu cầu hệ thống,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/Hi63fur3}
+\bibitem{wbs} Project Management Institute, \emph{Practice Standard for Work Breakdown Structures}, 3rd ed. Newtown Square, PA, USA: Project Management Institute, 2019. Accessed: Oct. 28, 2026. [Online]. Available: \url{https://www.pmi.org/standards/work-breakdown-structures-third-edition}
+\bibitem{scope} Nhóm DevFlow, ``Xác định phạm vi dự án và ma trận ưu tiên,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/1cGlzTu3}
+\bibitem{meet1} Nhóm DevFlow, ``Họp 001 — Tiến độ dự án,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/WvGFYZxC}
+\bibitem{meet7} Nhóm DevFlow, ``Họp 007 — Biên bản họp tuần 7, ngày 27/12/2026,'' Trello. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://trello.com/c/DeyC7gRx}
+\bibitem{ci} Nhóm DevFlow, ``Quy trình tích hợp liên tục của DevFlow,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/blob/75bbb8ff/.github/workflows/ci.yml}
+\bibitem{tests} Nhóm DevFlow, ``T-020 — Kết quả kiểm thử và kế hoạch truy vấn, ngày 15/10/2026,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/tree/75bbb8ff/docs/xuan/evidence/T-020}
+\bibitem{run} Nhóm DevFlow, ``DevFlow CI, run 52199317320,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/actions/runs/52199317320}
+\bibitem{agents} Nhóm DevFlow, ``DevFlow — AI Agent Workspace Guide,'' GitHub, rev. 75bbb8ff. Accessed: Dec. 28, 2026. [Online]. Available: \url{https://github.com/N-Tien-L/DevFlow/blob/75bbb8ff/AGENTS.md}
+\end{thebibliography}
+\endgroup
+
+% =====================================================
+% PHỤ LỤC
+% =====================================================
+\appendix\addtocontents{toc}{\protect\renewcommand{\protect\cftchappresnum}{Phụ lục\protect\space}}\renewcommand{\thesection}{\thechapter.\arabic{section}}
+\chapter{BIÊN BẢN HỌP VÀ THEO DÕI CÔNG VIỆC}
+
+Phụ lục này tổng hợp các biên bản họp và trạng thái công việc trên Trello tại thời điểm chốt dữ liệu.
+\section{Biên bản cuộc họp tiến độ được lưu trên Trello}
+\begin{itemize}
+    \item \textbf{Thời gian theo tiêu đề thẻ:} 11:00 ngày 10/7/2026.
+    \item \textbf{Nền tảng và Auth:} 5/9 hạng mục đã có; còn xác thực email, chống bot và giao diện Auth.
+    \item \textbf{Kanban Board:} 4/9 hạng mục đã có; còn event task, realtime, kéo thả và cửa sổ chi tiết.
+    \item \textbf{Git/CI:} 0/7 nghiệp vụ hoàn chỉnh; mới có khung module và hợp đồng sự kiện.
+    \item \textbf{AI/MCP:} 0/7 chức năng hoàn chỉnh; cấu hình/adapter có nhưng một số năng lực còn dữ liệu mẫu hoặc chưa triển khai.
+    \item \textbf{Hoàn thiện/triển khai:} 0/6; đã có Docker Compose và cấu hình observability cơ bản, còn notification, dashboard, test liên module, deploy và demo.
+\end{itemize}
+Đây là trạng thái tại cuộc họp lịch sử theo thẻ Trello; tình trạng ticket mới hơn được theo dõi ở bảng phát triển \cite{meet1}.
+
+\subsection*{Tổng hợp chuỗi 7 biên bản họp tuần (Họp 001 -- Họp 007)}
+\begin{table}[H]
+\centering
+\caption{Tóm tắt tiến độ qua 7 kỳ họp tuần trên Trello}
+\label{tab:weekly-meetings-summary}
+\begin{tabularx}{\textwidth}{|c|c|c|c|X|}
+\hline
+\textbf{Kỳ} & \textbf{Ngày} & \textbf{Trello} & \textbf{Flyway} & \textbf{Quyết định / Kết quả chính} \\
+\hline
+001 & 10/7* & 9/38* & -- & Chốt khung Auth (5/9), Board (4/9), lên kế hoạch Git/CI và AI. \\
+\hline
+002 & 10/11 & 28 Done & V12 & Xong Auth/UI, Kanban realtime, AI core; chờ PR \#32--\#34. \\
+\hline
+003 & 24/11 & 35 Done & V19 & Tích hợp +8 PR Git/CI, \texttt{T-031}, \texttt{T-040B}; chuẩn bị Chat/MCP. \\
+\hline
+004 & 07/12 & 48 Done & V24 & +23 PR: GitHub OAuth, MCP, deadline risk, Grafana, Java 21 LTS. \\
+\hline
+005 & 13/12 & 63 Done & V37 & +25 PR: xong Phase 6 (P0) \& mở rộng Phase 6--8 (12/12). \\
+\hline
+006 & 19/12 & 74 Done & V44 & +23 PR: khép 11/11 Phase 7, AI Wave, mở 2 PR đầu Mobile. \\
+\hline
+007 & 27/12 & 75 Done & V49+ & +19 PR DevFlow \& 6/6 PR Mobile; CI 4/4 xanh; \texttt{T-085} đạt D5.1. \\
+\hline
+\end{tabularx}
+\end{table}
+{\small * Giữ nguyên chuỗi ngày 10/7 trên thẻ 001 vì thứ tự tháng và ngày chưa được xác nhận. Không dùng mốc này để tính thời lượng. Họp 001 đếm hạng mục nghiệp vụ, từ Họp 002 bảng ghi số thẻ Done. Họp 007 mô tả tình hình ngày 27/12 \cite{meet7}.}
+
+\section{Trạng thái các thẻ trên bảng Trello Development}
+Ngày 28/12/2026, năm cột công việc chứa 108 thẻ. Danh sách dưới loại một thẻ mẫu, bỏ nhãn ưu tiên và nhóm kỹ thuật trong ngoặc vuông để dễ đọc. Mã thẻ liên kết tới Trello, có thể yêu cầu quyền truy cập. Trạng thái là dữ liệu tại thời điểm ghi nhận \cite{board}.
+\begingroup\small
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{@{}p{1.8cm}>{\raggedright\arraybackslash}p{10.8cm}p{2.3cm}@{}}
+\caption{Danh mục 107 thẻ công việc ngày 28/12/2026}\label{tab:trello-card-status}\\
+\toprule Mã & Tên công việc & Trạng thái\\\midrule\endfirsthead
+\toprule Mã & Tên công việc & Trạng thái\\\midrule\endhead
+\bottomrule\endfoot
+\href{https://trello.com/c/9Um9yvk8}{M-021} & Sửa lỗi P0/P1 \& thay toàn bộ mock bằng API thật (Mobile) & Backlog \\
+\href{https://trello.com/c/JqsjZfZJ}{M-022} & Bù tính năng còn thiếu (Backend + Mobile) \& kiểm chứng với backend thật & Backlog \\
+\href{https://trello.com/c/KQhJKHm6}{T-043} & Deploy Backend \& PostgreSQL to PaaS (Render/Railway) with Production Configuration & Backlog \\
+\href{https://trello.com/c/ovJnp7Zv}{T-044} & Deploy Frontend to Cloudflare Pages with Custom Domain, API Routing \& SSL & Backlog \\
+\href{https://trello.com/c/5oXz0M56}{T-045} & Compile Course Final Defense Deliverables (Demo Video, Architecture Slides, DoD Report) & Backlog \\
+\href{https://trello.com/c/wcpUPq1o}{T-070} & Implement GitHub App Installation Flow (Phase 2) \& Opt-In AI Draft PR Preview & Backlog \\
+\href{https://trello.com/c/5EEBUXDn}{T-071} & Extend GitLab/Bitbucket CI Support \& Outbound Webhooks / Public REST API Docs & Backlog \\
+\href{https://trello.com/c/kbX49WXa}{T-078} & Tra cứu nhật ký bảo mật trong chat DevFlow & Backlog \\
+\href{https://trello.com/c/HHUeoSzD}{T-083} & Implement CI Failure Ownership, Handoff \& Resolution Workflow & Backlog \\
+\href{https://trello.com/c/IzrMKD2T}{T-084} & Implement Workspace Billing (Free/Pro Plans, Stripe Test Checkout/Portal \& Quota Enforcement) & Backlog \\
+\href{https://trello.com/c/n00GciJk}{T-085} & Migrate DevFlow to Five Services and Five Databases for the Web and Mobile Defense Demo & Backlog \\
+\href{https://trello.com/c/1GbnKIxm}{M-019} & Offline Cache, Mutation Outbox Queue \& RFC 7807 / 412 Conflict Handling & In Progress \\
+\href{https://trello.com/c/XtMo8BgJ}{M-020} & Mobile QA, Dark/Light Parity, Security Audit, CI Pipeline \& EAS Build & In Progress \\
+\href{https://trello.com/c/3dluVzy0}{M-001} & DevFlow Dawn Design System, Dark/Light Theme \& Component Kit & In Review \\
+\href{https://trello.com/c/XHfsMpBL}{M-002} & 4-Tab Navigation Shell, API ETag/Upload Client, STOMP Realtime \& i18n & In Review \\
+\href{https://trello.com/c/iOt0WEMg}{M-003} & Mobile Auth PKCE, Push Device Tokens \& Profile/Session APIs & In Review \\
+\href{https://trello.com/c/8bBqFKzA}{M-004} & Auth Flow — Biometric Lock, Login, Register \& Email Verification & In Review \\
+\href{https://trello.com/c/mxYuqiZs}{M-005} & Auth Recovery, GitHub OAuth PKCE \& Workspace Invitation Deep-Links & In Review \\
+\href{https://trello.com/c/ebtK4Nse}{M-006} & Triage Inbox ("Cho bạn"), Notification Center \& Push/DND Preferences & In Review \\
+\href{https://trello.com/c/4W4KzUxG}{M-007} & Board Kanban View (88vw Peek), Filters/Presets, Quick Capture \& Columns & In Review \\
+\href{https://trello.com/c/2KGByIPq}{M-008} & Board List View (Bulk 50), Timeline Gantt \& Calendar Day Agenda & In Review \\
+\href{https://trello.com/c/7Wn7YB3D}{M-009} & Board Admin — Insights, Settings, Labels, Custom Fields, Archive \& Export & In Review \\
+\href{https://trello.com/c/RHLOPE07}{M-010} & Task Detail — Overview (ETag/If-Match), Metadata Pickers \& Confirmations & In Review \\
+\href{https://trello.com/c/lEoCXfrx}{M-011} & Task Detail — Checklists, Dependency Links \& S3 File Attachments & In Review \\
+\href{https://trello.com/c/1m3V3ebL}{M-012} & Task Detail — Comments, Mentions, Emoji Reactions \& Linked PR/CI Checks & In Review \\
+\href{https://trello.com/c/8CrTt0QU}{M-013} & Agile Backlog (LexoRank), Sprint Lifecycle \& Advanced Reports & In Review \\
+\href{https://trello.com/c/syi5WcYs}{M-014} & Board Automation Rules (Butler-lite), Task Templates \& Recurring Tasks & In Review \\
+\href{https://trello.com/c/tFtNgKUT}{M-015} & Cross-Workspace My Tasks \& Global Search & In Review \\
+\href{https://trello.com/c/8sT3H0e0}{M-016} & AI Streaming Chat Assistant \& Task Breakdown Proposals & In Review \\
+\href{https://trello.com/c/h9D8zxeJ}{M-017} & Workspace Hub, Members/Invitations \& GitHub Webhook/Outbox Ops & In Review \\
+\href{https://trello.com/c/ANT57Cgy}{M-018} & Account Profile, PAT/MCP Tokens, Biometric Security \& GDPR Deletion & In Review \\
+\href{https://trello.com/c/xnJo5yFh}{T-000} & System Database Architecture, ERD Specification \& Inter-Module Data Boundaries & Done \\
+\href{https://trello.com/c/2Cvh8XLR}{T-001} & Setup Flyway Database Migration \& Base Schema & Done \\
+\href{https://trello.com/c/mkMxPwfv}{T-002} & Implement JPA Entities \& Repositories for Auth Module & Done \\
+\href{https://trello.com/c/K3frXRdd}{T-003} & Configure Stateless JWT Authentication \& SecurityFilterChain & Done \\
+\href{https://trello.com/c/IN6fLhkx}{T-004} & Implement Core Auth REST Endpoints (/login, /me, /workspaces, AuthApi, RFC 7807) & Done \\
+\href{https://trello.com/c/W4k5wqxd}{T-004A} & Implement Registration Workflow \& Email Verification & Done \\
+\href{https://trello.com/c/Sbuy4LBb}{T-004B} & Implement Registration Anti-Abuse \& Bot Protection & Done \\
+\href{https://trello.com/c/Kp5YwkTr}{T-005} & Harden Frontend AuthProvider (Session Expiry UX, Shared ProblemDetail Parser, Return-To Redirect) & Done \\
+\href{https://trello.com/c/aMzFXIaI}{T-006} & Build Responsive LoginPage, RegisterPage (Turnstile), EmailVerificationPage \& Workspace Selection UI & Done \\
+\href{https://trello.com/c/Bt3Z5oOl}{T-007} & Implement Workspace Creation \& Member Invitation (POST /workspaces, /workspaces/invitations) & Done \\
+\href{https://trello.com/c/3svKgp2C}{T-007B} & Build Invitation Accept Page (/invitations/accept) & Done \\
+\href{https://trello.com/c/3HaKHTlC}{T-008} & Implement Forgot Password \& Password Reset Flow (Email Token, Turnstile, Session Revocation) & Done \\
+\href{https://trello.com/c/WaFUFtcJ}{T-009} & Implement Account Deletion (GDPR Right to Erasure) with Cross-Module Cleanup & Done \\
+\href{https://trello.com/c/SeDVPyX8}{T-010} & Setup Flyway Migration for Board Schema (V2\_\_board\_schema.sql) & Done \\
+\href{https://trello.com/c/QP1K3XCk}{T-011} & Implement Entities \& Repositories for Board, Column, Task \& Comment & Done \\
+\href{https://trello.com/c/T7HtO3t8}{T-012} & Implement REST Endpoints for Board and Column CRUD & Done \\
+\href{https://trello.com/c/77BVUDYF}{T-013} & Implement REST Endpoints for Task CRUD \& Reorder / Move Operations & Done \\
+\href{https://trello.com/c/fYuN9nAn}{T-014} & Implement Event Publisher for task.created \& task.status\_changed & Done \\
+\href{https://trello.com/c/wcmdeeXc}{T-015} & Configure WebSocket STOMP Broadcaster for Board State Sync & Done \\
+\href{https://trello.com/c/Ufb9l5NX}{T-016} & Refactor Frontend BoardPage with Drag-and-Drop Column \& Card UI & Done \\
+\href{https://trello.com/c/Waxoy1hP}{T-017} & Build Task Detail Modal (Markdown description, priority, assignee) & Done \\
+\href{https://trello.com/c/f2hncr87}{T-018} & Implement Frontend STOMP Client Hook for Multi-Client Real-Time Board Sync & Done \\
+\href{https://trello.com/c/BK5P5I6g}{T-020} & Setup Flyway Migration for Git \& CI Schema (V6\_\_gitci\_schema.sql) & Done \\
+\href{https://trello.com/c/SJbiORpo}{T-021} & Implement Webhook Ingestion Controller with HMAC SHA-256 Validation & Done \\
+\href{https://trello.com/c/noosB1vt}{T-022} & Build Regex Parser to Link Git Commits \& Branch Names to Task IDs & Done \\
+\href{https://trello.com/c/XrmixzON}{T-023} & Implement Domain Event Publishing (git.commit\_linked, git.pr\_opened, git.pr\_merged) & Done \\
+\href{https://trello.com/c/un30KKfG}{T-024} & Implement GitActivityEventListener in board-impl to Auto-Transition Task Columns & Done \\
+\href{https://trello.com/c/J7oKhrJB}{T-025} & Implement CI Failure Webhook Receiver and Publish ci.failure\_detected & Done \\
+\href{https://trello.com/c/e49E75p2}{T-026} & Render Git Badges, Commit Links, and CI Status on Frontend Task Cards & Done \\
+\href{https://trello.com/c/wFkU8veM}{T-030} & Configure Spring AI ChatClient (OpenAI + Deterministic Fallback ChatModel) with Resilience \& Metrics & Done \\
+\href{https://trello.com/c/DHE2oDzV}{T-031} & Implement CI Failure Log Summarizer and Publish ci.failure\_summarized & Done \\
+\href{https://trello.com/c/dLfOixVw}{T-032} & Implement AI Task Breakdown Proposal (proposeTaskBreakdown) & Done \\
+\href{https://trello.com/c/Qiq6IDvS}{T-033} & Implement Grounded Project Q\&A (answerProjectQuery) with Membership Checks & Done \\
+\href{https://trello.com/c/gHXZCShU}{T-034} & Implement Per-User Streaming ChatGatewayController over STOMP & Done \\
+\href{https://trello.com/c/kShVOgVH}{T-035} & Configure Authenticated Spring AI MCP Server Exposing @Tool Functions & Done \\
+\href{https://trello.com/c/jwXAD89s}{T-036} & Build Frontend ChatPanel with Streaming Responses \& 1-Click Task Creation & Done \\
+\href{https://trello.com/c/Gp24d8ku}{T-037} & Implement Deadline Risk Detection and Publish risk.deadline\_flagged & Done \\
+\href{https://trello.com/c/FkALCl8a}{T-038} & Implement Personal Access Tokens for MCP Clients & Done \\
+\href{https://trello.com/c/HRCb0Kk5}{T-040A} & Implement Notification Service (Event Consumers, Persistence, Per-User Realtime Delivery) & Done \\
+\href{https://trello.com/c/vy9Rc39t}{T-040B} & Build Frontend NotificationBell \& In-App Notification Dropdown & Done \\
+\href{https://trello.com/c/Nec2nAGv}{T-041} & Author Multi-Module Integration Test Suite Validating In-Process Event Bus & Done \\
+\href{https://trello.com/c/Id1JKIsX}{T-042} & Build Provisioned Grafana Dashboard for JVM, DB Pool \& HTTP Metrics & Done \\
+\href{https://trello.com/c/hczmH1Z9}{T-046} & Forward real client IP through nginx so per-IP rate limits work behind the proxy & Done \\
+\href{https://trello.com/c/AvQOJYoE}{T-047} & Ops path for FAILED Git outbox events (requeue + retention) and lease budget & Done \\
+\href{https://trello.com/c/9ZVz1Wyh}{T-048} & Improve Existing DevFlow UI and Responsive Layouts & Done \\
+\href{https://trello.com/c/XhfGZqQB}{T-049} & GitHub OAuth login (GitHub-first, keep email+password) and verified GitHub identity linking & Done \\
+\href{https://trello.com/c/VCS1zg1U}{T-050} & Run backend HTTP on Java 21 virtual threads; explicit scheduler, STOMP pools and DB limits   {@tienlam15} & Done \\
+\href{https://trello.com/c/iLgA2aDU}{T-051} & Full Cross-Module Integration \& Boundary Verification on Unified develop & Done \\
+\href{https://trello.com/c/I7sJAQK0}{T-052} & Implement Board Progress Dashboard \& Task/Board Activity History & Done \\
+\href{https://trello.com/c/BdGbgVeQ}{T-053} & Implement Board Labels/Tags (task\_tags) \& Advanced Board Filters & Done \\
+\href{https://trello.com/c/BYKbBO2M}{T-054} & Implement Card Archive/Restore \& Comment Edit/Delete & Done \\
+\href{https://trello.com/c/GJbXthny}{T-055} & Implement Workspace Global Search \& My Tasks View & Done \\
+\href{https://trello.com/c/ctujkJPV}{T-056} & Implement Comment Notifications \& @mention Support & Done \\
+\href{https://trello.com/c/ukEqGV45}{T-057} & Build Workspace Member/Invitation \& Personal Access Token (PAT) Management UI & Done \\
+\href{https://trello.com/c/YPdG2pDb}{T-058} & Build GitHub Repository Connection \& Webhook Onboarding UI (Phase 1 Self-Serve) & Done \\
+\href{https://trello.com/c/jCCpHxv2}{T-059} & Implement CI Failure Clustering (pgvector + Stacktrace Hash Fallback) & Done \\
+\href{https://trello.com/c/49s97CyY}{T-060} & Build AI Suggested Fix UI, 1-Click MCP Fix Flow \& AI Card Checklist & Done \\
+\href{https://trello.com/c/6Jdem5C3}{T-061} & Add PR Review \& CI Checks Detail Panel in Task Detail Modal & Done \\
+\href{https://trello.com/c/8szjbcjJ}{T-062} & Implement Email Notifications (SMTP Resend/Brevo) \& Notification Preferences / Digest & Done \\
+\href{https://trello.com/c/zQr3POsZ}{T-063} & Add Slack / Discord / Teams Webhook Alerts for CI, PR \& Deadline Risk & Done \\
+\href{https://trello.com/c/SV1gebF6}{T-064} & Build Workspace Settings \& Security Audit Log Viewer / Export UI & Done \\
+\href{https://trello.com/c/4HezCWI2}{T-065} & Implement Task Subtasks / Checklist \& Watcher Subscriptions & Done \\
+\href{https://trello.com/c/TxFBh2wo}{T-066} & Implement Task Dependencies (blocks/blocked by) \& Issue Type / Story Points & Done \\
+\href{https://trello.com/c/CObUx3FY}{T-067} & Implement Task File/Image Attachments (Cloudflare R2 + MinIO Local) & Done \\
+\href{https://trello.com/c/e1xiZiGG}{T-068} & Build List/Table View, Saved Filters, Bulk Actions \& Undo & Done \\
+\href{https://trello.com/c/8RNulbvL}{T-069} & Implement Backlog, Sprint Planning \& Advanced Progress/Workload Reports & Done \\
+\href{https://trello.com/c/IFFSQCcd}{T-072} & Implement 2FA / MFA (TOTP) \& Active Session Management & Done \\
+\href{https://trello.com/c/dWcJRSiY}{T-073} & Build AI Card/Comment Summarizer \& AI Board Generator from Prompt & Done \\
+\href{https://trello.com/c/RMk2fjJS}{T-074} & Build Timeline (Gantt), Calendar View \& Column WIP Limits & Done \\
+\href{https://trello.com/c/4cVNRAjv}{T-075} & Implement Board Automation Rules (Butler-lite), Task Templates \& Recurring Tasks & Done \\
+\href{https://trello.com/c/JmRwG3po}{T-076} & Implement Lightweight Custom Fields \& CSV/PDF Board Export & Done \\
+\href{https://trello.com/c/tYLoOAOG}{T-077} & Frontend UX Polish — i18n (VI/EN), Keyboard Shortcuts, Realtime Presence \& Reactions & Done \\
+\href{https://trello.com/c/hLz0v25k}{T-079} & Build AI Benchmark Harness \& English Evaluation Dataset Suite (Baseline + Ablation) & Done \\
+\href{https://trello.com/c/ahV3zlIs}{T-080} & Fix CI Summary Log Budget/Reducer \& Unlock CI Failure Vector Clustering & Done \\
+\href{https://trello.com/c/1cygn8SX}{T-081} & Upgrade Task Breakdown (Native JSON Schema, Self-Refine Retry, Few-Shot) \& Per-Feature AI Routing & Done \\
+\href{https://trello.com/c/HMsFKWNY}{T-082} & Harden Project Q\&A Grounding, Spotlighting Prompt Injection Defense \& Chat Intent Routing & Done \\
+\end{longtable}\endgroup
+
+\normalsize
+
+\chapter{LIÊN KẾT MÃ NGUỒN VÀ BẢN DEMO}
+\section{Kho mã nguồn}
+Kho mã nguồn \url{https://github.com/N-Tien-L/DevFlow}. Mốc đối chiếu của báo cáo là \href{https://github.com/N-Tien-L/DevFlow/commit/75bbb8ff}{75bbb8ff} trên nhánh \texttt{develop} ngày 28/12/2026. Ảnh minh họa được lưu riêng trong quá trình thử nghiệm, chưa xác định được mã commit của từng ảnh.
+
+\section{Bản demo}
+Tại thời điểm rà soát, Trello vẫn để ticket triển khai backend/database T-043, frontend/Cloudflare T-044 và bộ tài liệu trình diễn T-045 trong Backlog. Repo chưa ghi URL production hoặc video demo đã nghiệm thu; nhóm cần bổ sung liên kết tại đây sau khi triển khai và kiểm tra E2E. Không dùng URL dự kiến thay cho sản phẩm hoạt động.
+
+\section{Dữ liệu và phạm vi minh họa}
+Các ảnh giao diện web ngày 28/12/2026 sử dụng không gian làm việc thử nghiệm \emph{Fixture Workspace A} với hai vai trò chủ sở hữu và thành viên. Các thẻ trên \emph{Demo Board} và \emph{Project Delivery Board} là dữ liệu mẫu. Số liệu tiến độ thực tế của nhóm được tổng hợp từ Trello trong Phụ lục A.
+
+\section{Giao diện DevFlow ngày 28/12/2026}
+Bốn cặp hình minh họa cách lập kế hoạch, theo dõi công việc, cập nhật phân công và kiểm tra quy tắc tự động. Hai chức năng AI trong hình B.1 và B.6 chạy ở chế độ ngoại tuyến. Các ảnh này chỉ minh họa thao tác trên giao diện, chưa đủ để đánh giá độ chính xác của mô hình hoặc nghiệm thu bản trình diễn ngày 04/01/2027.
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/ai-draft.png}
+\caption{Tạo bản nháp bảng từ mô tả dự án và rà soát các cột trước khi lưu.}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/ai-board.png}
+\caption{Bảng kế hoạch sau khi lưu với bốn công việc được nhóm theo trạng thái.}
+\end{figure}
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/duo-b.png}
+\caption{Bảng Kanban với bốn cột trạng thái và hai người đang xem.}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/push-bell.png}
+\caption{Danh sách công việc và thông tin ưu tiên của thẻ T-002 trước khi giao việc.}
+\end{figure}
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/bulk.png}
+\caption{Cập nhật thành công hai thẻ. Thẻ T-002 đã có người phụ trách và mức ưu tiên khẩn cấp.}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/taskai-summary.png}
+\caption{Chi tiết thẻ T-001 với tệp đính kèm và bản tóm tắt ngoại tuyến từ bốn bình luận.}
+\end{figure}
+\clearpage
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/rules.png}
+\caption{Quy tắc tự giao việc cho thành viên khi mức ưu tiên chuyển thành khẩn cấp.}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=9.45cm,keepaspectratio]{images/2026-12-28/rules-run.png}
+\caption{Lịch sử thực thi ghi nhận hai lượt chạy quy tắc thành công.}
+\end{figure}
+\chapter{TEST CASES VÀ KẾT QUẢ KIỂM THỬ}
+\section{Bằng chứng kiểm thử đã lưu}
+Hồ sơ tại \texttt{docs/xuan/evidence/T-020/test-summary.json} ghi nhận baseline commit \texttt{4bf5d17}, ngày 15/10/2026. Kết quả gồm 267 backend tests, 0 lỗi/thất bại/bỏ qua; 84 test Git/CI; tác vụ \texttt{check :verifyModuleBoundaries} PASS; frontend \texttt{npm run build} PASS \cite{tests}. Đây là kết quả đã lưu cho revision nêu trên, cần chạy lại trên revision bàn giao cuối.
+
+\begin{table}[H]
+\centering
+\caption{Tóm tắt bằng chứng kiểm thử hiện có}
+\begin{tabularx}{\textwidth}{|X|X|X|}
+\hline
+\textbf{Nhóm kiểm thử} & \textbf{Kết quả được ghi nhận} & \textbf{Giới hạn} \\
+\hline
+Backend check và module boundary & PASS; 267 test, không có lỗi/thất bại/bỏ qua & Gắn với baseline commit 4bf5d17 \\
+Git/CI schema & 84 test; migration, schema, concurrency và query plan & Không đại diện cho toàn bộ luồng Git-to-AI-to-user \\
+Frontend build & \texttt{npm run build}: PASS & Hồ sơ không báo cáo E2E production \\
+DB query benchmark & P95 34.66 ms với 320 mẫu & DB-only, phụ thuộc host, không phải SLA API \\
+AI accuracy / WebSocket latency / production deploy & Chưa có kết quả đo được trong hồ sơ đã rà soát & Cần bổ sung trước nghiệm thu cuối \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Các kiểm thử cần bổ sung trước nghiệm thu}
+\begin{enumerate}
+    \item Chạy backend \texttt{./gradlew check :verifyModuleBoundaries} và frontend \texttt{npm run lint} cùng \texttt{npm run build} trên revision bàn giao.
+    \item Thực hiện E2E: đăng nhập, tạo board/task, cập nhật realtime, tiếp nhận webhook, liên kết task, hiển thị CI, yêu cầu AI và kiểm tra phân quyền.
+    \item Đo P95 API và WebSocket trên môi trường được mô tả; lưu số mẫu, tải, cấu hình và kết quả.
+    \item Đánh giá CI summarizer bằng bộ log có nhãn, tiêu chí chấm và báo cáo độ chính xác; không suy ra từ vài ví dụ demo.
+    \item Lưu test reports, link CI và kết quả kiểm tra production vào checklist T-045.
+\end{enumerate}
+
+\begin{table}[H]\centering\small
+\caption{Bốn lượt CI liên tiếp ngày 28/12/2026 trên develop}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Phiên bản} & \textbf{Lượt chạy GitHub Actions} & \textbf{Kết quả} \\\midrule
+75bbb8ff & \runid{52199317320} & Thành công \\
+ca14f642 & \runid{52197602687} & Thành công \\
+e8647ae1 & \runid{52194089507} & Thành công \\
+9e3942f3 & \runid{52192251197} & Thành công \\
+\bottomrule
+\end{tabularx}\end{table}
+
+\section{Kịch bản kiểm chứng phiên bản bàn giao}
+Các ca sau là kế hoạch thử. Khi thực hiện, người kiểm tra cần ghi mã nguồn, thiết bị, dữ liệu tổng hợp, thời gian, kết quả quan sát và liên kết minh chứng cho từng mã.
+
+\begin{table}[H]\centering\small
+\caption{Ca thử tích hợp theo luồng người dùng}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mã và phạm vi} & \textbf{Thao tác} & \textbf{Kết quả cần quan sát} \\\midrule
+TC01, phiên & Đăng nhập trên Expo, đăng xuất rồi mở lại màn hình cần xác thực. & Phiên cũ không cấp quyền xem dữ liệu riêng. \\
+TC02, đồng bộ & Hai phiên cùng mở một bảng. Sửa tên thẻ ở phiên đầu. & Phiên thứ hai hiển thị đúng nội dung, lưu độ trễ theo từng lần thử. \\
+TC03, phân quyền & Thu hồi quyền của một thành viên đang xem bảng. & Yêu cầu sau đó bị từ chối, kết nối cũ không tiếp tục nhận nội dung. \\
+TC04, Git & Gửi lại cùng một sự kiện hợp lệ cho thẻ thử. & Một thay đổi nghiệp vụ, không phát sinh thông báo trùng. \\
+TC05, AI & Dùng lần chạy CI lỗi có nguyên nhân đã biết. & Tóm tắt gắn đúng lần chạy, nêu nguyên nhân có căn cứ trong log. \\
+TC06, phục hồi & Ngắt dịch vụ nhận trên môi trường thử có kiểm soát rồi khởi động lại. & Đối soát được sự kiện đã xác nhận và trạng thái sau phục hồi. \\
+TC07, bổ sung & Sửa cùng thẻ trên web khi thiết bị mất mạng rồi kết nối lại. & Ứng dụng nhận ra xung đột và bảo toàn nội dung cần xử lý. \\
+\bottomrule
+\end{tabularx}\end{table}
+
+Nếu ca thử bị chặn do cấu hình, ghi rõ điều kiện còn thiếu và giữ trạng thái chưa chạy. Nếu kết quả sai, gắn mã lỗi và phiên bản sửa trước khi thử lại. Ảnh và log lưu kèm cần loại thông tin tài khoản, khóa truy cập và dữ liệu riêng của người sử dụng.
+
+\chapter{HƯỚNG DẪN CÀI ĐẶT VÀ SỬ DỤNG}
+\section{Yêu cầu môi trường}
+Repo định nghĩa backend Java 21/Spring Boot, frontend Node.js, PostgreSQL 17 và Docker Compose. Cần cài Git và Docker với Docker Compose plugin; các secret AI và CAPTCHA nếu dùng phải được cung cấp qua biến môi trường theo cấu hình dự án, không ghi vào mã nguồn \cite{plan}, \cite{architecture}.
+
+\section{Khởi chạy bản nguyên khối để đối chiếu}
+Từ thư mục gốc repo, chạy:
+\begin{verbatim}
+docker compose up -d --build
+docker compose ps
+\end{verbatim}
+Compose khởi chạy PostgreSQL, backend, frontend, Prometheus và Grafana. Các địa chỉ local được cấu hình trong repo gồm:
+\begin{itemize}
+    \item Frontend: \url{http://localhost:3000}
+    \item Backend health: \url{http://localhost:8080/api/v1/auth/health}
+    \item PostgreSQL: \texttt{localhost:5432}, database \texttt{devflow}
+    \item Prometheus: \url{http://localhost:9090}
+    \item Grafana: \url{http://localhost:3001}
+\end{itemize}
+Nếu backend chưa healthy, kiểm tra log bằng \texttt{docker compose logs backend}; kiểm tra database bằng \texttt{docker compose logs db}. Cấu hình local trong compose chỉ phục vụ phát triển, cần thay secret và cấu hình bảo mật riêng trước khi đưa ra Internet.
+
+\section{Tắt môi trường}
+Khi kết thúc, chạy:
+\begin{verbatim}
+docker compose down
+\end{verbatim}
+Lệnh này dừng các container; dữ liệu PostgreSQL nằm trong named volume để sử dụng lại. Chỉ xóa volume khi thực sự muốn reset dữ liệu môi trường local.
+
+\section{Luồng sử dụng chính}
+Đăng ký/đăng nhập, chọn hoặc tạo workspace, mở board, tạo task và cập nhật thông tin; sau đó theo dõi hoạt động Git/CI và các chức năng AI đã được bật trong cấu hình. Tính năng phụ thuộc nhà cung cấp bên ngoài chỉ hoạt động khi credentials tương ứng được cấu hình. Hướng dẫn này mô tả môi trường local; không phải thông tin truy cập production.
+
+\section{Kiểm tra cấu hình năm dịch vụ}
+Tại phiên bản 75bbb8ff, tệp \texttt{compose.split.yml} mô tả hệ thống tách dịch vụ. Cấu hình web nằm trong \texttt{compose.split.web.yml}. Trên môi trường phát triển riêng có Docker Compose, Python 3 và JDK 21, có thể kiểm tra danh sách thành phần rồi chạy quy trình xác minh của dự án \cite{agents}.
+\begin{verbatim}
+docker compose -f compose.split.yml config --services
+bash scripts/split/check.sh
+\end{verbatim}
+Lệnh đầu đọc cấu hình. Lệnh sau thực hiện kiểm tra và diễn tập cục bộ, có thể tạo tài nguyên thử nghiệm. Cần đọc cấu hình tại đúng phiên bản và tránh dùng chung dữ liệu thật. Kết quả cục bộ không cấp quyền công bố dịch vụ. Trước khi thử Expo, ghi phiên bản ứng dụng, thiết bị, địa chỉ cổng thử nghiệm và tình trạng kết nối. Đối chiếu các ca ở Phụ lục C với đúng môi trường này.
+
+\end{document}
