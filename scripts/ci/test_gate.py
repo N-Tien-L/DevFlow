@@ -20,12 +20,12 @@ class GateTests(unittest.TestCase):
             self.assertIn(f'"{job}"', self.query)
 
     def setUp(self):
-        self.scopes = ["backend", "frontend", "spec", "tools"]
+        self.scopes = ["backend", "split", "frontend", "spec", "tools"]
         self.shards = ["backend-modules", "backend-services-a", "backend-services-b", "backend-services-c",
                        "backend-h2", "backend-pg-a", "backend-pg-b", "backend-pg-c"]
         self.stages = ["static", "rehearse", "rehearse-pgvector", "gate-a"]
         self.needs = {"changes": {"outputs": dict.fromkeys(self.scopes, "true"), "result": "success"}}
-        self.needs.update({job: {"result": "success"} for job in self.scopes[1:]})
+        self.needs.update({job: {"result": "success"} for job in self.scopes[2:]})
         self.needs.update({job: {"result": "success", "outputs": {"proof": "ok"}} for job in self.shards})
         self.needs["split"] = {"result": "success", "outputs": dict.fromkeys(self.stages, "ok")}
 
@@ -36,13 +36,26 @@ class GateTests(unittest.TestCase):
 
     def test_selected_and_unselected_jobs(self):
         self.assertGate(True)
-        self.needs["changes"]["outputs"].update(backend="false", spec="false")
+        self.needs["changes"]["outputs"].update(backend="false", split="false", spec="false")
         self.needs["spec"]["result"] = "skipped"
         for job in [*self.shards, "split"]:
             self.needs[job] = {"result": "skipped"}
         self.assertGate(True)
         self.needs[self.shards[0]]["result"] = "success"
         self.assertGate(False)
+
+    def test_shards_and_split_are_selected_separately(self):
+        self.needs["changes"]["outputs"]["split"] = "false"
+        self.assertGate(False)
+        split = self.needs["split"]
+        self.needs["split"] = {"result": "skipped"}
+        self.assertGate(True)
+        self.needs["changes"]["outputs"].update(backend="false", split="true")
+        self.needs["split"] = split
+        self.assertGate(False)
+        for job in self.shards:
+            self.needs[job] = {"result": "skipped"}
+        self.assertGate(True)
 
     def test_every_shard_requires_success_and_proof(self):
         for job in [*self.shards, "split"]:
@@ -84,7 +97,7 @@ class GateTests(unittest.TestCase):
                 self.needs["changes"]["outputs"][scope] = "true"
 
     def test_selected_non_backend_jobs_must_succeed(self):
-        for job in self.scopes[1:]:
+        for job in self.scopes[2:]:
             for result in ("failure", "cancelled", "skipped", None):
                 with self.subTest(job=job, result=result):
                     self.needs[job] = {"result": result}
