@@ -191,6 +191,18 @@ public class AttachmentDeletionWorker {
         return enqueued;
     }
 
+    /** The same for at most {@code limit} files. Returns how many files it took, so zero means that none is left. */
+    public int enqueueBatchForWorkspaceAndDeleteMetadata(UUID workspaceId, int limit) {
+        List<TaskAttachmentEntity> attachments =
+                attachmentRepository.findByWorkspaceIdOrderByIdAsc(workspaceId, PageRequest.of(0, limit));
+        if (attachments.isEmpty()) {
+            return 0;
+        }
+        enqueueAttachmentEntities(attachments);
+        attachmentRepository.deleteByIdIn(attachments.stream().map(TaskAttachmentEntity::getId).toList());
+        return attachments.size();
+    }
+
     /** Submits an immediate non-blocking cleanup pass onto the bounded platform-thread executor. */
     public void triggerDispatch() {
         boolean accepted = cleanupExecutor.submit(this::processDue);
