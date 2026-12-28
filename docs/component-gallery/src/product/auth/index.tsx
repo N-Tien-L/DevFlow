@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GitFork, KeyRound, LogIn, Mail, UserPlus } from "lucide-react";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { useIdentity, type AuthRoute } from "../identity/contract";
 import { AuthCard, Feedback, Primary, Secondary, TextAction } from "./controls";
@@ -63,13 +64,13 @@ export default function Auth({ route }: { route: AuthRoute }) {
   if (route === "oauth/github/callback") {
     return (
       <AuthCard route={route} icon={<GitFork />} title={t("Đăng nhập với GitHub", "Sign in with GitHub")}
-        description={pendingOAuth ? t("Chọn phản hồi GitHub mẫu để tiếp tục.", "Choose the simulated GitHub response to continue.") : undefined}
+        description={pendingOAuth ? t("Xác nhận quyền truy cập trên GitHub để tiếp tục.", "Approve access on GitHub to continue.") : undefined}
         footer={<TextAction onClick={() => pendingOAuth ? finishOAuth("deny") : go("login", true)}>{t("Quay lại đăng nhập", "Back to sign in")}</TextAction>}>
         {pendingOAuth ? (
           <div className="space-y-3">
             <Primary data-auth-oauth="allow" onClick={() => finishOAuth("allow")}>{t("Cho phép đăng nhập", "Authorize sign-in")}</Primary>
             <Secondary data-auth-oauth="deny" onClick={() => finishOAuth("deny")}>{t("Từ chối quyền truy cập", "Deny access")}</Secondary>
-            <TextAction data-auth-oauth="expire" onClick={() => finishOAuth("expire")}>{t("Làm hết hạn yêu cầu mẫu", "Expire demo request")}</TextAction>
+            <DemoOnly><TextAction data-auth-oauth="expire" onClick={() => finishOAuth("expire")}>{t("Làm hết hạn yêu cầu mẫu", "Expire demo request")}</TextAction></DemoOnly>
           </div>
         ) : <Feedback>{t("Yêu cầu GitHub đã hết hạn hoặc đã được sử dụng. Hãy bắt đầu lại.", "This GitHub request has expired or was already used. Start again.")}</Feedback>}
       </AuthCard>

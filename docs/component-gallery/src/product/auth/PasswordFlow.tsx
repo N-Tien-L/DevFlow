@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Clock3, KeyRound, MailCheck, MailOpen } from "lucide-react";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { useIdentity } from "../identity/contract";
 import { AuthCard, DemoOptions, Feedback, Field, PasswordChecklist, Primary, Secondary, TextAction, passwordRules, useCooldown } from "./controls";
@@ -19,10 +20,10 @@ export function MailSent({ purpose, onOpen }: { purpose: MailPurpose; onOpen: ()
         ? t("Nếu địa chỉ email đủ điều kiện, bạn sẽ nhận được hướng dẫn xác minh hoặc đăng nhập.", "If the email address is eligible, you’ll receive instructions to verify it or sign in.")
         : t("Nếu địa chỉ email khớp với một tài khoản, bạn sẽ nhận được liên kết đặt lại mật khẩu.", "If the email address matches an account, you’ll receive a link to reset your password.")}
       footer={<TextAction onClick={() => go("login")}>{t("Quay lại đăng nhập", "Back to sign in")}</TextAction>}>
-      <p className="text-sm text-muted-foreground">{t("Mở liên kết mẫu bên dưới để tiếp tục trong bản mô phỏng.", "Open the demo link below to continue the simulation.")}</p>
-      <Secondary data-auth-open-link onClick={onOpen}>
+      <DemoOnly><p className="text-sm text-muted-foreground">{t("Mở liên kết mẫu bên dưới để tiếp tục trong bản mô phỏng.", "Open the demo link below to continue the simulation.")}</p></DemoOnly>
+      <DemoOnly><Secondary data-auth-open-link onClick={onOpen}>
         {verification ? t("Mở liên kết xác minh mẫu", "Open demo verification link") : t("Mở liên kết đặt lại mẫu", "Open demo reset link")}
-      </Secondary>
+      </Secondary></DemoOnly>
     </AuthCard>
   );
 }
@@ -85,7 +86,7 @@ export default function PasswordFlow({ purpose, link, onLink, onComplete }: {
       <AuthCard route={route} icon={<MailCheck />} title={t("Đã xác minh email", "Email verified")}>
         <Feedback tone="success">{t("Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay.", "Your account is ready. You can sign in now.")}</Feedback>
         <Primary onClick={() => go("login", true)}>{t("Đến trang đăng nhập", "Go to sign in")}</Primary>
-        <TextAction data-auth-reopen-link onClick={() => showLink("used")}>{t("Mở lại liên kết mẫu", "Reopen demo link")}</TextAction>
+        <DemoOnly><TextAction data-auth-reopen-link onClick={() => showLink("used")}>{t("Mở lại liên kết mẫu", "Reopen demo link")}</TextAction></DemoOnly>
       </AuthCard>
     );
   }
@@ -142,7 +143,7 @@ export default function PasswordFlow({ purpose, link, onLink, onComplete }: {
           ["rate-limit", "Giới hạn yêu cầu (429)", "Too many requests (429)"],
           ["unavailable", "Tạm thời gián đoạn (503)", "Temporarily unavailable (503)"],
         ]}>
-          <TextAction data-auth-expire-link onClick={() => showLink("expired")}>{t("Làm hết hạn liên kết mẫu", "Expire demo link")}</TextAction>
+          <DemoOnly><TextAction data-auth-expire-link onClick={() => showLink("expired")}>{t("Làm hết hạn liên kết mẫu", "Expire demo link")}</TextAction></DemoOnly>
         </DemoOptions>
       )}
     </AuthCard>

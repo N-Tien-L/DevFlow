@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, GitFork } from "lucide-react";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { DemoChallenge, DemoOptions, EmailField, Feedback, Field, PasswordChecklist, Primary, Secondary, TextAction, passwordRules, useCooldown, type DemoOption } from "./controls";
 
@@ -136,12 +137,12 @@ export default function EmailForm({ mode, onSuccess, onGitHub, onForgot, onVerif
         </Primary>
       </form>
       {isLogin && (
-        <TextAction data-auth-demo-fill onClick={() => {
+        <DemoOnly><TextAction data-auth-demo-fill onClick={() => {
           setEmail("alex@example.test");
           setPassword("DemoFlow123");
           setIssue(null);
           setValidated(false);
-        }}>{t("Điền thông tin đăng nhập mẫu", "Use demo credentials")}</TextAction>
+        }}>{t("Điền thông tin đăng nhập mẫu", "Use demo credentials")}</TextAction></DemoOnly>
       )}
       <DemoOptions
         options={isLogin ? [...shared, ...login] : isRegister ? [...shared, ["duplicate", "Email đã đăng ký", "Email already registered"]] : shared}

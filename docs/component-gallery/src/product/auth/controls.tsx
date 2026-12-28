@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { AlertCircle, Check, CheckCircle2, ChevronDown, Circle, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useGallery } from "@/gallery";
+import { demoControls } from "@/product/demo-mode";
 import type { AuthRoute } from "../identity/contract";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -203,7 +204,7 @@ export function DemoChallenge({ checked, onChange, invalid }: {
       />
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{t("Tôi là con người", "I am human")}</span>
-        <small id={description} className="block text-xs text-muted-foreground">{t("Turnstile mô phỏng", "Simulated Turnstile")}</small>
+        <small id={description} className="block text-xs text-muted-foreground">{demoControls ? t("Turnstile mô phỏng", "Simulated Turnstile") : t("Xác minh chống bot", "Bot check")}</small>
       </span>
       <ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
     </label>
@@ -219,6 +220,7 @@ export function DemoOptions<T extends string>({ options, value, onChange, childr
   children?: ReactNode;
 }) {
   const { t } = useGallery();
+  if (!demoControls) return null;
   return (
     <details className="group rounded-lg border border-border bg-muted/40 px-3">
       <summary className={`flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-sm text-xs font-semibold text-muted-foreground marker:content-none [&::-webkit-details-marker]:hidden ${focus}`}>

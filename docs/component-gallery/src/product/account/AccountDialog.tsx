@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { CopyAction } from "@/sections/CopyAction";
 
@@ -74,24 +75,24 @@ export function AccountDialog({ operation, hasPassword, owner, lastMethod, resto
     "delete-account": t("Xóa tài khoản", "Delete account"),
   };
   const descriptions = {
-    "link-github": t("Thêm tài khoản GitHub mẫu làm phương thức đăng nhập.", "Add the sample GitHub account as a sign-in method."),
+    "link-github": t("Thêm tài khoản GitHub làm phương thức đăng nhập.", "Add your GitHub account as a sign-in method."),
     "unlink-github": blocked
       ? t("Giữ ít nhất một phương thức đăng nhập. GitHub là phương thức duy nhất của tài khoản này.", "Keep at least one sign-in method. GitHub is this account’s only sign-in method.")
-      : t("Phương thức đăng nhập GitHub sẽ bị gỡ khỏi tài khoản mẫu.", "GitHub sign-in will be removed from the sample account."),
-    "enable-mfa": t("Xác minh danh tính rồi nhập mã từ ứng dụng xác thực mẫu.", "Verify your identity and enter the sample authenticator code."),
+      : t("Phương thức đăng nhập GitHub sẽ bị gỡ khỏi tài khoản.", "GitHub sign-in will be removed from your account."),
+    "enable-mfa": t("Xác minh danh tính rồi nhập mã từ ứng dụng xác thực.", "Verify your identity and enter the code from your authenticator app."),
     "replace-codes": t("Mã mới sẽ thay toàn bộ mã hiện tại. Mỗi bộ chỉ hiển thị một lần.", "A new set replaces all existing codes. Each set is shown once."),
     "revoke-session": "name" in operation ? t(
       `Kết thúc phiên ${operation.name}?`, `End the ${operation.name} session?`,
     ) : "",
-    "create-token": t("Đặt tên và thời hạn cho mã giả dùng trong ví dụ cấu hình MCP.", "Name the sample token and choose an expiration for the MCP configuration example."),
+    "create-token": t("Đặt tên và thời hạn cho mã dùng để kết nối MCP.", "Name the token you will use for MCP and choose when it expires."),
     "revoke-token": "name" in operation ? t(
       `Thu hồi mã “${operation.name}” và xóa mã khỏi danh sách?`, `Revoke “${operation.name}” and remove it from the list?`,
     ) : "",
-    "delete-account": t("Xóa hồ sơ mẫu và kết thúc phiên hiện tại. Hành động này cần xác minh danh tính.", "Delete the sample profile and end this session. This action requires identity verification."),
+    "delete-account": t("Xóa hồ sơ và kết thúc phiên hiện tại. Hành động này cần xác minh danh tính.", "Delete your profile and end this session. This action requires identity verification."),
   };
   const destructive = type === "delete-account" || type === "revoke-token" || type === "revoke-session" || type === "unlink-github";
   const label = stage === "reauth"
-    ? hasPassword ? t("Xác minh mật khẩu", "Verify password") : t("Xác minh với GitHub mẫu", "Verify with sample GitHub")
+    ? hasPassword ? t("Xác minh mật khẩu", "Verify password") : t("Xác minh với GitHub", "Verify with GitHub")
     : stage === "verify" && type === "enable-mfa" ? t("Xác nhận thiết lập", "Confirm setup")
     : titles[type];
 
@@ -108,7 +109,7 @@ export function AccountDialog({ operation, hasPassword, owner, lastMethod, resto
     setInvalid(false);
     if (stage === "reauth") {
       if (hasPassword && value !== samplePassword) {
-        reject(t("Mật khẩu mẫu không đúng. Dùng mật khẩu mẫu bên dưới.", "Incorrect sample password. Use the sample password below."));
+        reject(t("Mật khẩu không đúng.", "Incorrect password."));
         return;
       }
       setValue("");
@@ -134,12 +135,12 @@ export function AccountDialog({ operation, hasPassword, owner, lastMethod, resto
   }
 
   const description = receipt?.type === "codes"
-    ? t("Lưu bộ mã mẫu trước khi đóng. Bạn chỉ có thể tạo bộ mới sau đó.", "Save this sample set before closing. After closing, you can only generate a new set.")
+    ? t("Lưu bộ mã trước khi đóng. Bạn chỉ có thể tạo bộ mới sau đó.", "Save these codes before closing. After closing, you can only generate a new set.")
     : receipt?.type === "token"
-      ? t("Sao chép thông tin mẫu trước khi đóng. Mã chỉ hiển thị ở bước này.", "Copy the sample details before closing. The token is visible only at this step.")
+      ? t("Sao chép mã trước khi đóng. Mã chỉ hiển thị ở bước này.", "Copy the token before closing. The token is visible only at this step.")
       : descriptions[type];
-  const title = receipt?.type === "codes" ? t("Mã khôi phục mẫu", "Sample recovery codes")
-    : receipt?.type === "token" ? t("Đã tạo mã truy cập mẫu", "Sample access token created") : titles[type];
+  const title = receipt?.type === "codes" ? t("Mã khôi phục", "Recovery codes")
+    : receipt?.type === "token" ? t("Đã tạo mã truy cập", "Access token created") : titles[type];
 
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
@@ -166,29 +167,29 @@ export function AccountDialog({ operation, hasPassword, owner, lastMethod, resto
               <p className="flex min-w-0 items-center gap-2 text-sm font-medium"><CheckCircle2 className="size-4 shrink-0" /><span className="break-all">{receipt.name}</span></p>
               <code className="break-all rounded-lg border bg-muted/50 p-3 font-mono text-xs">{mockToken}</code>
               <pre className="min-w-0 max-w-full overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs" tabIndex={0}
-                aria-label={t("Cấu hình MCP mẫu", "Sample MCP configuration")}><code>{mockSnippet}</code></pre>
+                aria-label={t("Cấu hình MCP", "MCP configuration")}><code>{mockSnippet}</code></pre>
               <div className="flex flex-wrap gap-2">
-                <CopyAction label={t("Sao chép mã mẫu", "Copy sample token")} value={mockToken} />
+                <CopyAction label={t("Sao chép mã", "Copy token")} value={mockToken} />
                 <CopyAction label={t("Sao chép cấu hình MCP", "Copy MCP snippet")} value={mockSnippet} />
               </div>
             </div>}
         <DialogFooter><Button type="button" className="min-h-11" ref={cancel} onClick={close}>{t("Xong", "Done")}</Button></DialogFooter>
       </> : <form className="grid min-w-0 gap-4" onSubmit={submit} noValidate>
         {stage === "reauth" && hasPassword && <div className="grid gap-2">
-          <Label htmlFor="account-password">{t("Mật khẩu mẫu", "Sample password")}</Label>
+          <Label htmlFor="account-password">{t("Mật khẩu hiện tại", "Current password")}</Label>
           <Input id="account-password" data-account-field="password" ref={field} type="password" autoComplete="off" className="min-h-11"
             value={value} aria-invalid={invalid || undefined} aria-describedby={invalid ? "account-error account-password-hint" : "account-password-hint"}
             onChange={event => { setValue(event.target.value); setInvalid(false); setError(""); }} />
-          <p id="account-password-hint" className="text-xs text-muted-foreground">{t("Dùng mật khẩu mẫu", "Use the sample password")} <code className="font-medium text-foreground">{samplePassword}</code></p>
+          <DemoOnly><p id="account-password-hint" className="text-xs text-muted-foreground">{t("Dùng mật khẩu mẫu", "Use the sample password")} <code className="font-medium text-foreground">{samplePassword}</code></p></DemoOnly>
         </div>}
         {stage === "reauth" && !hasPassword && <p className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
           <GitFork className="size-4" /> alex-demo · GitHub
         </p>}
         {stage === "verify" && <div className="grid gap-2">
-          <div id="account-code-hint" className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+          <DemoOnly><div id="account-code-hint" className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
             <ScanLine aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
             <span>{t("Mã xác thực mẫu", "Sample authenticator code")} <code className="font-mono font-semibold">123456</code></span>
-          </div>
+          </div></DemoOnly>
           <Label htmlFor="account-code">{t("Mã xác thực", "Authenticator code")}</Label>
           <Input id="account-code" data-account-field="otp" ref={field} inputMode="numeric" autoComplete="off" maxLength={6}
             className="min-h-11 font-mono tracking-widest" value={value} aria-invalid={invalid || undefined}

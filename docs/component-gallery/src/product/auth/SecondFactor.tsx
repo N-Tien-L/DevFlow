@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, ShieldCheck } from "lucide-react";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { useIdentity } from "../identity/contract";
 import { AuthCard, Feedback, Field, Primary, TextAction } from "./controls";
@@ -70,7 +71,7 @@ export default function SecondFactor({ deadline, onRestart, onComplete }: {
               autoComplete={recovery ? "off" : "one-time-code"}
               autoCapitalize={recovery ? "characters" : "none"}
               spellCheck={false}
-              maxLength={recovery ? 64 : 6}
+              maxLength={recovery ? 32 : 6}
               required value={code}
               onChange={(value) => { setCode(value); setProblem(null); }}
               error={problem === "invalid-format"
@@ -86,7 +87,7 @@ export default function SecondFactor({ deadline, onRestart, onComplete }: {
           <TextAction data-auth-factor-switch onClick={() => { setRecovery(!recovery); setCode(""); setProblem(null); }}>
             {recovery ? t("Dùng mã từ ứng dụng xác thực", "Use authenticator code") : t("Dùng mã khôi phục", "Use a recovery code")}
           </TextAction>
-          <details className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+          <DemoOnly><details className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
             <summary className="cursor-pointer font-semibold">{t("Mã mô phỏng", "Demo codes")}</summary>
             <div className="mt-2 space-y-2">
               <p>{t("Mã xác thực mẫu", "Demo authenticator code")} <code className="font-semibold text-foreground">123456</code></p>
@@ -95,7 +96,7 @@ export default function SecondFactor({ deadline, onRestart, onComplete }: {
                 : <p>{t("Dùng một mã chưa sử dụng trong bộ mã bạn đã lưu.", "Use an unused code from your saved recovery codes.")}</p>}
               <TextAction data-auth-expire-factor onClick={() => { setCode(""); setExpired(true); }}>{t("Làm hết hạn yêu cầu mẫu", "Expire demo challenge")}</TextAction>
             </div>
-          </details>
+          </details></DemoOnly>
         </>
       )}
     </AuthCard>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, AlertTriangle, ChevronDown, FlaskConical, type LucideIcon } from "lucide-react";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "../../gallery";
 
 export const card = "rounded-2xl border border-border bg-card text-card-foreground shadow-[0_1px_2px_rgba(35,30,25,0.05)]";
@@ -141,7 +142,7 @@ export function Scenarios<T extends string>({ id, value, onChange, options }: {
 }) {
   const { t } = useGallery();
   return (
-    <details className="group mt-2 rounded-xl border border-dashed border-border/80 bg-background/60 text-xs transition-colors open:border-border open:bg-card">
+    <DemoOnly><details className="group mt-2 rounded-xl border border-dashed border-border/80 bg-background/60 text-xs transition-colors open:border-border open:bg-card">
       <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-xl px-3.5 font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <FlaskConical className="size-3.5 shrink-0" aria-hidden />
         <span>{t("Tình huống mô phỏng", "Demo scenarios")}</span>
@@ -157,6 +158,6 @@ export function Scenarios<T extends string>({ id, value, onChange, options }: {
           {options.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
         </select>
       </div>
-    </details>
+    </details></DemoOnly>
   );
 }

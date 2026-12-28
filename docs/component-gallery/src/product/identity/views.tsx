@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Building2, CircleUserRound, Languages, LogOut, Moon, RotateCcw, Sun } from "lucide-react";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { useGalleryTheme } from "@/theme";
 import { Button } from "@/components/ui/button";
@@ -92,12 +93,12 @@ export function IdentityPage({ route, changeLang, workspace, board }: {
         </Suspense>
       </div>
     </main>
-    <footer className="mt-auto flex flex-wrap items-center justify-center gap-x-2 px-3 pb-5 text-xs text-muted-foreground">
+    <DemoOnly><footer className="mt-auto flex flex-wrap items-center justify-center gap-x-2 px-3 pb-5 text-xs text-muted-foreground">
       <span>{t("Phiên mẫu · Dữ liệu giả lập", "Demo session · Sample data")}</span>
       <Button data-identity-reset variant="ghost" className="h-10 text-xs" onClick={reset}>
         <RotateCcw/>{t("Đặt lại demo", "Reset demo")}
       </Button>
-    </footer>
+    </footer></DemoOnly>
     <Toaster theme={theme} position="bottom-center" duration={2400} visibleToasts={1} closeButton/>
   </div>;
 }

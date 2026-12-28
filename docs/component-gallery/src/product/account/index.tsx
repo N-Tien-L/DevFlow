@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, Bell, Check, CircleUserRound, GitFork, KeyRound, Laptop, Mail, Monitor, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { useAccountValue, useIdentity } from "../identity/contract";
 import { AccountDialog, type Operation } from "./AccountDialog";
@@ -45,10 +46,10 @@ function Row({ icon, label, detail, action, children }: {
   icon: ReactNode; label: ReactNode; detail: ReactNode; action?: ReactNode; children?: ReactNode;
 }) {
   return <div className="flex flex-wrap items-center justify-between gap-2 py-3 sm:flex-nowrap sm:gap-3">
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground">{icon}</div>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium"><span className="break-all">{label}</span>{children}</div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium"><span className="min-w-0 wrap-anywhere">{label}</span>{children}</div>
         <div className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">{detail}</div>
       </div>
     </div>
@@ -98,7 +99,7 @@ export default function Account() {
     if (!operation) return { type: "done" } as const;
     if (requestFailure) {
       setRequestFailure(false);
-      return { type: "error", message: t("Yêu cầu mẫu tạm thời thất bại. Hãy thử lại.", "The sample request failed. Try again.") } as const;
+      return { type: "error", message: t("Yêu cầu chưa thực hiện được. Hãy thử lại.", "The request failed. Try again.") } as const;
     }
     switch (operation.type) {
       case "link-github":
@@ -135,7 +136,7 @@ export default function Account() {
         const id = serial + 1;
         setSerial(id);
         setTokens(previous => [...previous, { id, name: input.name, expiry: input.expiry }]);
-        setStatus({ section: "tokens", text: t("Đã tạo mã truy cập mẫu.", "Sample access token created.") });
+        setStatus({ section: "tokens", text: t("Đã tạo mã truy cập.", "Access token created.") });
         return { type: "token", name: input.name } as const;
       }
       case "revoke-token":
@@ -181,7 +182,7 @@ export default function Account() {
             className="min-h-11 min-w-0 justify-start px-2 text-left whitespace-normal sm:px-3"
             onClick={() => document.getElementById(`account-${id}`)?.focus()}><Icon />{label}</Button>)}
         </nav>
-        <details data-account-scenarios className="mt-3 rounded-2xl border border-dashed bg-card p-3 text-xs">
+        <DemoOnly><details data-account-scenarios className="mt-3 rounded-2xl border border-dashed bg-card p-3 text-xs">
           <summary className="min-h-8 cursor-pointer py-2 text-sm font-medium focus-visible:outline-ring">{t("Tình huống demo", "Demo scenarios")}</summary>
           <div className="grid gap-3 pt-2 text-muted-foreground">
             <p>{t("Chỉ dùng dữ liệu mẫu. Thay đổi tồn tại trong phiên demo.", "Use sample data only. Changes last for the demo session.")}</p>
@@ -193,7 +194,7 @@ export default function Account() {
             <label className="flex min-h-8 items-center gap-2"><input type="checkbox" data-account-scenario="request-error" className="size-4 accent-primary"
               checked={requestFailure} onChange={event => setRequestFailure(event.target.checked)}/>{t("Lỗi ở yêu cầu kế tiếp", "Fail the next request")}</label>
           </div>
-        </details>
+        </details></DemoOnly>
       </aside>
 
       <div className="grid min-w-0 gap-4">
@@ -211,7 +212,7 @@ export default function Account() {
           description={t("Quản lý các cách bạn đăng nhập vào DevFlow.", "Manage how you sign in to DevFlow.")} icon={<GitFork className="size-4" />}>
           <div className="divide-y border-t border-b">
             <Row icon={<Mail className="size-4" />} label={t("Email và mật khẩu", "Email and password")}
-              detail={methods.hasPassword ? email : t("Tài khoản mẫu này dùng GitHub.", "This sample account uses GitHub.")}>
+              detail={methods.hasPassword ? email : t("Tài khoản này dùng GitHub.", "This account uses GitHub.")}>
               <Badge variant="secondary">{methods.hasPassword ? t("Đã thiết lập", "Set up") : t("Chưa thiết lập", "Unavailable")}</Badge>
             </Row>
             <Row icon={<GitFork className="size-4" />} label="GitHub"
@@ -229,7 +230,7 @@ export default function Account() {
           description={t("Bảo vệ đăng nhập bằng mã từ ứng dụng xác thực.", "Protect your sign-in with a code from an authenticator app.")} icon={<ShieldCheck className="size-4" />}>
           <div className="border-y">
             <Row icon={<ShieldCheck className="size-4" />} label={t("Ứng dụng xác thực", "Authenticator app")}
-              detail={mfa ? t("Thay mã nếu bạn làm mất bộ hiện tại.", "Replace your recovery codes if you lose them.") : t("Dùng mã xác thực mẫu để hoàn tất thiết lập.", "Use a sample authenticator code to finish setup.")}
+              detail={mfa ? t("Thay mã nếu bạn làm mất bộ hiện tại.", "Replace your recovery codes if you lose them.") : t("Dùng ứng dụng xác thực để hoàn tất thiết lập.", "Use an authenticator app to finish setup.")}
               action={mfa
                 ? <Button variant="outline" className="min-h-11" data-account-action="replace-codes" onClick={event => open(event, { type: "replace-codes" })}>{t("Thay mã khôi phục", "Replace recovery codes")}</Button>
                 : <Button className="min-h-11" data-account-action="enable-mfa" onClick={event => open(event, { type: "enable-mfa" })}>{t("Bật xác thực hai bước", "Enable two-factor authentication")}</Button>}>
@@ -257,12 +258,12 @@ export default function Account() {
               if (requestFailure) { setRequestFailure(false); setLoadError(true); }
               else { setLoadError(false); setOlderLoaded(true); }
             }}><ArrowDown />{loadError ? t("Thử lại", "Retry") : t("Tải thêm phiên", "Load more sessions")}</Button>}
-          {loadError && <p role="alert" className="mt-2 text-sm text-destructive">{t("Không tải được phiên mẫu.", "Couldn’t load sample sessions.")}</p>}
+          {loadError && <p role="alert" className="mt-2 text-sm text-destructive">{t("Không tải được danh sách phiên.", "Couldn’t load your sessions.")}</p>}
           {feedback("sessions")}
         </Panel>
 
         <Panel id="tokens" title={t("Mã truy cập cá nhân", "Personal access tokens")}
-          description={t("Tạo và thu hồi mã mẫu dùng cho cấu hình MCP.", "Create and revoke sample tokens for MCP configuration.")} icon={<KeyRound className="size-4" />}>
+          description={t("Tạo và thu hồi mã dùng cho cấu hình MCP.", "Create and revoke tokens for MCP configuration.")} icon={<KeyRound className="size-4" />}>
           {tokens.length ? <ul className="divide-y border-y">
             {tokens.map(token => <li key={token.id} data-account-token={token.id}>
               <Row icon={<KeyRound className="size-4" />} label={token.name}
@@ -290,7 +291,7 @@ export default function Account() {
         </Panel>
 
         <Panel id="delete" title={t("Xóa tài khoản", "Delete account")} danger
-          description={t("Xóa hồ sơ mẫu và kết thúc phiên hiện tại.", "Remove your sample profile and end the current session.")} icon={<Trash2 className="size-4" />}>
+          description={t("Xóa hồ sơ và kết thúc phiên hiện tại.", "Remove your profile and end the current session.")} icon={<Trash2 className="size-4" />}>
           <Button variant="destructive" className="min-h-11" data-account-action="delete-account" onClick={event => open(event, { type: "delete-account" })}>
             {t("Xóa tài khoản", "Delete account")}
           </Button>
