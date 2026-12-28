@@ -609,10 +609,15 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
   0.20 to 0.49 s as CSV and 0.22 to 0.66 s as JSON. A Board that does not answer gives 503 after
   1.5 s for the list and 2.0 s for the export.
 - **Memory.** Auth holds the Board rows before it takes a database connection, so the pool does not
-  limit them. Four exports and four list pages beyond the first nine may run at once. A further
-  page waits 0.5 s and then answers 503 `AUDIT_LOG_BUSY`. The monolith needs no such limit.
-  With twelve deep pages at once Auth peaked at 445 of its 512 MiB, without an OOM event.
-
+  limit them. Exports and list pages beyond the first nine share four slots for reads that need
+  Board rows, at most two per user. A further read waits 0.5 s and then answers 503, a page with
+  `AUDIT_LOG_BUSY`. The monolith needs no such limit.
+  Measured on 29 December 2026 on the demo stack with four users who export and open page 199 of
+  9,900 rows on each side for a minute, plus ordinary reads: Auth peaked at 482 of its 512 MiB,
+  without an OOM event. 474 MiB of that is memory of the JVM and 1 MiB page cache. The heap had
+  committed 180 of its 247 MiB, the rest needs about 290 MiB. So a full heap would not fit. Before the
+  slots were shared the peak was the same (480 MiB), because a healthy Board answers before many reads
+  overlap. The slots limit what a slow Board can pile up, not the size of the heap.
 #### W6.5 Workspace deletion
 
 The monolith erases a workspace in one transaction over all modules. The split uses a saga that

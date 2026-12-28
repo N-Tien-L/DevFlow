@@ -50,8 +50,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written.
 - Deleting a board with 2,000 cards and files takes about 0.9 s. A much larger board can pass the 2 s budget and
   answer 503, with nothing deleted.
-- At most four pages of the audit log beyond the ninth are read at once in the whole Auth service. Another one can
-  answer 503; try again.
+- At most four reads of the audit log run at once in the whole Auth service, and two per user, counting exports and
+  pages beyond the ninth that show Board events. Another one can answer 503; try again.
 - While GitCI removes the links of a large deleted board, the webhooks of that workspace wait for it, at most 2 s. With
   about a million stored commits this can take longer. Those webhooks then answer 503; use "Redeliver".
 - A Git event does not move a card into a column that already has 1,000 cards. The monolith tries again for a while; the

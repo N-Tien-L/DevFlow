@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.auth.internal.exception.AuditExportBusyException;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.repository.WorkspaceSecurityAuditEventRepository;
 import io.devflow.auth.internal.security.RateLimiterService;
@@ -105,6 +106,35 @@ class WorkspaceAuditReadLimitTest {
         }
     }
 
+    /** Both hold up to 10,000 rows of Board, and Auth has room for few of them. */
+    @Test
+    void exportsAndDeepPagesShareTheSlots() throws Exception {
+        var started = new CountDownLatch(WorkspaceAuditService.MAX_REMOTE_DEEP_READS);
+        var service = service(new BlockingSource(true, started));
+        try (var threads = Executors.newCachedThreadPool()) {
+            var reads = new ArrayList<CompletableFuture<?>>();
+            try {
+                for (int i = 0; i < WorkspaceAuditService.MAX_REMOTE_DEEP_READS; i++) {
+                    boolean page = i % 2 == 0;
+                    reads.add(CompletableFuture.supplyAsync(() -> page ? list(service, LAST_PAGE)
+                            : export(service, UUID.randomUUID(), "BOARD"), threads));
+                }
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> export(service, UUID.randomUUID(), "BOARD"))
+                        .isInstanceOfSatisfying(AuditExportBusyException.class,
+                                busy -> assertThat(busy.getStatus().value()).isEqualTo(503));
+                assertThatThrownBy(() -> list(service, LAST_PAGE)).isInstanceOf(AuthProblemException.class);
+                export(service, UUID.randomUUID(), "AUTH");
+            } finally {
+                release.countDown();
+            }
+            for (var read : reads) read.get(5, TimeUnit.SECONDS);
+        }
+        // Success and refusal both gave the slots back, also those of the exports.
+        UUID user = UUID.randomUUID();
+        for (int i = 0; i <= WorkspaceAuditService.MAX_REMOTE_DEEP_READS; i++) export(service, user, "BOARD");
+    }
+
     @Test
     void aFailedReadGivesItsSlotBack() {
         var service = service(new BoardAuditSource() {
@@ -147,6 +177,12 @@ class WorkspaceAuditReadLimitTest {
 
     private static Object list(WorkspaceAuditService service, UUID user, String source, String page) {
         return service.list(user, UUID.randomUUID().toString(), source, null, null, null, null, null, page);
+    }
+
+    private static Object export(WorkspaceAuditService service, UUID user, String source) {
+        var buffer = service.export(user, UUID.randomUUID().toString(), "csv", source, null, null, null, null, null, null);
+        buffer.close();
+        return buffer;
     }
 
     private static WorkspaceAuditService service(BoardAuditSource source) {

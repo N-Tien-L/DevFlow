@@ -83,8 +83,8 @@ public class WorkspaceAuditService {
             "TASK_COMMENT_EDITED", "TASK_COMMENT_DELETED");
 
     /**
-     * Deep list pages that may hold remote Board rows at once, up to {@link #MAX_EXPORT_ROWS} each. No database
-     * connection is taken before such a read, so the pool does not limit the memory for them.
+     * Deep list pages and exports that may read remote Board rows at once, up to {@link #MAX_EXPORT_ROWS} each. No
+     * database connection is taken before such a read, so the pool does not limit the memory for them.
      */
     static final int MAX_REMOTE_DEEP_READS = 4;
     /** Two and not one, because a page that somebody already left can still be read for a moment. */
@@ -153,7 +153,7 @@ public class WorkspaceAuditService {
         }
     }
 
-    /** The slots for deep pages. One user never holds all of them. */
+    /** The slots for deep pages and exports. One user never holds all of them. */
     private static final class DeepReads {
         private final ReentrantLock lock = new ReentrantLock();
         private final Condition released = lock.newCondition();
@@ -243,7 +243,7 @@ public class WorkspaceAuditService {
                 throw new AuditExportBusyException(HttpStatus.SERVICE_UNAVAILABLE,
                         "Audit export capacity is temporarily full. Please retry shortly.", 5L);
             }
-            PreparedExport prepared = prepareExport(filter, format);
+            PreparedExport prepared = prepareExportInSlot(actorId, filter, format);
             recheckLiveAccess(actorId, workspaceId);
             final boolean releaseGlobal = globalHeld;
             AtomicBoolean released = new AtomicBoolean(false);
@@ -261,6 +261,22 @@ public class WorkspaceAuditService {
             }
             activeExports.remove(actorId);
             throw ex;
+        }
+    }
+
+    /** The finished file is much smaller than its rows, so the slot is free again before it is sent. */
+    private PreparedExport prepareExportInSlot(UUID actorId, AuditFilter filter, String format) {
+        if (!boardAuditSource.remote() || !needsBoard(filter)) {
+            return prepareExport(filter, format);
+        }
+        if (!remoteDeepReads.acquire(actorId)) {
+            throw new AuditExportBusyException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Audit export capacity is temporarily full. Please retry shortly.", 5L);
+        }
+        try {
+            return prepareExport(filter, format);
+        } finally {
+            remoteDeepReads.release(actorId);
         }
     }
 
