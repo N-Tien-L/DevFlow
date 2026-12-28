@@ -903,6 +903,156 @@ class GitHubLogsPolicyTests(unittest.TestCase):
             {self.SETTING: self.TOKENS}))
 
 
+def rendered_with(*overlays, **env):
+    files = ('compose.split.yml', 'compose.split.web.yml', *overlays)
+    run = subprocess.run(
+        ['docker', 'compose', *(part for file in files for part in ('-f', file)), '--profile', 'provision',
+         'config', '--format', 'json'], cwd=ROOT, text=True, capture_output=True, check=True,
+        env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **env})
+    return json.loads(run.stdout)
+
+
+class OverlayPolicyTests(unittest.TestCase):
+    """What the operator settings of the AI provider, the SMTP server and the GitHub App may change."""
+    SMTP = {'DEVFLOW_MAIL_HOST': 'smtp.example.com', 'DEVFLOW_MAIL_USERNAME': 'user123@smtp.example.com',
+            'DEVFLOW_MAIL_FROM': 'DevFlow <no-reply@example.com>'}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.smtp = rendered_with('compose.split.smtp.yml', **cls.SMTP)
+        cls.app = rendered_with('compose.split.github-app.yml')
+
+    def accept(self, config):
+        run = verify(config, '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def reject(self, base, expected, change):
+        config = copy.deepcopy(base)
+        change(config['services'], config)
+        run = verify(config, '--web')
+        self.assertNotEqual(run.returncode, 0, expected)
+        self.assertIn(expected, run.stderr)
+        return run
+
+    def test_ai_settings_reach_ai_under_the_names_of_the_monolith(self):
+        values = {'OPENAI_BASE_URL': 'http://172.17.0.1:20128', 'OPENAI_MODEL': 'cx/model-1', 'GEMINI_MODEL': 'gemini-x',
+                  'AI_CHAT_MODEL': 'a', 'AI_QA_MODEL': 'b', 'AI_BREAKDOWN_MODEL': 'c', 'AI_CI_SUMMARY_MODEL': 'd',
+                  'DEVFLOW_AI_SUGGESTEDFIX_MODEL': 'e', 'DEVFLOW_AI_AICHECKLIST_MODEL': 'f',
+                  'DEVFLOW_AI_TASKSUMMARY_MODEL': 'g', 'DEVFLOW_AI_BOARDDRAFT_MODEL': 'h',
+                  'AI_STRUCTURED_OUTPUT_ENABLED': 'false'}
+        config = rendered_with(**values)
+        self.assertEqual(values, {key: config['services']['ai']['environment'][key] for key in values})
+        self.accept(config)
+        properties = (ROOT / 'backend/service-ai/src/main/resources/application.properties').read_text()
+        for name in values:
+            if not name.startswith('DEVFLOW_AI_'):  # Spring reads those without a placeholder.
+                self.assertIn('=${' + name + ':', properties)
+        for name in ('auth', 'gateway', 'board'):
+            for key in ('OPENAI_BASE_URL', 'AI_QA_MODEL', 'AI_STRUCTURED_OUTPUT_ENABLED'):
+                self.reject(config, f'Unreviewed setting: {name} {key}',
+                            lambda services, _: services[name]['environment'].update({key: values[key]}))
+
+    def test_the_provider_key_travels_encrypted_or_stays_on_a_private_network(self):
+        config = rendered_with()
+
+        def url(value):
+            changed = copy.deepcopy(config)
+            changed['services']['ai']['environment']['OPENAI_BASE_URL'] = value
+            return changed
+        for value in ('https://api.openai.com', 'https://openrouter.ai/api', 'https://ai.example.com:8443',
+                      'http://10.1.2.3:8000', 'http://192.168.1.5:11434'):
+            with self.subTest(accepted=value):
+                self.accept(url(value))
+        for value in ('http://api.example.com', 'http://8.8.8.8:80', 'http://169.254.169.254:80', 'http://172.32.0.1:80',
+                      'http://999.1.1.1:80', 'http://10.1.2.3:99999', 'https://user:synthetic@ai.example.com',
+                      'https://ai.example.com/v1?key=synthetic', 'file:///etc/passwd', ''):
+            with self.subTest(refused=value):
+                run = verify(url(value), '--web')
+                self.assertIn('Unreviewed setting: ai OPENAI_BASE_URL', run.stderr)
+
+    def test_a_key_pasted_as_a_model_is_refused_and_not_repeated(self):
+        config = rendered_with()
+        key = 'sk-' + 'canary0' * 7
+        for name in ('OPENAI_MODEL', 'DEVFLOW_AI_BOARDDRAFT_MODEL'):
+            run = self.reject(config, f'Unreviewed setting: ai {name}',
+                              lambda services, _: services['ai']['environment'].update({name: key}))
+            self.assertNotIn(key, run.stderr)
+
+    def test_smtp_overlay_serves_auth_and_notification_only_on_the_web_stack(self):
+        self.accept(self.smtp)
+        self.assertNotEqual(verify(self.smtp).returncode, 0)
+        auth, notification = (self.smtp['services'][name] for name in ('auth', 'notification'))
+        for service in (auth, notification):
+            self.assertEqual({'MAIL_HOST': 'smtp.example.com', 'MAIL_PORT': '587', 'MAIL_STARTTLS': 'true',
+                              'MAIL_USERNAME': 'user123@smtp.example.com',
+                              'MAIL_PASSWORD_FILE': '/run/secrets/smtp_password',
+                              'MAIL_FROM': 'DevFlow <no-reply@example.com>'},
+                             {key: value for key, value in service['environment'].items() if key.startswith('MAIL_')})
+        self.assertEqual(auth['environment']['REGISTRATION_MX_CHECK_ENABLED'], 'true')
+        self.assertIn('egress', notification['networks'])
+
+    def test_smtp_parts_need_each_other(self):
+        def without(key, *names):
+            return lambda services, _: [services[name]['environment'].pop(key) for name in names]
+        for names in (('auth',), ('notification',), ('auth', 'notification')):
+            self.reject(self.smtp, 'Unreviewed network for notification', without('MAIL_PASSWORD_FILE', *names))
+        self.reject(self.smtp, 'SMTP needs', lambda services, _: services['notification']['networks'].pop('egress'))
+        for name in ('auth', 'notification'):
+            self.reject(self.smtp, f'Unexpected secrets for {name}', lambda services, _: services[name]['secrets'].pop())
+        self.reject(self.smtp, 'one SMTP server',
+                    lambda services, _: services['notification']['environment'].update(MAIL_HOST='smtp.example.org'))
+
+    def test_smtp_stays_encrypted_and_its_password_stays_in_the_file(self):
+        secret = 'xsmtpsib-' + 'canary0' * 8
+        for key, value in (('MAIL_STARTTLS', 'false'), ('MAIL_HOST', 'mailpit'), ('MAIL_HOST', 'u:p@smtp.example.com'),
+                           ('MAIL_USERNAME', secret), ('MAIL_USERNAME', ''), ('MAIL_PASSWORD_FILE', secret),
+                           ('MAIL_PASSWORD_FILE', '/tmp/x'), ('MAIL_FROM', 'nobody'), ('MAIL_FROM', 'A <a@b.example>\nBcc: x'),
+                           ('MAIL_PASSWORD', secret)):
+            for name in ('auth', 'notification'):
+                with self.subTest(service=name, key=key):
+                    run = self.reject(self.smtp, f'Unreviewed setting: {name} {key}',
+                                      lambda services, _: services[name]['environment'].update({key: value}))
+                    self.assertNotIn(secret, run.stderr)
+        for name in ('board', 'gitci', 'ai', 'gateway'):
+            self.reject(self.smtp, f'Unreviewed setting: {name} MAIL_PASSWORD_FILE', lambda services, _: services[name][
+                'environment'].update(MAIL_PASSWORD_FILE='/run/secrets/smtp_password'))
+
+    def test_github_app_passes_alone_and_with_the_logs(self):
+        self.accept(self.app)
+        self.assertNotEqual(verify(self.app).returncode, 0)
+        self.accept(rendered_with('compose.split.github-logs.yml', 'compose.split.github-app.yml',
+                                  'compose.split.smtp.yml', **self.SMTP))
+
+    def test_github_app_parts_need_each_other(self):
+        key = 'DEVFLOW_GITCI_PULLREQUESTAPP_PRIVATEKEYFILE'
+        self.reject(self.app, 'Unreviewed network for gitci', lambda services, _: services['gitci']['environment'].pop(key))
+        self.reject(self.app, 'The GitHub App needs', lambda services, _: services['gitci']['networks'].pop('egress'))
+        self.reject(self.app, 'Unexpected secrets for gitci', lambda services, _: services['gitci']['secrets'].pop())
+        for setting, value in ((key, '/tmp/key'), ('SPRING_CONFIG_IMPORT', 'file:/tmp/x.properties'),
+                               ('DEVFLOW_GITCI_PULLREQUESTAPP_APPID', '123')):
+            self.reject(self.app, f'Unreviewed setting: gitci {setting}',
+                        lambda services, _: services['gitci']['environment'].update({setting: value}))
+        self.reject(self.app, 'Unreviewed secret source', lambda _, config: config['secrets'][
+            'gitci_github_app_key'].update(file='/tmp/key'))
+
+    def test_demo_adds_each_overlay_only_on_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log, docker = Path(directory, 'docker.log'), Path(directory, 'docker')
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\n')
+            docker.chmod(0o755)
+            env = {key: value for key, value in os.environ.items() if key not in ('DEVFLOW_SMTP', 'DEVFLOW_GITHUB_APP')}
+            env.update(PATH=f'{directory}:{os.environ["PATH"]}', DOCKER_LOG=str(log), DEVFLOW_DEMO_STATE=directory)
+
+            def calls(**extra):
+                log.write_text('')
+                subprocess.run(['bash', 'scripts/split/demo.sh', 'status'], cwd=ROOT, env={**env, **extra},
+                               check=True, capture_output=True)
+                return log.read_text()
+            for flag, overlay in (('DEVFLOW_SMTP', 'smtp'), ('DEVFLOW_GITHUB_APP', 'github-app')):
+                self.assertNotIn(f'compose.split.{overlay}.yml', calls())
+                self.assertIn(f'-f compose.split.{overlay}.yml', calls(**{flag: 'true'}))
+
+
 class StackTests(unittest.TestCase):
     def test_gateway_cannot_join_data_network(self):
         service = {'networks': {'apps': {}, 'data': {}}, 'mem_limit': 128,

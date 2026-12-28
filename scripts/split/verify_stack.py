@@ -2,9 +2,12 @@
 
 --web also accepts compose.split.web.yml: the TLS port, the demo inbox and attachment storage on loopback, and Auth's
 way out to Turnstile. AI and Notification each have a network that is internal until the operator opens it.
-On top of that it accepts compose.split.github-logs.yml: GitCI's way out to GitHub, only with its own token file.
+On top of that it accepts compose.split.github-logs.yml and compose.split.github-app.yml: GitCI's way out to GitHub,
+only with the files of the feature. compose.split.smtp.yml gives Notification the way out that Auth has, and both one
+encrypted SMTP server with a password file.
 --web --metrics also accepts compose.split.metrics.yml: Prometheus and Grafana on two more loopback ports.
 """
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -109,6 +112,14 @@ local_origin = re.compile(r'http://([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+localh
 # The characters and names of a Spring cron, so that no other word passes.
 cron_field = r'(?:[0-9*?/,#LW-]|SUN|MON|TUE|WED|THU|FRI|SAT|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC){1,20}'
 scan_cron = re.compile(rf'{cron_field}( {cron_field}){{5}}')
+# Short enough that a provider key pasted here is refused, also between the slashes of a model name.
+ai_model = re.compile(r'([A-Za-z0-9.:_-]{1,31}(/[A-Za-z0-9.:_-]{1,31}){0,2})?')
+ai_models = {'GEMINI_MODEL', 'OPENAI_MODEL', 'AI_CHAT_MODEL', 'AI_QA_MODEL', 'AI_BREAKDOWN_MODEL',
+             'AI_CI_SUMMARY_MODEL', *(f'DEVFLOW_AI_{feature}_MODEL' for feature in
+                                      ('SUGGESTEDFIX', 'AICHECKLIST', 'TASKSUMMARY', 'BOARDDRAFT'))}
+base_path = re.compile(r'(/[A-Za-z0-9._-]{1,31}){0,3}')
+mail_login = re.compile(r'[A-Za-z0-9._+-]{1,31}(@[a-z0-9.-]{4,100})?')
+mail_sender = re.compile(r'(?:[A-Za-z0-9 ._-]{1,40} <([^<>]+)>|([^<> ]+))')
 site_key = re.compile(r'[0-9]x[0-9A-Za-z_-]{20,30}')
 apps_prefix = re.compile(r'(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){1,2}', re.ASCII)
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
@@ -170,7 +181,44 @@ def public_origin(value):
         and (origin[2] is None or 0 < int(origin[2]) < 65536)
 
 
+def reviewed_ai_url(value):
+    """The provider key travels to this address: over TLS, or in clear text to a private address only."""
+    private = re.fullmatch(r'http://([0-9.]{7,15}):([1-9][0-9]{1,4})', value)
+    if private:
+        try:
+            address = ipaddress.IPv4Address(private[1])
+        except ValueError:
+            return False
+        return int(private[2]) < 65536 and any(address in ipaddress.ip_network(block) for block in
+                                               ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+    parts = re.fullmatch(r'(https://[^/]+)(/.*)?', value)
+    return parts is not None and public_origin(parts[1]) and base_path.fullmatch(parts[2] or '') is not None
+
+
+def reviewed_smtp(key, value):
+    """One server with a sign-in, for Auth and Notification alike."""
+    if key == 'MAIL_HOST':
+        return dns_name.fullmatch(value) is not None
+    if key == 'MAIL_PORT':
+        return re.fullmatch(r'[1-9][0-9]{1,4}', value) is not None
+    if key == 'MAIL_STARTTLS':
+        return value == 'true'
+    if key == 'MAIL_USERNAME':
+        return mail_login.fullmatch(value) is not None
+    sender = mail_sender.fullmatch(value)
+    address = sender and (sender[1] or sender[2])
+    return bool(address) and '@' in address and mail_login.fullmatch(address) is not None
+
+
 def reviewed_value(project, name, key, value):
+    if smtp and name in ('auth', 'notification') and key in smtp_settings:
+        return reviewed_smtp(key, str(value))
+    if key in ai_models:
+        return name == 'ai' and ai_model.fullmatch(str(value)) is not None
+    if key == 'OPENAI_BASE_URL':
+        return name == 'ai' and reviewed_ai_url(str(value))
+    if key == 'AI_STRUCTURED_OUTPUT_ENABLED':
+        return name == 'ai' and value in ('true', 'false')
     if key == 'DEVFLOW_EDGE_HOST':
         return name == 'web' and dns_name.fullmatch(str(value)) is not None
     if key == 'DEVFLOW_ALLOWED_ORIGINS':
@@ -352,6 +400,8 @@ def check_web(config):
     # Verification and reset links are credentials, so they travel in clear text only to the inbox next door.
     if mail.get('MAIL_STARTTLS') == 'false' and mail.get('MAIL_HOST') not in ('', 'mailpit'):
         raise ValueError('Plain SMTP is only for the local inbox')
+    if smtp and any(mail.get(key) != notification['environment'].get(key) for key in smtp_settings):
+        raise ValueError('Auth and Notification must use one SMTP server')
     if mail.get('REGISTRATION_MX_CHECK_ENABLED') == 'false' and not host.endswith('.localhost'):
         raise ValueError('A public host must keep the mail domain check')
 
@@ -371,11 +421,42 @@ def allow_github_logs():
     open_networks['egress'].add('gitci')
 
 
+def allow_github_app():
+    """As for the logs. The App ID and the bindings are in a file, because their keys hold repository IDs."""
+    if 'egress' not in services['gitci'].get('networks', {}):
+        raise ValueError('The GitHub App needs the egress network')
+    fixed_values.update({('gitci', github_app): '/run/secrets/gitci_github_app_key',
+                         ('gitci', 'DEVFLOW_GITCI_PULLREQUESTAPP_ENABLED'): 'true',
+                         ('gitci', 'SPRING_CONFIG_IMPORT'): 'file:/run/secrets/gitci_github_app.properties'})
+    expected_secrets['gitci'] += [('gitci_github_app', 'gitci_github_app.properties'),
+                                  ('gitci_github_app_key', 'gitci_github_app_key')]
+    open_networks['egress'].add('gitci')
+
+
+def allow_smtp():
+    """Both services sign in with one password file. Without the setting the file and the way out are refused."""
+    if 'egress' not in services['notification'].get('networks', {}):
+        raise ValueError('SMTP needs the egress network')
+    for name in ('auth', 'notification'):
+        fixed_values[name, smtp_password] = '/run/secrets/smtp_password'
+        expected_secrets[name].append(('smtp_password', 'smtp_password'))
+    open_networks['egress'].add('notification')
+
+
 config = json.load(sys.stdin)
 services = config['services']
 github_logs = 'SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE'
 if web_mode and github_logs in (services.get('gitci', {}).get('environment') or {}):
     allow_github_logs()
+github_app = 'DEVFLOW_GITCI_PULLREQUESTAPP_PRIVATEKEYFILE'
+if web_mode and github_app in (services.get('gitci', {}).get('environment') or {}):
+    allow_github_app()
+smtp_password = 'MAIL_PASSWORD_FILE'
+smtp_settings = ('MAIL_HOST', 'MAIL_PORT', 'MAIL_STARTTLS', 'MAIL_USERNAME', 'MAIL_FROM')
+smtp = web_mode and all(smtp_password in (services.get(name, {}).get('environment') or {})
+                        for name in ('auth', 'notification'))
+if smtp:
+    allow_smtp()
 check_networks(config)
 for name, service in services.items():
     exposed = not loopback_ports(name, service) if name in loopback_targets else service.get('ports')

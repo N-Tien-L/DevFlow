@@ -22,8 +22,8 @@ A task can still be archived and restored.
 | AI provider key | Fixed offline answers; a board draft says so in its text |
 | GitHub OAuth app | No sign-in or link with GitHub |
 | GitHub token for logs (`DEVFLOW_GITHUB_LOGS`) and a repository with a failed workflow | No CI summary, suggested fix or failure group from real logs |
-| GitHub App | The pull request tab answers "not configured". With an App, details have 2 s in the split and 8 s in the monolith, so a slow GitHub shows an error instead of partial details |
-| SMTP server | Mail goes to the local Mailpit |
+| GitHub App (`DEVFLOW_GITHUB_APP`), and a line in its file for each repository | The pull request tab answers "not configured". With an App, details have 2 s in the split and 8 s in the monolith, so a slow GitHub shows an error instead of partial details |
+| SMTP server (`DEVFLOW_SMTP`) | Mail goes to the local Mailpit |
 | Chat webhooks (`DEVFLOW_CHAT_WEBHOOKS`) | The form shows, saving answers 503 |
 
 ## 3. Different from the monolith

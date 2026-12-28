@@ -145,7 +145,8 @@ services:
     networks: [apps, data, egress, mail]
     environment:
       FRONTEND_BASE_URL: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
-      # Set all three for a real SMTP host. verify_stack.py refuses one without STARTTLS.
+      # For a server without a sign-in. compose.split.smtp.yml is for one with a password.
+      # verify_stack.py refuses any host but the inbox without STARTTLS.
       MAIL_HOST: ${DEVFLOW_MAIL_HOST-mailpit}
       MAIL_PORT: ${DEVFLOW_MAIL_PORT:-1025}
       MAIL_STARTTLS: ${DEVFLOW_MAIL_STARTTLS:-false}
@@ -156,7 +157,7 @@ services:
     networks: [apps, data, mail, chat-egress]
     environment:
       FRONTEND_BASE_URL: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
-      # Alerts and digests go to the inbox above only, never to a real mail server. Set it empty to send none.
+      # Alerts and digests go to the inbox above only, unless compose.split.smtp.yml is used. Set it empty to send none.
       MAIL_HOST: ${DEVFLOW_ALERT_MAIL_HOST-mailpit}
       MAIL_PORT: "1025"
       MAIL_STARTTLS: "false"
@@ -171,6 +172,20 @@ services:
       SPLIT_AI_DETERMINISTIC_FIXTURE: ${SPLIT_AI_DETERMINISTIC_FIXTURE:-false}
       # Which provider the key in the ai_provider_key file belongs to: gemini, openai or deterministic.
       AI_PROVIDER: ${DEVFLOW_AI_PROVIDER:-gemini}
+      # The names of docker-compose.yml. An empty model means the one of the provider.
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      # Any server with the OpenAI API, without /v1. verify_stack.py accepts plain HTTP for a private address only.
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      AI_STRUCTURED_OUTPUT_ENABLED: ${AI_STRUCTURED_OUTPUT_ENABLED:-true}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-}
+      AI_QA_MODEL: ${AI_QA_MODEL:-}
+      AI_BREAKDOWN_MODEL: ${AI_BREAKDOWN_MODEL:-}
+      AI_CI_SUMMARY_MODEL: ${AI_CI_SUMMARY_MODEL:-}
+      DEVFLOW_AI_SUGGESTEDFIX_MODEL: ${DEVFLOW_AI_SUGGESTEDFIX_MODEL:-}
+      DEVFLOW_AI_AICHECKLIST_MODEL: ${DEVFLOW_AI_AICHECKLIST_MODEL:-}
+      DEVFLOW_AI_TASKSUMMARY_MODEL: ${DEVFLOW_AI_TASKSUMMARY_MODEL:-}
+      DEVFLOW_AI_BOARDDRAFT_MODEL: ${DEVFLOW_AI_BOARDDRAFT_MODEL:-}
     secrets:
       - {source: ai_provider_key, target: ai_provider_key}
 
