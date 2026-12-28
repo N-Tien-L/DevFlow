@@ -628,9 +628,9 @@ def backup(stack, target, key_path, leave_stopped=False):
                 'gitci_key_fingerprint': key_fingerprint(key, gitci_key),
                 'release': release,
             }
-            seal(manifest, files, key_path, target, claimed=True)
             if release:  # For people and hosted.sh. A restore trusts only the copy in the sealed manifest.
                 (target / 'commit').write_text(release['commit'] + '\n')
+            seal(manifest, files, key_path, target, claimed=True)  # Writes data.hmac last: with it the set is complete.
         complete = True
     except BaseException:
         with uninterrupted():
@@ -837,6 +837,35 @@ def save_record(stack, state, set_id, digest, key):
     if not RECORD.fullmatch(record):
         raise Refused('Invalid restore record')
     stack.sql('postgres', f"COMMENT ON DATABASE postgres IS '{record}';")
+    note_stage(stack, state)
+
+
+def note_stage(stack, stage):
+    """Tell hosted.sh how far the restore is, also while PostgreSQL is down. It is written after the record, so it never runs ahead."""
+    if stack.hosted:
+        note = stack.secrets.parent / 'restoring-stage'
+        fresh = note.with_suffix('.new')
+        with open(fresh, 'w') as stream:
+            stream.write(stage + '\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        fresh.replace(note)
+
+
+def reopen(stack):
+    """Let the services in again after a backup that was killed. Call it under the lock, so no backup is running."""
+    record = RECORD.fullmatch(stack.sql('postgres', "SELECT shobj_description(oid, 'pg_database') FROM pg_database "
+                                                    "WHERE datname = 'postgres';"))
+    if record and record[1] != 'started':
+        raise Refused('This project holds a restore that is not complete')
+    stack.settle()
+    # A first deploy has no roles yet.
+    locked = stack.sql('postgres', "SELECT rolname FROM pg_roles WHERE rolname ~ '_(runtime|migration)$' AND NOT rolcanlogin;").split()
+    if set(locked) - {f'{owner}_{kind}' for owner in OWNERS for kind in ('runtime', 'migration')}:
+        raise Refused('An unknown role may not log in')
+    if locked:
+        stack.sql('postgres', ' '.join(f'ALTER ROLE {role} LOGIN;' for role in locked))
+        print('An earlier backup did not finish. The services may log in again', flush=True)
 
 
 def resume(stack, operator, reason, accept_source_loss=False):
@@ -856,7 +885,14 @@ def resume(stack, operator, reason, accept_source_loss=False):
     if digest != state_digest(stack):
         raise Refused('The databases changed since the restore was verified; restore the set into a new project')
     if state == 'verified':
-        reconcile(stack, True, operator, reason, accept_source_loss)
+        # Killed in here, the data may be neither the verified nor the reconciled ones, and no later attempt accepts them.
+        note_stage(stack, 'reconciling')
+        try:
+            reconcile(stack, True, operator, reason, accept_source_loss)
+        except Refused:
+            if state_digest(stack) == digest:
+                note_stage(stack, 'verified')
+            raise
         digest = state_digest(stack)
         save_record(stack, 'reconciled', set_id, digest, key)
     check_key()
@@ -870,7 +906,8 @@ def resume(stack, operator, reason, accept_source_loss=False):
         with uninterrupted():
             stack.compose('stop', *APPS, 'rabbitmq', check=False)
             stack.set_login(False)
-        print('Startup failed; services are stopped. Restore the set into a new project', file=sys.stderr)
+        # The data are complete. hosted.sh can start them, the demo has no command for that.
+        print('Startup failed; services are stopped' + ('' if stack.hosted else '. Restore the set into a new project'), file=sys.stderr)
         raise
 
 
@@ -978,6 +1015,8 @@ def ci_summaries(stack, args):
 def run(stack, args, parser):
     if args.command == 'backup':
         backup(stack, args.set_directory, args.key_file, args.leave_stopped)
+    elif args.command == 'reopen':
+        reopen(stack)
     elif args.command == 'reconcile':
         reconcile(stack, args.apply, args.operator, args.reason, args.accept_source_loss)
     elif args.command == 'replay':
@@ -1006,6 +1045,7 @@ def main(argv=None):
     sub.add_argument('--key-file')
     sub.add_argument('--hold', action='store_true')
     sub.add_argument('--resume', action='store_true')
+    commands.add_parser('reopen', help='let the services log in again after a backup that was killed')
     sub = commands.add_parser('reconcile')
     sub.add_argument('--apply', action='store_true')
     for name in ('restore', 'reconcile'):

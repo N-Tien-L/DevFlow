@@ -146,8 +146,8 @@ until all of this holds. An older version does not know the event: it quarantine
 - `upgrade` starts consumers of a new event before its producer: Auth, Notification, GitCI, AI, Board, gateway, web. `rollback` stops
   web, waits until it has seen twice that no event is unsent, queued, parked or quarantined, then starts Board before the others. No
   answer from PostgreSQL or RabbitMQ counts as a refusal.
-- A command that fails half-way says what is true now and names one next command. `state/current`, `upgrade`, `drained` and `restoring`
-  hold what it needs for that.
+- A command that fails half-way says what is true now and names one next command. Notes in the private directory hold what it needs for that, see
+  `noted` in `hosted.sh`. `test_hosted_kill.py` kills each command before every change it makes and follows `status` from there.
 - After a rollback the databases keep the migrations of the newer release. Flyway ignores versions above its own, so the older services
   start. On a public host `recovery.py` lists such migrations and accepts them in a backup and a restore. It still refuses a missing, changed,
   failed or older unknown one, and the demo stack accepts none.

@@ -1,6 +1,9 @@
 """hosted.sh up, upgrade, rollback, backup and restore in a small repository, with a stand-in for docker and recovery.py."""
+import fcntl
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,11 +25,18 @@ case "$args" in
     *'down') rm -f "$FAKE/web" ;;
     *'--status running web') [[ ! -e "$FAKE/web" ]] || echo web-id ;;
     *'exec -T rabbitmq'*) cat "$FAKE/queues" ;;
+    *"to_regclass('split_erasure_jobs')"*) cat "$FAKE/erasure_table" ;;
+    *'FROM split_erasure_jobs'*) cat "$FAKE/erasure_jobs" ;;
     *'to_regclass'*) echo 1 ;;
     *'status = '*) cat "$FAKE/pending" ;;
     *'split_transport_quarantine'*) cat "$FAKE/held" ;;
     *'shobj_description'*) cat "$FAKE/record" ;;
-    'ps -aq --filter label'*) cat "$FAKE/containers" ;;
+    'ps -aq --filter label'*'=devflow-hosted') cat "$FAKE/containers" ;;
+    'volume ls'*'=^devflow-hosted_'*) cat "$FAKE/volumes" ;;
+    *'compose '*' ps --services'*) printf '%s\n' postgres redis rabbitmq minio auth notification gitci ai board gateway ;
+        [[ ! -e "$FAKE/web" ]] || echo web ;;
+    *'compose '*' ps -q') echo id ;;
+    'inspect id') cat "$FAKE/mounts" ;;
 esac
 """
 RECOVERY = r"""import os, pathlib, sys
@@ -35,7 +45,7 @@ with open(fake / 'log', 'a') as log:
     log.write('recovery ' + ' '.join(sys.argv[1:]) + '\n')
 if sys.argv[1] == 'backup':
     (fake / 'web').unlink(missing_ok=True)
-sys.exit((fake / 'recovery').exists())
+sys.exit((fake / 'recovery').exists() and sys.argv[1] != 'reopen')
 """
 
 
@@ -64,7 +74,7 @@ class Flow(unittest.TestCase):
         for name, content in (('docker', DOCKER), ('sleep', '#!/bin/sh\n')):
             (self.fake / 'bin' / name).write_text(content)
             (self.fake / 'bin' / name).chmod(0o755)
-        self.answer(log='', broken='', pending='0\n', held='0\n', record='', containers='', web='',
+        self.answer(log='', broken='', pending='0\n', held='0\n', record='', containers='', web='', volumes='volume\n', erasure_table='0\n', erasure_jobs='', mounts='[]',
                     queues='devflow.split.q.ai\t0\ndevflow.split.q.board\t0\n')
         self.git('init', '-q')
         self.old = self.commit('old')
@@ -213,6 +223,24 @@ class RollbackTests(Flow):
         self.assertRegex(self.log(), f'{self.new} compose .*up -d --wait --wait-timeout 160 postgres rabbitmq')
         self.assertRegex(self.log(), f'{self.new} compose .*up -d --no-deps .*board')
 
+    def test_open_erasures_are_a_warning_and_never_a_refusal(self):
+        for table, jobs, broken, expected in (('0', '', '', None), ('1', '0', '', None), ('1', '3', '', 'WARNING: 3 deletion(s)'),
+                                              ('1', '', '', 'WARNING: it is unknown'), ('1', '3', 'devflow_auth', 'WARNING: it is unknown')):
+            with self.subTest(table=table, jobs=jobs, broken=broken):
+                self.at(self.new, deployed=self.new)
+                self.answer(erasure_table=table + '\n', erasure_jobs=jobs + '\n', broken=broken + '\n')
+                output = self.works('rollback', self.old)
+                self.assertIn(expected, output) if expected else self.assertNotIn('WARNING', output)
+                self.assertEqual(self.current(), self.old)
+
+    def test_an_older_release_that_can_erase_gets_no_warning(self):
+        (self.repo / 'backend/service-auth').mkdir(parents=True)
+        (self.repo / 'backend/service-auth/V78.sql').write_text('CREATE TABLE split_erasure_jobs')
+        self.old, self.new = self.commit('can erase'), self.commit('newer')
+        self.at(self.new, deployed=self.new)
+        self.answer(erasure_table='1\n', erasure_jobs='3\n')
+        self.assertNotIn('WARNING', self.works('rollback', self.old))
+
     def test_a_missing_broker_stops_the_rollback(self):
         self.answer(broken='postgres rabbitmq\n')
         self.refused('see the last line above')
@@ -239,7 +267,8 @@ class RollbackTests(Flow):
 class RestoreTests(Flow):
     def make_set(self, release):
         (self.state / 'backups/x').mkdir()
-        (self.state / 'backups/x/data.enc').write_text('')
+        (self.state / 'backups/x/data.hmac').write_text('')
+        self.answer(volumes='')
         (self.state / 'backups/x/commit').write_text(self.git('rev-parse', release) + '\n')
 
     def test_the_needed_commit_is_named_before_anything_else(self):
@@ -256,18 +285,54 @@ class RestoreTests(Flow):
     def test_every_failure_names_the_way_on(self):
         self.make_set(self.old)
         self.answer(recovery='')
-        self.stops('restore', 'x', says=['nothing was created'], following='repeat the restore')
+        self.stops('restore', 'x', following='hosted.sh restore x')
+        self.stops('up', says=['does not hold the restored data'], following='hosted.sh restore x')
         self.answer(containers='id\n')
-        self.stops('restore', 'x', says=['not empty'], following='COMPOSE_PROJECT_NAME=devflow-hosted-2')
-        self.answer(record='devflow-split-restore:verified:1:2:3')
-        self.stops('restore', 'x', following='restore --resume (add --accept-source-loss')
+        self.stops('restore', 'x', says=['not empty'], following='COMPOSE_PROJECT_NAME=')
+        (self.state / 'restoring-stage').write_text('verified\n')
+        self.stops('restore', '--resume', following='restore --resume (add --accept-source-loss')
+        for command in (('up',), ('backup',), ('upgrade', self.new), ('rollback', self.new)):
+            self.stops(*command, following='restore --resume')
         self.at(self.new, deployed=self.old)
-        code, output = self.run_script('restore', '--resume')
-        self.assertIn('the last restore was for', output)
+        self.stops('restore', '--resume', following=f'git checkout --detach {self.old}')
         self.at(self.old, deployed=self.old)
         (self.fake / 'recovery').unlink()
         self.works('restore', '--resume', '--accept-source-loss')
         self.assertIn('recovery restore --resume --accept-source-loss', self.log())
+        self.assertFalse((self.state / 'restoring').exists())
+
+    def test_a_restore_that_had_started_only_starts_again(self):
+        self.answer(containers='id\n', record='devflow-split-restore:started:1:2:3')
+        (self.state / 'restoring').write_text(f'devflow-hosted {self.old} x\n')
+        self.works('restore', '--resume')
+        self.assertNotIn('recovery restore', self.log())
+
+    def test_an_incomplete_set_is_refused(self):
+        self.make_set(self.old)
+        (self.state / 'backups/x/data.hmac').unlink()
+        self.assertIn('no complete set', self.run_script('restore', 'x')[1])
+
+
+class LockTests(Flow):
+    def test_a_backup_never_runs_into_another_command(self):
+        with open(self.state / 'lock', 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for command in (('backup',), ('upgrade', self.new), ('rollback', self.new), ('up',), ('restore', 'x'), ('down',)):
+                self.stops(*command, says=['another hosted.sh command is running'], following='wait')
+            self.assertIn('is running now', self.works('status'))
+            self.assertNotIn('recovery', self.log())
+            self.works('close')
+        self.works('upgrade', self.new)  # Goes on in a second process under the same lock.
+        self.works('backup')
+
+
+class ChangedFileTests(Flow):
+    def test_only_the_service_of_a_changed_file_is_created_again(self):
+        self.answer(mounts=json.dumps([{'State': {'StartedAt': '2020-01-01T00:00:00Z'},
+                                        'Config': {'Labels': {'com.docker.compose.service': 'auth'}},
+                                        'Mounts': [{'Type': 'bind', 'Source': str(self.state / 'secrets/admin')}]}]))
+        self.works('up')
+        self.assertEqual(re.findall(r'--force-recreate (.*)', self.log()), ['auth'])
 
 
 class FileArgumentTests(Flow):

@@ -145,10 +145,20 @@ scripts/split/hosted.sh rollback <commit cũ>
 `rollback` giữ nguyên dữ liệu. Script đóng ứng dụng, đợi đến khi không còn sự kiện nào mà bản cũ không hiểu, rồi khởi động bản cũ. Lệnh này
 cũng chạy được sau `down`.
 
+Workspace và tài khoản được xóa dần ở chế độ nền. Khi nâng cấp, các lượt xóa đang dở tự chạy tiếp. Phiên bản có trước chức năng này giữ lại
+các lượt xóa đó nhưng **không** chạy chúng, nên dữ liệu vẫn còn cho đến khi bạn nâng cấp lại. `rollback` sẽ cảnh báo. Để kiểm tra trước:
+
+```sh
+docker exec $(docker ps -q --filter name=devflow-hosted-postgres-1) psql -U postgres -d devflow_auth -Atc "SELECT count(*) FROM split_erasure_jobs"   # nên là 0
+```
+
 ### Khi một lệnh dừng giữa chừng
 
 Mọi lệnh thất bại giữa chừng đều kết thúc bằng một dòng: `STOPPED: <việc gì>. The app is open|closed. Next: <lệnh>` (*open*: ứng dụng đang mở,
-*closed*: đang đóng). Hãy chạy đúng lệnh sau `Next:`. Xem lại dòng này sau đó bằng `scripts/split/hosted.sh status`.
+*closed*: đang đóng). Hãy chạy đúng lệnh sau `Next:`. Sau đó, kể cả khi mất điện hoặc lệnh bị kill,
+`scripts/split/hosted.sh status` cho biết lệnh tiếp theo: hãy chạy lệnh đó, và lặp lại đến khi `status` không còn hiện `Next`. Nếu dòng đó nêu một
+`COMPOSE_PROJECT_NAME` khác, hãy sửa mục này trong `hosted.env` trước. Mỗi lúc chỉ một lệnh được chạy, nên bản sao lưu ban đêm sẽ từ chối chạy khi
+đang nâng cấp, và ngược lại.
 
 - **`rollback` bị từ chối.** Bản mới vẫn được triển khai phía sau ứng dụng đã đóng, dữ liệu chưa bị thay đổi. `up` mở lại bản mới.
   - *does not answer* (không trả lời): xem `docker ps`, rồi chạy lại lệnh.
@@ -172,7 +182,7 @@ Sự kiện bị `board` cách ly thì không gửi lại được. Khi đó ch�
 
 `scripts/split/hosted.sh backup` đóng ứng dụng khoảng một phút, rồi ghi các cơ sở dữ liệu và tệp đính kèm, đã mã hóa, vào *state*`/backups`.
 Trong lúc chạy, lệnh cần dung lượng đĩa trống khoảng gấp ba lần dữ liệu. Nếu thiếu, lệnh từ chối trước khi dừng bất cứ thứ gì. Bản chưa mã hóa
-chỉ nằm trong *state*`/tmp` khi lệnh đang chạy.
+chỉ nằm trong *state*`/tmp` khi lệnh đang chạy. Nếu lệnh bị kill, lần `up`, `backup` hoặc `restore` kế tiếp sẽ xóa chúng.
 
 - [ ] Chạy mỗi đêm, ví dụ bằng cron, và đặt `SPLIT_BACKUP_OFFHOST_HOOK` là đường dẫn đầy đủ của script chép bản sao lưu sang máy khác. Tự xóa
       các bản cũ.
@@ -180,21 +190,38 @@ chỉ nằm trong *state*`/tmp` khi lệnh đang chạy.
 Một bản sao lưu chỉ khôi phục được với đúng commit đã ghi nó. Tệp *state*`/backups/<tên>/commit` ghi commit đó. Bản sao lưu trước nâng cấp thuộc
 commit **cũ**.
 
+**Khôi phục sẽ đưa trở lại mọi workspace và tài khoản đã bị xóa sau thời điểm sao lưu**, và những người đó lại đăng nhập được. Danh sách các lượt
+xóa này chỉ có trong volume cũ. Mất volume cũ thì không lập lại được danh sách. Vì vậy, trước bước 5, trên máy chủ cũ, khi PostgreSQL của nó đang
+chạy (nếu không chạy: `docker start devflow-hosted-postgres-1`), hãy ghi lại kết quả của các lệnh sau:
+
+```sh
+P=$(docker ps -q --filter name=devflow-hosted-postgres-1)       # nếu đặt COMPOSE_PROJECT_NAME khác thì dùng tên đó
+docker exec $P psql -U postgres -d devflow_auth -Atc "SELECT 'account', user_id, deleted_at FROM account_deletion_audit WHERE deleted_at > '<thời điểm sao lưu>'
+  UNION ALL SELECT kind || ' (chưa xong)', subject_id, created_at FROM split_erasure_jobs"
+docker exec $P psql -U postgres -d devflow_board -Atc "SELECT 'workspace', workspace_id, erased_at FROM split_erased_workspaces WHERE erased_at > '<thời điểm sao lưu>'"
+```
+
 Để khôi phục:
 
-1. Chỉ khi dùng **máy chủ mới**: làm mục 1 và clone repo, nhưng **không** chạy `init`. Giải nén bản sao *state* bằng
+1. Chỉ khi dùng **máy chủ mới**: làm mục 1 **trừ các bản ghi DNS** và clone repo, nhưng **không** chạy `init`. Giải nén bản sao *state* bằng
    `mkdir -p ~/.local/state/devflow-hosted/backups && tar -C ~/.local/state -xzf devflow-state.tar.gz`, và đặt bản sao lưu vào *state*`/backups/<tên>`.
 2. Chuyển sang đúng commit: `git checkout --detach $(cat ~/.local/state/devflow-hosted/backups/<tên>/commit)`.
 3. Nạp image của commit này bằng `load`, hoặc build lại (mục 4). Trên máy chủ cũ thì image vẫn còn.
-4. Chỉ khi dùng **máy chủ mới**: nếu chứng chỉ đã chép hết hạn, lấy chứng chỉ mới (mục 3). Làm được trước khi DNS trỏ về máy này.
+4. Chỉ khi dùng **máy chủ mới**: làm mục 3 trên máy này, kể cả khi chứng chỉ đã chép còn hạn. Nếu không thì không có gì tự gia hạn nó. Làm được
+   trước khi DNS trỏ về máy này.
 5. Chỉ khi dùng **máy chủ cũ**: `scripts/split/hosted.sh down`. Sau đó đặt `COMPOSE_PROJECT_NAME` khác trong `hosted.env`, ví dụ
    `devflow-hosted-2`. Các volume hỏng được giữ nguyên.
 6. `scripts/split/hosted.sh restore <tên>`.
-7. Đăng nhập và mở một thẻ có tệp. Với máy chủ mới, đến lúc này mới trỏ DNS về nó.
+7. Đăng nhập và mở một thẻ có tệp. Với máy chủ mới, đến lúc này mới tạo hoặc sửa các bản ghi DNS ở mục 1 để trỏ về nó.
+8. Yêu cầu xóa lại các workspace và tài khoản trong danh sách. Chỉ chủ workspace và chủ tài khoản làm được, ngay trong ứng dụng và bằng mật khẩu
+   của họ, nên hãy báo cho họ. Tên của họ nằm trong `devflow_auth` vừa khôi phục: `SELECT id, name, owner_id FROM workspaces` và
+   `SELECT id, email FROM users`. Giữ volume cũ cho đến khi xong việc này.
 
 Không dịch vụ nào chạy cho đến khi số dòng, tệp và quyền khớp với bản sao lưu. Các sự kiện đang chờ được gửi lại từ cơ sở dữ liệu. Nếu lệnh dừng:
 
-- *is not empty* (không trống): lần thử hỏng đã để lại volume. Đặt `COMPOSE_PROJECT_NAME` tiếp theo chưa dùng và làm lại bước 6. Khi đã khôi phục
+- *is not empty* (không trống): lần thử hỏng đã để lại volume. Đặt `COMPOSE_PROJECT_NAME` theo thông báo và làm lại bước 6. Khi
+  chưa khôi phục xong, `up` sẽ từ chối, vì nếu chạy thì sẽ mở một ứng dụng trống. Nếu muốn thôi khôi phục và dùng lại volume cũ, đặt lại
+  `COMPOSE_PROJECT_NAME` cũ rồi chạy `up`. Khi đã khôi phục
   xong, xóa volume của lần hỏng theo tên: `docker volume ls`, rồi `docker volume rm <tên>`.
 - *cannot be recovered: their source row was deleted*: dịch vụ nhận đã mất các sự kiện này. Chấp nhận điều đó bằng
   `scripts/split/hosted.sh restore --resume --accept-source-loss`.
@@ -254,7 +281,7 @@ Webhook của GitHub khi đó cần ngoại lệ cho `/api/v1/gitci/webhook/gith
 
 - `rollback` đã được diễn tập từ phiên bản có chức năng xóa thẻ và board, và từ phiên bản có nhật ký hoạt động gộp, về phiên bản ngay
   trước mỗi bản. Cơ sở dữ liệu giữ các migration
-  mới hơn, và những gì đã xóa vẫn mất. Trước một lần nâng cấp sau này, hãy kiểm tra rằng migration của nó chỉ thêm mới. Nếu có migration
+  mới hơn, và những gì đã xóa xong vẫn mất. Các lượt xóa đang dở thì chờ (mục 7), còn khôi phục sẽ đưa dữ liệu đã xóa trở lại (mục 8). Trước một lần nâng cấp sau này, hãy kiểm tra rằng migration của nó chỉ thêm mới. Nếu có migration
   xóa hoặc sửa thứ mà bản cũ đang dùng, chỉ khôi phục (mục 8) mới đưa được bản cũ trở lại.
 - Ứng dụng đóng khi nâng cấp, sao lưu và khôi phục. Chỉ có một máy chủ, không có dự phòng.
 - Sau đám mây cam của Cloudflare, mọi khách dùng chung giới hạn theo địa chỉ. Hãy dùng *DNS only* hoặc cách B.
