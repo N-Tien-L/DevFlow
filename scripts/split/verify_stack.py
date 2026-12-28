@@ -6,18 +6,22 @@ On top of that it accepts compose.split.github-logs.yml and compose.split.github
 only with the files of the feature. compose.split.smtp.yml gives Notification the way out that Auth has, and both one
 encrypted SMTP server with a password file.
 --web --metrics also accepts compose.split.metrics.yml: Prometheus and Grafana on two more loopback ports.
+--hosted [--metrics] is for compose.split.hosted.yml: one public host. It refuses every part that only a demo may use, and
+it reads two files of SPLIT_SECRETS, the certificate and the Turnstile secret, to refuse a demo value in them.
 """
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
-web_mode = sys.argv[1:2] == ['--web']
-metrics_mode = sys.argv[1:] == ['--web', '--metrics']
-if sys.argv[1:] not in ([], ['--web'], ['--web', '--metrics']):
-    raise SystemExit('Usage: verify_stack.py [--web [--metrics]]')
+hosted_mode = sys.argv[1:2] == ['--hosted']
+web_mode = hosted_mode or sys.argv[1:2] == ['--web']
+metrics_mode = web_mode and sys.argv[2:] == ['--metrics']
+if sys.argv[1:] and not (web_mode and sys.argv[2:] in ([], ['--metrics'])):
+    raise SystemExit('Usage: verify_stack.py [--web | --hosted [--metrics]]')
 owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
 # Reviewed budget in MiB, design section 8. A new service needs its own entry.
 memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
@@ -31,6 +35,9 @@ service_keys = {'build', 'cap_add', 'cap_drop', 'command', 'depends_on', 'entryp
                 'read_only', 'secrets', 'security_opt', 'stop_grace_period', 'tmpfs', 'user', 'volumes'}
 if web_mode:
     service_keys.add('ports')
+if hosted_mode:
+    service_keys.add('restart')
+    del memory_caps['mailpit']
 scripts = Path(__file__).resolve().parent
 secrets_directory = Path(os.path.abspath(os.environ.get('SPLIT_SECRETS') or '/nonexistent'))
 volume_mounts = {'postgres': ('pgdata', '/var/lib/postgresql/data'), 'rabbitmq': ('rabbitdata', '/var/lib/rabbitmq'),
@@ -42,6 +49,10 @@ bind_mounts = {
               (str(secrets_directory / 'logs'), '/run/ci-logs')},
     'web': {(str(scripts.parents[1] / 'deploy/split/nginx-tls.conf'), '/etc/nginx/templates/default.conf.template')},
 }
+tunnel_mount = (str(scripts.parents[1] / 'deploy/split/nginx-tunnel.conf'), '/etc/nginx/templates/tunnel.conf.template')
+if hosted_mode:
+    bind_mounts['web'] |= {tunnel_mount, (str(scripts.parents[1] / 'deploy/split/nginx-files.conf'),
+                                          '/etc/nginx/templates/files.conf.template')}
 settings = {'REDIS_HOST', 'REDIS_PORT', 'SPLIT_BROKER_HOST', 'SPLIT_BROKER_PORT', 'SPLIT_BROKER_USER',
             'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'SPLIT_AI_DETERMINISTIC_FIXTURE'}
 # Each belongs to one service and may only hold this value.
@@ -103,6 +114,9 @@ closed_members = {'web': {'apps', 'edge', 'storage'}, 'mailpit': {'mail'}, 'mini
 # MinIO itself stays unpublished, see its comment in compose.split.web.yml.
 loopback_targets = {'web': [443, 9000], 'mailpit': [8025]} if web_mode else {}
 users = {'web': '101:101', 'mailpit': '65534:65534', 'minio': '10001:10001'}
+if hosted_mode:
+    loopback_targets = {'web': [443]}
+    del users['mailpit']
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
@@ -122,6 +136,8 @@ ai_models = {'GEMINI_MODEL', 'OPENAI_MODEL', 'AI_CHAT_MODEL', 'AI_QA_MODEL', 'AI
 base_path = re.compile(r'(?!.*/v1/?$)(/[A-Za-z0-9._-]{1,31}){0,3}')
 mail_login = re.compile(r'[A-Za-z0-9._+-]{1,31}(@[a-z0-9.-]{4,100})?')
 mail_sender = re.compile(r'(?:[A-Za-z0-9 ._-]{1,40} <([^<>]+)>|([^<> ]+))')
+release_image = re.compile(r'devflow-split-([a-z]+):[0-9a-f]{12}')
+pinned_image = re.compile(r'[a-z0-9./-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}')
 site_key = re.compile(r'[0-9]x[0-9A-Za-z_-]{20,30}')
 apps_prefix = re.compile(r'(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){1,2}', re.ASCII)
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
@@ -225,8 +241,14 @@ def reviewed_value(project, name, key, value):
         return name == 'web' and dns_name.fullmatch(str(value)) is not None
     if key == 'DEVFLOW_ALLOWED_ORIGINS':
         return name == 'gateway' and public_origin(str(value))
+    if key == 'DEVFLOW_FILES_HOST':
+        return hosted_mode and name == 'web' and dns_name.fullmatch(str(value)) is not None
+    if key == 'NOTIFICATION_PUSH_ENABLED':
+        return hosted_mode and name == 'notification' and value in ('true', 'false')
     if key in ('STORAGE_PUBLIC_ENDPOINT', 'DEVFLOW_STORAGE_ORIGIN'):
         owner = 'board' if key == 'STORAGE_PUBLIC_ENDPOINT' else 'web'
+        if hosted_mode:
+            return name == owner and public_origin(str(value))
         return web_mode and name == owner and local_origin.fullmatch(str(value)) is not None
     if key == 'MINIO_API_CORS_ALLOW_ORIGIN':
         return web_mode and name == 'minio' and public_origin(str(value))
@@ -349,14 +371,56 @@ def check_networks(config):
             raise ValueError(f'Unreviewed network: {name}')
     for name, service in config['services'].items():
         joined = set(service.get('networks', {}))
+        if hosted_mode and 'mail' in joined:
+            raise ValueError(f'Unreviewed network for {name}')
         if any(name not in members for network, members in open_networks.items() if network in joined):
             raise ValueError(f'Unreviewed network for {name}')
         if joined != closed_members.get(name, joined):
             raise ValueError(f'Unreviewed network for {name}')
 
 
+def check_hosted(name, service):
+    """What must hold on a machine that nobody watches: exact images, a restart after a crash and bounded logs."""
+    one_shot = name == 'provision' or name.startswith('migrate-')
+    if service.get('restart') != (None if one_shot else 'unless-stopped'):
+        raise ValueError(f'Unreviewed restart policy: {name}')
+    image = str(service.get('image'))
+    own = release_image.fullmatch(image)
+    if not pinned_image.fullmatch(image) and not (own and own[1] == name.removeprefix('migrate-')):
+        raise ValueError(f'Image is not pinned: {name}')
+    logging = service.get('logging') or {}
+    if logging.get('driver') != 'json-file' or logging.get('options') != {'max-size': '10m', 'max-file': '3'}:
+        raise ValueError(f'Unbounded log: {name}')
+
+
+def is_local(host):
+    return host.endswith('.localhost')
+
+
+def is_reserved(host):
+    """No public DNS ever answers for these names (RFC 6761), so nobody outside this machine can be sent there."""
+    return is_local(host) or host.endswith('.test')
+
+
+def behind_tunnel():
+    return any((mount.get('source'), mount.get('target')) == tunnel_mount for mount in services['web'].get('volumes') or [])
+
+
+def edge_port(name, service):
+    """The one public port. Loopback behind a tunnel, and for a name that exists on this machine only."""
+    ports = service.get('ports') or []
+    port = ports[0] if len(ports) == 1 else {}
+    host = str(service['environment'].get('DEVFLOW_EDGE_HOST'))
+    private = behind_tunnel() or is_reserved(host)
+    return (set(port) == {'mode', 'host_ip', 'target', 'published', 'protocol'} and port['target'] == 443
+            and port['protocol'] == 'tcp' and port['host_ip'] == ('127.0.0.1' if private else '0.0.0.0')
+            and re.fullmatch(r'[1-9][0-9]{2,4}' if private else '443', str(port['published'])) is not None)
+
+
 def loopback_ports(name, service):
     ports = service.get('ports') or []
+    if hosted_mode and name == 'web':
+        return edge_port(name, service)
     return (sorted(port.get('target', 0) for port in ports) == loopback_targets[name]
             and all(set(port) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
                     and port['host_ip'] == '127.0.0.1' and port['protocol'] == 'tcp'
@@ -382,18 +446,25 @@ def check_web(config):
     if gateway['environment'].get('DEVFLOW_SPLIT_TRUSTED_PROXIES') != address.replace('.', r'\.'):
         raise ValueError('The trusted proxy must be the web address')
     host = web['environment']['DEVFLOW_EDGE_HOST']
-    origin = f"https://{host}:{published(web, 443)}"
+    # A browser leaves port 443 out of an origin. The public side of a tunnel is always 443.
+    plain = hosted_mode and (behind_tunnel() or published(web, 443) == '443')
+    port = '' if plain else ':' + published(web, 443)
+    origin = f'https://{host}{port}'
     if (gateway['environment'].get('DEVFLOW_ALLOWED_ORIGINS') != origin
             or any(service['environment'].get('FRONTEND_BASE_URL') != origin for service in (auth, notification))):
         raise ValueError('Gateway, Auth and Notification must use the public origin of web')
     # Cloudflare publishes these keys, so anybody passes the bot check with them.
-    if re.match(r'[123]x0{10}', web['build']['args']['VITE_TURNSTILE_SITE_KEY']) and not host.endswith('.localhost'):
+    if re.match(r'[123]x0{10}', web['build']['args']['VITE_TURNSTILE_SITE_KEY']) and not is_local(host):
         raise ValueError('A published Turnstile test key is only for localhost')
     storage, board = services['minio'], services['board']
     files = web['environment']['DEVFLOW_STORAGE_ORIGIN']
     files_host, _, files_port = files.removeprefix('http://').rpartition(':')
+    if hosted_mode:
+        files_host = web['environment'].get('DEVFLOW_FILES_HOST', '')
+        if files != f'https://{files_host}{port}':
+            raise ValueError('Board and web must use one storage origin, on a host name apart from the application')
     # HSTS of the application's host covers its subdomains, so storage needs a name outside it.
-    if (board['environment'].get('STORAGE_PUBLIC_ENDPOINT') != files or files_port != published(web, 9000)
+    if (board['environment'].get('STORAGE_PUBLIC_ENDPOINT') != files or not hosted_mode and files_port != published(web, 9000)
             or files_host == host or files_host.endswith('.' + host)):
         raise ValueError('Board and web must use one storage origin, on a host name apart from the application')
     if storage['environment'].get('MINIO_API_CORS_ALLOW_ORIGIN') != origin:
@@ -404,14 +475,59 @@ def check_web(config):
         raise ValueError('Plain SMTP is only for the local inbox')
     if smtp and any(mail.get(key) != notification['environment'].get(key) for key in smtp_settings):
         raise ValueError('Auth and Notification must use one SMTP server')
-    if mail.get('REGISTRATION_MX_CHECK_ENABLED') == 'false' and not host.endswith('.localhost'):
+    if mail.get('REGISTRATION_MX_CHECK_ENABLED') == 'false' and not is_local(host):
         raise ValueError('A public host must keep the mail domain check')
+    if not is_local(host):
+        check_public_host(host, files_host)
 
     # An open network without the feature is a way out for nothing, and the feature without it only queues.
     uses_key = notification['environment'].get('CHAT_WEBHOOK_KEY_FILE') == chat_key
     is_open = not config['networks']['chat-egress'].get('internal')
     if uses_key != is_open and not (uses_key and smoke_without_chat(config['name'])):
         raise ValueError('Chat webhooks need their key and an open chat-egress together')
+
+
+def check_public_host(host, files_host):
+    """Every part that makes a demo easy and a public host unsafe or dishonest."""
+    # Anybody who can open the inbox can use the links in it, and without a server nobody can confirm an address.
+    if 'mailpit' in services or not smtp:
+        raise ValueError('The demo inbox is only for localhost: a public host needs an SMTP server')
+    if services['ai']['environment'].get('SPLIT_AI_DETERMINISTIC_FIXTURE') == 'true':
+        raise ValueError('Made-up CI summaries are only for localhost')
+    if not hosted_mode:
+        raise ValueError('A public host needs compose.split.hosted.yml')
+    try:
+        secret = (secrets_directory / 'auth_turnstile').read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        raise ValueError('auth_turnstile cannot be read') from None
+    # Cloudflare publishes these secrets. The first kind accepts everybody.
+    if re.match(r'[123]x0{10}', secret):
+        raise ValueError('A published Turnstile test secret is only for localhost')
+    check_certificate([host, files_host])
+
+
+def check_certificate(hosts):
+    """Browsers and the mobile app must trust it. Only the way from cloudflared to web may use a local one."""
+    chain, key = secrets_directory / 'tls_fullchain', secrets_directory / 'tls_privkey'
+
+    def openssl(*args):
+        environment = {name: value for name, value in os.environ.items() if not name.startswith('SSL_CERT_')}
+        return subprocess.run(['openssl', *args], capture_output=True, text=True, env=environment, stdin=subprocess.DEVNULL)
+
+    if openssl('x509', '-in', str(chain), '-noout', '-checkend', str(24 * 3600)).returncode:
+        raise ValueError('The certificate cannot be read or ends within a day')
+    public = openssl('x509', '-in', str(chain), '-noout', '-pubkey').stdout
+    if not public or openssl('pkey', '-in', str(key), '-pubout').stdout != public:
+        raise ValueError('The certificate and its private key do not belong together')
+    trust = []
+    if behind_tunnel():
+        trust = ['-CAfile', str(chain)]
+    elif all(is_reserved(host) for host in hosts) and os.environ.get('DEVFLOW_REHEARSAL_CA'):
+        trust = ['-CAfile', os.environ['DEVFLOW_REHEARSAL_CA']]
+    for host in hosts:
+        if openssl('verify', '-purpose', 'sslserver', '-verify_hostname', host, *trust, '-untrusted', str(chain),
+                   str(chain)).returncode:
+            raise ValueError('The certificate is self-signed, incomplete or for another host name')
 
 
 def allow_github_logs():
@@ -466,6 +582,8 @@ for name, service in services.items():
         raise ValueError(f'Unexpected exposure or missing memory cap: {name}')
     if 'ALL' not in service.get('cap_drop', []) or 'no-new-privileges:true' not in service.get('security_opt', []):
         raise ValueError(f'Missing container hardening: {name}')
+    if hosted_mode:
+        check_hosted(name, service)
     if name == 'gateway' and set(service.get('networks', {})) != {'apps'}:
         raise ValueError('Gateway must only join the apps network')
     if name.startswith('migrate-') and set(service.get('depends_on', {})) != {'postgres'}:

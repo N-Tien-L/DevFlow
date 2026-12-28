@@ -679,8 +679,8 @@ class WebPolicyTests(unittest.TestCase):
         def checked(config):
             hosted(config)
             config['services']['auth']['environment']['REGISTRATION_MX_CHECK_ENABLED'] = 'true'
-        run = verify(self.changed(checked), '--web')
-        self.assertEqual(run.returncode, 0, run.stderr)
+        # HostedPolicyTests has the configuration that a public host accepts.
+        self.reject('demo inbox is only for localhost', checked)
 
     def test_gateway_believes_only_the_web_address(self):
         environment = self.config['services']['gateway']['environment']

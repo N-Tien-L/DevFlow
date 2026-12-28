@@ -1,0 +1,6 @@
+# Only for a short test through a Cloudflare Tunnel, on top of compose.split.hosted.yml. See docs/DEPLOY_SPLIT.md.
+# web then listens on loopback only and believes the visitor address that cloudflared passes on.
+services:
+  web:
+    volumes:
+      - ./deploy/split/nginx-tunnel.conf:/etc/nginx/templates/tunnel.conf.template:ro
