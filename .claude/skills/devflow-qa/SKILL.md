@@ -1,5 +1,6 @@
 ---
 name: devflow-qa
-description: Replay DevFlow T-085 PR review findings and verify fixes, including P0, P1, follow-up PRs, bulk, split Gate A and live Group B (GitHub, Discord, Brevo, Turnstile, Android). Use for regression testing, retesting Claude fixes or appending QA evidence.
+description: Run Live E2E tests of DevFlow features and PRs using dedicated test accounts, browsers, split stacks, GitHub, Discord, Brevo, Gmail, Turnstile and Android. Use for real-user testing, “test thật”, QA reports, T-085 regression replay and verifying fixes.
+---
 
 Read `.agents/skills/devflow-qa/SKILL.md` in full and follow it. Paths are relative to the QA repository root.

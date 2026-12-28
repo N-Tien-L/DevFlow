@@ -1,4 +1,4 @@
 interface:
   display_name: "DevFlow QA"
-  short_description: "Replay PR failures and verify DevFlow fixes"
-  default_prompt: "Use $devflow-qa to compare the relevant regression tests on the baseline and fixed commits and report any coverage gaps."
+  short_description: "Run live E2E checks and replay DevFlow regressions"
+  default_prompt: "Use $devflow-qa to test the requested feature through the UI, verify side effects and report any coverage gaps."

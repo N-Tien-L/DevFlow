@@ -1,6 +1,6 @@
 ---
 name: devflow-qa
-description: Replay DevFlow T-085 PR review findings and verify fixes, including P0, P1, follow-up PRs, bulk, split Gate A and live Group B (GitHub, Discord, Brevo, Turnstile, Android). Use for regression testing, retesting Claude fixes or appending QA evidence.
+description: Run Live E2E tests of DevFlow features and PRs using dedicated test accounts, browsers, split stacks, GitHub, Discord, Brevo, Gmail, Turnstile and Android. Use for real-user testing, “test thật”, QA reports, T-085 regression replay and verifying fixes.
 ---
 
 Read `scripts/qa/README.md` and the matching section of
@@ -11,3 +11,29 @@ Read `scripts/qa/README.md` and the matching section of
 3. For conflicts, inspect the patch and the new tests. If already integrated, run the equivalent named tests in a private source copy. Otherwise adapt only the fixture in that copy and record the change. Preserve the assertion and recheck both revisions. Never weaken a test to turn it green.
 4. For lab or live coverage follow the runbook. Check the stack slot, isolation and authorized sandbox scope. Use only test credentials. Record skipped integrations individually. Clean up only resources created by this run.
 5. Append dated evidence when requested. Preserve historical findings. Include PR/finding, both SHAs, command, expected vs observed, counts, sanitized evidence, blockers, cleanup and next action. Distinguish FIX VERIFIED, STILL FAILING, BLOCKED and NOT RUN. Never claim complete coverage from a subset, setup, key presence or a patch applying.
+
+## Live E2E
+
+When asked to test a feature as a real user, **execute** the relevant steps below.
+Use the [live runbook](../../../scripts/qa/LIVE.md). Do not stop at preflight or replay.
+For new features derive expected outcomes from the PR and acceptance criteria.
+The T-085 report is optional for unrelated features.
+
+1. Identify actor, trigger, visible outcome, forbidden outcome and recovery.
+   Record the deployed build separately from the checkout. Inspect running
+   Compose projects before starting anything. Never stop someone else's stack.
+2. Discover the ignored test settings in the main checkout. Reuse the authorized
+   test identity and dedicated browser profile. Never use a developer login as a
+   fallback. Resolve ordinary prerequisites yourself. Continue independent cases
+   while waiting on MFA, a challenge, missing access or another concrete blocker.
+3. Use live.py for the relevant checks. Start a seeded lab if the slot is free.
+   Use a persistent disposable lab for multi-step scenarios. For a running
+   deployment, verify its origin and revision before authenticated mutations.
+4. Drive the actual UI on the intended build. Run a happy path, denied/invalid
+   case and retry or reconnect. Check persistence after reload, the relevant
+   database row and service logs, and a second client for realtime changes.
+   For live integrations follow the matching Group B cases through delivery.
+   Never infer end-to-end success from provider access or a foreground app.
+5. Clean up in reverse order even after failure. Write sanitized findings and
+   execution evidence under the private run directory. Append to the requested
+   report only after checking for secrets. Identify each untested step explicitly.

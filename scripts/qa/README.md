@@ -1,5 +1,7 @@
 # DevFlow QA replay
 
+See [Live E2E](LIVE.md) for real-user workflows, test accounts and the live runner.
+
 Use [devflow-qa](../../.agents/skills/devflow-qa/SKILL.md) with the
 [original report and patches](../../docs/reviews/2026-12-28-t085/README.md).
 Run from the root of the checkout being tested. QA can live in another worktree.
