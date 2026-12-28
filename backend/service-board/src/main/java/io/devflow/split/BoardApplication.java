@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -48,6 +49,8 @@ public final class BoardApplication {
             var realtime = realtime(jdbc, Management.meters(beans));
             beans.registerSingleton("realtimeRelay", realtime);
             var audit = registerRest(data, beans);
+            var erasure = new BoardErasure(data);
+            beans.registerSingleton("boardErasure", erasure);
 
             String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
@@ -56,7 +59,11 @@ public final class BoardApplication {
             // With a broker the private reads are mandatory: without the internal key this stops the startup.
             if (brokerConfigured || (internalSecretFile != null && !internalSecretFile.isBlank())) {
                 beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> privateRead(audit, jdbc, p),
-                        realtime::register));
+                        server -> {
+                            realtime.register(server);
+                            ErasureCalls.register(server, "board", SplitRuntimeEndpoints.loadInternalHmacKey(),
+                                    new ScopedReads("board"), erasers(erasure));
+                        }));
             }
 
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
@@ -87,6 +94,10 @@ public final class BoardApplication {
                 beans.registerSingleton("boardRelayShutdown", BrokerLoop.stopping(relayThread));
             }
         });
+    }
+
+    static Map<ErasureCalls.Subject, ErasureCalls.Eraser> erasers(BoardErasure erasure) {
+        return Map.of(ErasureCalls.Subject.WORKSPACE, erasure::workspace, ErasureCalls.Subject.USER, erasure::user);
     }
 
     static BoardGitEventConsumer gitConsumer(DataSource data, ApplicationContext context,

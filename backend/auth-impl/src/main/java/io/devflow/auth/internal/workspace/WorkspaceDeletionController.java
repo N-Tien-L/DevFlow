@@ -31,7 +31,8 @@ public class WorkspaceDeletionController {
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("workspaceId") UUID workspaceId,
             @Valid @RequestBody(required = false) DeleteWorkspaceRequest request) {
-        deletionService.deleteWorkspace(principal.getId(), workspaceId, request == null ? null : request.confirmationName());
-        return ResponseEntity.noContent().build();
+        boolean erased = deletionService.deleteWorkspace(principal.getId(), workspaceId,
+                request == null ? null : request.confirmationName());
+        return erased ? ResponseEntity.noContent().build() : ResponseEntity.accepted().build();
     }
 }

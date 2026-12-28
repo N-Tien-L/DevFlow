@@ -92,7 +92,7 @@ final class ScopedReads {
         return "true".equals(get("auth", "member/" + workspace + "/" + user));
     }
 
-    private static boolean matches(String expected, String actual) {
+    static boolean matches(String expected, String actual) {
         return actual != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 actual.getBytes(StandardCharsets.UTF_8));
     }
@@ -111,7 +111,11 @@ final class ScopedReads {
                 // The address of an email alert, and which members still exist for the cleanup of their settings.
                 case "email", "known-members" -> "notification".equals(caller);
                 // Whether a workspace still exists, before a chat message or a new deadline flag about it.
-                case "workspace" -> "notification".equals(caller) || "ai".equals(caller);
+                // Also before any service erases one.
+                case "workspace" -> "notification".equals(caller) || "ai".equals(caller) || "board".equals(caller)
+                        || "gitci".equals(caller);
+                // Whether an account still exists, before its references are erased.
+                case "user" -> "board".equals(caller) || "notification".equals(caller);
                 // Notification needs it so that nobody is alerted about their own pull request.
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
@@ -160,7 +164,7 @@ final class ScopedReads {
         if ("audit-slice".equals(path[4])) {
             return validAuditSlice(path);
         }
-        if (Set.of("email", "workspace", "task-titles", "ai-tasks", "task-home").contains(path[4])) {
+        if (Set.of("email", "workspace", "user", "task-titles", "ai-tasks", "task-home").contains(path[4])) {
             return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
         }
         if ("linked-attempt".equals(path[4])) {
@@ -206,7 +210,7 @@ final class ScopedReads {
         };
     }
 
-    private static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {
+    static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {
         byte[] body = """
                 {"type":"about:blank","title":"%s","status":%d}
                 """.formatted(title, status).getBytes(StandardCharsets.UTF_8);

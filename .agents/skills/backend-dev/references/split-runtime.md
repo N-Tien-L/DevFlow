@@ -36,6 +36,11 @@ The combined audit log is the only list in Auth that contains rows of another se
 
 Task and board deletion send `task.references_removed` to GitCI and AI. Both store the IDs in `split_removed_tasks`. Every new writer there that stores a task ID must call `RemovedTasks.lock` once in its own `READ COMMITTED` transaction, with all its task IDs, before it writes or locks a task, commit, pull request or link row, and skip the IDs it returns. A second call in the same transaction can deadlock. Otherwise a late webhook, scan or replay brings back a reference to a deleted task.
 
+A deleted workspace or account is erased by a job in Auth (`ErasureJobs`), not by an event. Auth calls each service twice
+through the signed `ErasureCalls`. **A new table with a workspace or user column needs a line in the eraser of its
+service** (`BoardErasure`, `GitCiWorkspaceErasure`, `AiWorkspaceErasure`, `NotificationErasure`). `ErasureContract` reads the
+schema and fails until it has one. `split_erased_workspaces` makes every consumer drop later events of the workspace.
+
 ## Board access and downloads
 
 - Controller preflight resolves the workspace from its own resource, including a sprint or attachment ID. The signed Auth access decision supplies the actor's current `OWNER`, `ADMIN` or `MEMBER` role. `BoardOwnerAccess.findWorkspacesForUser` exposes that role for the scoped workspace. The `/tasks/me` route reads the actor's current workspace list with roles. Each decision lasts only for its request, and a missing or unknown role fails closed.

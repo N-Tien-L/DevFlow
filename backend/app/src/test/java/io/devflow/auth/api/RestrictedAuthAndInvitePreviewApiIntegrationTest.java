@@ -282,7 +282,7 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
         }
 
         // Routes that stay closed are still refused before any controller runs.
-        restrictedAuth.perform(delete("/api/v1/workspaces/{workspaceId}", workspaceId)
+        restrictedAuth.perform(get("/api/v1/auth/health")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerAccess))
                 .andExpect(status().isForbidden())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))

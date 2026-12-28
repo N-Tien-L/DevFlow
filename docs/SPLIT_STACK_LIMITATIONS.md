@@ -9,7 +9,6 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 
 | What | Why | What the user sees |
 |---|---|---|
-| Deleting a workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
 | MCP | Closed until `MCP_APPROVED_USERS` names accounts | 401, as for an unknown token |
 
 ## 2. Needs configuration or an outside account
@@ -65,6 +64,13 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   moments can be missing from a page and appear after a refresh.
 - Deleting a task or a board is final in Board at once. GitCI and AI remove their links, flags and completion figures a
   moment later, or after they start again. The monolith does it in one transaction.
+- Deleting a workspace answers 202 instead of 204. Access ends at once and the deletion cannot be stopped. The other
+  services erase their rows and files a moment later, and once more at least three minutes after that, for a request
+  that was still running. A stopped service follows after its restart. The 90-day receipt appears when all four are done.
+  A file that was uploaded in the last minutes stays until its upload link has expired. On the demo stack everything was
+  gone after about 7 minutes, with GitCI stopped at first and Auth restarted in between.
+- Deleting an account answers 202 as well. All sessions and tokens end at once. Until Board and Notification have
+  followed, comments and history show no name instead of "Deleted user", and cards stay assigned to the account.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.
 - As in the monolith, a member who has a board open when somebody deletes it moves to another board. The notice that
   the board was deleted disappears as soon as that board has loaded.
@@ -106,6 +112,19 @@ Not measured: a longer stop, two services at once, and object storage.
 - Start Notification before AI when upgrading, so that a new event type has a consumer. Start GitCI and AI before Board
   for the same reason.
 - GitCI and AI keep the ID of every deleted task without a time limit, because an operator can replay an old event.
+  For the same reason Board, GitCI, AI and Notification keep the ID of every deleted workspace, and nothing else of it.
+- An erasure that a service does not confirm is tried again without end, at least every 5 minutes. No alert fires.
+  `devflow_split_erasure_jobs_open` and `devflow_split_erasure_jobs_oldest_age_seconds` of Auth show it, and the log of
+  Auth names the service.
+- A backup made before a deletion still holds the workspace or account. After a restore, delete it again.
+
+**Personal data that stays after an account is deleted**
+
+- GitCI keeps the author names and email addresses that Git commits carry, as the monolith does.
+- AI keeps a deadline-risk flag with the ID of the user until its purge, four days after the due date, as the monolith does.
+- Stored events of workspaces that go on keep the ID of the user who caused them, without a name or an address. The
+  split never purges its events.
+- Auth keeps the ID, the time and a shortened IP address of the deletion, as the monolith does.
 - No open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody who has seen one signed URL
   write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
   storage port is bound to this host only.

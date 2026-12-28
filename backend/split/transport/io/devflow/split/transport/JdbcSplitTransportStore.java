@@ -447,6 +447,9 @@ public final class JdbcSplitTransportStore {
             quarantine(conn, consumer, envelope, "INVALID_OR_POISON_ENVELOPE", 1, now);
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
+        if (ErasedWorkspaces.contains(conn, envelope.workspaceId())) {
+            return ConsumerDeliveryOutcome.STALE_SUPPRESSED;
+        }
 
         long cursor = initAndLockCursor(conn, consumer, envelope.producer(),
                 envelope.workspaceId(), envelope.aggregateId(), now);
@@ -530,6 +533,13 @@ public final class JdbcSplitTransportStore {
         }
     }
 
+    /** Whether Auth deleted the workspace for good. Its events have no effect and need no read from another service. */
+    public boolean isErased(UUID workspace) throws SQLException {
+        try (Connection conn = dataSource.getConnection()) {
+            return ErasedWorkspaces.contains(conn, workspace);
+        }
+    }
+
     public ConsumerDeliveryOutcome recordConsumerFailure(String consumer, SplitEventEnvelope envelope, Instant now)
             throws SQLException {
         try (Connection conn = dataSource.getConnection()) {
@@ -593,6 +603,8 @@ public final class JdbcSplitTransportStore {
     private static void quarantine(
             Connection conn, String consumer, SplitEventEnvelope envelope, String reason, int attempts, Instant now)
             throws SQLException {
+        // The copy would keep data of a deleted workspace.
+        if (ErasedWorkspaces.contains(conn, envelope.workspaceId())) return;
         String safePayload = envelope.containsForbiddenPayloadContent()
                 ? REDACTED_POISON_PAYLOAD
                 : envelope.payloadJson();

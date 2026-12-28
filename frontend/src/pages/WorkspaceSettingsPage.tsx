@@ -20,7 +20,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { activeBoardsOf } from '../board/workspaceDefaultBoard';
 import { ApiError, type BoardSummary } from '../types/board';
 import type { UpdateWorkspaceSettingsPatch, WorkspaceSettingsResponse } from '../types/audit';
-import { isFeatureAvailable } from '../config/features';
+import { isSplitStack } from '../config/features';
 
 type LoadState =
   | { kind: 'loading' }
@@ -195,7 +195,7 @@ export default function WorkspaceSettingsPage() {
   const nameChanged = settings !== null && normalizeNfc(nameDraft) !== normalizeNfc(baselineName);
   const boardChanged = settings !== null && defaultBoardDraft !== baselineBoardId;
   const hasChanges = nameChanged || boardChanged;
-  const canDelete = role === 'OWNER' && isFeatureAvailable('workspaceDeletion');
+  const canDelete = role === 'OWNER';
 
   useEffect(() => {
     if (!hasChanges) {
@@ -353,7 +353,7 @@ export default function WorkspaceSettingsPage() {
       title={t('workspaceSettings.title')}
       description={(
         <div className="flex flex-wrap items-center gap-2">
-          <span>{t(isFeatureAvailable('workspaceDeletion') ? 'workspaceSettings.description' : 'workspaceSettings.descriptionNoDeletion')}</span>
+          <span>{t('workspaceSettings.description')}</span>
           {state.kind !== 'forbidden' && role && <RoleBadge role={role} />}
         </div>
       )}
@@ -512,7 +512,7 @@ export default function WorkspaceSettingsPage() {
               tone="danger"
               icon={<TrashIcon />}
               title={t('workspaceSettings.dangerTitle')}
-              description={t('workspaceSettings.dangerDescription')}
+              description={`${t('workspaceSettings.dangerDescription')}${isSplitStack() ? ` ${t('workspaceSettings.dangerCleanup')}` : ''}`}
               aside={(
                 <button
                   ref={deleteTriggerRef}

@@ -40,14 +40,10 @@ class EdgeTlsConfigTests(unittest.TestCase):
                     return self.conf[start : idx + 1]
         raise AssertionError(f"Unclosed location block: {header_line}")
 
-    def test_web_image_hides_exactly_the_closed_routes(self):
-        """A route that is opened later must also come back in the UI, and the other way round."""
+    def test_the_ui_calls_no_closed_route(self):
+        """The UI hides nothing, so a route that is closed again needs a change there too."""
         root = Path(__file__).resolve().parents[2]
         self.assertIn("ENV VITE_SPLIT_STACK=true\n", root.joinpath("frontend/Dockerfile.split").read_text(encoding="utf-8"))
-        features = {
-            "DELETE /api/v1/auth/me": "accountDeletion",
-            "DELETE /api/v1/workspaces/{workspaceId}": "workspaceDeletion",
-        }
         # The change folder moves to archive/ when T-085 is finished.
         changes = root / "openspec/changes"
         design, = [*changes.glob("t-085-five-service-migration/design.md"),
@@ -57,11 +53,8 @@ class EdgeTlsConfigTests(unittest.TestCase):
         status = {f"{method} {path}": state for method, path, state in rows}
         closed = {route for route, state in status.items() if state == "Closed"}
         # Closed routes that the UI does not call: health checks and the two old webhook receivers.
-        self.assertEqual({route for route in closed - features.keys() if not route.endswith("/health")},
+        self.assertEqual({route for route in closed if not route.endswith("/health")},
                          {"POST /api/v1/gitci/webhooks/ci", "POST /api/v1/gitci/webhooks/git"})
-        source = root.joinpath("frontend/src/config/features.ts").read_text(encoding="utf-8")
-        hidden = set(re.findall(r"'(\w+)'", source[source.index("new Set"):source.index("]);")]))
-        self.assertEqual(hidden, {feature for route, feature in features.items() if route in closed})
 
     def test_tls_only_and_security_headers(self):
         self.assertIn("listen 443 ssl;", self.conf)

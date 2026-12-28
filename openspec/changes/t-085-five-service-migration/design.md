@@ -395,9 +395,9 @@ connection of the monolith apply to every attempt.
   public. Connection pools 4/6/4/3/3 = 20 total. Override per-service `DB_POOL_SIZE` (current
   default 20 per service would total 100). Memory caps per approved budget (total 8192 MiB) and
   cold-boot/2-5-10-user measurements.
-- Memory in MiB follows Auth 512, Board 640, GitCI 512, AI 640, Notification 448,
+- Memory in MiB follows Auth 576, Board 640, GitCI 512, AI 640, Notification 448,
   gateway 448, Nginx 64, PostgreSQL 1280, RabbitMQ 512, Redis 192, metrics 512,
-  OS/cache/headroom 2432. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
+  OS/cache/headroom 2368. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
   queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
   stopped Notification. Rebudget optional storage before enabling it.
 - Attachment storage (W2B.4) is MinIO in `compose.split.web.yml` only, 384 MiB out of the headroom
@@ -618,6 +618,10 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
   committed 180 of its 247 MiB, the rest needs about 290 MiB. So a full heap would not fit. Before the
   slots were shared the peak was the same (480 MiB), because a healthy Board answers before many reads
   overlap. The slots limit what a slow Board can pile up, not the size of the heap.
+  Auth therefore has 576 MiB and 35 instead of 50 percent of it for the heap, about 201 MiB. The other
+  services keep the default of the image. With the same load Auth peaked at 484 MiB, which leaves 92, and
+  the heap had committed 178 MiB. A full heap would leave about 69. With 512 MiB and 40 percent the peak
+  was 471 and left 41. Neither run had an OOM event or a restart.
 #### W6.5 Workspace deletion
 
 The monolith erases a workspace in one transaction over all modules. The split uses a saga that
@@ -627,25 +631,33 @@ Auth coordinates. A committed deletion is final; there is no cancel.
   one Auth transaction deletes the workspace, members, invitations and Auth audit rows and stores an
   erasure job. The answer is 202. Every access decision reads those tables, so access ends with
   that commit. A "being deleted" flag would have to be added to each of these queries.
-- **Job.** It holds the workspace ID, one confirmation per participant (Board, GitCI, AI,
-  Notification), the attempt count and the next attempt. A worker in Auth claims it with a lease,
-  so a restart continues it and two containers do not run it at once.
+- **Job.** `split_erasure_jobs` holds the workspace ID and `split_erasure_steps` one row per
+  participant (Board, GitCI, AI, Notification) with its confirmed passes, attempts and next attempt.
+  One worker thread per participant in Auth claims a step with a lease, so a restart continues it, two
+  containers do not run it at once, and a stopped service holds up none of the others.
+- **Seam.** `DeferredErasure` in `auth-impl` stores the jobs. Only the split has that bean. Without it
+  the services publish their events as before and the controllers answer 204.
 - **Participant call.** A private signed `POST`, only for Auth, names the workspace. Each owner
   erases its rows in its own transactions, may be called any number of times and answers success
   only when nothing is left. Auth keeps no transaction open during a call. The call needs its own
   budget, because it is not a user request.
 - **Second pass.** A request that was allowed just before the deletion can still write after the
-  first pass. Auth calls every participant again after the longest request budget has passed. The
-  job is complete when all four confirm the second pass. Auth then writes the 90-day receipt, which
-  names nobody, and deletes the job.
-- **Late events.** AI and Notification store the workspace ID as a tombstone in the erasure
-  transaction. Their consumers acknowledge a later event of that workspace without effect. Board
-  ignores Git events of missing cards.
+  first pass. Auth calls every participant again three minutes after that participant confirmed the first
+  pass, which is longer than any request budget. Counting from the deletion would be too early for a
+  service that hung meanwhile. The job is complete when all four confirm the second pass. Auth then
+  writes the 90-day receipt, which names nobody, and deletes the job.
+- **Late events.** All four store the workspace ID in `split_erased_workspaces` before they erase.
+  The shared event store acknowledges a later event of that workspace without effect. Board and GitCI
+  would ignore most of them anyway, but one rule in one place is easier to check. The ID stays without
+  a time limit, because an operator can replay an old event.
 - **Beyond the monolith code.** AI also deletes `split_ai_ci_summary_jobs`, Notification
   `split_ci_summary_projection`, and GitCI `split_ci_task_failed_intents`. Deleting `repositories`
   cascades to the GitCI outboxes, so the same transaction must delete their pending
   `split_transport_deliveries`. Otherwise the relay blocks as described in W6.2.
-- **Files.** Board queues them for deletion in its erasure transaction, as in the monolith.
+- **Files.** Board queues them for deletion in its erasure transaction, as in the monolith. It answers
+  `PENDING` until storage has confirmed all of them. That is enough for the first pass, not for the
+  second, so there is no receipt while a file is left. A new file waits until its upload link has
+  expired, so that the link cannot create it again.
 - **Failure.** Retry without end, with a growing delay of at most 5 minutes. Expose the number of
   open jobs and the age of the oldest, and log a warning with the participant, never the
   workspace name.
@@ -661,8 +673,8 @@ other members.
 
 - **Auth.** One transaction deletes the account, its sessions, tokens, identities, memberships and
   sole-owned workspaces, and anonymizes the Auth audit rows. The service already publishes
-  `workspace.deleted` and `user.account_deleted` inside it. In the split a local listener turns
-  them into one workspace job per sole-owned workspace and one user job. The answer is 202.
+  `workspace.deleted` and `user.account_deleted` inside it. In the split it calls `DeferredErasure`
+  instead, which stores one workspace job per sole-owned workspace and one user job. The answer is 202.
 - **Participants of a user job.** Board and Notification. A private signed call names the user, with
   the rules of the workspace call, including the second pass for requests that were in flight.
 - **Board.** Reuse the user cleanup of `AccountCleanupProcessor`: unassign, delete personal rows and
@@ -678,7 +690,7 @@ other members.
   an alert, and a deleted user is a member of nothing.
 - **Kept, as in the monolith.** GitCI keeps the author names and emails that Git commits carry. AI
   keeps a deadline-risk flag with the user ID until its purge, four days after the due date.
-  `docs/SPLIT_STACK_LIMITATIONS.md` must name both as privacy limitations.
+  `docs/SPLIT_STACK_LIMITATIONS.md` names both as privacy limitations, and the user IDs in stored events.
 
 ### Migration sequence
 
@@ -886,7 +898,7 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 189 required, 0 optional and 8 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 191 required, 0 optional and 6 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -899,13 +911,13 @@ is an internal event path. The optional task-summary API is a separate feature.
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Required |
 | auth | DELETE | `/api/v1/auth/identities/github` | Required |
-| auth | DELETE | `/api/v1/auth/me` | Closed |
+| auth | DELETE | `/api/v1/auth/me` | Required |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
 | auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
 | auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
-| auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
+| auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Required |
 | auth | GET | `/api/v1/audit-logs` | Required |
 | auth | GET | `/api/v1/audit-logs/export` | Required |
 | auth | GET | `/api/v1/auth/health` | Closed |
