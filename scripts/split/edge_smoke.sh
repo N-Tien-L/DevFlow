@@ -234,7 +234,8 @@ talk_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"na
 talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"title":"Talk"}' | token id)
 [[ "$(status_as "$newcomer_access" POST "/tasks/$talk_task/watchers")" == 201 ]]
 # Mentions are mailed at once and other comments wait for the digest.
-[[ "$(status_as "$newcomer_access" PUT /notifications/preferences -d '{"version":0,"zoneId":"UTC","digestTime":"08:00",
+# A digest covers everything before midnight of its day. At 00:00 the next one always includes today, at 08:00 only after 08:00.
+[[ "$(status_as "$newcomer_access" PUT /notifications/preferences -d '{"version":0,"zoneId":"UTC","digestTime":"00:00",
     "channels":{"ASSIGNMENT":{"inApp":true,"email":"OFF"},"COMMENT":{"inApp":true,"email":"DAILY"},
     "MENTION":{"inApp":true,"email":"IMMEDIATE"},"CI_FAILURE":{"inApp":true,"email":"OFF"},
     "DEADLINE_RISK":{"inApp":true,"email":"OFF"}}}')" == 200 ]]
