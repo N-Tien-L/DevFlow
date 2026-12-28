@@ -292,6 +292,7 @@ talk_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"na
 talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"title":"Talk"}' | token id)
 [[ "$(status_as "$newcomer_access" POST "/tasks/$talk_task/watchers")" == 201 ]]
 # Mentions are mailed at once and other comments wait for the digest.
+# A digest covers everything before midnight of its day. At 00:00 the next one always includes today, at 08:00 only after 08:00.
 [[ "$(status_as "$newcomer_access" PUT /notifications/preferences -d '{"version":0,"zoneId":"UTC","digestTime":"00:00",
     "channels":{"ASSIGNMENT":{"inApp":true,"email":"OFF"},"COMMENT":{"inApp":true,"email":"DAILY"},
     "MENTION":{"inApp":true,"email":"IMMEDIATE"},"CI_FAILURE":{"inApp":true,"email":"OFF"},
@@ -353,6 +354,37 @@ done
 executions=$(edge_as "$edge_access" GET "/boards/$talk_board/automation-rules/executions")
 [[ "$alerts" == 1 && "$executions" == *'"SUCCEEDED"'* && "$executions" != *'"FAILED"'* ]] ||
     { echo "FAIL automation: $alerts alerts" >&2; exit 1; }
+# Chat webhooks: Notification has its key here but no way out, and two names that lead nowhere. See gate_a_smoke.sh.
+chat_hooks=/workspaces/$shared/webhooks chat_token=$(openssl rand -hex 12)
+chat_body() {  # label, platform, URL
+    echo "{\"label\":\"$1\",\"platform\":\"$2\",\"url\":\"$3\",\"events\":[\"CI_FAILURE\"],\"enabled\":true}"
+}
+[[ "$(status_as "$newcomer_access" GET "$chat_hooks")" == 403 ]]
+[[ "$(status_as "$newcomer_access" POST "$chat_hooks" \
+    -d "$(chat_body Member SLACK "https://hooks.slack.com/services/T1/B1/$chat_token")")" == 403 ]]
+for refused in 'SLACK https://10.0.0.1/services' 'SLACK https://intranet.example/services' \
+    'DISCORD https://discord.com/api/webhooks/1' 'SLACK http://hooks.slack.com/services'; do
+    chat_answer=$(edge_as "$edge_access" POST "$chat_hooks" -d "$(chat_body Refused "${refused% *}" "${refused#* }/$chat_token")")
+    [[ "$(token code <<<"$chat_answer")" == WEBHOOK_TARGET_BLOCKED && "$chat_answer" != *"$chat_token"* ]] ||
+        { echo "FAIL chat webhook to ${refused#* } was not refused" >&2; exit 1; }
+done
+chat_answer=$(edge_as "$edge_access" POST "$chat_hooks" \
+    -d "$(chat_body Smoke SLACK "https://hooks.slack.com/services/T1/B1/$chat_token")")
+chat_id=$(token id <<<"$chat_answer")
+chat_list=$(edge_as "$edge_access" GET "$chat_hooks")
+[[ "$chat_list" == *"$chat_id"* && "$chat_answer$chat_list" != *"$chat_token"* ]]
+chat_test=$(edge_as "$edge_access" POST "$chat_hooks/$chat_id/test")
+[[ "$chat_test" == *'"success":false'* && "$chat_test" == *'"outcome":"WEBHOOK_NETWORK"'* ]] ||
+    { echo "FAIL chat test message without a way out: $chat_test" >&2; exit 1; }
+[[ "$(status_as "$newcomer_access" DELETE "$chat_hooks/$chat_id")" == 403 ]]
+chat_stored=$(stack exec -T postgres psql -U postgres -d devflow_notification -XAt -v ON_ERROR_STOP=1 -c "
+    SELECT url_ciphertext, masked_url FROM chat_webhook_destinations WHERE workspace_id='$shared'")
+[[ "$chat_stored" == v1:1:* && "$chat_stored" != *$'\n'* && "$chat_stored" != *"$chat_token"* ]]
+[[ "$(status_as "$edge_access" DELETE "$chat_hooks/$chat_id")" == 204 ]]
+[[ "$(edge_as "$edge_access" GET "$chat_hooks")" == '[]' ]]
+chat_logs=$(stack logs --no-log-prefix notification gateway web auth 2>&1)
+[[ "$chat_logs" != *"$chat_token"* ]]
+echo "Chat webhook: roles, refused addresses, masked URL and no way out: PASS"
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
@@ -396,7 +428,8 @@ docker rm -f "$first_client" "$second_client" >/dev/null
     { echo "FAIL login limit per client address: $first_codes/ $second_codes" >&2; exit 1; }
 echo "Web edge, TLS, headers, WebSocket origin and client addresses: PASS"
 
-# Two signed-in people on one board, through the edge: a card hint, one inbox item, and a socket that ends with its session.
+# Two signed-in people on one board, through the edge: a card hint, one inbox item, an offline chat answer, and a socket
+# that ends with its session.
 # This address has used its five sign-ins, so the creator keeps the token from above. The assignee signs in inside the
 # gateway container, which is another address with its own limit.
 assignee=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")
@@ -407,7 +440,7 @@ probe_context="$SPLIT_SECRETS/realtime-probe.json"
         python3 -c 'import json, os, sys
 api, workspace, board, column, assignee = sys.argv[1:]
 creator_token, assignee_token, refresh_token = os.environ["REALTIME_TOKENS"].split()
-json.dump({"api": api, "connectTo": "127.0.0.1", "chat": False, "workspaceId": workspace, "boardId": board,
+json.dump({"api": api, "connectTo": "127.0.0.1", "chatOffline": True, "workspaceId": workspace, "boardId": board,
            "columnId": column, "bUserId": assignee, "aToken": creator_token, "bToken": assignee_token,
            "bRefreshToken": refresh_token}, sys.stdout)' \
         "$origin" "$workspace_id" "$board_id" "$(new_column 'Smoke realtime' TODO)" "$user_id" > "$probe_context"
@@ -417,7 +450,7 @@ node_flags=()
 [[ "$(node -p 'typeof WebSocket')" == function ]] || node_flags=(--experimental-websocket)
 NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" node "${node_flags[@]}" scripts/smoke/realtime-probe.mjs "$probe_context"
 rm -f "$probe_context"
-echo "Card hint, inbox item and the end of a session over the WebSocket: PASS"
+echo "Card hint, inbox item, offline chat and the end of a session over the WebSocket: PASS"
 
 # The newcomer loses a role and then the workspace. Every service must notice on the next request, with the same token.
 member_path="/auth/workspaces/$shared/members/$(edge_as "$newcomer_access" GET /auth/me | token id)"

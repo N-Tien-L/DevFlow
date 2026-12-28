@@ -2,19 +2,23 @@ package io.devflow.split;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.AiRestConfiguration;
+import io.devflow.ai.internal.ChatStreamService;
 import io.devflow.ai.internal.breakdown.TaskBreakdownController;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.draft.BoardDraftController;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.llm.AiCallBudget;
+import io.devflow.ai.internal.llm.AiProviderInfo;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -81,6 +85,26 @@ class AiOwnerConfiguration {
     @Bean
     AiOwnerGitReads aiOwnerGitReads(AiOwnerReads reads) {
         return new AiOwnerGitReads(reads);
+    }
+
+    @Bean(destroyMethod = "close")
+    RealtimeRelay aiChatRelay(Environment env, MeterRegistry meters) {
+        return new RealtimeRelay("ai", URI.create(env.getProperty("devflow.split.relay-url", "http://gateway:8083/relay")),
+                SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
+                        System.getenv("SPLIT_INTERNAL_SECRET_FILE"))), meters);
+    }
+
+    @Bean
+    AiChatEndpoint aiChatEndpoint(ChatStreamService chat, AiOwnerReads reads, SplitRuntimeEndpoints endpoints,
+            RealtimeRelay relay, AiProperties settings, AiProviderInfo provider) {
+        return new AiChatEndpoint(chat, reads, endpoints, relay,
+                () -> providerCalls(settings, Instant.now().plus(LONGEST_ANSWER)), provider.isDeterministic());
+    }
+
+    private static AiCallBudget providerCalls(AiProperties settings, Instant deadline) {
+        var provider = settings.endpoint(settings.getProvider());
+        return AiCallBudget.open(settings.getResilience().getMaxAttempts(), deadline,
+                provider == null ? Duration.ZERO : provider.getReadTimeout());
     }
 
     /** The task routes read one row of AI's own database, so no JPA context is needed for them. */
@@ -165,11 +189,7 @@ class AiOwnerConfiguration {
             if (gateway.status() != 200 || TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw AiApiException.membershipCheckUnavailable();
             }
-            AiProperties settings = properties.getObject();
-            var provider = settings.endpoint(settings.getProvider());
-            try (var budget = AiCallBudget.open(settings.getResilience().getMaxAttempts(),
-                    gateway.expiresAt().minus(RECHECK),
-                    provider == null ? Duration.ZERO : provider.getReadTimeout())) {
+            try (var budget = providerCalls(properties.getObject(), gateway.expiresAt().minus(RECHECK))) {
                 Object answer;
                 try {
                     answer = invocation.proceed();
@@ -229,7 +249,7 @@ class AiOwnerConfiguration {
             }
         };
         var registration = new FilterRegistrationBean<OncePerRequestFilter>(authentication);
-        registration.addUrlPatterns("/api/v1/ai/*");
+        registration.addUrlPatterns("/api/v1/ai/*", "/internal/ai/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }

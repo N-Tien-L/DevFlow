@@ -1,7 +1,7 @@
 """Reject unsafe rendered configuration before starting any container.
 
 --web also accepts compose.split.web.yml: the TLS port, the demo inbox and attachment storage on loopback, and Auth's
-way out to Turnstile.
+way out to Turnstile. AI and Notification each have a network that is internal until the operator opens it.
 On top of that it accepts compose.split.github-logs.yml: GitCI's way out to GitHub, only with its own token file.
 """
 import json
@@ -74,6 +74,7 @@ expected_secrets = {
 }
 if web_mode:
     expected_secrets['ai'].append(('ai_provider_key', 'ai_provider_key'))
+    expected_secrets['notification'].append(('chat_webhook_key', 'chat_webhook_key'))
     expected_secrets['board'] += [('storage_access_key', 'board-config/devflow.storage.access-key'),
                                   ('storage_secret_key', 'board-config/devflow.storage.secret-key')]
     # The keys reach both sides as files. Nothing else about storage is a choice.
@@ -85,9 +86,13 @@ if web_mode:
         ('minio', 'MINIO_ROOT_PASSWORD_FILE'): '/run/secrets/storage_secret_key',
         ('minio', 'MINIO_BROWSER'): 'off'})
 # The networks with a way out, and the only services that may join each.
-open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'ai-egress': {'ai'}, 'mail': {'auth', 'notification', 'mailpit'},
+open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'ai-egress': {'ai'}, 'chat-egress': {'notification'}, 'mail': {'auth', 'notification', 'mailpit'},
                  'storage': {'board', 'minio', 'web'}} if web_mode else {}
-# Notification has no way to the internet, so its alert emails can only go to the inbox next door.
+operator_networks = {'ai-egress', 'chat-egress'}
+chat_key = '/run/secrets/chat_webhook_key'
+# Nothing answers at the first address, and Notification must refuse the second one.
+smoke_hosts = {'hooks.slack.com=2600::1', 'discord.com=10.0.0.1'}
+# Alert emails go to the inbox next door only.
 alert_mail = {'MAIL_HOST': ('', 'mailpit'), 'MAIL_PORT': ('1025',), 'MAIL_STARTTLS': ('false',)}
 closed_members = {'web': {'apps', 'edge', 'storage'}, 'mailpit': {'mail'}, 'minio': {'storage'}}
 # MinIO itself stays unpublished, see its comment in compose.split.web.yml.
@@ -156,6 +161,8 @@ def reviewed_value(project, name, key, value):
         return name in ('auth', 'notification') and public_origin(str(value))
     if name == 'notification' and key in alert_mail:
         return str(value) in alert_mail[key]
+    if key == 'CHAT_WEBHOOK_KEY_FILE':
+        return web_mode and name == 'notification' and value in ('', chat_key)
     if key == 'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME':
         return name == 'auth' and (value == '' or dns_name.fullmatch(str(value)) is not None)
     if key == 'MCP_APPROVED_USERS':
@@ -175,6 +182,13 @@ def reviewed_value(project, name, key, value):
     return key in settings and plain_value.fullmatch(str(value)) is not None
 
 
+
+def smoke_without_chat(project):
+    """The disposable smoke project may use the key without a way out, to see that nothing leaves."""
+    return (web_mode and smoke_project.fullmatch(project) is not None
+            and config['networks'].get('chat-egress', {}).get('internal') is True)
+
+
 def secret_target(target):
     return target if target.startswith('/') else '/run/secrets/' + target
 
@@ -186,10 +200,12 @@ def check_policy(project, name, service):
     if (service.get('mem_limit') != str(memory_caps[name] * 1024 ** 2)
             or service.get('memswap_limit') not in (None, service['mem_limit'])):
         raise ValueError(f'Unreviewed memory cap: {name}')
-    unknown = sorted({key for key, value in service.items() if value} - service_keys)
+    unknown = {key for key, value in service.items() if value} - service_keys
+    if name == 'notification' and smoke_without_chat(project) and set(service.get('extra_hosts') or []) == smoke_hosts:
+        unknown.discard('extra_hosts')
     if (unknown or set(service['security_opt']) != {'no-new-privileges:true'}
             or not set(service.get('cap_add') or []) <= extra_capabilities.get(name, set())):
-        raise ValueError(f'Permissive container policy: {name} {unknown}')
+        raise ValueError(f'Permissive container policy: {name} {sorted(unknown)}')
     if name in users and service.get('user') != users[name]:
         raise ValueError(f'Unreviewed user: {name}')
     if (name in owners or name in ('gateway', *users) or name.startswith('migrate-')) and service.get('read_only') is not True:
@@ -235,8 +251,8 @@ def check_networks(config):
             if not network.get('internal'):
                 raise ValueError('All split networks must be internal')
             continue
-        if name == 'ai-egress':
-            # Internal until the operator opens it for a provider.
+        if name in operator_networks:
+            # Internal until the operator opens it.
             if set(network) - {'name', 'ipam', 'internal'} or network.get('ipam'):
                 raise ValueError(f'Unreviewed network: {name}')
             continue
@@ -302,6 +318,12 @@ def check_web(config):
         raise ValueError('Plain SMTP is only for the local inbox')
     if mail.get('REGISTRATION_MX_CHECK_ENABLED') == 'false' and not host.endswith('.localhost'):
         raise ValueError('A public host must keep the mail domain check')
+
+    # An open network without the feature is a way out for nothing, and the feature without it only queues.
+    uses_key = notification['environment'].get('CHAT_WEBHOOK_KEY_FILE') == chat_key
+    is_open = not config['networks']['chat-egress'].get('internal')
+    if uses_key != is_open and not (uses_key and smoke_without_chat(config['name'])):
+        raise ValueError('Chat webhooks need their key and an open chat-egress together')
 
 
 def allow_github_logs():

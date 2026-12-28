@@ -410,6 +410,76 @@ class WebPolicyTests(unittest.TestCase):
             for change in ({'MAIL_HOST': 'mailpit'}, {'FRONTEND_BASE_URL': 'https://devflow.localhost:8443'}):
                 self.service(f'Unreviewed setting: {name}', name, environment={**environment, **change})
 
+    def chat(self, opened=True, key='/run/secrets/chat_webhook_key', project='split-policy', hosts=None):
+        def change(config):
+            config['name'] = project
+            for volume, definition in config['volumes'].items():
+                definition['name'] = f'{project}_{volume}'
+            config['services']['notification']['environment']['CHAT_WEBHOOK_KEY_FILE'] = key
+            if opened:
+                config['networks']['chat-egress'].pop('internal')
+            if hosts:
+                config['services']['notification']['extra_hosts'] = hosts
+        return change
+
+    def test_chat_webhooks_are_off_by_default_and_apart_from_mail(self):
+        self.assertIs(self.config['networks']['chat-egress'].get('internal'), True)
+        self.assertEqual([name for name, s in self.config['services'].items() if 'chat-egress' in s['networks']],
+                         ['notification'])
+        self.assertEqual(self.config['services']['notification']['environment']['CHAT_WEBHOOK_KEY_FILE'], '')
+        self.assertEqual(set(self.config['services']['notification']['networks']), {'apps', 'data', 'mail', 'chat-egress'})
+
+    def test_operator_opens_chat_webhooks_with_the_key_and_the_network(self):
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', '-f', 'compose.split.web.yml', '--profile', 'provision',
+             'config', '--format', 'json'], cwd=ROOT, text=True, capture_output=True, check=True,
+            env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy',
+                 'DEVFLOW_CHAT_WEBHOOKS_OFFLINE': 'false',
+                 'DEVFLOW_CHAT_WEBHOOK_KEY_FILE': '/run/secrets/chat_webhook_key'})
+        opened = json.loads(rendered.stdout)
+        self.assertFalse(opened['networks']['chat-egress'].get('internal'))
+        self.assertEqual(verify(opened, '--web').returncode, 0, verify(opened, '--web').stderr)
+        self.assertNotEqual(verify(opened).returncode, 0)
+        self.reject('Chat webhooks need', self.chat(key=''))
+        self.reject('Chat webhooks need', self.chat(opened=False))
+
+    def test_nobody_else_gets_the_chat_key_or_its_way_out(self):
+        key = {'source': 'chat_webhook_key', 'target': '/run/secrets/chat_webhook_key'}
+        for name in ('auth', 'gateway', 'board', 'ai', 'gitci'):
+            with self.subTest(service=name):
+                self.reject(f'Unreviewed network for {name}',
+                            lambda c: c['services'][name]['networks'].update({'chat-egress': None}))
+                self.reject(f'Unexpected secrets for {name}',
+                            lambda c: c['services'][name].setdefault('secrets', []).append(key))
+                self.reject(f'Unreviewed setting: {name} CHAT_WEBHOOK_KEY_FILE', lambda c: c['services'][name][
+                    'environment'].update(CHAT_WEBHOOK_KEY_FILE='/run/secrets/chat_webhook_key'))
+        for network in ('egress', 'ai-egress', 'edge'):
+            self.reject('Unreviewed network for notification',
+                        lambda c: c['services']['notification']['networks'].update({network: None}))
+        for value in ('c3ludGhldGljLWNyZWRlbnRpYWw=', '/run/secrets/db_password', '/tmp/key'):
+            run = verify(self.changed(self.chat(key=value)), '--web')
+            self.assertIn('Unreviewed setting: notification CHAT_WEBHOOK_KEY_FILE', run.stderr)
+            self.assertNotIn(value, run.stderr)
+        for name in ('NOTIFICATION_WEBHOOK_KEY', 'DEVFLOW_NOTIFICATION_WEBHOOKS_ALLOWEDHOSTS_SLACK'):
+            self.reject(f'Unreviewed setting: notification {name}',
+                        lambda c: c['services']['notification']['environment'].update({name: 'synthetic'}))
+        for change in ({'driver_opts': {'com.docker.network.bridge.enable_ip_masquerade': 'true'}}, {'external': True}):
+            self.reject('Unreviewed network: chat-egress', lambda c: c['networks']['chat-egress'].update(change))
+
+    def test_only_the_smoke_project_has_the_key_without_a_way_out(self):
+        hosts, smoke = ['hooks.slack.com=2600::1', 'discord.com=10.0.0.1'], 'split-gate-a-0123abcd'
+        run = verify(self.changed(self.chat(opened=False, project=smoke, hosts=hosts)), '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for change in (self.chat(opened=True, project=smoke, hosts=hosts), self.chat(hosts=hosts),
+                       self.chat(opened=False, project=smoke, hosts=['hooks.slack.com=203.0.114.1']),
+                       self.chat(opened=False, project=smoke, hosts=[*hosts, 'auth=10.0.0.2'])):
+            self.reject('Permissive container policy: notification', change)
+
+        def elsewhere(config):
+            self.chat(opened=False, project=smoke)(config)
+            config['services']['board']['extra_hosts'] = hosts
+        self.reject('Permissive container policy: board', elsewhere)
+
     def test_public_host_keeps_the_mail_domain_check(self):
         def hosted(config):
             origin = 'https://app.devflow.example:8443'

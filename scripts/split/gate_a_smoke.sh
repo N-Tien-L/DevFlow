@@ -51,11 +51,14 @@ trap cleanup EXIT
 new_stack_secrets "$SPLIT_SECRETS"
 new_edge_certificate "$SPLIT_SECRETS" "$DEVFLOW_EDGE_HOST"
 add_ai_secret "$SPLIT_SECRETS"
+add_chat_secret "$SPLIT_SECRETS"
 openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
 mkdir "$SPLIT_SECRETS/logs"
 chmod 0444 "$SPLIT_SECRETS"/*
 chmod 0755 "$SPLIT_SECRETS/logs"
 
+# Notification gets the key but no way out. The first name leads to a public address that these containers cannot reach,
+# so nothing leaves this machine, and the second one to a private address.
 printf '%s\n' \
     'services:' \
     '  gitci:' \
@@ -69,6 +72,10 @@ printf '%s\n' \
     '    networks: !override [apps, data, mail]' \
     '    environment:' \
     '      TURNSTILE_ENABLED: "false"' \
+    '  notification:' \
+    '    environment:' \
+    '      CHAT_WEBHOOK_KEY_FILE: /run/secrets/chat_webhook_key' \
+    '    extra_hosts: ["hooks.slack.com=2600::1", "discord.com=10.0.0.1"]' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
 
 echo "[1/5] Validating private compose config & building 7 split images..."

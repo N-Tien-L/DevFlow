@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import io.devflow.notification.internal.ChatWebhookQueue;
 import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
@@ -57,10 +58,10 @@ public final class NotificationApplication {
     static class InboxEvents {
         @Bean(destroyMethod = "")
         AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
-                RealtimeRelay relay, MeterRegistry meters) {
+                ChatWebhookQueue chat, RealtimeRelay relay, MeterRegistry meters) {
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
             var gateway = scopedGateway(reads);
-            var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway));
+            var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway)).withChat(chat);
             return BrokerLoop.consume("notification", meters, store, consumer::consume);
         }
     }
@@ -133,6 +134,12 @@ public final class NotificationApplication {
         public Optional<String> commentExcerpt(UUID workspace, UUID task, UUID comment) {
             String text = get("board", "comment-excerpt/" + workspace + "/" + task + "/" + comment);
             return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        }
+
+        @Override
+        public Optional<String> taskTitle(UUID workspace, UUID task) {
+            String title = get("board", "task-title/" + workspace + "/" + task);
+            return title.isEmpty() ? Optional.empty() : Optional.of(title);
         }
 
         @Override

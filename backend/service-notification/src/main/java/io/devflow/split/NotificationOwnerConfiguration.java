@@ -49,8 +49,13 @@ class NotificationOwnerConfiguration {
     }
 
     @Bean
-    AuthApi notificationAuthApi(ScopedReads reads) {
-        return new NotificationOwnerReads.Auth(reads);
+    ChatWebhookAccess chatWebhookAccess(SplitRuntimeEndpoints endpoints) {
+        return new ChatWebhookAccess(endpoints);
+    }
+
+    @Bean
+    AuthApi notificationAuthApi(ScopedReads reads, ChatWebhookAccess chat) {
+        return new NotificationOwnerReads.Auth(reads, chat::workspaces);
     }
 
     @Bean
@@ -128,7 +133,8 @@ class NotificationOwnerConfiguration {
                 });
             }
         });
-        registration.addUrlPatterns("/api/v1/notifications", "/api/v1/notifications/*");
+        // Of the workspace routes the gateway sends only the chat webhooks here.
+        registration.addUrlPatterns("/api/v1/notifications", "/api/v1/notifications/*", "/api/v1/workspaces/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
@@ -137,17 +143,25 @@ class NotificationOwnerConfiguration {
         return Duration.between(Instant.now(), deadline());
     }
 
-    private static Instant deadline() {
+    static HttpServletRequest requestOutsideTransaction() {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Notification owner decisions must precede local transactions");
         }
-        if (!(currentRequest().getAttribute(DEADLINE) instanceof Instant deadline)) {
+        return currentRequest();
+    }
+
+    static void extendDeadline(HttpServletRequest request, Instant decisionExpiresAt) {
+        request.setAttribute(DEADLINE, decisionExpiresAt);
+    }
+
+    private static Instant deadline() {
+        if (!(requestOutsideTransaction().getAttribute(DEADLINE) instanceof Instant deadline)) {
             throw new IllegalStateException("Missing Notification request deadline");
         }
         return deadline;
     }
 
-    private static HttpServletRequest currentRequest() {
+    static HttpServletRequest currentRequest() {
         return ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
     }
 }

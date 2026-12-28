@@ -34,6 +34,7 @@ OPERATOR = re.compile(r'[A-Za-z0-9._@-]{1,64}')
 SET_FORMAT = 2
 MAX_PUBLISH_ATTEMPTS = 5  # RabbitMqOutboxRelayWorker and GitCiOutboxRelayWorker
 REASON = re.compile(r'[A-Za-z0-9 ._:,#()/-]{1,200}')
+WEB_OVERLAY = 'compose.split.web.yml'
 RECOVERY_LABEL = 'devflow-split-recovery'
 DATABASE_CLIENT = ('exec', '-T', '-e', f'PGAPPNAME={RECOVERY_LABEL}', 'postgres')
 
@@ -221,10 +222,12 @@ class Stack:
             raise Refused(f'docker compose {args[0]} failed: ' + ' | '.join(tail))
         return result
 
-    def check_policy(self):
+    def check_policy(self, allow_web=False):
         """Refuse overrides that point storage or secrets at anything outside this project."""
         rendered = self.compose('--profile', 'provision', 'config', '--format', 'json').stdout
-        result = subprocess.run([sys.executable, str(ROOT / 'scripts/split/verify_stack.py')], env=self.env,
+        web = allow_web and WEB_OVERLAY in [Path(name).name for name in self.env['COMPOSE_FILE'].split(':')]
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/split/verify_stack.py'),
+                                 *(['--web'] if web else [])], env=self.env,
                                 input=rendered, capture_output=True)
         if result.returncode:
             raise Refused('Compose configuration was not reviewed: '
@@ -757,7 +760,8 @@ def restore(stack, source, key_path, hold, operator, reason, accept_source_loss=
 
 # ---- operator replay ----
 
-def replay(stack, service, event_id, operator, reason, token_file):
+def operator_command(stack, service, command, operator, reason, token_file):
+    """Run one audited decision in a one-shot container. The provisioned token never comes from the caller."""
     if not OPERATOR.fullmatch(operator) or not REASON.fullmatch(reason):
         raise Refused('Operator or reason contains unsupported characters')
     # Without a provisioned token the service itself refuses the attempt and audits it.
@@ -772,10 +776,27 @@ def replay(stack, service, event_id, operator, reason, token_file):
         result = stack.compose(
             'run', '-T', '--rm', '--no-deps', '--label', f'{RECOVERY_LABEL}={stack.project}',
             *token, '-v', f'{presented}:/run/replay/operator_token:ro', service,
-            'replay', '--event-id', str(uuid.UUID(event_id)), '--operator', operator, '--reason', reason,
+            *command, '--operator', operator, '--reason', reason,
             '--token-file', '/run/replay/operator_token', check=False)
-    lines = [line for line in result.stdout.decode(errors='replace').splitlines() if line.startswith('REPLAY ')]
-    print(lines[-1] if lines else 'Replay command produced no result')
+    lines = [line for line in result.stdout.decode(errors='replace').splitlines()
+             if line.startswith(('REPLAY ', 'CI_SUMMARY '))]
+    print(lines[-1] if lines else f'{command[0]} command produced no result')
+    return result.returncode
+
+
+def replay(stack, service, event_id, operator, reason, token_file):
+    return operator_command(stack, service, ('replay', '--event-id', str(uuid.UUID(event_id))),
+                            operator, reason, token_file)
+
+
+def ci_summaries(stack, args):
+    if args.action == 'resolve':
+        return operator_command(stack, 'ai', ('ci-summaries', 'resolve', '--attempt', str(uuid.UUID(args.attempt)),
+                                              '--decision', args.decision), args.operator, args.reason, args.token_file)
+    result = stack.compose('run', '-T', '--rm', '--no-deps', '--label', f'{RECOVERY_LABEL}={stack.project}', 'ai',
+                           'ci-summaries', 'list', check=False)
+    lines = [line for line in result.stdout.decode(errors='replace').splitlines() if line.startswith('CI_SUMMARY ')]
+    print('\n'.join(lines) if lines else 'ci-summaries command produced no result')
     return result.returncode
 
 
@@ -786,6 +807,8 @@ def run(stack, args, parser):
         reconcile(stack, args.apply, args.operator, args.reason, args.accept_source_loss)
     elif args.command == 'replay':
         return replay(stack, args.service, args.event_id, args.operator, args.reason, args.token_file)
+    elif args.command == 'ci-summaries':
+        return ci_summaries(stack, args)
     elif args.resume:
         resume(stack, args.operator, args.reason, args.accept_source_loss)
     elif args.set_directory and args.key_file:
@@ -817,12 +840,19 @@ def main(argv=None):
     sub.add_argument('service', choices=('ai', 'notification'))
     for name in ('--event-id', '--operator', '--reason', '--token-file'):
         sub.add_argument(name, required=True)
+    actions = commands.add_parser('ci-summaries').add_subparsers(dest='action', required=True)
+    actions.add_parser('list')
+    sub = actions.add_parser('resolve')
+    sub.add_argument('--decision', choices=('give-up', 'pay-again'), required=True)
+    for name in ('--attempt', '--operator', '--reason', '--token-file'):
+        sub.add_argument(name, required=True)
     args = parser.parse_args(argv)
     handle_signals()
     try:
         stack = Stack()
         with project_lock(stack.project):
-            stack.check_policy()
+            # Backup and restore do not know the data of the web overlay, so only operator commands accept it.
+            stack.check_policy(allow_web=args.command in ('replay', 'ci-summaries'))
             try:
                 return run(stack, args, parser)
             except Refused:

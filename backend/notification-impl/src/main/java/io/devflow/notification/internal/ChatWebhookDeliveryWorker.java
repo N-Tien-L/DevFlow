@@ -112,7 +112,7 @@ class ChatWebhookDeliveryWorker {
                 delay = BREAKER_OPEN_DELAY;
                 refund = true;
             }
-            case KEY_UNAVAILABLE -> {
+            case KEY_UNAVAILABLE, OWNER_UNAVAILABLE -> {
                 status = Status.PENDING;
                 delay = BREAKER_OPEN_DELAY;
                 refund = true;

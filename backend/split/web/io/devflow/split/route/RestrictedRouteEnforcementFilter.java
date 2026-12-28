@@ -40,6 +40,7 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             + UUID_PATTERN + "/(?:access|members/" + UUID_PATTERN + "(?:," + UUID_PATTERN + "){0,99}"
             // The signed names handler validates the batch size before reading any records.
             + "|names/" + UUID_PATTERN + "(?:," + UUID_PATTERN + ")*+))");
+    private static final Pattern AI_CHAT_PATH = Pattern.compile("/internal/ai/chat/" + UUID_PATTERN);
 
     private final RestrictedRoutePolicy policy;
     private final boolean directOwnerCall;
@@ -146,8 +147,10 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (directOwnerCall && targetOwner == ServiceOwner.AUTH && "GET".equals(method)
-                && AUTH_DECISION_PATH.matcher(rawPath).matches()) {
+        if (directOwnerCall && (targetOwner == ServiceOwner.AUTH && "GET".equals(method)
+                && AUTH_DECISION_PATH.matcher(rawPath).matches()
+                || targetOwner == ServiceOwner.AI && "POST".equals(method)
+                && AI_CHAT_PATH.matcher(rawPath).matches())) {
             // The handler accepts only a signed caller. The gateway denies this path as unclassified.
             filterChain.doFilter(request, response);
             return;

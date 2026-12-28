@@ -5,6 +5,7 @@ import io.devflow.board.api.BoardApi;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -41,7 +42,8 @@ import org.springframework.transaction.support.TransactionTemplate;
         NotificationExceptionHandler.class, NotificationRateLimiter.class, NotificationRepository.class,
         NotificationPreferenceStore.class, NotificationEmailStore.class, NotificationDeviceCleanup.class,
         NotificationWorkspaceWriteFence.class, ExpoPushClient.class, ExpoPushDispatcher.class,
-        NotificationSmtpTransport.class, NotificationCleanup.class, NotificationMailConfiguration.class})
+        NotificationSmtpTransport.class, NotificationCleanup.class, NotificationMailConfiguration.class,
+        ChatWebhookOwnerConfiguration.class})
 @ImportAutoConfiguration(HibernateJpaAutoConfiguration.class)
 @EnableConfigurationProperties({NotificationProperties.class, NotificationPushProperties.class})
 @EnableJpaRepositories(basePackageClasses = NotificationDeviceTokenRepository.class,
@@ -60,6 +62,12 @@ public class NotificationRestConfiguration {
     @FunctionalInterface
     public interface WorkspaceWriteAccess {
         Instant require(UUID user, UUID workspace);
+    }
+
+    /** How long the request that asked for a test message to a chat may still take. */
+    @FunctionalInterface
+    public interface TestMessageBudget {
+        Duration remaining();
     }
 
     /** Throws when the current request may no longer commit or answer. Work outside a request is not limited. */

@@ -32,6 +32,11 @@ public interface NotificationScopedReadGateway {
     /** Plain text of at most 160 characters. Empty when the comment or its task is gone. */
     Optional<String> commentExcerpt(UUID workspaceId, UUID taskId, UUID commentId);
 
+    /** The current title of an active task, for a chat message. Empty when the task is gone. */
+    default Optional<String> taskTitle(UUID workspaceId, UUID taskId) {
+        return Optional.empty();
+    }
+
     /** The user who linked this GitHub account, so that nobody is alerted about their own pull request. */
     Optional<UUID> userIdByGitHubId(long githubUserId);
 }

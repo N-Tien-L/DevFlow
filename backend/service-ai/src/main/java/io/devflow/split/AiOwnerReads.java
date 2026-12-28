@@ -73,7 +73,18 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         UUID workspace = authorized().orElseThrow(AiApiException::membershipCheckUnavailable);
         var live = endpoints.verifySession(request, Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS));
         requireCurrent(live, session);
-        var decision = endpoints.checkWorkspaceAccess(request, workspace, live.expiresAt());
+        requireMember(request, session, workspace, live.expiresAt());
+    }
+
+    /** For work that outlives the gateway's signature. Auth's answer covers the session as well as the membership. */
+    void requireAccess(HttpServletRequest request) {
+        requireMember(request, session(request), authorized(request).orElseThrow(AiApiException::membershipCheckUnavailable),
+                Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS));
+    }
+
+    private void requireMember(HttpServletRequest request, SplitRuntimeEndpoints.OwnerDecision session, UUID workspace,
+            Instant deadline) {
+        var decision = endpoints.checkWorkspaceAccess(request, workspace, deadline);
         if (decision.status() == 403) throw AiApiException.forbidden();
         requireCurrent(decision, session);
     }
@@ -120,10 +131,11 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
                 thread.total() > excerpts.size(), excerpts));
     }
 
-    /** A project answer needs whole tasks and their assignees' names, a task breakdown only the titles. */
+    /** A project or chat answer needs whole tasks and their assignees' names, a task breakdown only the titles. */
     @Override
     public List<TaskSummary> findTasksByProject(UUID workspaceId) {
-        if (!request().getRequestURI().endsWith("/project-query")) {
+        String route = request().getRequestURI();
+        if (!route.endsWith("/project-query") && !route.startsWith(SplitRuntimeEndpoints.AI_CHAT_PATH)) {
             return Arrays.stream(parse(reads.get("board", "task-titles/" + workspaceId), String[].class))
                     .map(title -> new TaskSummary(null, workspaceId, title, null, null, null))
                     .toList();
@@ -195,7 +207,11 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     }
 
     private static Optional<UUID> authorized() {
-        return request().getAttribute(WORKSPACE) instanceof UUID workspace
+        return authorized(request());
+    }
+
+    static Optional<UUID> authorized(HttpServletRequest request) {
+        return request.getAttribute(WORKSPACE) instanceof UUID workspace
                 ? Optional.of(workspace) : Optional.empty();
     }
 

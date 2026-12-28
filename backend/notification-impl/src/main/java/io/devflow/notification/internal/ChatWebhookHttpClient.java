@@ -5,6 +5,9 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLContext;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
@@ -14,6 +17,7 @@ import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.util.Timeout;
 
@@ -42,6 +46,8 @@ class ChatWebhookHttpClient implements AutoCloseable {
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     static final Duration RESPONSE_TIMEOUT = Duration.ofSeconds(10);
     private static final int MAX_CONNECTIONS = 8;
+    /** More of an answer is never read. Nobody looks at the text. */
+    private static final int MAX_ANSWER_BYTES = 16 * 1024;
     private static final List<Integer> REDIRECTS = List.of(301, 302, 303, 307, 308);
 
     /** One attempt's result. {@link #toString()} never includes the target URL. */
@@ -69,9 +75,21 @@ class ChatWebhookHttpClient implements AutoCloseable {
     private final ChatWebhookUrlValidator validator;
     private final ChatWebhookDnsResolver dns;
     private final CloseableHttpClient client;
+    /** False when every message has to look its host up and check the address again. */
+    private final boolean reusesConnections;
+    /** Ends an attempt at its deadline. The timeouts of the client only cover one read each. */
+    private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1, task -> {
+        Thread thread = new Thread(task, "notification-webhook-deadline");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     ChatWebhookHttpClient(ChatWebhookUrlValidator validator, ChatWebhookDnsResolver pinned) {
-        this(validator, pinned, null, pinned, null);
+        this(validator, pinned, true);
+    }
+
+    ChatWebhookHttpClient(ChatWebhookUrlValidator validator, ChatWebhookDnsResolver pinned, boolean reusesConnections) {
+        this(validator, pinned, null, pinned, null, reusesConnections);
     }
 
     /**
@@ -80,19 +98,27 @@ class ChatWebhookHttpClient implements AutoCloseable {
      */
     ChatWebhookHttpClient(ChatWebhookUrlValidator validator, DnsResolver connectionResolver,
             org.apache.hc.client5.http.SchemePortResolver portResolver, SSLContext sslContext) {
-        this(validator, connectionResolver, portResolver, null, sslContext);
+        this(validator, connectionResolver, portResolver, sslContext, true);
+    }
+
+    ChatWebhookHttpClient(ChatWebhookUrlValidator validator, DnsResolver connectionResolver,
+            org.apache.hc.client5.http.SchemePortResolver portResolver, SSLContext sslContext, boolean reusesConnections) {
+        this(validator, connectionResolver, portResolver, null, sslContext, reusesConnections);
     }
 
     private ChatWebhookHttpClient(ChatWebhookUrlValidator validator, DnsResolver connectionResolver,
             org.apache.hc.client5.http.SchemePortResolver portResolver, ChatWebhookDnsResolver dns,
-            SSLContext sslContext) {
+            SSLContext sslContext, boolean reusesConnections) {
         this.validator = validator;
         this.dns = dns;
-        this.client = build(connectionResolver, portResolver, sslContext);
+        this.reusesConnections = reusesConnections;
+        this.client = build(connectionResolver, portResolver, sslContext, reusesConnections);
+        this.deadlines.setRemoveOnCancelPolicy(true);
     }
 
     private static CloseableHttpClient build(DnsResolver connectionResolver,
-            org.apache.hc.client5.http.SchemePortResolver portResolver, SSLContext sslContext) {
+            org.apache.hc.client5.http.SchemePortResolver portResolver, SSLContext sslContext,
+            boolean reusesConnections) {
         Timeout response = Timeout.of(RESPONSE_TIMEOUT);
         var connectionsBuilder = PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(connectionResolver)
@@ -126,6 +152,9 @@ class ChatWebhookHttpClient implements AutoCloseable {
                 .disableAuthCaching()
                 .disableContentCompression()
                 .setUserAgent("DevFlow Webhooks");
+        if (!reusesConnections) {
+            clientBuilder.setConnectionReuseStrategy((message, answer, context) -> false);
+        }
         if (portResolver != null) {
             clientBuilder.setRoutePlanner(portResolver instanceof org.apache.hc.client5.http.routing.HttpRoutePlanner planner
                     ? planner
@@ -154,23 +183,45 @@ class ChatWebhookHttpClient implements AutoCloseable {
             // Never chain the cause: these messages can carry the raw URL.
             return Outcome.blocked();
         }
-        if (deadlineNanos - System.nanoTime() <= 0) {
+        long remaining = deadlineNanos - System.nanoTime();
+        if (remaining <= 0) {
             return Outcome.failed(NETWORK_FAILED, null);
         }
         if (dns != null) {
             dns.setDeadline(deadlineNanos);
         }
+        var timer = deadlines.schedule(request::cancel, remaining, TimeUnit.NANOSECONDS);
+        var status = new AtomicInteger();
         try {
-            return classify(client.execute(request, response -> response.getCode()));
+            client.execute(request, response -> {
+                status.set(response.getCode());
+                if (!endsWithin(response.getEntity(), MAX_ANSWER_BYTES)) {
+                    request.cancel();
+                    // The client would read the rest of an entity that it still knows.
+                    response.setEntity(null);
+                }
+                return null;
+            });
+            return classify(status.get());
         } catch (java.net.UnknownHostException ex) {
             return Outcome.failed(DNS_FAILED, sanitized(ex));
         } catch (IOException | RuntimeException ex) {
-            return Outcome.failed(NETWORK_FAILED, sanitized(ex));
+            // The receiver has decided once its status is here, even if the rest of the answer never came.
+            return status.get() > 0 ? classify(status.get()) : Outcome.failed(NETWORK_FAILED, sanitized(ex));
         } finally {
+            timer.cancel(false);
             if (dns != null) {
                 dns.clearDeadline();
             }
         }
+    }
+
+    private static boolean endsWithin(HttpEntity entity, int limit) throws IOException {
+        if (entity == null) {
+            return true;
+        }
+        var content = entity.getContent();
+        return content == null || content.readNBytes(limit + 1).length <= limit;
     }
 
     /**
@@ -236,6 +287,7 @@ class ChatWebhookHttpClient implements AutoCloseable {
         } catch (IOException ignored) {
             // Closing a pooled client never fails a delivery outcome.
         }
+        deadlines.shutdownNow();
         if (dns != null) {
             dns.close();
         }
