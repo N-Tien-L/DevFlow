@@ -45,6 +45,8 @@ public final class StompConnection extends Endpoint {
     private static final long UNCONFIRMED_NANOS = TimeUnit.SECONDS.toNanos(30);
     private static final long SEND_TIMEOUT_MILLIS = 500;
     private static final int MAX_IDENTIFIER_LENGTH = 256;
+    private static final String CHAT_SEND = "/app/chat";
+    private static final String CHAT_CANCEL = "/app/chat/cancel";
     private static final ObjectMapper JWT_JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
 
@@ -166,6 +168,7 @@ public final class StompConnection extends Endpoint {
         switch (frame.command()) {
             case "SUBSCRIBE" -> subscribe(frame);
             case "UNSUBSCRIBE" -> unsubscribe(frame);
+            case "SEND" -> send(frame);
             case "DISCONNECT" -> finish(frame.headers().get("receipt"), DISCONNECTED);
             default -> reject(403, "STOMP_COMMAND_DENIED");
         }
@@ -246,7 +249,7 @@ public final class StompConnection extends Endpoint {
         Actor actor;
         synchronized (this) {
             if (ending || closed) return;
-            target = RealtimeTarget.parse(destination, RealtimeTarget.NOTIFICATIONS.equals(destination) ? user : null);
+            target = RealtimeTarget.parse(destination, RealtimeTarget.userQueue(destination) ? user : null);
             if (target == null || !identifier(id) || subscriptions.size() >= StompSessions.SUBSCRIPTIONS_PER_SOCKET
                     || subscriptions.containsKey(id) || target.presence() && !select(target).isEmpty() || !"auto".equals(headers.getOrDefault("ack", "auto"))) {
                 refuse(403);
@@ -293,8 +296,46 @@ public final class StompConnection extends Endpoint {
         if (removed != null) {
             sessions.subscriptions(-1);
             announce(removed, removed.workspace(), false);
+            if (removed.target().chat() && select(removed.target()).isEmpty()) sessions.chatReaderLeft(this);
         }
         acknowledge(frame.headers().get("receipt"));
+    }
+
+    /** Clients may send to the two chat destinations and nowhere else. */
+    private void send(StompFrame frame) {
+        String destination = frame.headers().get("destination");
+        boolean question = CHAT_SEND.equals(destination);
+        if (!question && !CHAT_CANCEL.equals(destination)) {
+            reject(403, "STOMP_COMMAND_DENIED");
+            return;
+        }
+        Actor actor;
+        synchronized (this) {
+            if (ending || closed) return;
+            if (question && select(RealtimeTarget.chat(user)).isEmpty()) {
+                // The answer ends with its reader, so there must be one first.
+                reject(403, "STOMP_CHAT_NOT_SUBSCRIBED");
+                return;
+            }
+            actor = actor();
+        }
+        var chats = sessions.chats();
+        if (question ? chats.admits(actor.user(), frame.body()) : chats.answers(actor.user(), frame.body())) {
+            // As in the monolith, a session that ended may neither ask nor stop the answer of another session. AI checks
+            // the session and the membership itself before it does anything.
+            var decision = verify(actor.authorization(), deadline(actor.expiry(), null));
+            if (!allowed(decision, actor.user())) {
+                if (decision.status() == 401 || decision.status() == 403) closeNow(EXPIRED);
+                else if (question) chats.unverified(actor.user(), frame.body());
+                return;
+            }
+            if (question) chats.start(this, actor.user(), actor.authorization(), access, frame.body());
+            else chats.cancel(actor.user(), frame.body());
+        }
+        synchronized (this) {
+            if (ending || closed) return;
+            acknowledge(frame.headers().get("receipt"));
+        }
     }
 
     synchronized List<Subscription> select(RealtimeTarget target) {
@@ -310,46 +351,62 @@ public final class StompConnection extends Endpoint {
         }
     }
 
-    void deliver(RealtimeTarget target, List<Subscription> selected, List<StompSessions.Payload> messages,
-                 Instant relayDeadline) {
+    /**
+     * Returns false only for a chat frame whose reader nobody could check. That socket stays open, so the stream can
+     * still end with an ERROR frame. A socket that waits for hints is closed instead, because it has to refetch.
+     */
+    boolean deliver(RealtimeTarget target, List<Subscription> selected, List<StompSessions.Payload> messages,
+                    Instant relayDeadline) {
         Actor actor;
         synchronized (this) {
-            if (closed || ending) return;
+            if (closed || ending) return true;
             actor = actor();
         }
         Instant deadline = deadline(actor.expiry(), relayDeadline);
         var decision = verify(actor.authorization(), deadline);
         if (!allowed(decision, actor.user())) {
             sessions.dropped(selected.size() * messages.size());
-            closeNow(decision.status() == 401 || decision.status() == 403 ? EXPIRED : UNAVAILABLE);
-            return;
+            boolean refused = decision.status() == 401 || decision.status() == 403;
+            if (target.chat() && !refused) return false;
+            closeNow(refused ? EXPIRED : UNAVAILABLE);
+            return true;
         }
         int accessStatus = board(target, actor, decision.validUntil()).status();
         if (accessStatus != 200 || !Instant.now().isBefore(decision.validUntil())) {
             sessions.dropped(selected.size() * messages.size());
+            if (target.chat()) return false; // Only the time ran out: there is no board to ask.
             closeNow(accessStatus == 401 || accessStatus == 403 || accessStatus == 404 ? EXPIRED : UNAVAILABLE);
-            return;
+            return true;
         }
         synchronized (this) {
-            if (closed || ending) return;
+            if (closed || ending) return true;
             var live = selected.stream().filter(this::current).toList();
             if (live.size() * messages.size() > StompSessions.FRAMES_PER_SOCKET - outbound.size()) {
                 sessions.dropped(live.size() * messages.size());
                 closeNow(SLOW);
-                return;
+                return true;
             }
             for (var payload : messages) {
                 for (var subscription : live) {
-                    String text = StompFrame.encode("MESSAGE", Map.of(
-                            "destination", subscription.destination(), "subscription", subscription.id(),
-                            "message-id", UUID.randomUUID().toString(), "content-type", "application/json",
-                            "content-length", payload.length()), payload.json());
-                    if (!enqueue(new Outgoing(text, subscription, decision.validUntil(), null))) {
-                        return;
-                    }
+                    if (!enqueue(message(subscription, payload, decision.validUntil()))) return true;
                 }
             }
         }
+        return true;
+    }
+
+    /** A frame of the gateway itself. It says only how a stream ended, so it needs no new decision about the reader. */
+    synchronized void say(RealtimeTarget target, StompSessions.Payload payload) {
+        for (var subscription : select(target)) {
+            if (!enqueue(message(subscription, payload, null))) return;
+        }
+    }
+
+    private static Outgoing message(Subscription subscription, StompSessions.Payload payload, Instant validUntil) {
+        return new Outgoing(StompFrame.encode("MESSAGE", Map.of(
+                "destination", subscription.destination(), "subscription", subscription.id(),
+                "message-id", UUID.randomUUID().toString(), "content-type", "application/json",
+                "content-length", payload.length()), payload.json()), subscription, validUntil, null);
     }
 
     private void announce(Subscription subscription, UUID workspace, boolean present) {
@@ -672,7 +729,9 @@ public final class StompConnection extends Endpoint {
     private void clearSubscriptions() {
         sessions.subscriptions(-subscriptions.size());
         subscriptions.values().forEach(item -> announce(item, item.workspace(), false));
+        boolean chat = subscriptions.values().stream().anyMatch(item -> item.target().chat());
         subscriptions.clear();
+        if (chat) sessions.chatReaderLeft(this);
     }
 
     void closeNow(CloseReason reason) {

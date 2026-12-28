@@ -4,24 +4,31 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** STOMP 1.2 text frames. The supported client commands have no body. */
-record StompFrame(String command, Map<String, String> headers) {
+/** STOMP 1.2 text frames. Of the supported client commands only SEND has a body. */
+record StompFrame(String command, Map<String, String> headers, String body) {
+    /** Holds a chat question of 2000 characters in any script. */
     static final int MAX_CLIENT_BYTES = 8192;
 
     static StompFrame parse(String frame) {
         if (frame.length() > MAX_CLIENT_BYTES || frame.getBytes(StandardCharsets.UTF_8).length > MAX_CLIENT_BYTES) {
             throw new IllegalArgumentException();
         }
-        String text = frame.replace("\r\n", "\n");
         int first = 0;
-        while (first < text.length() && text.charAt(first) == '\n') first++;
-        if (first == text.length()) return null; // A heartbeat contains only end-of-line octets.
-        int separator = text.indexOf("\n\n", first);
-        int end = text.indexOf('\0');
-        if (separator < 0 || separator + 2 != end || !text.substring(end + 1).chars().allMatch(c -> c == '\n')) {
+        while (lineEnd(frame, first) > first) first = lineEnd(frame, first);
+        if (first == frame.length()) return null; // A heartbeat contains only end-of-line octets.
+        int separator = frame.indexOf('\n', first);
+        while (separator >= 0 && lineEnd(frame, separator + 1) == separator + 1) {
+            separator = frame.indexOf('\n', separator + 1);
+        }
+        int end = frame.indexOf('\0');
+        if (separator < 0 || end < lineEnd(frame, separator + 1)
+                || !frame.substring(end + 1).replace("\r\n", "\n").chars().allMatch(c -> c == '\n')) {
             throw new IllegalArgumentException();
         }
-        String[] lines = text.substring(first, separator).split("\n");
+        // Only the header lines are normalized. The body stays as it was counted.
+        String body = frame.substring(lineEnd(frame, separator + 1), end);
+        String text = frame.substring(first, separator + 1).replace("\r\n", "\n");
+        String[] lines = text.split("\n");
         String command = lines[0];
         if (command.isEmpty() || !command.chars().allMatch(c -> c >= 'A' && c <= 'Z')) {
             throw new IllegalArgumentException();
@@ -45,8 +52,17 @@ record StompFrame(String command, Map<String, String> headers) {
             }
         }
         String length = headers.get("content-length");
-        if (length != null && !"0".equals(length)) throw new IllegalArgumentException();
-        return new StompFrame(command, Map.copyOf(headers));
+        int bytes = body.getBytes(StandardCharsets.UTF_8).length;
+        if (length != null && !Integer.toString(bytes).equals(length) || bytes > 0 && !"SEND".equals(command)) {
+            throw new IllegalArgumentException();
+        }
+        return new StompFrame(command, Map.copyOf(headers), body);
+    }
+
+    /** The position after the end of line at {@code from}, or {@code from} when there is none. */
+    private static int lineEnd(String frame, int from) {
+        int feed = from < frame.length() && frame.charAt(from) == '\r' ? from + 1 : from;
+        return feed < frame.length() && frame.charAt(feed) == '\n' ? feed + 1 : from;
     }
 
     private static String decode(String header, boolean escaped) {

@@ -104,11 +104,11 @@ export default function ChatPanel() {
     switch (update.kind) {
       case 'text':
         if (update.text) patchMessage(pending.messageId, (message) => ({ content: message.content + update.text }));
-        if (update.done) finish({ status: 'done' });
+        if (update.done) finish({ status: 'done', offline: pending.offline });
         break;
       case 'proposal':
         patchMessage(pending.messageId, { content: update.content, proposals: update.proposals });
-        if (update.done) finish({ status: 'done' });
+        if (update.done) finish({ status: 'done', offline: pending.offline });
         break;
       case 'cancelled':
         finish({ status: 'cancelled' });

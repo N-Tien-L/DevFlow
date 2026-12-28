@@ -219,6 +219,26 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   private relay with per-stream order. Evict on access loss. Board presence is ephemeral,
   single replica with disconnect/expiry cleanup. Refetch board and inbox on reconnect
   or gaps. Cancel optional chat on disconnect and isolate sessions.
+- Chat opens `SEND /app/chat`, `SEND /app/chat/cancel` and `SUBSCRIBE /user/queue/chat`
+  with the monolith's payloads. For each question the gateway makes a random stream ID and
+  holds one signed `POST /internal/ai/chat/{streamId}` open at AI for at most two minutes.
+  That response carries only signs of life. The frames come back over the same `/relay`,
+  one per call, numbered from 1 within the stream and addressed to the asking user.
+  - Order: AI sends the next frame only after the gateway took the previous one. The gateway
+    refuses a repeated number (409), and a gap ends the stream with an ERROR frame. A frame
+    of a cancelled, replaced or finished stream finds no stream (410).
+  - Access: AI asks Auth about session and membership before the provider call and before
+    every frame, and the gateway asks about the session again before it delivers one. A
+    refusal or an unavailable Auth replaces the frame with an ERROR and ends the stream.
+  - Ends: a cancel, an unsubscribe or a closed socket makes the gateway hang up, and AI then
+    interrupts the provider call. A cancel finds only the caller's own streams. When AI
+    breaks off, is silent for five seconds or exceeds the two minutes, the gateway sends one
+    ERROR. Nothing asks again, because the first provider call may be paid for.
+  - Limits: 2 streams per user and 32 in all at the gateway, 4 and 40 at AI so that a stream
+    that is still stopping blocks nobody, 2000 characters per question, the shared AI rate
+    limit, and at most the provider calls of one REST request. A question also uses the
+    user's SUBSCRIBE budget. A slow reader is closed at 64 pending frames.
+  - Without a provider key the END frame carries `metadata.offline = true`.
 - MCP stays closed until W5 verifies it. Then proxy GET `/sse` and POST `/mcp/message?sessionId=…`
   to AI with buffering disabled at both hops for SSE and MCP. GET streams incremental
   events, POST carries JSON-RPC. Only `/sse`, `/sse/**`, `/mcp/**` permit PATs and

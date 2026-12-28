@@ -27,7 +27,7 @@ export interface ChatFrame {
   seq: number;
   type: ChatFrameType;
   content: string;
-  metadata?: { proposals?: ProposedTask[]; code?: string } | null;
+  metadata?: { proposals?: ProposedTask[]; code?: string; offline?: boolean } | null;
 }
 
 export type ChatMessageStatus = 'streaming' | 'done' | 'cancelled' | 'error';
@@ -39,6 +39,8 @@ export interface ChatMessage {
   timestamp: string;
   status?: ChatMessageStatus;
   proposals?: ProposedTask[];
+  /** The server answered without an AI provider. */
+  offline?: boolean;
   /** Question to resend when the answer failed for a retryable reason. */
   retryText?: string;
 }

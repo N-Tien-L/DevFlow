@@ -25,6 +25,26 @@ class StompFrameTest {
     }
 
     @Test
+    void keepsTheBodyOfASendAsItWasCounted() {
+        String body = "{\"message\":\"T\u1ea1o\\nhai d\u00f2ng\"}\r\n";
+        int length = body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        for (String head : List.of("SEND\ndestination:/app/chat\ncontent-length:" + length + "\n\n",
+                "SEND\r\ndestination:/app/chat\r\ncontent-length:" + length + "\r\n\r\n",
+                "SEND\ndestination:/app/chat\n\n")) {
+            var frame = StompFrame.parse(head + body + "\0\r\n");
+            assertThat(frame.body()).isEqualTo(body);
+            assertThat(frame.headers()).containsEntry("destination", "/app/chat");
+        }
+        // The longest question that the API takes, in a script with three bytes per character.
+        String longest = "SEND\ndestination:/app/chat\n\n" + "\u6f22".repeat(2000) + "\0";
+        assertThat(StompFrame.parse(longest).body()).hasSize(2000);
+        for (String frame : List.of("SEND\ncontent-length:" + (length - 1) + "\n\n" + body + "\0",
+                "SEND\ncontent-length:x\n\n" + body + "\0", "SEND\n\na\0b\0", "SEND\ncontent-length:3\n\na\0b\0")) {
+            assertThatIllegalArgumentException().isThrownBy(() -> StompFrame.parse(frame));
+        }
+    }
+
+    @Test
     void refusesMalformedAndOversizedFrames() {
         for (String frame : List.of("SUBSCRIBE\nid:1\n\n", "SUBSCRIBE\nid:1\n\nbody\0", "SUBSCRIBE\nid\n\n\0",
                 "SUBSCRIBE\n:1\n\n\0", "SUBSCRIBE\nid:a:b\n\n\0", "SUBSCRIBE\nid:a\\t\n\n\0", "SUBSCRIBE\nid:a\\\n\n\0",

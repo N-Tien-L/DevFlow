@@ -33,7 +33,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 
 /**
- * Assembly for split REST: the two proposals, project questions and the three task features. The monolith continues
+ * Assembly for split REST: the two proposals, project questions, the three task features and chat. The monolith continues
  * to discover its own beans, so this class carries no stereotype. The owner supplies the other modules' APIs and the
  * stored CI summaries.
  */
@@ -56,6 +56,13 @@ public class AiRestConfiguration {
     TaskCiSummaryResolver taskCiSummaryResolver(GitCiApi gitCi, StoredCiSummaries summaries,
             WorkspaceMembershipChecker membership) {
         return new TaskCiSummaryResolver(gitCi, summaries, membership);
+    }
+
+    /** Chat has no STOMP broker here. The owner calls it and carries the frames to the gateway. */
+    @Bean
+    ChatStreamService chatStreamService(WorkspaceMembershipChecker membership, TaskBreakdownService breakdown,
+            ProjectQueryService projectQuery, AiProperties properties) {
+        return new ChatStreamService(membership, breakdown, projectQuery, properties);
     }
 
     /** Only the parts with a REST route have a caller here, so the other parts of the service are absent. */

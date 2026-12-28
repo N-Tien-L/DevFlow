@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -60,6 +61,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     static final String AUTH_SESSION_PATH = "/internal/auth/session";
     static final String AUTH_WORKSPACES_PATH = "/internal/auth/me/workspaces";
     private static final String AI_HEALTH_PATH = "/api/v1/ai/health";
+    static final String AI_CHAT_PATH = "/internal/ai/chat/";
+    /** Longest chat answer: the checks, two provider attempts of 20 s and up to 4000 characters in small chunks. */
+    public static final Duration CHAT_BUDGET = Duration.ofMinutes(2);
     private static final String WEBHOOK_PATH = "/api/v1/gitci/webhook/github";
     private static final String FORGED_CALLER = "FORGED_INTERNAL_CALLER";
     private static final String AUTH_UNAVAILABLE = AuthDecisionResponse.CODE_DEPENDENCY_UNAVAILABLE;
@@ -238,7 +242,33 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             public RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline) {
                 return readRealtimeBoard(authorization, correlation, clientAddress, boardId, deadline);
             }
+
+            @Override
+            public CompletableFuture<HttpResponse<Void>> streamChat(String authorization, UUID streamId, byte[] question,
+                                                                    Runnable heard) {
+                return openChatStream(authorization, correlation, clientAddress, streamId, question, heard);
+            }
         });
+    }
+
+    private CompletableFuture<HttpResponse<Void>> openChatStream(String authorization, String correlation,
+            String clientAddress, UUID streamId, byte[] question, Runnable heard) {
+        if (internalHmacKey == null) {
+            return CompletableFuture.failedFuture(new IllegalStateException("No key for private calls"));
+        }
+        String path = AI_CHAT_PATH + streamId;
+        try {
+            // The timeout covers the answer's headers only. The caller watches the signs of life after them.
+            var request = newUpstream(aiUrl, path).timeout(SLOW_BUDGET)
+                    .header(HttpHeaders.AUTHORIZATION, authorization)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
+            signInternalCaller(request, "gateway", "POST", path, Instant.now().plus(CHAT_BUDGET), clientAddress, question);
+            return proxyClient.sendAsync(request.POST(HttpRequest.BodyPublishers.ofByteArray(question)).build(),
+                    HttpResponse.BodyHandlers.ofByteArrayConsumer(part -> heard.run()));
+        } catch (IllegalArgumentException malformed) {
+            return CompletableFuture.failedFuture(malformed);
+        }
     }
 
     private RealtimeSession readRealtimeSession(String authorization, String correlation, Instant deadline) {
@@ -800,6 +830,15 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         RealtimeSession verifySession(String authorization, Instant deadline);
 
         RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline);
+
+        /**
+         * Asks AI for one chat answer. The call stays open while AI works and {@code heard} runs at every sign of life.
+         * The frames of the answer arrive through the relay under {@code streamId}. Cancel the result to stop AI.
+         */
+        default CompletableFuture<HttpResponse<Void>> streamChat(String authorization, UUID streamId, byte[] question,
+                                                                 Runnable heard) {
+            return CompletableFuture.failedFuture(new UnsupportedOperationException());
+        }
     }
 
     /** {@code workspaceId} comes from Board's own answer. It is null when that answer did not name one. */
