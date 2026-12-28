@@ -293,7 +293,7 @@ describe('WorkspaceShell', () => {
     expect(stomp.active).toBe(0);
   });
 
-  it('hides the audit log in the split stack, which keeps its route closed', async () => {
+  it('shows the audit log in the split stack too', async () => {
     vi.stubEnv('VITE_SPLIT_STACK', 'true');
     mockAuth(async (path) => {
       if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
@@ -302,7 +302,7 @@ describe('WorkspaceShell', () => {
     await renderShell(`/workspaces/${WS_1}/settings`, { locale: 'en' });
     for (const nav of [railNav(), drawerNav()]) {
       expect(linkByHref(nav, `/workspaces/${WS_1}/settings`)).not.toBeNull();
-      expect(linkByHref(nav, `/workspaces/${WS_1}/audit-logs`)).toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/audit-logs`)).not.toBeNull();
     }
   });
 

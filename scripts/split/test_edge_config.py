@@ -47,8 +47,6 @@ class EdgeTlsConfigTests(unittest.TestCase):
         features = {
             "DELETE /api/v1/auth/me": "accountDeletion",
             "DELETE /api/v1/workspaces/{workspaceId}": "workspaceDeletion",
-            "GET /api/v1/audit-logs": "auditLog",
-            "GET /api/v1/audit-logs/export": "auditLog",
         }
         # The change folder moves to archive/ when T-085 is finished.
         changes = root / "openspec/changes"
@@ -61,7 +59,6 @@ class EdgeTlsConfigTests(unittest.TestCase):
         # Closed routes that the UI does not call: health checks and the two old webhook receivers.
         self.assertEqual({route for route in closed - features.keys() if not route.endswith("/health")},
                          {"POST /api/v1/gitci/webhooks/ci", "POST /api/v1/gitci/webhooks/git"})
-        self.assertIn(len(closed & {"GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export"}), (0, 2))
         source = root.joinpath("frontend/src/config/features.ts").read_text(encoding="utf-8")
         hidden = set(re.findall(r"'(\w+)'", source[source.index("new Set"):source.index("]);")]))
         self.assertEqual(hidden, {feature for route, feature in features.items() if route in closed})

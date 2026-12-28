@@ -299,6 +299,36 @@ class GitCiTaskRemovalIntegrationTest {
         assertThat(count("split_removed_tasks")).isEqualTo(RemovedTasks.MAX_BATCH + 1);
     }
 
+    /** A merge after the deletion sends stored commits again and names no card, but it locks the same commit rows. */
+    @Test
+    void aPushThatNamesNoCardAlsoWaitsForTheDrain() throws Exception {
+        // The push locks commits in ID order. The cleanup reaches the second one first.
+        for (var commit : List.of(new Object[] {new UUID(0, 2), SHA}, new Object[] {new UUID(0, 1), OTHER_SHA})) {
+            jdbc.update("INSERT INTO git_commits(id, repository_id, sha, message, committed_at)"
+                    + " VALUES (?, ?, ?, 'work', now())", commit[0], repository, commit[1]);
+        }
+        accept("push", push("T-001 first", SHA));
+        accept("push", push("T-002 second", OTHER_SHA));
+        assertThat(consume(removal(board, 2, List.of(kept)))).isEqualTo(ConsumerDeliveryOutcome.GAP_PARKED);
+
+        CompletableFuture<ConsumerDeliveryOutcome> cleanup;
+        CompletableFuture<SplitGitHubWebhookService.WebhookOutcome> webhook;
+        try (var gate = jdbc.getDataSource().getConnection(); var statement = gate.createStatement()) {
+            statement.execute("SELECT pg_advisory_lock(8502)");
+            cleanup = CompletableFuture.supplyAsync(() -> consume(removal(board, 1, List.of(doomed))));
+            awaitWaiting(1);
+            webhook = CompletableFuture.supplyAsync(() -> send("merge", "push", Map.of(
+                    "repository", Map.of("id", remoteId), "ref", "refs/heads/main", "commits", Stream.of(SHA, OTHER_SHA)
+                            .map(sha -> Map.of("id", sha, "message", "merge", "timestamp", BASE.toString())).toList())));
+            awaitWaiting(2);
+            statement.execute("SELECT pg_advisory_unlock(8502)");
+        }
+        assertThat(cleanup.get(10, TimeUnit.SECONDS)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(webhook.get(10, TimeUnit.SECONDS).httpStatus()).isEqualTo(204);
+        for (UUID task : List.of(doomed, kept)) assertThat(links(task)).containsExactly(0L, 0L, 0L);
+        assertThat(count("git_commits")).isEqualTo(2);
+    }
+
     /** Both write one row per card for the event order, so they must lock the cards in the same order. */
     @Test
     void twoRepositoriesThatNameTheSameCardsInOppositeOrderDoNotBlockEachOther() throws Exception {

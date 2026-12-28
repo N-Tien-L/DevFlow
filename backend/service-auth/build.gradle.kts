@@ -1,5 +1,6 @@
 // Exercise the five SQL locations from disk, without linking foreign implementations.
 dependencies {
+    implementation(project(":board-api"))
     testImplementation(platform("org.testcontainers:testcontainers-bom:1.21.4"))
     testImplementation("org.testcontainers:postgresql")
 }

@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { isFeatureAvailable } from '../../config/features';
 import { useMenu } from '../../hooks/useMenu';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UserSummary, WorkspaceSummary } from '../../types/board';
@@ -180,7 +179,7 @@ export function AccountMenu({
                 <span>{t('topBar.settings')}</span>
               </Link>
             )}
-            {canManage && isFeatureAvailable('auditLog') && (
+            {canManage && (
               <Link
                 to={`/workspaces/${workspaceId}/audit-logs`}
                 role="menuitem"

@@ -68,8 +68,9 @@ public final class RemovedTasks {
      */
     public static Set<UUID> lock(Connection conn, UUID workspace, Collection<UUID> taskIds) throws SQLException {
         var removed = new HashSet<UUID>();
-        if (taskIds.isEmpty()) return removed;
+        // Also without a task: the writer can go on to lock commits that the cleanup wants.
         fence(conn, workspace, "pg_advisory_xact_lock_shared");
+        if (taskIds.isEmpty()) return removed;
         var ids = conn.createArrayOf("uuid", taskIds.toArray());
         try (var lock = conn.prepareStatement("""
                 SELECT pg_advisory_xact_lock(k.key) FROM (

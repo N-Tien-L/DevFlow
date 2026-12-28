@@ -78,7 +78,7 @@ scripts/split/demo.sh stop    # keeps all data
 
 ### Actions this stack does not offer
 
-Four routes stay closed: deleting an account or a workspace, and the combined audit log with its export. The web image hides these buttons and links
+Two actions stay closed: deleting an account and deleting a workspace. The web image hides these buttons
 (`VITE_SPLIT_STACK` in `frontend/Dockerfile.split`, list in `frontend/src/config/features.ts`), and the
 gateway refuses the routes. The history of a board or a task is not affected.
 

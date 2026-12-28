@@ -30,7 +30,9 @@ Reuse the `*-impl` controller. Do not write a second endpoint in `service-*`.
 5. **Events.** Check that the service's outbox accepts every event the route publishes. `BoardTaskOutbox` refuses an event it has no case for, so a new one needs a case and a tested consumer first.
 6. **Test through HTTP.** Extend `<Module>SplitHttpIntegrationTest`: success, no session, outsider, foreign workspace, Auth unavailable, and version conflict for updates.
 
-Workspace and account deletion and the combined audit log need the deferred protocols in design section 9 (W6). Do not open them by changing the matrix alone.
+Workspace and account deletion need the deferred protocols in design section 9 (W6). Do not open them by changing the matrix alone.
+
+The combined audit log is the only list in Auth that contains rows of another service. `BoardAuditSource` reads every Board row the page needs first, over the signed `audit-slice` read, and only then opens the Auth transaction. Keep that order: no Auth connection may be held while Board answers. An unusable answer is 503 `AUDIT_SOURCE_UNAVAILABLE`, never a shorter list.
 
 Task and board deletion send `task.references_removed` to GitCI and AI. Both store the IDs in `split_removed_tasks`. Every new writer there that stores a task ID must call `RemovedTasks.lock` once in its own `READ COMMITTED` transaction, with all its task IDs, before it writes or locks a task, commit, pull request or link row, and skip the IDs it returns. A second call in the same transaction can deadlock. Otherwise a late webhook, scan or replay brings back a reference to a deleted task.
 

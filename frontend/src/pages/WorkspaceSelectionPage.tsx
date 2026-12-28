@@ -14,7 +14,6 @@ import {
 } from '../components/common/Icons';
 import { Avatar, EmptyStatePanel, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceSummary } from '../types/board';
-import { isFeatureAvailable } from '../config/features';
 import { translate } from '../i18n/translate';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -182,11 +181,9 @@ export default function WorkspaceSelectionPage() {
                             <Link to={`/workspaces/${workspace.id}/settings`} className={chipClass}>
                               {t('workspaceSettings.title')}
                             </Link>
-                            {isFeatureAvailable('auditLog') && (
-                              <Link to={`/workspaces/${workspace.id}/audit-logs`} className={chipClass}>
-                                {t('workspaceSettings.navAudit')}
-                              </Link>
-                            )}
+                            <Link to={`/workspaces/${workspace.id}/audit-logs`} className={chipClass}>
+                              {t('workspaceSettings.navAudit')}
+                            </Link>
                           </>
                         )}
                       </div>
