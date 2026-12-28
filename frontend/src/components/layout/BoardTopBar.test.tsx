@@ -113,7 +113,7 @@ describe('BoardTopBar', () => {
     expect(document.activeElement).toBe(accountTrigger);
   });
 
-  it.each([['', true], ['true', false]])('links to the audit log unless the split stack keeps it closed (%s)', async (split, offered) => {
+  it.each(['', 'true'])('links to the audit log, also in the split stack (%s)', async (split) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     await act(async () => {
       root?.render(
@@ -126,7 +126,7 @@ describe('BoardTopBar', () => {
       container?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
     });
     expect(container?.querySelector('[role="menu"] a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
-    expect(container?.querySelector('[role="menu"] a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
+    expect(container?.querySelector('[role="menu"] a[href="/workspaces/ws-1/audit-logs"]')).not.toBeNull();
   });
 
   describe('onCreateBoard trigger', () => {

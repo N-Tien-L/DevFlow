@@ -180,7 +180,7 @@ describe('WorkspaceSettingsPage', () => {
     expect(container?.textContent).not.toContain('Chủ sở hữu');
   });
 
-  it.each([['', true], ['true', false]])('offers deletion and the audit log unless the split stack keeps them closed (%s)', async (split, offered) => {
+  it.each([['', true], ['true', false]])('offers the audit log, and deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     mockAuthRequest(async (path) => {
       if (path === '/api/v1/auth/workspaces') return [{ id: WS_1, role: 'OWNER' }];
@@ -195,7 +195,7 @@ describe('WorkspaceSettingsPage', () => {
     expect(container?.textContent).toContain('Chủ sở hữu');
     expect(container?.textContent?.includes('Xoá workspace vĩnh viễn')).toBe(offered);
     expect(container?.textContent?.includes('quản lý vùng nguy hiểm')).toBe(offered);
-    expect(container?.querySelector('a[href$="/audit-logs"]') !== null).toBe(offered);
+    expect(container?.querySelector('a[href$="/audit-logs"]')).not.toBeNull();
   });
 
   it('lets an OWNER rename the workspace and save a default board with only changed fields', async () => {

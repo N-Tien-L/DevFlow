@@ -73,11 +73,11 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   W3 opened membership changes with tests that a removal or a role change applies to the
   next protected request, socket action and delivery in every service. Keep destructive
   lifecycle operations closed until fenced contracts exist (W6).
-- Auth never calls Board for login or membership. Its only Board call is the signed
+- Auth never calls Board for login or membership. One of its two Board calls is the signed
   `default-board` read, which checks and shows the default board in workspace settings. It runs
   outside any transaction and waits at most one second. When Board gives no answer, settings
   load without the default board and saving one returns 503 with nothing written.
-  Audit aggregation stays closed until W6.
+  The other is the `audit-slice` read of the combined audit log (W6.4).
   Persist authenticated webhook receipt and work before acknowledging. Resolve task links
   off the request path. GitCI owns V38/V44 failure clustering. Optional embeddings run
   only in its worker with deterministic fallback. AI fetches only a bounded verified log
@@ -312,7 +312,7 @@ An encoded path such as `/mcp/%6Dessage` gets 403 from the route filter. The mon
   off because they invoke reference cleanup. Forbid equivalent actions in allowed edits.
   Bulk edits, automation and scheduled jobs open with their wave in §9, not before.
   Erasure (P0-1), lifecycle fencing (P0-2), account cleanup (P0-3) and the combined audit log
-  (P0-5) follow in W6 (§9). Require P0-4 authorization,
+  (P0-5) belong to W6 (§9). Require P0-4 authorization,
   P1-1 gateway smoke and process tests, P1-2 signed scope and denial evidence.
 - Offline, short-lived, audited operator job for isolated staging or restricted demo.
   Check environment and target allowlist before writes. Refuse unknown and general
@@ -571,7 +571,8 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
 
 - **Board read.** Add a private signed `audit-slice` read that only Auth may call. It wraps
   `findWorkspaceAuditSlice` with the same filters, keyset and limit of 500, and validates every
-  argument. The response has the projected fields only. Every other `BoardApi` method throws in Auth.
+  argument. The response has the projected fields only. Split Auth has no `BoardApi` at all:
+  `BoardAuditSource` offers this one read, so no other Board method can be called by mistake.
 - **No network in a transaction.** The service reads Board through its cursor inside one
   `REPEATABLE_READ` transaction today. In the split, Auth first reads the Board rows it needs, then
   opens its own `REPEATABLE_READ` transaction and merges. The monolith keeps its single
@@ -724,7 +725,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | ai | gitci | `findLinkedFailedAttemptForTask` | 1 | Optional task summary |
 | ai | gitci | `findTaskGitSummaries` | 1 | Optional task summary |
 | auth | board | `findBoard` | 1 | Default board check, `default-board` read |
-| auth | board | `findWorkspaceAuditSlice` | 1 | Closed audit |
+| auth | board | `findWorkspaceAuditSlice` | 1 | Combined audit log, `audit-slice` read |
 | board | auth | `findUsers` | 3 | Scoped actor labels |
 | board | auth | `findWorkspacesForUser` | 7 | Discovery and task permissions |
 | board | auth | `isWorkspaceMember` | 1 | Member checks |
@@ -855,7 +856,7 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 187 required, 0 optional and 10 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 189 required, 0 optional and 8 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -875,8 +876,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
-| auth | GET | `/api/v1/audit-logs` | Closed |
-| auth | GET | `/api/v1/audit-logs/export` | Closed |
+| auth | GET | `/api/v1/audit-logs` | Required |
+| auth | GET | `/api/v1/audit-logs/export` | Required |
 | auth | GET | `/api/v1/auth/health` | Closed |
 | auth | GET | `/api/v1/auth/invitations/preview` | Required |
 | auth | GET | `/api/v1/auth/me` | Required |

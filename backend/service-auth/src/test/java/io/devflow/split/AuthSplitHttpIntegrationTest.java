@@ -17,8 +17,6 @@ import io.devflow.auth.internal.security.PersonalAccessTokenAuthenticationFilter
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
-import io.devflow.auth.internal.workspace.WorkspaceAuditController;
-import io.devflow.auth.internal.workspace.WorkspaceAuditService;
 import io.devflow.auth.internal.workspace.WorkspaceDeletionController;
 import io.devflow.auth.internal.workspace.WorkspaceDeletionService;
 import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
@@ -104,6 +102,11 @@ class AuthSplitHttpIntegrationTest {
     private static final Map<UUID, UUID> BOARDS = new ConcurrentHashMap<>();
     private static final List<String> BOARD_READS = new CopyOnWriteArrayList<>();
     private static final AtomicReference<BoardState> BOARD_STATE = new AtomicReference<>(BoardState.UP);
+    /** What Board recorded, by workspace, for the combined audit log. */
+    private static final Map<UUID, List<BoardAuditRow>> BOARD_AUDIT = new ConcurrentHashMap<>();
+    /** Runs before each page of Board rows is answered. */
+    private static final AtomicReference<Runnable> ON_AUDIT_READ = new AtomicReference<>(() -> {});
+    private static final AtomicInteger HELD_CONNECTIONS = new AtomicInteger();
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
@@ -253,6 +256,8 @@ class AuthSplitHttpIntegrationTest {
         OPEN_TRANSACTIONS.set(0);
         BOARD_STATE.set(BoardState.UP);
         BOARD_READS.clear();
+        ON_AUDIT_READ.set(() -> {});
+        HELD_CONNECTIONS.set(0);
     }
 
     @BeforeEach
@@ -1491,6 +1496,206 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void theAuditLogMergesBothSourcesAndPagesWithOneCutoff() throws Exception {
+        var admin = person();
+        String space = createWorkspace(admin, "Audit Merge").path("id").asText();
+        Instant start = Instant.parse("2026-12-01T08:00:00.000001Z");
+        var expected = new ArrayList<String>();
+        // Three rows per microsecond, two of them from Board: Auth first, then Board by unsigned identifier.
+        for (int i = 39; i >= 0; i--) {
+            Instant at = start.plus(i, java.time.temporal.ChronoUnit.MICROS);
+            UUID high = UUID.fromString("%08x-0000-4000-8000-000000000001".formatted(0xf0000000L + i));
+            UUID low = UUID.fromString("%08x-0000-4000-8000-000000000001".formatted(0x10000000L + i));
+            expected.add("AUTH:" + authAudit(space, UUID.randomUUID(), admin.id(), "WORKSPACE_SETTINGS_UPDATED", at));
+            boardAudit(space, low, admin.id(), "TASK_CREATED", at);
+            boardAudit(space, high, null, "TASK_MOVED", at);
+            expected.add("BOARD:" + high);
+            expected.add("BOARD:" + low);
+        }
+        boardAudit(UUID.randomUUID().toString(), UUID.randomUUID(), admin.id(), "TASK_CREATED", start);
+
+        var first = auditLog(admin, space, "");
+        var seen = new ArrayList<>(auditIds(first));
+        String cutoff = JSON.readTree(first.body()).path("cutoff").asText();
+        // Newer than the cutoff, so later pages must not shift.
+        authAudit(space, UUID.randomUUID(), admin.id(), "WORKSPACE_SETTINGS_UPDATED", Instant.now().plusSeconds(3));
+        boardAudit(space, UUID.randomUUID(), admin.id(), "TASK_CREATED", Instant.now().plusSeconds(3));
+        seen.addAll(auditIds(auditLog(admin, space, "&page=1&cutoff=" + cutoff)));
+        var last = auditLog(admin, space, "&page=2&cutoff=" + cutoff);
+        seen.addAll(auditIds(last));
+        assertEquals(expected, seen);
+        assertFalse(JSON.readTree(last.body()).path("hasNext").asBoolean(true));
+
+        var row = JSON.readTree(first.body()).path("items").get(1);
+        assertEquals("SYSTEM_GIT", row.path("actorKind").asText());
+        assertTrue(row.path("actorId").isNull());
+        assertEquals("title", row.path("changedFields").get(0).asText());
+        assertEquals(40, auditIds(auditLog(admin, space, "&source=AUTH&cutoff=" + cutoff)).size());
+        assertEquals(40, auditIds(auditLog(admin, space, "&action=TASK_MOVED&cutoff=" + cutoff)).size());
+        assertEquals(2, auditIds(auditLog(admin, space, "&actor=" + admin.id() + "&from=" + start + "&to=" + start)).size());
+        // Bounds outside the range the private read can carry must not turn into an error or a wrong page.
+        assertEquals(expected.subList(0, 50), auditIds(auditLog(admin, space,
+                "&from=0001-01-01T00:00:00Z&to=9999-12-31T23:59:59.999999999Z&cutoff=" + cutoff)));
+        assertEquals(List.of(), auditIds(auditLog(admin, space, "&source=BOARD&cutoff=1960-01-01T00:00:00Z")));
+
+        assertTrue(BOARD_READS.stream().allMatch("auth audit-slice"::equals), "Auth used another Board read");
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "Board was called inside a database transaction");
+        assertEquals(0, HELD_CONNECTIONS.get(), "Auth kept a database connection while Board answered");
+
+        for (String format : List.of("csv", "json")) {
+            var export = auditExport(admin, space, "&format=" + format + "&cutoff=" + cutoff);
+            assertEquals(200, export.statusCode());
+            assertTrue(export.headers().firstValue("Content-Disposition").orElse("").contains("workspace-audit." + format));
+            assertEquals("no-store", export.headers().firstValue("Cache-Control").orElse(""));
+            var ids = "json".equals(format) ? JSON.readTree(export.body()).findValuesAsText("id")
+                    : export.body().lines().skip(1).map(line -> line.split(",")[0].replace("\"", "")).toList();
+            assertEquals(expected, ids, format);
+        }
+        assertEquals(0, HELD_CONNECTIONS.get(), "an export kept a database connection while Board answered");
+    }
+
+    @Test
+    void theAuditLogRefusesEverybodyButAdminsBeforeBoardIsAsked() throws Exception {
+        var admin = person();
+        var member = person();
+        var outsider = person();
+        String space = createWorkspace(admin, "Audit Access").path("id").asText();
+        join(space, member, "MEMBER");
+        boardAudit(space, UUID.randomUUID(), admin.id(), "TASK_CREATED", Instant.now().minusSeconds(60));
+        for (var denied : List.of(member, outsider)) {
+            refused(auditLog(denied, space, ""), 403, "WORKSPACE_PERMISSION_DENIED");
+            refused(auditExport(denied, space, "&format=csv"), 403, "WORKSPACE_PERMISSION_DENIED");
+        }
+        refused(auditLog(admin, UUID.randomUUID().toString(), ""), 403, "WORKSPACE_PERMISSION_DENIED");
+        for (String path : List.of("/api/v1/audit-logs", "/api/v1/audit-logs/export")) {
+            assertEquals(401, request(gateway, "GET", path + "?workspaceId=" + space + "&format=csv", null, null).statusCode());
+            assertEquals(401, request(gateway, "GET", path + "?workspaceId=" + space + "&format=csv", "forged", null)
+                    .statusCode());
+            assertEquals(403, request(owner, "GET", path + "?workspaceId=" + space + "&format=csv", admin.access(), null)
+                    .statusCode(), "a call without the gateway's signature");
+        }
+        refused(auditLog(admin, space, "&source=GITCI"), 400, "INVALID_AUDIT_FILTER");
+        refused(auditLog(admin, space, "&page=200"), 400, "INVALID_AUDIT_FILTER");
+        refused(auditExport(admin, space, "&format=xml"), 400, "INVALID_EXPORT_FORMAT");
+        assertEquals(List.of(), BOARD_READS, "a refused request reached Board");
+
+        jdbc.update("UPDATE workspace_members SET role = 'ADMIN' WHERE user_id = ?", member.id());
+        assertEquals(200, auditLog(member, space, "").statusCode());
+    }
+
+    @Test
+    void anUnusableBoardAnswerIsNeverAPartialAuditLog() throws Exception {
+        var admin = person();
+        String space = createWorkspace(admin, "Audit Outage").path("id").asText();
+        Instant at = Instant.now().minusSeconds(600);
+        String own = "AUTH:" + authAudit(space, UUID.randomUUID(), admin.id(), "WORKSPACE_SETTINGS_UPDATED", at);
+        for (int i = 0; i < 510; i++) boardAudit(space, UUID.randomUUID(), admin.id(), "TASK_CREATED", at.minusSeconds(i));
+        byte[] otherKey = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
+        var pages = new AtomicInteger();
+        var outages = new java.util.LinkedHashMap<String, Runnable>();
+        outages.put("stopped", () -> BOARD_STATE.set(BoardState.FAILING));
+        outages.put("hanging", () -> BOARD_STATE.set(BoardState.HANGING));
+        outages.put("fails on the second page", () -> ON_AUDIT_READ.set(() -> {
+            if (pages.incrementAndGet() % 2 == 0) throw new IllegalStateException("Board went away");
+        }));
+        outages.put("badly signed", () -> badAnswer("{\"items\":[],\"hasMore\":false}", otherKey));
+        outages.put("no JSON", () -> badAnswer("true", gatewayKey));
+        outages.put("without rows", () -> badAnswer("{\"hasMore\":false}", gatewayKey));
+        outages.put("more to come, but no rows", () -> badAnswer("{\"items\":[],\"hasMore\":true}", gatewayKey));
+        try {
+            for (var outage : outages.entrySet()) {
+                BOARD_STATE.set(BoardState.UP);
+                ON_AUDIT_READ.set(() -> {});
+                outage.getValue().run();
+                double before = unansweredAuditReads();
+                long started = System.nanoTime();
+                var list = auditLog(admin, space, "&page=10");
+                assertTrue(Duration.ofNanos(System.nanoTime() - started).toMillis() < 2_500, outage.getKey());
+                var export = auditExport(admin, space, "&format=csv");
+                for (var answer : List.of(list, export)) {
+                    refused(answer, 503, "AUDIT_SOURCE_UNAVAILABLE");
+                    assertFalse(answer.body().contains(space), "a refusal carried rows");
+                    assertTrue(answer.headers().firstValue("Content-Disposition").isEmpty(), outage.getKey());
+                }
+                assertEquals(before + 2, unansweredAuditReads(), "an outage must be counted: " + outage.getKey());
+                // The workspace administration rows need nothing from Board.
+                BOARD_READS.clear();
+                assertEquals(List.of(own), auditIds(auditLog(admin, space, "&source=AUTH")), outage.getKey());
+                assertEquals(1, auditIds(auditLog(admin, space, "&action=WORKSPACE_SETTINGS_UPDATED")).size());
+                assertEquals(200, auditExport(admin, space, "&format=csv&source=AUTH").statusCode());
+                assertEquals(List.of(), BOARD_READS, "the administration filter called Board");
+            }
+        } finally {
+            boardOwner.removeContext("/reads/");
+            ScopedReads.registerHandler(boardOwner, "board", gatewayKey, AuthSplitHttpIntegrationTest::boardRead);
+        }
+        BOARD_STATE.set(BoardState.UP);
+        // Each failed export gave its slot back.
+        assertEquals(200, auditExport(admin, space, "&format=json").statusCode());
+    }
+
+    private static void badAnswer(String body, byte[] key) {
+        boardOwner.removeContext("/reads/");
+        boardOwner.createContext("/reads/", exchange -> {
+            try (exchange) {
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("X-Result", SplitRuntimeEndpoints.hmac(key,
+                        exchange.getRequestHeaders().getFirst("X-Read") + body));
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+    }
+
+    @Test
+    void anAdminDemotedWhileBoardAnswersGetsNoExport() throws Exception {
+        var founder = person();
+        var admin = person();
+        String space = createWorkspace(founder, "Audit Demotion").path("id").asText();
+        join(space, admin, "ADMIN");
+        boardAudit(space, UUID.randomUUID(), founder.id(), "TASK_CREATED", Instant.now().minusSeconds(60));
+        ON_AUDIT_READ.set(() -> jdbc.update("UPDATE workspace_members SET role = 'MEMBER' WHERE user_id = ?", admin.id()));
+        var export = auditExport(admin, space, "&format=csv");
+        refused(export, 403, "WORKSPACE_PERMISSION_DENIED");
+        assertTrue(export.headers().firstValue("Content-Disposition").isEmpty());
+        assertEquals(List.of("auth audit-slice"), BOARD_READS);
+    }
+
+    @Test
+    void theLastPageAndTheLargestExportFitTheirBudgets() throws Exception {
+        var admin = person();
+        String space = createWorkspace(admin, "Audit Volume").path("id").asText();
+        Instant at = Instant.parse("2026-12-02T08:00:00Z");
+        var rows = new ArrayList<BoardAuditRow>();
+        for (int i = 0; i < 10_000; i++) rows.add(new BoardAuditRow(UUID.randomUUID(), "TASK_CREATED", admin.id(), at.plusMillis(i)));
+        BOARD_AUDIT.put(UUID.fromString(space), rows);
+
+        assertEquals(50, auditIds(auditLog(admin, space, "&page=199")).size());
+        assertEquals(20, BOARD_READS.size());
+        var slow = new AtomicInteger();
+        // Slower than the two seconds of other reads, but within the budget of an export.
+        ON_AUDIT_READ.set(() -> {
+            if (slow.getAndIncrement() < 5) pause(500);
+        });
+        var export = auditExport(admin, space, "&format=csv");
+        assertEquals(200, export.statusCode());
+        assertEquals(10_001, export.body().lines().count());
+
+        ON_AUDIT_READ.set(() -> {});
+        rows.add(new BoardAuditRow(UUID.randomUUID(), "TASK_CREATED", admin.id(), at));
+        assertTrue(JSON.readTree(auditLog(admin, space, "&page=199").body()).path("pageLimitReached").asBoolean());
+        refused(auditExport(admin, space, "&format=csv"), 422, "AUDIT_EXPORT_LIMIT_EXCEEDED");
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
     void aWriteWhoseAuditRowFailsIsRolledBack() throws Exception {
         var owner = person();
         var guest = person();
@@ -2447,6 +2652,91 @@ class AuthSplitHttpIntegrationTest {
 
     private enum BoardState { UP, FAILING, HANGING }
 
+    private record BoardAuditRow(UUID id, String action, UUID actor, Instant at) {}
+
+    private static String auditSlice(String[] path) {
+        // Auth must not even keep a pooled connection while it waits, with or without a transaction on it.
+        HELD_CONNECTIONS.addAndGet(pool.getHikariPoolMXBean().getActiveConnections());
+        ON_AUDIT_READ.get().run();
+        Instant from = instant(path[8]);
+        Instant to = instant(path[9]);
+        Instant cutoff = instant(path[10]);
+        Instant beforeAt = instant(path[11]);
+        String beforeId = path[12];
+        int limit = Integer.parseInt(path[13]);
+        var rows = BOARD_AUDIT.getOrDefault(UUID.fromString(path[5]), List.of()).stream()
+                .filter(row -> "-".equals(path[6]) || path[6].equals(String.valueOf(row.actor())))
+                .filter(row -> "-".equals(path[7]) || path[7].equals(row.action()))
+                .filter(row -> (from == null || !row.at().isBefore(from)) && (to == null || !row.at().isAfter(to)))
+                .filter(row -> !row.at().isAfter(cutoff))
+                .filter(row -> beforeAt == null || row.at().isBefore(beforeAt)
+                        || row.at().equals(beforeAt) && row.id().toString().compareTo(beforeId) < 0)
+                .sorted(java.util.Comparator.comparing(BoardAuditRow::at)
+                        .thenComparing(row -> row.id().toString()).reversed())
+                .limit(limit + 1).toList();
+        var items = new ArrayList<Map<String, Object>>();
+        for (var row : rows.subList(0, Math.min(limit, rows.size()))) {
+            var item = new HashMap<String, Object>();
+            item.put("localId", row.id());
+            item.put("action", row.action());
+            item.put("resourceType", "TASK");
+            item.put("resourceId", row.id());
+            item.put("actorKind", row.actor() == null ? "SYSTEM_GIT" : "USER");
+            item.put("actorId", row.actor());
+            item.put("changedFields", List.of("title"));
+            item.put("occurredAt", row.at().toString());
+            items.add(item);
+        }
+        try {
+            return JSON.writeValueAsString(Map.of("items", items, "hasMore", rows.size() > limit));
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static Instant instant(String micros) {
+        return "-".equals(micros) ? null : Instant.EPOCH.plus(Long.parseLong(micros), java.time.temporal.ChronoUnit.MICROS);
+    }
+
+    private static UUID authAudit(String space, UUID id, UUID actor, String action, Instant at) {
+        jdbc.update("""
+                INSERT INTO workspace_security_audit_events(id, workspace_id, action, resource_type, resource_id,
+                    actor_kind, actor_id, changed_fields, created_at)
+                VALUES (?, ?, ?, 'WORKSPACE', ?, 'USER', ?, 'name', ?)
+                """, id, UUID.fromString(space), action, UUID.fromString(space), actor, java.sql.Timestamp.from(at));
+        return id;
+    }
+
+    private static UUID boardAudit(String space, UUID id, UUID actor, String action, Instant at) {
+        BOARD_AUDIT.computeIfAbsent(UUID.fromString(space), ignored -> new CopyOnWriteArrayList<>())
+                .add(new BoardAuditRow(id, action, actor, at));
+        return id;
+    }
+
+    private static HttpResponse<String> auditLog(Person person, String space, String query) throws Exception {
+        clearLimits();
+        return request(gateway, "GET", "/api/v1/audit-logs?workspaceId=" + space + query, person.access(), null);
+    }
+
+    private static HttpResponse<String> auditExport(Person person, String space, String query) throws Exception {
+        clearLimits();
+        return request(gateway, "GET", "/api/v1/audit-logs/export?workspaceId=" + space + query, person.access(), null);
+    }
+
+    private static void clearLimits() {
+        owner.getBean(RateLimiterService.class).clearAll();
+    }
+
+    private static List<String> auditIds(HttpResponse<String> page) throws Exception {
+        assertEquals(200, page.statusCode(), page.body());
+        return JSON.readTree(page.body()).path("items").findValuesAsText("id");
+    }
+
+    private static double unansweredAuditReads() {
+        return owner.getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .counter("devflow.auth.audit_source.unavailable").count();
+    }
+
     /** Board's private read port, with the real signature and permission checks. */
     private static String boardRead(String[] path) {
         BOARD_READS.add(path[2] + " " + path[4]);
@@ -2461,6 +2751,7 @@ class AuthSplitHttpIntegrationTest {
                 Thread.currentThread().interrupt();
             }
         }
+        if ("audit-slice".equals(path[4])) return auditSlice(path);
         return Boolean.toString(UUID.fromString(path[5]).equals(BOARDS.get(UUID.fromString(path[6]))));
     }
 
@@ -2753,7 +3044,7 @@ class AuthSplitHttpIntegrationTest {
         clearRateLimits();
         Map<String, String> empty = Map.of();
         for (String route : List.of("DELETE " + AUTH + "/me",
-                "DELETE /api/v1/workspaces/" + workspace, "GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export")) {
+                "DELETE /api/v1/workspaces/" + workspace, "GET " + AUTH + "/health")) {
             String method = route.substring(0, route.indexOf(' '));
             String path = route.substring(route.indexOf(' ') + 1);
             var http = request(owner, method, path, access, empty,
@@ -2763,7 +3054,7 @@ class AuthSplitHttpIntegrationTest {
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
         for (Class<?> disabled : List.of(WorkspaceDeletionService.class, WorkspaceDeletionController.class,
-                WorkspaceAuditController.class, WorkspaceAuditService.class, AccountDeletionService.class,
+                AccountDeletionService.class, io.devflow.board.api.BoardApi.class,
                 Class.forName("io.devflow.auth.internal.AccountDeletionController"),
                 WorkspaceErasureReceiptCleanupJob.class, StompSessionCloser.class,
                 PersonalAccessTokenAuthenticationFilter.class)) {

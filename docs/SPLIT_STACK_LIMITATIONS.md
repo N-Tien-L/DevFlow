@@ -10,7 +10,6 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 | What | Why | What the user sees |
 |---|---|---|
 | Deleting a workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
-| Combined audit log and its export | Needs a merged read over the services (W6, deferred) | The link is hidden |
 | MCP | Closed until `MCP_APPROVED_USERS` names accounts | 401, as for an unknown token |
 
 ## 2. Needs configuration or an outside account
@@ -36,6 +35,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   itself; use "Redeliver" in the webhook settings.
 - If Board or Auth stays down for more than about 15 s, events that need it go to quarantine. An operator replays them
   with `scripts/split/replay.sh`, AI events per task and in order.
+- While Board is down, the audit log and its export answer 503 instead of a partial list. The filter for workspace
+  administration still works.
 - An AI task summary answers 503 when Auth cannot give the authors' names. The monolith uses a general label.
 
 **Limits**
@@ -54,6 +55,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 
 **Behaviour**
 
+- The audit log reads Board and Auth one after the other, not in one snapshot. An event that is recorded during those
+  moments can be missing from a page and appear after a refresh.
 - Deleting a task or a board is final in Board at once. GitCI and AI remove their links, flags and completion figures a
   moment later, or after they start again. The monolith does it in one transaction.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.

@@ -20,7 +20,6 @@ import {
   WifiOffIcon,
 } from '../common/Icons';
 import { Avatar, Badge, LoadingSpinner, RoleBadge } from '../common/UiPrimitives';
-import { isFeatureAvailable } from '../../config/features';
 
 interface BoardTopBarProps {
   user: UserSummary | null;
@@ -460,7 +459,7 @@ export function BoardTopBar({
                         <span>{t('topBar.settings')}</span>
                       </Link>
                     )}
-                    {workspaceId && isFeatureAvailable('auditLog') && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
+                    {workspaceId && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
                       <Link
                         to={`/workspaces/${workspaceId}/audit-logs`}
                         role="menuitem"

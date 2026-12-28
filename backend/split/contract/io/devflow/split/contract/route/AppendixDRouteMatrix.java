@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (187 Required, 0 Optional, 10 Closed across ai/auth/board/gitci/notification).
+ * (189 Required, 0 Optional, 8 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 187;
+    public static final int EXPECTED_REQUIRED = 189;
     public static final int EXPECTED_OPTIONAL = 0;
-    public static final int EXPECTED_CLOSED = 10;
+    public static final int EXPECTED_CLOSED = 8;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -29,8 +29,8 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/members/{memberId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/workspaces/{workspaceId}", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs/export", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs/export", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/health", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/invitations/preview", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/me", RouteDisposition.REQUIRED),

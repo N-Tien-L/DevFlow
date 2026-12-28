@@ -16,7 +16,6 @@ import io.devflow.auth.internal.repository.WorkspaceSecurityAuditEventRepository
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.UuidOrder;
-import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardAuditActorKind;
 import io.devflow.board.api.BoardAuditProjectionItem;
 import io.devflow.board.api.WorkspaceAuditSlice;
@@ -80,7 +79,7 @@ public class WorkspaceAuditService {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceAuditService.class);
 
     private final WorkspaceSecurityAuditEventRepository securityAuditRepository;
-    private final BoardApi boardApi;
+    private final BoardAuditSource boardAuditSource;
     private final WorkspaceAccessService accessService;
     private final RateLimiterService rateLimiterService;
     private final PlatformTransactionManager transactionManager;
@@ -91,14 +90,14 @@ public class WorkspaceAuditService {
 
     public WorkspaceAuditService(
             WorkspaceSecurityAuditEventRepository securityAuditRepository,
-            BoardApi boardApi,
+            BoardAuditSource boardAuditSource,
             WorkspaceAccessService accessService,
             RateLimiterService rateLimiterService,
             PlatformTransactionManager transactionManager,
             ObjectMapper objectMapper,
             Clock clock) {
         this.securityAuditRepository = securityAuditRepository;
-        this.boardApi = boardApi;
+        this.boardAuditSource = boardAuditSource;
         this.accessService = accessService;
         this.rateLimiterService = rateLimiterService;
         this.transactionManager = transactionManager;
@@ -124,7 +123,8 @@ public class WorkspaceAuditService {
 
         int offset = page * PAGE_SIZE;
         int maxRows = offset + PAGE_SIZE + 1;
-        List<AuditEntry> merged = repeatableReadTemplate().execute(status -> merge(filter, maxRows));
+        BoardCursor boardRows = boardRows(filter, maxRows);
+        List<AuditEntry> merged = repeatableReadTemplate().execute(status -> merge(filter, boardRows, maxRows));
         if (merged == null) {
             merged = List.of();
         }
@@ -191,8 +191,9 @@ public class WorkspaceAuditService {
     }
 
     private PreparedExport prepareExport(AuditFilter filter, String format) {
+        BoardCursor boardRows = boardRows(filter, MAX_EXPORT_ROWS + 1);
         PreparedExport prepared = repeatableReadTemplate().execute(status -> {
-            List<AuditEntry> rows = merge(filter, MAX_EXPORT_ROWS + 1);
+            List<AuditEntry> rows = merge(filter, boardRows, MAX_EXPORT_ROWS + 1);
             if (rows == null) {
                 rows = List.of();
             }
@@ -270,13 +271,23 @@ public class WorkspaceAuditService {
         out.write(bytes, 0, bytes.length);
     }
 
-    private List<AuditEntry> merge(AuditFilter filter, int maxRows) {
+    /** The Board side of the merge, or {@code null} if the filter excludes Board. Call it outside a transaction. */
+    private BoardCursor boardRows(AuditFilter filter, int maxRows) {
+        if (filter.source() == AuditEventSource.AUTH
+                || (filter.action() != null && !BOARD_ACTIONS.contains(filter.action()))) {
+            return null;
+        }
+        BoardCursor cursor = new BoardCursor(filter, maxRows);
+        if (boardAuditSource.remote()) {
+            cursor.readAll();
+        }
+        return cursor;
+    }
+
+    private List<AuditEntry> merge(AuditFilter filter, BoardCursor boardCursor, int maxRows) {
         boolean authEnabled = filter.source() != AuditEventSource.BOARD
                 && (filter.action() == null || AUTH_ACTIONS.contains(filter.action()));
-        boolean boardEnabled = filter.source() != AuditEventSource.AUTH
-                && (filter.action() == null || BOARD_ACTIONS.contains(filter.action()));
         AuthCursor authCursor = authEnabled ? new AuthCursor(filter, maxRows) : null;
-        BoardCursor boardCursor = boardEnabled ? new BoardCursor(filter, maxRows) : null;
         List<AuditEntry> result = new ArrayList<>(Math.min(maxRows, 1024));
         while (result.size() < maxRows) {
             AuditEntry auth = authCursor == null ? null : authCursor.peek();
@@ -600,6 +611,16 @@ public class WorkspaceAuditService {
             }
         }
 
+        /** Reads every row the merge can need, so that {@link #peek} calls Board no more. */
+        private void readAll() {
+            List<BoardAuditProjectionItem> all = new ArrayList<>();
+            while (loadNext()) {
+                all.addAll(batch);
+            }
+            batch = all;
+            index = 0;
+        }
+
         private boolean accepts(BoardAuditProjectionItem item) {
             if (filter.action() != null && !filter.action().equals(item.action())) {
                 return false;
@@ -634,7 +655,7 @@ public class WorkspaceAuditService {
             String boardAction = filter.action() != null && BOARD_ACTIONS.contains(filter.action())
                     ? filter.action()
                     : null;
-            WorkspaceAuditSlice slice = boardApi.findWorkspaceAuditSlice(new WorkspaceAuditSliceQuery(
+            WorkspaceAuditSlice slice = boardAuditSource.read(new WorkspaceAuditSliceQuery(
                     filter.workspaceId(),
                     filter.actorId(),
                     boardAction,

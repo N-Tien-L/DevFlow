@@ -136,12 +136,12 @@ describe('WorkspaceManagementPage', () => {
     expect(callsTo(fetchMock, 'GET', '/members?').length).toBeGreaterThan(0);
   });
 
-  it.each([['', true], ['true', false]])('links to the audit log unless the split stack keeps it closed (%s)', async (split, offered) => {
+  it.each(['', 'true'])('links to the audit log, also in the split stack (%s)', async (split) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     stubServer({ 'GET /api/v1/auth/workspaces/ws-1/invitations': () => json(200, [invitation]) });
     await mountPage();
     expect(container.querySelector('a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
+    expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]')).not.toBeNull();
 
     await act(async () => {
       window.history.pushState(null, '', '/workspaces');
@@ -149,15 +149,15 @@ describe('WorkspaceManagementPage', () => {
     });
     await settle();
     expect(container.querySelector('a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
-    expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
+    expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]')).not.toBeNull();
 
-    // A saved link to the page must not open it either.
+    // A saved link to the page opens it.
     await act(async () => {
       window.history.pushState(null, '', '/workspaces/ws-1/audit-logs');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     await settle();
-    expect(window.location.pathname === '/workspaces/ws-1/audit-logs').toBe(offered);
+    expect(window.location.pathname).toBe('/workspaces/ws-1/audit-logs');
   });
 
   it('keeps owner controls and role scoped to the workspace while paging and filtering the roster', async () => {

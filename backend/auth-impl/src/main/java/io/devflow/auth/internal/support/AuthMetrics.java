@@ -113,6 +113,11 @@ public class AuthMetrics {
         registry.counter("devflow.auth.default_board.unavailable").increment();
     }
 
+    /** Board gave split Auth no usable answer about its rows of the combined audit log. */
+    public void auditSourceUnavailable() {
+        registry.counter("devflow.auth.audit_source.unavailable").increment();
+    }
+
     /** {@code result}: success | already_member | invalid | expired | email_mismatch */
     public void workspaceInvitationAccept(String result) {
         registry.counter("devflow.auth.workspace_invitation_accept", "result", result).increment();

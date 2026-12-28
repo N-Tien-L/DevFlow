@@ -354,15 +354,13 @@ export default function WorkspaceSettingsPage() {
       )}
       action={state.kind !== 'forbidden' && (
         <div className="flex flex-wrap items-center gap-3">
-          {isFeatureAvailable('auditLog') && (
-            <Link
-              className={linkClass}
-              to={`/workspaces/${workspaceId}/audit-logs`}
-              onClick={handleGuardedLinkClick(`/workspaces/${workspaceId}/audit-logs`)}
-            >
-              {t('workspaceSettings.navAudit')}
-            </Link>
-          )}
+          <Link
+            className={linkClass}
+            to={`/workspaces/${workspaceId}/audit-logs`}
+            onClick={handleGuardedLinkClick(`/workspaces/${workspaceId}/audit-logs`)}
+          >
+            {t('workspaceSettings.navAudit')}
+          </Link>
           <Link
             className={linkClass}
             to="/workspaces"
