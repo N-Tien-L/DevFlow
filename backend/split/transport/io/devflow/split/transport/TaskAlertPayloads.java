@@ -3,6 +3,8 @@ package io.devflow.split.transport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -11,8 +13,9 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The exact fields of the two Board events that only Notification consumes. Board builds them and Notification reads
- * them with the same checks. An extra field is refused, so comment text can never travel in an event.
+ * The exact fields of the alerts that only Notification consumes: two from Board and one from AI. The producer builds
+ * them and Notification reads them with the same checks. An extra field is refused, so comment text can never travel
+ * in an event.
  */
 public final class TaskAlertPayloads {
 
@@ -81,6 +84,42 @@ public final class TaskAlertPayloads {
         public String toJson() {
             return JsonNodeFactory.instance.objectNode().put("taskId", taskId.toString())
                     .put("watcherId", watcherId.toString()).put("actorId", actorId.toString()).toString();
+        }
+    }
+
+    /**
+     * {@code risk.deadline_flagged}. The assignee and the due date say what was judged, so that Notification can drop
+     * an alert that no longer fits the task. The reason is one of the monolith's fixed sentences.
+     */
+    public record DeadlineFlagged(UUID taskId, UUID assigneeId, Instant dueDate, String severity, String reason) {
+
+        private static final Set<String> FIELDS = Set.of("taskId", "assigneeId", "dueDate", "severity", "reason");
+        private static final Set<String> SEVERITIES = Set.of("LOW", "MEDIUM", "HIGH");
+        private static final Pattern REASON = Pattern.compile("[A-Za-z][A-Za-z0-9 ']{0,159}");
+
+        public DeadlineFlagged {
+            if (taskId == null || assigneeId == null || dueDate == null || severity == null || reason == null
+                    || !SEVERITIES.contains(severity) || !REASON.matcher(reason).matches()) {
+                throw new IllegalArgumentException("Invalid risk.deadline_flagged payload");
+            }
+        }
+
+        public static DeadlineFlagged parse(JsonNode payload) {
+            requireFields(payload, FIELDS);
+            String due = payload.get("dueDate").textValue();
+            try {
+                return new DeadlineFlagged(id(payload.get("taskId")), id(payload.get("assigneeId")),
+                        due == null ? null : Instant.parse(due), payload.get("severity").textValue(),
+                        payload.get("reason").textValue());
+            } catch (DateTimeParseException invalid) {
+                throw new IllegalArgumentException("Expected a due date");
+            }
+        }
+
+        public String toJson() {
+            return JsonNodeFactory.instance.objectNode().put("taskId", taskId.toString())
+                    .put("assigneeId", assigneeId.toString()).put("dueDate", dueDate.toString())
+                    .put("severity", severity).put("reason", reason).toString();
         }
     }
 

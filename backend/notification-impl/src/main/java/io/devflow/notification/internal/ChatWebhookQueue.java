@@ -24,9 +24,9 @@ public class ChatWebhookQueue {
         this.metrics = metrics;
     }
 
-    /** One event of the consumer. {@code title} and {@code link} may be null. */
+    /** One event of the consumer. {@code reason} belongs to a deadline alert. The last four may be null. */
     public record Alert(String eventType, UUID event, UUID correlation, UUID workspace, UUID board, UUID task,
-            String title, String repository, String link) {
+            String title, String repository, String link, String reason) {
         @Override
         public String toString() {
             return "Alert[eventType=" + eventType + ", event=" + event + "]";
@@ -48,7 +48,7 @@ public class ChatWebhookQueue {
         var store = new ChatWebhookOwnerStore(new JdbcTemplate(new SingleConnectionDataSource(transaction, true)),
                 Clock.systemUTC());
         var message = new ChatWebhookMessage(family.get(), null, alert.board(), alert.task(), alert.title(),
-                alert.repository(), alert.link(), summary(family.get()));
+                alert.repository(), alert.link(), summary(family.get(), alert));
         for (var target : store.targets(alert.workspace(), family.get())) {
             if (!store.enqueueWithin(target, alert.workspace(), alert.event(), alert.eventType(), alert.task(),
                     alert.correlation(), renderer.render(target.platform(), message), now)) {
@@ -58,10 +58,11 @@ public class ChatWebhookQueue {
     }
 
     /** The same texts as in the monolith. */
-    private static String summary(ChatWebhookEventFamily family) {
+    private static String summary(ChatWebhookEventFamily family, Alert alert) {
         return switch (family) {
             case PR_OPENED -> "Pull request opened";
             case PR_MERGED -> "Pull request merged";
+            case DEADLINE_RISK -> alert.reason();
             default -> null;
         };
     }

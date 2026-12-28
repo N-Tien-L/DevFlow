@@ -68,6 +68,7 @@ printf '%s\n' \
     '  ai:' \
     '    environment:' \
     '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
+    '      AI_RISK_SCAN_CRON: "*/5 * * * * *"' \
     '  auth:' \
     '    networks: !override [apps, data, mail]' \
     '    environment:' \

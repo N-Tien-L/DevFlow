@@ -1,6 +1,7 @@
 package io.devflow.split.notification;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,14 @@ public interface NotificationScopedReadGateway {
     /** The current title of an active task, for a chat message. Empty when the task is gone. */
     default Optional<String> taskTitle(UUID workspaceId, UUID taskId) {
         return Optional.empty();
+    }
+
+    /** Who owes a task and when. Empty once it is finished, archived, unassigned or without a date. */
+    default Optional<TaskDeadline> taskDeadline(UUID workspaceId, UUID taskId) {
+        return Optional.empty();
+    }
+
+    record TaskDeadline(UUID assignee, Instant dueDate) {
     }
 
     /** The user who linked this GitHub account, so that nobody is alerted about their own pull request. */

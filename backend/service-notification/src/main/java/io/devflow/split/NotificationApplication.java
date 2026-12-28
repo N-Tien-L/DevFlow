@@ -1,6 +1,8 @@
 package io.devflow.split;
 
 import io.devflow.notification.internal.ChatWebhookQueue;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent;
+import io.devflow.notification.api.NotificationResponse;
 import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
@@ -14,6 +16,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
@@ -74,8 +77,19 @@ public final class NotificationApplication {
 
     /** Pushes wait in a queue, so Auth confirms the recipient's membership again right before each one is sent. */
     static NotificationSplitConsumer.AlertPush phone(NotificationDelivery delivery, NotificationScopedReadGateway reads) {
-        return (type, recipient, board, item) -> delivery.push(type, recipient, board, item,
-                () -> reads.currentMembers(item.workspaceId(), Set.of(recipient)).contains(recipient));
+        return new NotificationSplitConsumer.AlertPush() {
+            @Override
+            public void push(String type, UUID recipient, UUID board, NotificationResponse item) {
+                push(type, recipient, board, item, null);
+            }
+
+            @Override
+            public void push(String type, UUID recipient, UUID board, NotificationResponse item,
+                    RiskDeadlineFlaggedEvent.Severity severity) {
+                delivery.push(type, recipient, board, item, severity,
+                        () -> reads.currentMembers(item.workspaceId(), Set.of(recipient)).contains(recipient));
+            }
+        };
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
@@ -140,6 +154,15 @@ public final class NotificationApplication {
         public Optional<String> taskTitle(UUID workspace, UUID task) {
             String title = get("board", "task-title/" + workspace + "/" + task);
             return title.isEmpty() ? Optional.empty() : Optional.of(title);
+        }
+
+        @Override
+        public Optional<TaskDeadline> taskDeadline(UUID workspace, UUID task) {
+            String answer = get("board", "task-deadline/" + workspace + "/" + task);
+            if (answer.isEmpty()) return Optional.empty();
+            String[] parts = answer.split("/", -1);
+            if (parts.length != 2) throw new IllegalStateException("Owner read unavailable");
+            return Optional.of(new TaskDeadline(UUID.fromString(parts[0]), Instant.parse(parts[1])));
         }
 
         @Override

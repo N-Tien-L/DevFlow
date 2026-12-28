@@ -104,6 +104,9 @@ smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
 # Storage answers in plain HTTP, so its name must be one that never leaves the machine.
 local_origin = re.compile(r'http://([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+localhost:[1-9][0-9]{3,4}')
+# The characters and names of a Spring cron, so that no other word passes.
+cron_field = r'(?:[0-9*?/,#LW-]|SUN|MON|TUE|WED|THU|FRI|SAT|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC){1,20}'
+scan_cron = re.compile(rf'{cron_field}( {cron_field}){{5}}')
 site_key = re.compile(r'[0-9]x[0-9A-Za-z_-]{20,30}')
 apps_prefix = re.compile(r'(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){1,2}', re.ASCII)
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
@@ -157,6 +160,10 @@ def reviewed_value(project, name, key, value):
         return value == fixed_values.get((name, key))
     if key == 'AI_PROVIDER':
         return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
+    if key == 'AI_RISK_SCAN_ENABLED':
+        return name == 'ai' and value in ('true', 'false')
+    if key == 'AI_RISK_SCAN_CRON':
+        return name == 'ai' and scan_cron.fullmatch(str(value)) is not None
     if key == 'FRONTEND_BASE_URL':
         return name in ('auth', 'notification') and public_origin(str(value))
     if name == 'notification' and key in alert_mail:

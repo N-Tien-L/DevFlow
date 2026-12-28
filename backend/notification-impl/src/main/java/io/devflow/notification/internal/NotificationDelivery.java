@@ -1,6 +1,7 @@
 package io.devflow.notification.internal;
 
 import io.devflow.common.event.EventTypes;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.notification.api.NotificationPreferences.EmailMode;
 import io.devflow.notification.api.NotificationResponse;
@@ -68,17 +69,18 @@ public final class NotificationDelivery {
 
     /** Best effort. Call only after the inbox item has committed. */
     public void push(String eventType, UUID recipient, UUID board, NotificationResponse notification) {
-        push(eventType, recipient, board, notification, () -> true);
+        push(eventType, recipient, board, notification, null, () -> true);
     }
 
     /**
      * Asks {@code mayReceive} again when the push leaves the queue, because the recipient may have lost the
-     * workspace while it waited. A failed answer drops the push.
+     * workspace while it waited. A failed answer drops the push. {@code severity} belongs to a deadline alert and is
+     * null for every other one.
      */
     public void push(String eventType, UUID recipient, UUID board, NotificationResponse notification,
-            BooleanSupplier mayReceive) {
+            RiskDeadlineFlaggedEvent.Severity severity, BooleanSupplier mayReceive) {
         dispatcher.dispatch(new ExpoPushDispatcher.PushRequest(
-                recipient, notification, board, category(eventType), null, mayReceive));
+                recipient, notification, board, category(eventType), severity, mayReceive));
     }
 
     private static Category category(String eventType) {
@@ -87,6 +89,7 @@ public final class NotificationDelivery {
             case EventTypes.CI_TASK_FAILED -> Category.CI_FAILURE;
             case EventTypes.TASK_COMMENTED -> Category.COMMENT;
             case "task.comment_mentioned" -> Category.MENTION;
+            case EventTypes.RISK_DEADLINE_FLAGGED -> Category.DEADLINE_RISK;
             default -> null;
         };
     }

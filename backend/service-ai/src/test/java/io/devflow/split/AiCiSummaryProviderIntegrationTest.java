@@ -420,6 +420,7 @@ class AiCiSummaryProviderIntegrationTest {
     @Test
     void exactlyOneConsumerOneRelayAndOneJobLoopAreRegistered() {
         var app = start(temp.resolve("provider.key"), beans -> {
+            beans.registerSingleton("aiDataSource", data);
             AiApplication.registerRest(beans);
             AiApplication.registerEvents(beans, data, reads());
         });
@@ -427,7 +428,10 @@ class AiCiSummaryProviderIntegrationTest {
         assertThat(Thread.getAllStackTraces().keySet().stream().map(Thread::getName)
                 .filter(name -> name.endsWith("-broker") || name.startsWith("ai-ci"))).containsExactlyInAnyOrder(
                         "ai-broker", "ai-relay-broker", "ai-ci-summary-jobs");
-        assertThat(app.getBeansOfType(ScheduledAnnotationBeanPostProcessor.class)).isEmpty();
+        assertThat(app.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks())
+                .extracting(Object::toString).containsExactlyInAnyOrder(
+                        "io.devflow.ai.internal.risk.DeadlineRiskScanJob.scheduledScan",
+                        "io.devflow.ai.internal.risk.RiskDataPurgeJob.scheduledPurge");
         assertThat(app.getBeansOfType(AiEventListeners.class)).isEmpty();
 
         app.close();

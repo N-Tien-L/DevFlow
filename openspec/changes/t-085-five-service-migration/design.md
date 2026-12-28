@@ -169,6 +169,18 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
    arrivals. Recheck access before display. Never infer recipients from the summary.
    Enrich the existing inbox item in place, preserving its ID and read state. Refetch
    on update or reconnect. Never expose raw logs or require the optional task-summary API.
+8. AI runs the monolith's hourly deadline-risk scan and its daily purge, with the same rules, times
+   and settings (`AI_RISK_SCAN_ENABLED`, `AI_RISK_SCAN_CRON`). No other service has these timers.
+   The scan uses fixed rules and no AI provider, so it costs nothing. The flag and its event are one
+   transaction. The unique key of the flag (task, due date, assignee) with its severity decides
+   between two containers, so each alert is sent once. The monolith publishes after its commit and
+   can lose an alert in a crash. Before the first new flag of a workspace the scan asks Auth once
+   per run whether that workspace exists. Without a usable page from Board the run ends, and without
+   a clear yes from Auth that workspace gets no flag. The next run tries again.
+   An alert can wait in the queue, so Notification asks Board before it stores one: the task must
+   still be open and have the assignee and the due date that AI judged. Otherwise inbox, phone, email
+   and chat get nothing. A new assignee or due date gets its own alert from a later scan. The purge
+   deletes completions after 30 days and flags four days after their due date, 1,000 rows at a time.
 
 ### 5. Gateway, identity, realtime and edge
 
@@ -536,7 +548,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 |---|---|---|---:|---|
 | ai | auth | `findUser` | 1 | Optional project query |
 | ai | auth | `findWorkspacesForUser` | 1 | MCP, `mcp-workspaces` read |
-| ai | board | `findOpenAssignedTasksDueBetween` | 1 | Deferred risk scan |
+| ai | board | `findOpenAssignedTasksDueBetween` | 1 | Deadline-risk scan, `due-tasks` read |
 | ai | board | `findTask` | 3 | Completion tracking only |
 | ai | board | `findTaskCommentThread` | 1 | Optional summary |
 | ai | board | `findTaskContext` | 3 | Optional summary |
@@ -595,6 +607,15 @@ and approved. `mcp-token` tells the gateway whether an open stream may continue.
 workspaces of the user for `getMyTasks` without a workspace: at most 100, and more is 503. AI still asks for the membership of
 each workspace that a tool reads. `member-names` returns the names of at most 100 members of one workspace.
 
+W5.6 adds two private reads in Board and one caller in Auth. `due-tasks` is open to AI only and names no workspace: a
+timer has no user, and AI cannot know which workspaces have tasks that are due. So the answer is narrow instead. It
+holds the task, workspace and assignee IDs, the due date and the status category of open, assigned, active tasks in a
+range of dates, earliest first, and never a title or another text. A page holds at most 1,001 rows, one more than the
+largest run evaluates, so that AI can tell a full run from a cut one. AI refuses the whole page when a row is
+incomplete, finished, repeated, out of order or outside the range. `task-deadline` is open to Notification only. It
+returns the assignee and the due date of one open task in one workspace, or nothing. AI may now also ask Auth the
+existing `workspace` read, which says only whether a workspace ID exists. Notification was its only caller before.
+
 ## Appendix B. Owned catalog
 
 PostgreSQL 17 rehearsal from V1–V49, counting constraint-backed indexes too.
@@ -650,7 +671,7 @@ For optional features require all corresponding consumers before opening the pro
 | `ci.task_failed` | GitCI | Notification | Distributed outbox — Route only to eligible recipients |
 | `ci.failure_detected` | GitCI | AI | Distributed outbox — Persist job once before acknowledgement and check excerpt expiry. One run pays for one bounded provider attempt. An unknown result waits for an operator and is never paid again by itself |
 | `ci.failure_summarized` | AI | Notification | Distributed outbox — Publish after summary storage and correlate with original failure. AI checks with GitCI after the provider call that the excerpt is still released |
-| `risk.deadline_flagged` | AI | Notification | Distributed outbox — Retain existing deduplication by assignee severity and due date |
+| `risk.deadline_flagged` | AI | Notification | Distributed outbox — One event per task, assignee, due date and higher severity, stored with the flag. It carries these four and a fixed reason, never a title. Notification drops it when the task is finished or has another assignee or due date |
 
 ## Appendix D. Restricted HTTP matrix v1
 

@@ -83,6 +83,19 @@ combined audit log with its export. The web image hides these buttons and links
 gateway refuses the routes. Tasks and boards can still be archived. The history of a board or a task is
 not affected.
 
+## Deadline alerts
+
+AI looks for open, assigned tasks with a deadline at risk at a quarter past every hour (UTC). For a demo, let it look
+every 30 seconds:
+
+```sh
+AI_RISK_SCAN_CRON='*/30 * * * * *' scripts/split/demo.sh up
+```
+
+Give a task in a "To do" column an assignee and a due date within 24 hours. The assignee and the watchers get one
+alert. A second one follows only for another assignee, another due date or a higher severity.
+`AI_RISK_SCAN_ENABLED=false` turns the scan off.
+
 ## Chat webhooks
 
 Off by default. A workspace admin can then list and delete webhooks, but storing an address

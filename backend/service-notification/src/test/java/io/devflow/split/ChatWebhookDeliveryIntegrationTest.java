@@ -86,6 +86,7 @@ class ChatWebhookDeliveryIntegrationTest {
     private static final Map<UUID, UUID> TASKS = new ConcurrentHashMap<>();
     private static final AtomicReference<String> TITLE = new AtomicReference<>();
     private static final AtomicReference<String> ASSIGNEE = new AtomicReference<>("");
+    private static final AtomicReference<String> DEADLINE = new AtomicReference<>("");
     private static final List<String> READS = new CopyOnWriteArrayList<>();
     private static final List<String> OPEN_TRANSACTIONS = new CopyOnWriteArrayList<>();
 
@@ -131,6 +132,7 @@ class ChatWebhookDeliveryIntegrationTest {
             case "task-title" -> TITLE.get();
             case "assignees" -> ASSIGNEE.get();
             case "watchers" -> "";
+            case "task-deadline" -> DEADLINE.get();
             default -> throw new IllegalArgumentException();
         });
         // The same pool limits as the running service.
@@ -240,6 +242,35 @@ class ChatWebhookDeliveryIntegrationTest {
                 .anySatisfy(body -> assertThat(body).contains("CI failure", "Retry the payment", "No additional detail.")
                         .doesNotContain("acme/checkout"))
                 .anySatisfy(body -> assertThat(body).contains("Pull request merged", PR_LINK));
+    }
+
+    /** The channel gets the reason, which the inbox item leaves out, as in the monolith. */
+    @Test
+    void aDeadlineAtRiskGoesOutWithItsReasonWhileItStillFitsTheTask() throws Exception {
+        webhook("SLACK", "/services/a", true, "DEADLINE_RISK");
+        webhook("SLACK", "/services/b", true, "CI_FAILURE");
+        String due = "2026-12-21T06:00:00Z";
+        DEADLINE.set(user + "/2026-12-24T06:00:00Z");
+        consume(deadline(due));
+        DEADLINE.set("");
+        consume(deadline(due));
+        assertThat(count("chat_webhook_deliveries")).as("the date moved, or the task is finished").isZero();
+        assertThat(READS).doesNotContain("task-title");
+
+        DEADLINE.set(user + "/" + due);
+        consume(deadline(due));
+        drain();
+
+        assertThat(chat.posts()).hasSize(1);
+        assertThat(chat.posts().getFirst().body()).contains("Deadline risk", "Retry the payment",
+                "Due in 20 hours and not started", ORIGIN + "/boards/" + boardId + "?task=" + task);
+    }
+
+    private SplitEventEnvelope deadline(String due) throws Exception {
+        return new SplitEventEnvelope(UUID.randomUUID(), "risk.deadline_flagged", 1, START, UUID.randomUUID(),
+                UUID.randomUUID(), workspace, task, "ai", "notification", ++sequence, JSON.writeValueAsString(Map.of(
+                        "taskId", task, "assigneeId", user, "dueDate", due, "severity", "HIGH",
+                        "reason", "Due in 20 hours and not started")));
     }
 
     @Test

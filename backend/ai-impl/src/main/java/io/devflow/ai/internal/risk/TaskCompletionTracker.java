@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * transaction committed; a failure here can never affect the board move.
  */
 @Component
-public class TaskCompletionTracker {
+public class TaskCompletionTracker implements RiskData.Pace {
 
     private static final String DONE = "DONE";
 
@@ -106,12 +106,14 @@ public class TaskCompletionTracker {
     }
 
     /** Completions of {@code workspaceId} strictly after {@code since}. */
+    @Override
     @Transactional(readOnly = true, timeout = READ_TIMEOUT_SECONDS)
     public long completionsSince(UUID workspaceId, Instant since) {
         return completions.countByWorkspaceIdAndCompletedAtAfter(workspaceId, since);
     }
 
     /** Deletes completions older than {@code cutoff}; returns how many were deleted. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = PURGE_TIMEOUT_SECONDS)
     public int purgeOlderThan(Instant cutoff) {
         return completions.deleteCompletedBefore(cutoff);

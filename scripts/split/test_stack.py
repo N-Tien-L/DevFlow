@@ -318,6 +318,23 @@ class WebPolicyTests(unittest.TestCase):
                 self.reject(f'Unreviewed setting: {service} AI_PROVIDER',
                             lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
 
+    def test_the_deadline_scan_has_only_the_two_settings_of_the_monolith(self):
+        environment = self.config['services']['ai']['environment']
+        self.assertEqual(('true', '0 15 * * * *'),
+                         (environment['AI_RISK_SCAN_ENABLED'], environment['AI_RISK_SCAN_CRON']))
+        for service, key, value in (('ai', 'AI_RISK_SCAN_CRON', 'postgres://user:synthetic@host'),
+                                    ('ai', 'AI_RISK_SCAN_CRON', '* * * * *'), ('ai', 'AI_RISK_SCAN_ENABLED', 'yes'),
+                                    ('board', 'AI_RISK_SCAN_ENABLED', 'true'), ('gitci', 'AI_RISK_SCAN_CRON', '0 15 * * * *')):
+            with self.subTest(service=service, value=value):
+                self.reject(f'Unreviewed setting: {service} {key}',
+                            lambda config: config['services'][service]['environment'].update({key: value}))
+        for value, reviewed in (('*/30 * * * * *', True), ('0 0 9 * * MON-FRI', True), ('0 0 9 ? JAN,JUL *', True),
+                                ('0 0 9 * * WORKDAYS', False), ('0 0 9 * * secret', False)):
+            with self.subTest(cron=value):
+                config = copy.deepcopy(self.config)
+                config['services']['ai']['environment']['AI_RISK_SCAN_CRON'] = value
+                self.assertEqual(reviewed, verify(config, '--web').returncode == 0)
+
     def test_committed_overlay_passes_only_in_web_mode(self):
         run = verify(self.config, '--web')
         self.assertEqual(run.returncode, 0, run.stderr)

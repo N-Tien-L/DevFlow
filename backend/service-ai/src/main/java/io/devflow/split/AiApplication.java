@@ -39,7 +39,7 @@ public final class AiApplication {
         });
     }
 
-    /** The consumer, the relay and the summary jobs. AI has no timers. */
+    /** The consumer, the relay, the summary jobs and the timers of the deadline-risk scan. */
     static void registerEvents(SingletonBeanRegistry beans, DataSource data, ScopedReads reads) {
         var store = new JdbcSplitTransportStore(data, null);
         var consumer = new AiCiSummaryJobs(data, store, signal -> Optional.empty(), null, Clock.systemUTC(),
@@ -54,6 +54,12 @@ public final class AiApplication {
             }
         }));
         registerSummaryJobs(beans, data, store, reads);
+        registerRiskJobs(beans);
+    }
+
+    /** The deadline-risk scan and the purge of its data. */
+    static void registerRiskJobs(SingletonBeanRegistry beans) {
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(AiRiskJobs.class);
     }
 
     static void registerSummaryJobs(SingletonBeanRegistry beans, DataSource data, JdbcSplitTransportStore store,

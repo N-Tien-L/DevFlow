@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -112,6 +113,10 @@ public final class BoardApplication {
     }
 
     static String scopedRead(JdbcTemplate jdbc, String[] p) {
+        if ("due-tasks".equals(p[4])) {
+            return AiTaskReads.due(jdbc, Instant.ofEpochMilli(Long.parseLong(p[5])),
+                    Instant.ofEpochMilli(Long.parseLong(p[6])), Integer.parseInt(p[7]));
+        }
         UUID workspace = UUID.fromString(p[5]);
         String active = """
                 FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
@@ -129,6 +134,11 @@ public final class BoardApplication {
                     String.class, workspace));
             case "task-title" -> jdbc.queryForList("SELECT t.title " + active + " AND t.id=?",
                     String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
+            // Who owes an open task and when. Empty once it is finished, archived, unassigned or without a date.
+            case "task-deadline" -> jdbc.query("SELECT t.assignee_id, t.due_date " + active + """
+                     AND t.id=? AND t.assignee_id IS NOT NULL AND t.due_date IS NOT NULL AND c.status_category <> 'DONE'
+                    """, (row, number) -> row.getString(1) + "/" + row.getTimestamp(2).toInstant(), workspace,
+                    UUID.fromString(p[6])).stream().findFirst().orElse("");
             case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",

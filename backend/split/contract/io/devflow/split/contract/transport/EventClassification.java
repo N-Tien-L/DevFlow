@@ -86,7 +86,7 @@ public enum EventClassification {
             List.of("ai"), List.of("notification"), true),
     RISK_DEADLINE_FLAGGED(
             "risk.deadline_flagged", Pattern.DISTRIBUTED_OUTBOX,
-            List.of("ai"), List.of("notification"), false);
+            List.of("ai"), List.of("notification"), true);
 
     public enum Pattern {
         SYNC_DECISION,

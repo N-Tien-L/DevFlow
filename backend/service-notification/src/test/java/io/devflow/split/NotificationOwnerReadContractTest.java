@@ -107,6 +107,24 @@ class NotificationOwnerReadContractTest {
         });
     }
 
+    /**
+     * AI asks whether a workspace exists before it flags a deadline, and who is a member before an MCP tool runs.
+     * The two reads that name an MCP token have their own tests. Everything else stays refused.
+     */
+    @Test
+    void aiMayAskAuthOnlyAboutAWorkspaceAndOneMember() throws Exception {
+        UUID user = UUID.randomUUID();
+        withAuth(path -> path[4], port -> {
+            assertThat(reads("ai", port).get("auth", "workspace/" + WORKSPACE)).isEqualTo("workspace");
+            assertThat(reads("ai", port).get("auth", "member/" + WORKSPACE + "/" + user)).isEqualTo("member");
+            for (String resource : List.of(members(List.of(user)), "email/" + user,
+                    "known-members/" + WORKSPACE + "/" + user, "actor/4711", "workspace/" + WORKSPACE + "/" + user)) {
+                assertThatThrownBy(() -> reads("ai", port).get("auth", resource)).as(resource)
+                        .isInstanceOf(IllegalStateException.class);
+            }
+        });
+    }
+
     @Test
     void onlyNotificationMayReadAnAddressOrAskWhatStillExists() throws Exception {
         UUID user = UUID.randomUUID();
@@ -122,9 +140,12 @@ class NotificationOwnerReadContractTest {
                 int port = server.getAddress().getPort();
                 String list = "/" + WORKSPACE + "/" + user + "," + UUID.randomUUID();
                 var resources = owner.equals("auth") ? List.of("email/" + user, "known-members" + list, "workspace/" + WORKSPACE)
-                        : List.of("active-task-contexts" + list, "known-boards" + list, "task-title/" + WORKSPACE + "/" + user);
+                        : List.of("active-task-contexts" + list, "known-boards" + list, "task-title/" + WORKSPACE + "/" + user,
+                                "task-deadline/" + WORKSPACE + "/" + user);
                 for (String resource : resources) {
-                    for (String caller : List.of("gitci", "board", "ai", "gateway", "auth")) {
+                    boolean aiMayAsk = resource.startsWith("workspace/");
+                    for (String caller : aiMayAsk ? List.of("gitci", "board", "gateway", "auth")
+                            : List.of("gitci", "board", "ai", "gateway", "auth")) {
                         assertThatThrownBy(() -> reads(caller, port).get(owner, resource)).as(caller + " " + resource)
                                 .isInstanceOf(IllegalStateException.class);
                     }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.CiTaskFailedEvent;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.notification.api.NotificationResponse;
 import io.devflow.notification.internal.ChatWebhookQueue;
 import io.devflow.notification.internal.NotificationDelivery;
@@ -57,6 +58,12 @@ public final class NotificationSplitConsumer {
     @FunctionalInterface
     public interface AlertPush {
         void push(String eventType, UUID recipient, UUID board, NotificationResponse notification);
+
+        /** {@code severity} belongs to a deadline alert and is null for every other one. */
+        default void push(String eventType, UUID recipient, UUID board, NotificationResponse notification,
+                RiskDeadlineFlaggedEvent.Severity severity) {
+            push(eventType, recipient, board, notification);
+        }
     }
 
     /** Called once per new inbox item, after its transaction commits. Must neither block nor throw. */
@@ -155,12 +162,14 @@ public final class NotificationSplitConsumer {
     /** Stored type of an item for a mentioned user. It is not an event: the event is {@code task.commented}. */
     private static final String MENTIONED = "task.comment_mentioned";
 
+    private static final String DEADLINE_RISK = "risk.deadline_flagged";
+
     private static final Set<String> SUPPORTED_EVENT_TYPES = Set.of(
             "task.assigned", "task.created", "task.status_changed", "task.commented", "task.watcher_subscribed",
-            "git.pr_opened", "git.pr_merged", "ci.task_failed", "ci.failure_summarized");
+            "git.pr_opened", "git.pr_merged", "ci.task_failed", "ci.failure_summarized", DEADLINE_RISK);
 
     /**
-     * Consumes one supported Board or GitCI envelope if running.
+     * Consumes one supported envelope if running.
      * - Returns {@code null} when stopped (leaves delivery pending, no receipt committed).
      * - Quarantines unsupported event types and malformed payloads (returns {@link ConsumerDeliveryOutcome#QUARANTINED}, no receipt committed).
      * - Performs scoped cross-service reads BEFORE opening the local JDBC write transaction.
@@ -189,19 +198,19 @@ public final class NotificationSplitConsumer {
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
 
-        Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
+        Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new LinkedHashMap<>();
         Map<SplitEventEnvelope, Audience> audiences = new HashMap<>();
         payloads.put(envelope, validated);
         Map<SplitEventEnvelope, ChatWebhookQueue.Alert> chats = new HashMap<>();
-        var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
-        audiences.put(envelope, resolveAudience(reads, envelope, validated));
-        chats.put(envelope, resolveChat(reads, envelope));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
-            var parkedPayload = validatePayload(parked);
-            payloads.put(parked, parkedPayload);
-            var parkedReads = scopedReadGateway.within(PREFLIGHT_BUDGET);
-            audiences.put(parked, resolveAudience(parkedReads, parked, parkedPayload));
-            chats.put(parked, resolveChat(parkedReads, parked));
+            payloads.put(parked, validatePayload(parked));
+        }
+        for (var event : payloads.entrySet()) {
+            var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
+            boolean current = isCurrent(reads, event.getKey(), event.getValue().deadline());
+            audiences.put(event.getKey(),
+                    current ? resolveAudience(reads, event.getKey(), event.getValue()) : Audience.NOBODY);
+            chats.put(event.getKey(), current ? resolveChat(reads, event.getKey(), event.getValue()) : null);
         }
         List<Alert> alerts = new ArrayList<>();
         var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
@@ -223,21 +232,39 @@ public final class NotificationSplitConsumer {
             }
             var audience = audiences.get(env);
             for (Recipient recipient : audience.recipients()) {
-                var alert = persistInboxItem(
-                        conn, env, recipient, audience, payload.comment(), now, pipelineId, summary);
+                var alert = persistInboxItem(conn, env, recipient, audience, payload, now, pipelineId, summary);
                 if (alert != null) {
                     alerts.add(alert);
                 }
             }
         });
         alerts.forEach(alert -> inboxPush.push(alert.recipient(), alert.stored()));
-        alerts.stream().filter(alert -> alert.notification() != null).forEach(alert -> push.push(
-                alert.eventType(), alert.recipient(), alert.board(), alert.notification()));
+        alerts.stream().filter(alert -> alert.notification() != null).forEach(this::pushToPhone);
         return outcome;
     }
 
+    private void pushToPhone(Alert alert) {
+        if (alert.severity() == null) {
+            push.push(alert.eventType(), alert.recipient(), alert.board(), alert.notification());
+        } else {
+            push.push(alert.eventType(), alert.recipient(), alert.board(), alert.notification(), alert.severity());
+        }
+    }
+
+    /**
+     * A deadline alert may have waited. It counts only while the task is open and has the assignee and the due date
+     * that AI judged: a new assignee or date gets its own alert from the next scan.
+     */
+    private static boolean isCurrent(NotificationScopedReadGateway reads, SplitEventEnvelope envelope,
+            TaskAlertPayloads.DeadlineFlagged flagged) {
+        return flagged == null || reads.taskDeadline(envelope.workspaceId(), flagged.taskId())
+                .filter(now -> flagged.assigneeId().equals(now.assignee()) && flagged.dueDate().equals(now.dueDate()))
+                .isPresent();
+    }
+
     /** What the chat webhooks of the workspace get, or null when none wants this event or its task is gone. */
-    private ChatWebhookQueue.Alert resolveChat(NotificationScopedReadGateway reads, SplitEventEnvelope envelope) {
+    private ChatWebhookQueue.Alert resolveChat(NotificationScopedReadGateway reads, SplitEventEnvelope envelope,
+            ValidatedNotificationPayload validated) {
         if (chat == null || !chat.wanted(notificationDataSource, envelope.eventType(), envelope.workspaceId())) {
             return null;
         }
@@ -250,7 +277,8 @@ public final class NotificationSplitConsumer {
         boolean pullRequest = envelope.eventType().startsWith("git.pr_");
         return new ChatWebhookQueue.Alert(envelope.eventType(), envelope.eventId(), envelope.correlationId(), workspace,
                 board, task, reads.taskTitle(workspace, task).orElse(null),
-                pullRequest ? text(envelope, "repo") : null, pullRequest ? text(envelope, "prUrl") : null);
+                pullRequest ? text(envelope, "repo") : null, pullRequest ? text(envelope, "prUrl") : null,
+                validated.deadline() == null ? null : validated.deadline().reason());
     }
 
     private static String text(SplitEventEnvelope envelope, String field) {
@@ -263,7 +291,7 @@ public final class NotificationSplitConsumer {
 
     /** The stored item, and the text for the phone or null when only the inbox may show it. */
     private record Alert(String eventType, UUID recipient, UUID board, NotificationResponse stored,
-            NotificationResponse notification) {
+            NotificationResponse notification, RiskDeadlineFlaggedEvent.Severity severity) {
     }
 
     /** {@code alertType} selects the text and the channel: a mention and a comment have separate settings. */
@@ -280,14 +308,15 @@ public final class NotificationSplitConsumer {
      * @param actorGithubId who caused a pull request event, as a GitHub account
      */
     private record ValidatedNotificationPayload(UUID taskId, UUID targetUserId, UUID pipelineId, String summary,
-            UUID actorId, Long actorGithubId, TaskAlertPayloads.Commented comment) {
+            UUID actorId, Long actorGithubId, TaskAlertPayloads.Commented comment,
+            TaskAlertPayloads.DeadlineFlagged deadline) {
 
         private static ValidatedNotificationPayload of(UUID taskId, UUID targetUserId, UUID pipelineId, String summary) {
-            return new ValidatedNotificationPayload(taskId, targetUserId, pipelineId, summary, null, null, null);
+            return new ValidatedNotificationPayload(taskId, targetUserId, pipelineId, summary, null, null, null, null);
         }
 
         private static ValidatedNotificationPayload by(UUID taskId, UUID targetUserId, UUID actorId) {
-            return new ValidatedNotificationPayload(taskId, targetUserId, null, null, actorId, null, null);
+            return new ValidatedNotificationPayload(taskId, targetUserId, null, null, actorId, null, null, null);
         }
     }
 
@@ -339,7 +368,7 @@ public final class NotificationSplitConsumer {
             try {
                 var comment = TaskAlertPayloads.Commented.parse(payload);
                 return new ValidatedNotificationPayload(
-                        payloadTaskId, null, null, null, comment.actorId(), null, comment);
+                        payloadTaskId, null, null, null, comment.actorId(), null, comment, null);
             } catch (IllegalArgumentException broken) {
                 throw new IllegalArgumentException("INVALID_TASK_COMMENTED_PAYLOAD");
             }
@@ -368,7 +397,15 @@ public final class NotificationSplitConsumer {
             var github = payload.path("actorGithubId");
             return new ValidatedNotificationPayload(payloadTaskId, null, null, null, null,
                     github.canConvertToLong() && github.isIntegralNumber() && github.longValue() > 0
-                            ? github.longValue() : null, null);
+                            ? github.longValue() : null, null, null);
+        }
+        if (DEADLINE_RISK.equals(type)) {
+            try {
+                return new ValidatedNotificationPayload(payloadTaskId, null, null, null, null, null, null,
+                        TaskAlertPayloads.DeadlineFlagged.parse(payload));
+            } catch (IllegalArgumentException broken) {
+                throw new IllegalArgumentException("INVALID_DEADLINE_RISK_PAYLOAD");
+            }
         }
         throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
     }
@@ -488,8 +525,9 @@ public final class NotificationSplitConsumer {
 
     /** Returns the item to announce after commit, or null when nothing new was stored. */
     private Alert persistInboxItem(Connection conn, SplitEventEnvelope env, Recipient recipient,
-            Audience audience, TaskAlertPayloads.Commented comment, Instant now, UUID pipelineId, String summary)
+            Audience audience, ValidatedNotificationPayload payload, Instant now, UUID pipelineId, String summary)
             throws SQLException {
+        var comment = payload.comment();
         UUID recipientId = recipient.user();
         UUID boardId = audience.board();
         try (PreparedStatement ps = conn.prepareStatement("""
@@ -557,6 +595,11 @@ public final class NotificationSplitConsumer {
                 title = "Added as task watcher";
                 content = "You were added as a watcher on a task. You will receive updates when it changes.";
             }
+            case DEADLINE_RISK -> {
+                type = DEADLINE_RISK;
+                title = "Deadline at risk";
+                content = "Your task has a deadline risk. Open the task to review it.";
+            }
             default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
         }
         UUID id = UUID.randomUUID();
@@ -583,7 +626,8 @@ public final class NotificationSplitConsumer {
         var phone = decision == NotificationDelivery.Decision.INBOX_ONLY ? null
                 : new NotificationResponse(id, env.eventId(), env.workspaceId(), type, title, content,
                         env.aggregateId(), false, now, null);
-        return new Alert(recipient.alertType(), recipientId, boardId, stored, phone);
+        return new Alert(recipient.alertType(), recipientId, boardId, stored, phone, payload.deadline() == null ? null
+                : RiskDeadlineFlaggedEvent.Severity.valueOf(payload.deadline().severity()));
     }
 
     private static UUID parseUuid(String raw) {

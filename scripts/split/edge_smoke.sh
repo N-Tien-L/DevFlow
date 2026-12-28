@@ -354,6 +354,32 @@ done
 executions=$(edge_as "$edge_access" GET "/boards/$talk_board/automation-rules/executions")
 [[ "$alerts" == 1 && "$executions" == *'"SUCCEEDED"'* && "$executions" != *'"FAILED"'* ]] ||
     { echo "FAIL automation: $alerts alerts" >&2; exit 1; }
+# A task that is due soon alerts its assignee once, although the scan runs every five seconds here.
+due_soon=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)
+due_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" \
+    -d "{\"title\":\"Due soon\",\"assigneeIds\":[\"$newcomer_id\"],\"dueDate\":\"$due_soon\"}" | token id)
+due_alerts() {
+    edge_as "$newcomer_access" GET '/notifications?size=100' | python3 -c 'import json, sys
+print(sum(item["referenceId"] == sys.argv[1] and item["type"] == "risk.deadline_flagged"
+          for item in json.load(sys.stdin)["content"]))' "$due_task"
+}
+risk_scans() { stack logs --no-log-prefix ai 2>&1 | grep -c 'Deadline risk scan outcome=success' || true; }
+for i in {1..15}; do
+    alerts=$(due_alerts)
+    [[ "$alerts" == 0 ]] || break
+    sleep 1
+done
+scans_before=$(risk_scans)
+for i in {1..15}; do
+    scans=$(( $(risk_scans) - scans_before ))
+    (( scans < 2 )) || break
+    sleep 1
+done
+risk_events=$(stack exec -T postgres psql -U postgres -d devflow_ai -XAt -v ON_ERROR_STOP=1 -c "
+    SELECT count(*) FROM split_transport_outbox WHERE event_type='risk.deadline_flagged' AND aggregate_id='$due_task'")
+[[ "$alerts" == 1 && "$(due_alerts)" == 1 && "$risk_events" == 1 ]] && (( scans >= 2 )) ||
+    { echo "FAIL deadline alert: $alerts alerts, $risk_events events, $scans further scans" >&2; exit 1; }
+echo "Deadline at risk: one alert and no second one after two more scans: PASS"
 # Chat webhooks: Notification has its key here but no way out, and two names that lead nowhere. See gate_a_smoke.sh.
 chat_hooks=/workspaces/$shared/webhooks chat_token=$(openssl rand -hex 12)
 chat_body() {  # label, platform, URL

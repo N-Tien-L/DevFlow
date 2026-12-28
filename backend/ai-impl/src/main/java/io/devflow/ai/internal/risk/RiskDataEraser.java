@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * removes the workspace's CI summaries (T-064).
  */
 @Component
-public class RiskDataEraser {
+public class RiskDataEraser implements RiskData.ExpiredFlags {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final CiSummaryRepository ciSummaries;
@@ -43,6 +43,7 @@ public class RiskDataEraser {
     }
 
     /** Deletes flags whose due date is before {@code cutoff}; returns how many were deleted. */
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = PURGE_TIMEOUT_SECONDS)
     public int purgeFlagsDueBefore(Instant cutoff) {
         return jdbc.update("DELETE FROM ai_deadline_risk_flags WHERE due_date < :cutoff",
