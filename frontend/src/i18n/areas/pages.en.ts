@@ -162,6 +162,7 @@ export const pagesEn: Record<keyof typeof pagesVi, string> = {
   'apiBoard.exportOffline': 'Couldn’t reach the server to export data.',
   'apiBoard.exportIncomplete': 'Couldn’t download the complete export file. Please try again.',
   'apiProblem.failed': 'The request failed.',
+  'apiProblem.unavailable': 'This part is temporarily unavailable. Please try again in a few minutes.',
   'apiProblem.failedStatus': 'The request failed ({status}).',
   'apiProblem.badData': 'The server returned malformed data.',
   'apiProblem.unreadable': 'Couldn’t read the server’s response.',

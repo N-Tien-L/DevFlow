@@ -187,6 +187,20 @@ describe('readJsonResponse', () => {
     expect((reason as ApiError).problem).toBeUndefined();
   });
 
+  it.each([502, 503, 504])('says that a part is unavailable when the gateway answers %i without a reason', async (status) => {
+    const bare = await failureOf(problemResponse(status, { type: 'about:blank', status, code: 'UPSTREAM_UNAVAILABLE' }));
+    expect((bare as ApiError).message).toContain('tạm thời chưa dùng được');
+    const html = await failureOf(new Response('<html>', { status, headers: { 'Content-Type': 'text/html' } }));
+    expect((html as ApiError).message).toContain('tạm thời chưa dùng được');
+  });
+
+  it('keeps the reason a service gives and the general text for other failures', async () => {
+    const busy = await failureOf(problemResponse(503, { status: 503, detail: 'Đang bận' }));
+    expect((busy as ApiError).message).toBe('Đang bận');
+    const failed = await failureOf(problemResponse(500, { status: 500 }));
+    expect((failed as ApiError).message).toBe('Yêu cầu không thành công.');
+  });
+
   it('marks uncertain failures when asked', async () => {
     const reason = await readJsonResponse(problemResponse(500, { status: 500 }), true).catch((error: unknown) => error);
     expect((reason as ApiError).uncertain).toBe(true);

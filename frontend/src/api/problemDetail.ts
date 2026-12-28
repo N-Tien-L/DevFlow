@@ -141,8 +141,18 @@ export function parseProblemDetail(body: unknown, httpStatus: number, headers?: 
   };
 }
 
-export function problemMessage(problem: ProblemDetail, fallback = t('apiProblem.failed')) {
-  return problem.detail || problem.title || fallback;
+/** The gateway and the edge answer for a service that is stopped or too slow, and give no reason. */
+function isUnavailable(status: number | undefined) {
+  return status === 502 || status === 503 || status === 504;
+}
+
+export function problemMessage(problem: ProblemDetail, fallback?: string) {
+  return problem.detail || problem.title || fallback
+    || t(isUnavailable(problem.status) ? 'apiProblem.unavailable' : 'apiProblem.failed');
+}
+
+function statusMessage(status: number) {
+  return isUnavailable(status) ? t('apiProblem.unavailable') : t('apiProblem.failedStatus', { status });
 }
 
 /**
@@ -157,7 +167,7 @@ export async function readJsonResponse<T>(response: Response, uncertain = false)
     if (!contentType.includes('json')) {
       if (!response.ok) {
         const problem = parseProblemDetail(undefined, response.status, response.headers);
-        throw new ApiError(t('apiProblem.failedStatus', { status: response.status }), response.status, problem, uncertain);
+        throw new ApiError(statusMessage(response.status), response.status, problem, uncertain);
       }
       throw new ApiError(t('apiProblem.badData'), response.status, undefined, uncertain);
     }
@@ -167,7 +177,7 @@ export async function readJsonResponse<T>(response: Response, uncertain = false)
       if (!response.ok) {
         // Empty or broken error body: keep what the status and headers still say (code for 429, Retry-After).
         const problem = parseProblemDetail(undefined, response.status, response.headers);
-        throw new ApiError(t('apiProblem.failedStatus', { status: response.status }), response.status, problem, uncertain);
+        throw new ApiError(statusMessage(response.status), response.status, problem, uncertain);
       }
       throw new ApiError(t('apiProblem.unreadable'), response.status, undefined, uncertain);
     }

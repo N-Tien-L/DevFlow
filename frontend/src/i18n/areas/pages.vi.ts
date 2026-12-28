@@ -160,6 +160,7 @@ export const pagesVi = {
   'apiBoard.exportOffline': 'Không kết nối được máy chủ để xuất dữ liệu.',
   'apiBoard.exportIncomplete': 'Không thể tải trọn vẹn tệp xuất dữ liệu. Vui lòng thử lại.',
   'apiProblem.failed': 'Yêu cầu không thành công.',
+  'apiProblem.unavailable': 'Phần này tạm thời chưa dùng được. Vui lòng thử lại sau ít phút.',
   'apiProblem.failedStatus': 'Yêu cầu thất bại ({status}).',
   'apiProblem.badData': 'Máy chủ trả về dữ liệu không đúng định dạng.',
   'apiProblem.unreadable': 'Không đọc được phản hồi từ máy chủ.',
