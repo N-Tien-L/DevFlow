@@ -120,26 +120,40 @@ def run(lab):
     for _ in range(2):
         send(lab, link, repo, "workflow_run", event, delivery)
     lab.record("local-signed-redelivery", "PASS")
-    for _ in range(60):
-        if lab.sql("notification", "select count(*) from notifications where type='ci.task_failed'") != "0":
+    # Creation and later summary enrichment are independent deliveries.
+    deadline = time.monotonic() + 150
+    while True:
+        log = lab.sql("gitci", "select log_status from ci_failures")
+        state = lab.sql("ai", "select state from split_ai_ci_summary_jobs")
+        source = lab.sql("ai", "select source from ai_ci_summaries")
+        summary = lab.sql("ai", "select summary_markdown from ai_ci_summaries")
+        content = lab.sql("notification", "select content from notifications where type='ci.task_failed'")
+        sent = lab.sql("notification", "select status from chat_webhook_deliveries")
+        if (summary and content == summary and sent == "SENT") or time.monotonic() >= deadline:
+            break
+        if state in ("UNCERTAIN", "OUTPUT_REJECTED", "EXCERPT_UNAVAILABLE") and content and sent == "SENT":
             break
         time.sleep(2)
-    time.sleep(5)
-    require(lab.sql("gitci", "select log_status from ci_failures") == "READY", "GitHub logs")
-    require(lab.sql("ai", "select source from ai_ci_summaries") == "LLM", "Gemini")
-    summary = lab.sql("ai", "select summary_markdown from ai_ci_summaries")
-    require(summary and lab.sql("notification",
-            "select content from notifications where type='ci.task_failed'") == summary, "summary")
-    lab.record("one-llm-notification", "PASS")
+    lab.record("log-ready", log == "READY")
+    lab.record("summary-state", state if state in ("PENDING", "READING", "IN_FLIGHT", "UNCERTAIN",
+               "EXCERPT_UNAVAILABLE", "OUTPUT_REJECTED", "COMPLETE") else "missing or duplicate")
+    lab.record("summary-source", source if source in ("LLM", "FALLBACK") else "missing or duplicate")
+    lab.record("summary-matches-inbox", bool(summary and content == summary))
+    lab.record("ci-items", int(lab.sql("notification",
+               "select count(*) from notifications where type='ci.task_failed'")))
+    complete = (log == "READY" and source == "LLM" and state == "COMPLETE"
+                and summary and content == summary and lab.args.evidence["ci-items"] == 1)
+    lab.record("one-llm-notification", "PASS" if complete else "FAIL")
+    require(content, "inbox")
     checks = {
         "Discord-sent": lambda: lab.sql("notification",
             "select status,attempts from chat_webhook_deliveries") == "SENT|1",
-        "web-bell": lambda: lab.browser("bell", dict(auth=auth, board=board, summary=summary)),
+        "web-bell": lambda: lab.browser("bell", dict(auth=auth, board=board, summary=content)),
         "Gmail-CI": lambda: received(account, password, first, sender, task["id"]),
     }
     if args.mobile_dir:
         from mobile_inbox import verify
-        checks["Android-inbox"] = lambda: verify(lab, summary)
+        checks["Android-inbox"] = lambda: verify(lab, content)
     else:
         lab.record("Android-inbox", "NOT RUN")
     failed = []
@@ -150,4 +164,4 @@ def run(lab):
         except Exception as error:
             lab.record(name, "FAIL " + type(error).__name__)
             failed.append(name)
-    require(not failed, "delivery checks")
+    require(complete and not failed, "delivery checks")

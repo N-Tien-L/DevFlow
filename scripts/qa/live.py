@@ -307,7 +307,7 @@ def main():
             except Exception as exc:
                 import traceback
                 frame = traceback.extract_tb(exc.__traceback__)
-                site = next((f for f in reversed(frame) if Path(f.filename).parent == QA), frame[-1])
+                site = next((f for f in reversed(frame) if Path(f.filename).parent == QA and f.name != "require"), frame[-1])
                 status = "FAIL " + type(exc).__name__
                 args.evidence[name + "-location"] = f"{Path(site.filename).name}:{site.lineno}"
             print(name, status, flush=True)
