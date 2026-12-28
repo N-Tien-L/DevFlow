@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.Hibernate;
 
 /** A task in a Kanban column. */
 @Entity
@@ -135,16 +136,21 @@ public class TaskEntity extends BaseEntity {
         return column;
     }
 
-    /** Changes the owning column while keeping both in-memory sides synchronized. */
+    /**
+     * Changes the owning column while keeping both in-memory sides synchronized. A list that was not loaded stays so:
+     * loading it brings every card of the column into the session, and each later flush checks all of them.
+     */
     public void moveTo(ColumnEntity newColumn) {
         if (newColumn == null) {
             throw new IllegalArgumentException("column must not be null");
         }
-        if (this.column != null && this.column != newColumn) {
+        boolean created = this.column == null;
+        if (!created && this.column != newColumn && Hibernate.isInitialized(this.column.getTasks())) {
             this.column.removeTask(this);
         }
         this.column = newColumn;
-        if (!newColumn.getTasks().contains(this)) {
+        // A new card may be saved through its column.
+        if ((created || Hibernate.isInitialized(newColumn.getTasks())) && !newColumn.getTasks().contains(this)) {
             newColumn.getTasks().add(this);
         }
     }
