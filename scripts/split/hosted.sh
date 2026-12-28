@@ -164,8 +164,23 @@ certificate() {
 }
 
 clean_checkout() {
+    ! checkout_cut_short || refuse "the last checkout was cut short. Next: $(finish_checkout)"
     [[ -z "$(git status --porcelain)" ]] || refuse 'the checkout has changes. A release is exactly one commit'
+    rm -f "$state/checkout"
 }
+
+# state/checkout names the commit while git replaces the files, so that a kill in the middle can be repaired.
+switch_to() {
+    note checkout "$1"
+    git checkout --quiet --detach "$1"
+    rm -f "$state/checkout"
+}
+
+checkout_cut_short() {
+    [[ -e "$state/checkout" ]] && [[ -e "$(git rev-parse --git-path index.lock)" || -n "$(git status --porcelain)" ]]
+}
+
+finish_checkout() { echo "rm -f $(git rev-parse --git-path index.lock); git checkout --force --detach $(noted checkout)"; }
 
 record_images() {
     local name
@@ -237,18 +252,80 @@ app_state() {
     else echo 'The app is closed'; fi
 }
 
-# state/current: the release that visitors reached last. state/upgrade: "OLD NEW SET" of the last upgrade.
-# state/drained: "NEW OLD" while a rollback starts OLD, after all events of NEW were delivered.
+# What a command has reached is noted in the private directory, so that a kill or a power cut at any step leaves a known way on:
+#   current     the release that visitors reached last
+#   upgrade     "OLD NEW SET" of the last upgrade
+#   drained     "NEW OLD" while a rollback starts OLD, after all events of NEW were delivered
+#   checkout    see switch_to
+#   restoring   "PROJECT RELEASE SET" until a restore is complete; restoring-stage is what recovery.py has reached in it
 noted() { cat "$state/$1" 2>/dev/null || true; }
 
+note() {
+    printf '%s\n' "$2" > "$state/$1.new"
+    sync "$state/$1.new"
+    mv "$state/$1.new" "$state/$1"  # Never half a note.
+}
+
+resources() {
+    docker ps -aq --filter "label=com.docker.compose.project=$1" && docker volume ls -q --filter "name=^$1_"
+}
+
+# The first project name after this one that has no containers and no volumes.
+free_project() {
+    local base=$COMPOSE_PROJECT_NAME n found
+    [[ ! "$base" =~ ^(.+)-[0-9]+$ ]] || base=${BASH_REMATCH[1]}
+    for n in {2..99}; do
+        found=$(resources "$base-$n") || return 1
+        [[ -n "$found" ]] || { echo "$base-$n"; return; }
+    done
+    return 1
+}
+
+other_project() {
+    local free
+    free=$(free_project) || return 1
+    echo "set COMPOSE_PROJECT_NAME=$free in $settings, then $self restore $1"
+}
+
+# How to get the data of this project in place, or nothing when they are. Without them "up" would open an empty app.
+restore_step() {
+    local project release name found data
+    read -r project release name <<< "$(noted restoring)" || true
+    found=$(resources "$COMPOSE_PROJECT_NAME") || return 1
+    data=$(docker volume ls -q --filter "name=^${COMPOSE_PROJECT_NAME}_pgdata\$") || return 1
+    if [[ "$project" != "$COMPOSE_PROJECT_NAME" ]]; then
+        [[ -z "$data" && -n "$(noted current)$project" ]] || return 0  # The data are here, or this is a first deploy.
+    fi
+    if [[ -z "$name" ]]; then
+        echo "$self restore <name of a set>, or correct COMPOSE_PROJECT_NAME in $settings if the data are in another project"
+    elif [[ "$release" != "$(git rev-parse --short=12 HEAD)" ]]; then
+        echo "git checkout --detach $release"
+    elif [[ "$project" == "$COMPOSE_PROJECT_NAME" && "$(noted restoring-stage)" =~ ^(verified|reconciled|started)$ ]]; then
+        echo "$self restore --resume"
+    elif [[ -z "$found" ]]; then
+        echo "$self restore $name"
+    else
+        other_project "$name"
+    fi
+}
+
 next_step() {
-    local now head old new
+    local now head old new step
+    if checkout_cut_short; then finish_checkout; return; fi
+    step=$(restore_step) || { echo "start Docker, then $self status"; return; }
+    if [[ -n "$step" ]]; then echo "$step"; return; fi
     now=$(noted current) head=$(git rev-parse --short=12 HEAD)
     read -r old new _ <<< "$(noted upgrade)" || true
     if [[ -z "$now" || "$now" == "$head" ]]; then echo "$self up"
     elif [[ "$now $head" == "$old $new" ]]; then echo "$self rollback $now"
     elif [[ "$(noted drained)" == "$now $head" ]]; then echo "$self rollback $head"
     else echo "git checkout --detach $now"; fi
+}
+
+need_data() {
+    local step
+    step=$(restore_step) || refuse 'Docker does not answer'
+    [[ -z "$step" ]] || refuse "project $COMPOSE_PROJECT_NAME does not hold the restored data. $(app_state). Next: $step"
 }
 
 # The backup to use when a release cannot be started any more.
@@ -262,6 +339,7 @@ fallback_set() {
 start_release() {
     local service stale again
     stack up -d --wait postgres
+    recovery reopen  # A backup that was killed leaves the services locked out.
     stack run -T --rm --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact |
         { grep -v 'already exists, skipping' || true; }
     # Compose does not notice new content of a secret or a mounted file.
@@ -275,7 +353,7 @@ start_release() {
             continue
         fi
         # Nobody reaches the stack before web runs, so until here the release has served no request.
-        [[ "$service" != web ]] || echo "$DEVFLOW_RELEASE" > "$state/current"
+        [[ "$service" != web ]] || note current "$DEVFLOW_RELEASE"
         say "Starting $service"
         stack up -d --wait --wait-timeout 240 "${again[@]}" "$service"
     done
@@ -297,10 +375,11 @@ up() {
     clean_checkout
     check
     check_images
+    need_data
     [[ -z "$(noted current)" ]] || running_release
     stack pull --quiet --ignore-buildable
     rm -f "$state/drained"
-    trap '[[ $? == 0 ]] || stopped "Not every service started" "fix the cause above, then $self up"' EXIT
+    trap '[[ $? == 0 ]] || stopped "Not every service started" "fix the cause above, then $(next_step)"' EXIT
     start_release "${start_order[@]}"
 }
 
@@ -314,6 +393,8 @@ target_release() {
 # The other release may know other settings. Better to hear that while the app is still open.
 preview_check() {
     local preview result=0
+    rm -rf "$state"/preview.*  # Of a run that was killed.
+    git worktree prune
     preview=$(mktemp -d "$state/preview.XXXXXX")
     git worktree add --quiet --detach "$preview/checkout" "$1"
     bash "$preview/checkout/$self" check > /dev/null || result=1
@@ -329,6 +410,7 @@ migrations_between() {
 upgrade() {
     clean_checkout
     check
+    need_data
     running_release
     target_release "$1"
     if git merge-base --is-ancestor "$target" HEAD; then refuse "$target is older than the deployed release. Use: $self rollback $target"; fi
@@ -345,8 +427,8 @@ upgrade() {
         refuse "the backup failed, see above. Release $DEVFLOW_RELEASE runs again and no data was changed. Next: fix the cause, then repeat the upgrade"
     fi
     say "New migrations: $(migrations_between "$DEVFLOW_RELEASE" "$target" | wc -l)"
-    echo "$DEVFLOW_RELEASE $target $set" > "$state/upgrade"
-    git checkout --quiet --detach "$target"
+    note upgrade "$DEVFLOW_RELEASE $target $set"
+    switch_to "$target"
     exec bash "$self" continue-upgrade
 }
 
@@ -416,6 +498,7 @@ rollback() {
     load_settings  # Not check: a new release that fails it is a reason to go back.
     local now newer=$DEVFLOW_RELEASE
     reason='see the last line above'  # Not local: the trap reads it after this function has ended.
+    need_data
     now=$(noted current)
     [[ -n "$now" ]] || refuse "nothing was deployed yet. Next: $self up"
     if [[ "$(git rev-parse --short=12 "$1^{commit}" 2>/dev/null)" == "$newer" && "$now" != "$newer" ]]; then
@@ -437,11 +520,12 @@ rollback() {
         stack stop web
         # After "down" or a crash they may be missing. A service that cannot start leaves its events, and those are counted.
         stack up -d --wait --wait-timeout 160 postgres rabbitmq
+        recovery reopen
         stack up -d --no-deps redis minio auth board gitci ai notification gateway || say "Not every service of $newer started"
         wait_until_drained || exit 1
-        echo "$now $target" > "$state/drained"
+        note drained "$now $target"
     fi
-    git checkout --quiet --detach "$target"
+    switch_to "$target"
     exec bash "$self" continue-rollback
 }
 
@@ -458,8 +542,9 @@ continue_rollback() {
 backup() {
     clean_checkout
     check
+    need_data
     running_release
-    trap '[[ $? == 0 ]] || stopped "The backup is not complete, see above" "fix the cause, then $self up"' EXIT
+    trap '[[ $? == 0 ]] || stopped "The backup is not complete, see above" "fix the cause, then $(next_step)"' EXIT
     recovery backup "$state/backups/${1:-$DEVFLOW_RELEASE-$(date +%Y%m%d-%H%M%S)}" --key-file "$state/backup_key"
     df -h "$state/backups" | tail -1
 }
@@ -467,68 +552,62 @@ backup() {
 restore() {
     clean_checkout
     load_settings
-    local commit used step
-    # state/restoring: "PROJECT RELEASE" of the last restore.
+    local commit used found record project release name
     if [[ "$1" == --resume ]]; then
-        [[ "$(noted restoring)" == "$COMPOSE_PROJECT_NAME $DEVFLOW_RELEASE" ]] ||
-            refuse "the last restore was for project and release: $(noted restoring). Check out that commit and use that project"
+        read -r project release name <<< "$(noted restoring)" || true
+        [[ "$project $release" == "$COMPOSE_PROJECT_NAME $DEVFLOW_RELEASE" ]] ||
+            refuse "there is no restore to go on with in project $COMPOSE_PROJECT_NAME at $DEVFLOW_RELEASE. Next: $(next_step)"
         check
         check_images
-        step=(restore "$@")
+        trap '[[ $? == 0 ]] || restore_stopped' EXIT
+        stack up -d --no-deps --wait postgres
+        record=$(stack exec -T postgres psql -U postgres -XAtc "SELECT shobj_description(oid, 'pg_database') FROM pg_database
+            WHERE datname = 'postgres'")
+        # From "started" on the data are complete and services may have written, so only the start is left.
+        [[ "$record" == devflow-split-restore:started:* ]] || recovery restore "$@"
     else
-        [[ -f "$state/backups/$1/data.enc" ]] || refuse "there is no set $state/backups/$1"
+        [[ -f "$state/backups/$1/data.hmac" ]] || refuse "there is no complete set $state/backups/$1"
         # Only for an early answer. recovery.py checks the authenticated copy inside the set.
         commit=$(cat "$state/backups/$1/commit" 2>/dev/null) || refuse 'the set does not name its commit'
         [[ "$commit" == "$(git rev-parse HEAD)" ]] ||
             refuse "the set belongs to commit $commit. Next: git checkout --detach $commit, and build or load its images"
         check
         check_images
+        found=$(resources "$COMPOSE_PROJECT_NAME") || refuse 'Docker does not answer'
+        [[ -z "$found" ]] || refuse "project $COMPOSE_PROJECT_NAME is not empty and stays as it is. $(app_state). Next: $(other_project "$1" || echo "start Docker, then $self status")"
         used=$(docker ps -q --filter "publish=$DEVFLOW_EDGE_PORT")
         [[ -z "$used" ]] || refuse "another stack uses port $DEVFLOW_EDGE_PORT. Next: $self down with the COMPOSE_PROJECT_NAME of that stack"
         stack pull --quiet --ignore-buildable
-        step=(restore "$state/backups/$1" --key-file "$state/backup_key")
+        trap '[[ $? == 0 ]] || restore_stopped' EXIT
+        rm -f "$state/restoring-stage"
+        note restoring "$COMPOSE_PROJECT_NAME $DEVFLOW_RELEASE $1"
+        recovery restore "$state/backups/$1" --key-file "$state/backup_key"
     fi
-    trap '[[ $? == 0 ]] || restore_stopped' EXIT
-    [[ "$1" == --resume ]] || echo "$COMPOSE_PROJECT_NAME $DEVFLOW_RELEASE" > "$state/restoring"
-    recovery "${step[@]}"
-    echo "$DEVFLOW_RELEASE" > "$state/current"
-    rm -f "$state/drained" "$state/restoring"
+    rm -f "$state/drained"
+    note current "$DEVFLOW_RELEASE"
+    rm -f "$state/restoring" "$state/restoring-stage"
     start_release "${start_order[@]}"
 }
 
 restore_stopped() {
-    local found record
-    if [[ ! -e "$state/restoring" ]]; then
-        stopped 'The data is restored, but not every service started' "$self up"
-        return
-    fi
-    if ! found=$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" &&
-            docker volume ls -q --filter "name=^${COMPOSE_PROJECT_NAME}_"); then
-        stopped 'The restore failed and Docker does not answer' 'start Docker, then repeat the restore'
-        return
-    fi
-    if [[ -z "$found" ]]; then
-        stopped 'The restore did not start and nothing was created' 'fix the cause above, then repeat the restore'
-        return
-    fi
-    record=$(stack exec -T postgres psql -U postgres -XAtc "SELECT shobj_description(oid, 'pg_database') FROM pg_database
-        WHERE datname = 'postgres'" 2>/dev/null) || record=
-    case "$record" in
-        devflow-split-restore:verified:*|devflow-split-restore:reconciled:*)
-            stopped 'The data is restored and checked, but no service was started' \
-                "$self restore --resume (add --accept-source-loss if the lines above ask for it)" ;;
-        *) stopped "Project $COMPOSE_PROJECT_NAME is not empty and cannot take this set" \
-            "set COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME-2 in $settings, then repeat the restore" ;;
-    esac
+    local next hint=
+    next=$(next_step)
+    [[ "$next" != *--resume ]] || hint=' (add --accept-source-loss if the lines above ask for it)'
+    stopped 'The restore is not complete' "fix the cause above, then $next$hint"
 }
 
 status() {
     load_settings
-    local now next
+    local now next running service missing=
+    if [[ -e "$state/lock" ]] && ! (flock -n 9) 9>> "$state/lock"; then echo 'Another hosted.sh command is running now. What follows can change at once.'; fi
     now=$(noted current) next=$(next_step)
     echo "Deployed: ${now:-nothing}. Checked out: $DEVFLOW_RELEASE. $(app_state)"
-    if [[ "$next" != "$self up" ]]; then echo "An upgrade or rollback is not complete. Next: $next"
-    elif [[ -z "$(stack ps -q --status running web)" ]]; then echo "Next: $next"; fi
+    running=$(stack ps --services --status running) || running=
+    for service in postgres redis rabbitmq minio "${start_order[@]}"; do
+        grep -qx "$service" <<< "$running" || missing+=" $service"
+    done
+    if [[ "$next" != "$self up" ]]; then echo "The last command is not complete. Next: $next"
+    elif [[ -n "$missing" ]]; then echo "Not running:$missing. Next: $next"; fi
     stack ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
     stack stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
     docker system df
@@ -548,9 +627,22 @@ probe() {
     scripts/smoke/postdeploy-check.sh --split --api-url "$DEVFLOW_PUBLIC_ORIGIN" --frontend-url "$DEVFLOW_PUBLIC_ORIGIN"
 }
 
+# One command at a time, or the backup of the night could stop an upgrade half-way. "close" stays possible at any time.
+# The lock lives as long as this process or a child of it, and goes on through the exec of upgrade and rollback.
+take_lock() {
+    [[ -z "${DEVFLOW_HOSTED_LOCKED:-}" && -d "$state" ]] || return 0
+    exec 9>> "$state/lock"
+    flock "$@" 9 || refuse 'another hosted.sh command is running. Nothing was changed. Next: wait until it has ended, then repeat'
+    export DEVFLOW_HOSTED_LOCKED=true
+}
+
 main() {
     local command=${1:-}
     [[ $# == 0 ]] || shift
+    case "$command" in
+        up|upgrade|rollback|backup|restore|down) take_lock -n ;;
+        certificate) take_lock -w 1800 ;;  # A renewal can wait, but nobody would repeat it.
+    esac
     case "$command/$#" in
         init/0|check/0|build/1|up/0|close/0|status/0|probe/0|certificate/2|save/1|load/2|upgrade/1|rollback/1|restore/1|backup/[01])
             "$command" "$@"
