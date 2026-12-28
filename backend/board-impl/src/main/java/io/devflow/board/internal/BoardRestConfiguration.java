@@ -90,8 +90,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardLabelMetrics.class, TaskLinkMetrics.class, BoardCustomFieldAndExportMetrics.class,
         BoardListAndBulkMetrics.class, TaskChecklistMetrics.class, BoardAutomationMetrics.class,
         TaskLabelReader.class, TaskAssigneeReader.class, TaskLinkReader.class,
-        TaskChecklistReader.class, TaskAttachmentReader.class, BoardAttachmentConfiguration.class,
-        AccountCleanupProcessor.class
+        TaskChecklistReader.class, TaskAttachmentReader.class, BoardAttachmentConfiguration.class
 })
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, PropertyPlaceholderAutoConfiguration.class})
 @EnableTransactionManagement(proxyTargetClass = true)

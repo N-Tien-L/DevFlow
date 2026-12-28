@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.util.UUID;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,7 +40,10 @@ final class BoardErasure implements ApplicationListener<ContextRefreshedEvent> {
         if (context.getParent() != null) return;
         var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
         transactions.setTimeout(TIMEOUT_SECONDS);
-        board = new Board(context.getBean(AccountCleanupProcessor.class), transactions);
+        // Not a bean: its retry job serves the queue of the monolith, and here Auth repeats the calls.
+        var rows = (AccountCleanupProcessor) context.getAutowireCapableBeanFactory().autowire(
+                AccountCleanupProcessor.class, AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR, false);
+        board = new Board(rows, transactions);
     }
 
     /** The files follow in the background. The answer is {@code PENDING} until storage has confirmed all of them. */
