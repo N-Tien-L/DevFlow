@@ -600,8 +600,16 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
   working, so the UI offers it. An access check comes before any Board read, and an export
   checks access again before it sends a byte.
 - **Budget.** Page 199 and an export read up to 10,000 Board rows in about 21 sequential calls.
-  The export route gets the 10 s budget of other exports. Measure the last page; the list route gets
-  the same budget only if it does not fit in 2 s.
+  The export route gets the 10 s budget of other exports. The list route keeps the normal 2 s.
+  Measured on 29 December 2026 on the complete demo stack, on a busy development machine: page 0 in
+  0.02 to 0.08 s, page 199 with 10,000 Board rows in 0.16 to 0.73 s, with 10,000 rows on each side in
+  0.24 to 0.51 s, and four of those at once in at most 0.93 s. An export of 10,000 Board rows took
+  0.20 to 0.49 s as CSV and 0.22 to 0.66 s as JSON. A Board that does not answer gives 503 after
+  1.5 s for the list and 2.0 s for the export.
+- **Memory.** Auth holds the Board rows before it takes a database connection, so the pool does not
+  limit them. Four exports and four list pages beyond the first nine may run at once. A further
+  page waits 0.5 s and then answers 503 `AUDIT_LOG_BUSY`. The monolith needs no such limit.
+  With twelve deep pages at once Auth peaked at 445 of its 512 MiB, without an OOM event.
 
 #### W6.5 Workspace deletion
 
