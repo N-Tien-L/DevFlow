@@ -6,20 +6,24 @@ the result of every selected job and accepts skips only for unselected jobs.
 For develop pushes, compare the entire push against its previous tip. For PRs,
 compare the synthetic merge commit against the base commit. Treat renames as a
 deletion plus an addition. See scope.py for routing and test_scope.py for examples.
-Unknown paths and missing history select all jobs. Contract matching uses naming
-conventions and cannot detect every semantic API change.
+Unknown paths and missing history select all jobs. A check that reads a file of
+another area needs a route for that file. test_scope.py finds missing routes for
+files named by their full path. Frontend and backend changes do not select each
+other, because no check compares their API types.
 
 Main, manual and nightly runs select all jobs. GitHub enables the schedule
 (02:17 Vietnam time) and manual dispatch once this workflow reaches the default
 branch. Draft PRs use the same selection as ordinary PRs. Agent checks validate
-syntax without starting local services or contacting model providers.
+syntax and run the unit tests of scripts/qa and scripts/smoke, without starting local
+services or contacting model providers.
 
 PR title and body edits leave in-flight runs alone and receive a non-required
 metadata check. Base changes run full CI against the new base. Pushes each get
 their own concurrency group.
 
-Backend selection requires the split rehearsal and eight successful jobs with
-inventory proof. The [split check](../split/README.md) runs as four
+Backend selection requires eight successful jobs with inventory proof. Split is
+selected separately: changes to tests or to the code of the monolith do not reach the
+split stack. The [split check](../split/README.md) runs as four
 parallel stages: static checks, one rehearsal per PostgreSQL image and the Gate A
 smoke. Each stage must produce its own proof. `scripts/split/check.sh` without an
 argument still runs the first three in order. Modules

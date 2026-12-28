@@ -3,28 +3,53 @@ import os
 import subprocess
 from pathlib import PurePosixPath
 
-ALL = {"backend", "frontend", "spec", "tools"}
-APP = {"backend", "frontend"}
+ALL = {"backend", "frontend", "spec", "split", "tools"}
+BACKEND = {"backend", "split"}  # Gradle shards, and the stages that build and run the split stack.
+TEXT = {".csv", ".jpg", ".json", ".md", ".patch", ".pdf", ".png", ".txt"}
+EXACT = {
+    # Files that a check of another area reads. test_scope.py looks for missing entries.
+    "frontend/nginx.conf": {"backend", "frontend"},
+    "frontend/Dockerfile.split": {"frontend", "split"},
+    "frontend/src/config/features.ts": {"frontend", "split"},
+    "backend/app/src/test/resources/minio/Dockerfile": BACKEND,
+    "scripts/split/provision.sh": BACKEND,
+    "scripts/smoke/realtime-probe.mjs": {"split", "tools"},
+    "deploy/split/minio/Dockerfile": BACKEND,
+    "docker-compose.yml": {"backend"},
+    # Files that no check reads.
+    ".editorconfig": set(),
+    ".env.example": set(),
+    ".env.testing.example": set(),
+    ".gitignore": set(),
+}
 
 
 def jobs(path):
     name = PurePosixPath(path)
+    if path in EXACT:
+        return EXACT[path]
     if path.startswith("openspec/"):
+        # The gateway tests and the split checks compare the routes with this table.
+        if path.endswith("t-085-five-service-migration/design.md"):
+            return BACKEND | {"spec"}
         return {"spec"}
-    if path in {"frontend/Dockerfile.split", "frontend/src/config/features.ts"}:
-        return APP  # The split job compares both with the route matrix.
     if path.startswith("frontend/"):
-        if path.startswith("frontend/src/api/") and ".test." not in name.name:
-            return APP
         return {"frontend"}
     if path.startswith("backend/"):
-        if "/src/main/" in path and ("/api/" in path or name.name.endswith(
-                ("Controller.java", "Request.java", "Response.java", "Dto.java"))):
-            return APP
+        # The split stack contains no tests and nothing of the monolith's code.
+        if path.startswith("backend/app/src/main/java/") or path.split("/")[2:4] == ["src", "test"]:
+            return {"backend"}
+        return BACKEND
+    if path.startswith("infra/prometheus/"):
         return {"backend"}
-    if path.startswith(("scripts/agents/", "scripts/benchmark/", ".agents/", ".claude/")):
+    if path.startswith("infra/grafana/"):
+        return BACKEND
+    if path.startswith(("scripts/split/", "deploy/split/", "infra/split/", "compose.split.")):
+        return {"split", "tools"} if path.startswith("scripts/") else {"split"}
+    if path.startswith(("scripts/agents/", "scripts/benchmark/", "scripts/qa/", "scripts/smoke/",
+                        ".agents/", ".claude/")):
         return {"tools"}
-    if path.startswith("docs/") and name.suffix.lower() in {".md", ".png", ".jpg", ".pdf"}:
+    if path.startswith("docs/") and name.suffix.lower() in TEXT:
         return set()
     if "/" not in path and path.endswith(".md"):
         return set()

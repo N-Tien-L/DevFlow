@@ -35,6 +35,7 @@ jobs:
       backend: ${{ steps.scope.outputs.backend }}
       frontend: ${{ steps.scope.outputs.frontend }}
       spec: ${{ steps.scope.outputs.spec }}
+      split: ${{ steps.scope.outputs.split }}
       tools: ${{ steps.scope.outputs.tools }}
     steps:
       - uses: actions/checkout@v4
@@ -80,14 +81,16 @@ jobs:
           git ls-files -z -- scripts .agents .claude | while IFS= read -r -d '' file; do
             case "$file" in
               *.sh) bash -n "$file" ;;
-              *.js|*.mjs) node --check "$file" ;;
+              *.js|*.mjs|*.cjs) node --check "$file" ;;
               *.json) python3 -m json.tool "$file" >/dev/null ;;
             esac
           done
+          python3 -m unittest discover -s scripts/qa
+          python3 -m unittest discover -s scripts/smoke
 
   split:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.split == 'true'
     name: Split (${{ matrix.stage }})
     strategy:
       fail-fast: false
@@ -236,7 +239,7 @@ jobs:
               .changes.outputs.backend as $selected |
               ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
               ($selected == "false" and .[$job].result == "skipped"); .) and
-            (.["split"] as $split | .changes.outputs.backend as $selected |
+            (.["split"] as $split | .changes.outputs.split as $selected |
               ($selected == "true" and $split.result == "success" and
                 all(("static", "rehearse", "rehearse-pgvector", "gate-a") as $stage | $split.outputs[$stage] == "ok"; .)) or
               ($selected == "false" and $split.result == "skipped"))
