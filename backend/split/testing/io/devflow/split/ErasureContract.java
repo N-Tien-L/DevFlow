@@ -110,6 +110,7 @@ abstract class ErasureContract {
 
     /** One row in every table. The marker belongs to a deleted workspace only. */
     void fill(UUID workspace, UUID user) {
+        jdbc().update("DELETE FROM " + MARKER);
         rows.fill(workspace, user);
         jdbc().update("DELETE FROM " + MARKER);
     }
@@ -166,6 +167,24 @@ abstract class ErasureContract {
         others.forEach((table, kept) -> assertThat(after.get(table)).as(table).containsAll(kept));
         assertThat(erase(Subject.USER, user)).isEqualTo(Answer.ERASED);
         assertThat(dump()).isEqualTo(after);
+    }
+
+    /** A request that was allowed before the deletion can commit after the first pass. */
+    @Test
+    void whatIsWrittenAfterTheFirstPassGoesWithTheSecond() {
+        for (Subject subject : erasers().keySet()) {
+            UUID space = UUID.randomUUID();
+            UUID person = UUID.randomUUID();
+            UUID id = subject == Subject.USER ? person : space;
+            fill(space, person);
+            eraseCompletely(subject, id);
+            // Only the erased side is the same again: rows of the other one are still there.
+            fill(subject == Subject.USER ? UUID.randomUUID() : space,
+                    subject == Subject.USER ? person : UUID.randomUUID());
+            assertThat(rows.naming(id)).as("written late").isNotEmpty();
+            eraseCompletely(subject, id);
+            assertThat(rows.naming(id)).isSubsetOf(MARKER);
+        }
     }
 
     @Test

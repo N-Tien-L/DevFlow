@@ -20,6 +20,7 @@ import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.LogMasking;
+import io.devflow.auth.internal.workspace.DeferredErasure;
 import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.UserAccountDeletedEvent;
@@ -31,6 +32,8 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -68,11 +71,12 @@ public class AccountDeletionService {
     private final PasswordEncoder passwordEncoder;
     private final RateLimiterService rateLimiterService;
     private final SessionRevocationService sessionRevocationService;
-    private final StompSessionCloser stompSessionCloser;
+    private final ObjectProvider<StompSessionCloser> stompSessionCloser;
     private final ApplicationEventPublisher eventPublisher;
     private final AuthMetrics metrics;
     private final Clock clock;
     private final OAuthGrantService grantService;
+    private DeferredErasure deferred;
 
     public AccountDeletionService(
             UserRepository userRepository,
@@ -85,7 +89,7 @@ public class AccountDeletionService {
             PasswordEncoder passwordEncoder,
             RateLimiterService rateLimiterService,
             SessionRevocationService sessionRevocationService,
-            StompSessionCloser stompSessionCloser,
+            ObjectProvider<StompSessionCloser> stompSessionCloser,
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
             Clock clock,
@@ -107,16 +111,22 @@ public class AccountDeletionService {
         this.grantService = grantService;
     }
 
+    @Autowired(required = false)
+    void setDeferredErasure(DeferredErasure deferred) {
+        this.deferred = deferred;
+    }
+
     /**
      * Erases the caller's account.
      *
+     * @return whether the other modules take part in this process. Otherwise {@link DeferredErasure} reaches them later.
      * @param clientIp caller IP; only its truncated form is stored
      * @throws ReauthenticationFailedException    wrong password, or an expired, used or foreign GitHub
      *                                            re-authentication grant (HTTP 403)
      * @throws OwnershipTransferRequiredException still owns workspaces with other members (HTTP 409)
      */
     @Transactional
-    public void deleteAccount(UUID actorId, DeleteAccountRequest request, String clientIp) {
+    public boolean deleteAccount(UUID actorId, DeleteAccountRequest request, String clientIp) {
         // Per user, so it also caps password guessing through this endpoint.
         rateLimiterService.checkRateLimit(RateLimitProperties.ACCOUNT_DELETE, actorId.toString());
 
@@ -164,15 +174,21 @@ public class AccountDeletionService {
         auditRepository.save(new AccountDeletionAuditEntity(actorId, now, LogMasking.maskIp(clientIp),
                 soleWorkspaces.size()));
         signOutAfterCommit(actorId);
-        // Published inside this transaction: consumers record durable cleanup work atomically with the deletion
+        // Inside this transaction: the consumers record durable cleanup work atomically with the deletion
         // and do the cleanup itself after commit.
-        soleWorkspaces.forEach(workspaceId ->
-                eventPublisher.publishEvent(new WorkspaceDeletedEvent(workspaceId, actorId, now)));
-        eventPublisher.publishEvent(new UserAccountDeletedEvent(actorId, now));
+        if (deferred == null) {
+            soleWorkspaces.forEach(workspaceId ->
+                    eventPublisher.publishEvent(new WorkspaceDeletedEvent(workspaceId, actorId, now)));
+            eventPublisher.publishEvent(new UserAccountDeletedEvent(actorId, now));
+        } else {
+            soleWorkspaces.forEach(deferred::workspace);
+            deferred.user(actorId);
+        }
 
         metrics.accountDeleted("success");
         log.info("User {} erased their account ({} sole-owned workspaces and {} invitations deleted)",
                 actorId, soleWorkspaces.size(), invitations);
+        return deferred == null;
     }
 
     private void lockAffectedWorkspaces(UUID actorId, String email) {
@@ -204,7 +220,7 @@ public class AccountDeletionService {
             public void afterCommit() {
                 sessionRevocationService.evict(userId);
                 // Off this thread: the transaction releases its connection only after this callback returns.
-                stompSessionCloser.closeSessions(userId, "account deletion");
+                stompSessionCloser.ifAvailable(sockets -> sockets.closeSessions(userId, "account deletion"));
             }
         });
     }

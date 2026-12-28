@@ -11,15 +11,11 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import io.devflow.auth.internal.AccountDeletionService;
 import io.devflow.auth.internal.antiabuse.MxLookup;
 import io.devflow.auth.internal.security.PersonalAccessTokenAuthenticationFilter;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
-import io.devflow.auth.internal.workspace.WorkspaceDeletionController;
-import io.devflow.auth.internal.workspace.WorkspaceDeletionService;
-import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
 import io.devflow.split.contract.route.AppendixDRouteMatrix;
 import io.devflow.split.contract.route.RouteDisposition;
 import io.devflow.split.contract.route.ServiceOwner;
@@ -3066,10 +3062,7 @@ class AuthSplitHttpIntegrationTest {
             assertEquals("ROUTE_CLOSED", JSON.readTree(http.body()).path("code").asText(), route);
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
-        for (Class<?> disabled : List.of(WorkspaceDeletionService.class, WorkspaceDeletionController.class,
-                AccountDeletionService.class, io.devflow.board.api.BoardApi.class,
-                Class.forName("io.devflow.auth.internal.AccountDeletionController"),
-                WorkspaceErasureReceiptCleanupJob.class, StompSessionCloser.class,
+        for (Class<?> disabled : List.of(io.devflow.board.api.BoardApi.class, StompSessionCloser.class,
                 PersonalAccessTokenAuthenticationFilter.class)) {
             assertTrue(owner.getBeansOfType(disabled).isEmpty(), "started closed component " + disabled.getSimpleName());
         }
