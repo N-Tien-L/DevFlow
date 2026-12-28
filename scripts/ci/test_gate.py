@@ -21,7 +21,8 @@ class GateTests(unittest.TestCase):
 
     def setUp(self):
         self.scopes = ["backend", "frontend", "spec", "tools"]
-        self.shards = ["backend-modules", "backend-services-a", "backend-services-b", "backend-h2", "backend-pg-a", "backend-pg-b"]
+        self.shards = ["backend-modules", "backend-services-a", "backend-services-b", "backend-services-c",
+                       "backend-h2", "backend-pg-a", "backend-pg-b", "backend-pg-c"]
         self.stages = ["static", "rehearse", "rehearse-pgvector", "gate-a"]
         self.needs = {"changes": {"outputs": dict.fromkeys(self.scopes, "true"), "result": "success"}}
         self.needs.update({job: {"result": "success"} for job in self.scopes[1:]})
