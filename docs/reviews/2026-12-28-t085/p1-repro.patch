@@ -1,0 +1,107 @@
+--- a/backend/service-board/src/test/java/io/devflow/split/BoardRecurringSplitIntegrationTest.java
++++ b/backend/service-board/src/test/java/io/devflow/split/BoardRecurringSplitIntegrationTest.java
+@@ -144,6 +144,30 @@
+     }
+
+     @Test
++    void healthyScheduleBeyondScanWindow() throws Exception {
++        for (int n = 0; n < 4; ++n) {
++            var stuck = board(FOREIGN_USER, "Stuck " + n, FOREIGN_WORKSPACE);
++            jdbc.update("""
++                    INSERT INTO board_recurring_tasks (board_id,column_id,title,cadence,interval_value,
++                        next_run_at,enabled,created_by)
++                    SELECT ?,?, 'stuck ' || i, 'DAILY',1,now()-interval '2 hours',true,?
++                    FROM generate_series(1,25) AS i
++                    """, stuck.id(), stuck.column(), FOREIGN_USER);
++        }
++        UUID admin = admin();
++        var active = board(admin, "Healthy");
++        createSchedule(active, admin, Map.of("title", "Healthy", "nextRunAt", hoursAgo(1)));
++        UNANSWERED.set(FOREIGN_USER.toString());
++        int first = scheduler(owner).runDueNow();
++        int second = scheduler(owner).runDueNow();
++        long before = tasks(active.column());
++        jdbc.update("UPDATE board_recurring_tasks SET enabled=false WHERE created_by=?", FOREIGN_USER);
++        int control = scheduler(owner).runDueNow();
++        System.out.println("ticks=" + first + "," + second + " healthy=" + before + " control=" + control);
++        assertThat(before).isEqualTo(1);
++    }
++
++    @Test
+     void onlyTheFourServedJobsAreScheduled() {
+         var processor = owner.getBean(ScheduledAnnotationBeanPostProcessor.class);
+         assertThat(processor.getScheduledTasks().stream().map(Object::toString))
+--- a/backend/service-gitci/src/test/java/io/devflow/split/GitCiSplitHttpIntegrationTest.java
++++ b/backend/service-gitci/src/test/java/io/devflow/split/GitCiSplitHttpIntegrationTest.java
+@@ -1051,6 +1051,30 @@
+     }
+
+     @Test
++    void throttleDelayStartsAtResponse() throws Exception {
++        var repo = connected("acme/logs-throttle", 99010);
++        Path tokens = Files.writeString(temp.resolve("throttle-tokens"), repo.id() + " 99010 " + "canary2".repeat(6));
++        try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
++            var worker = new GitCiLogFetchAndOutboxWorker(runtime, new GitHubLogSource(logs,
++                    (id, remote, run, attempt, sha) -> "error: local"), REPOSITORY_KEY);
++            var sent = new java.util.concurrent.atomic.AtomicReference<Instant>();
++            github.on("/repos/acme/logs-throttle/actions/runs/99101/attempts/1", exchange -> {
++                java.util.concurrent.locks.LockSupport.parkNanos(500_000_000L);
++                exchange.getResponseHeaders().set("Retry-After", "120");
++                sent.set(Instant.now());
++                exchange.sendResponseHeaders(429, -1);
++            });
++            UUID job = addLogJob(repo.id(), "99101", Instant.now().minusSeconds(86_400));
++            assertThat(worker.runOne(Instant.now())).isTrue();
++            Instant due = jdbc.queryForObject("SELECT next_attempt_at FROM ci_log_fetch_jobs WHERE failure_id=?",
++                    java.sql.Timestamp.class, job).toInstant();
++            System.out.println("waitMs=" + java.time.Duration.between(sent.get(), due).toMillis());
++            jdbc.update("DELETE FROM ci_log_fetch_jobs WHERE failure_id=?", job);
++            assertThat(due).isAfterOrEqualTo(sent.get().plusSeconds(120));
++        }
++    }
++
++    @Test
+     void countsOnlyRequestsThatGitHubAnsweredAndWaitsAsLongAsTheMonolith() throws Exception {
+         var repo = connected("acme/logs-retry", 9010);
+         Path tokens = Files.writeString(temp.resolve("retry-tokens"), repo.id() + " 9010 " + "canary2".repeat(6));
+--- a/backend/gateway/src/test/java/io/devflow/split/GatewayChatIntegrationTest.java
++++ b/backend/gateway/src/test/java/io/devflow/split/GatewayChatIntegrationTest.java
+@@ -243,6 +243,30 @@
+         assertThat(streams(gateway)).isZero();
+     }
+
++    private static final java.util.concurrent.atomic.AtomicBoolean PAUSE = new java.util.concurrent.atomic.AtomicBoolean();
++    private static final CountDownLatch ENTER = new CountDownLatch(1), RESUME = new CountDownLatch(1);
++
++    @Test
++    void replacementDuringDelivery() throws Exception {
++        var probe = chatting(user);
++        probe.send("/app/chat", question(conversation));
++        var first = CALLS.poll(5, TimeUnit.SECONDS);
++        PAUSE.set(true);
++        var pending = new java.util.concurrent.FutureTask<Integer>(() ->
++                relay(first, 1, user, frame(conversation, 0, "END", "")));
++        Thread.startVirtualThread(pending);
++        assertThat(ENTER.await(3, TimeUnit.SECONDS)).isTrue();
++        probe.send("/app/chat", question(conversation));
++        var second = CALLS.poll(1, TimeUnit.SECONDS);
++        RESUME.countDown();
++        assertThat(second).isNotNull();
++        int oldStatus = pending.get();
++        int newStatus = relay(second, 1, user, frame(conversation, 0, "CHUNK", "new"));
++        var seen = probe.next();
++        System.out.println("oldStatus=" + oldStatus + " newStatus=" + newStatus + " firstFrame=" + seen);
++        assertThat(seen.path("content").asText()).isEqualTo("new");
++    }
++
+     @Test
+     void aNewQuestionInTheSameConversationReplacesTheAnswer() throws Exception {
+         var probe = chatting(user);
+@@ -508,6 +532,7 @@
+     }
+
+     private static void authDecision(HttpExchange exchange) throws IOException {
++        if (PAUSE.compareAndSet(true,false)) { ENTER.countDown(); try { RESUME.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { throw new IOException(e); } }
+         try (exchange) {
+             var received = new MockHttpServletRequest("GET", exchange.getRequestURI().getRawPath());
+             exchange.getRequestHeaders().forEach((name, values) ->

@@ -1,0 +1,27 @@
+diff --git a/__tests__/m006-inbox.test.tsx b/__tests__/m006-inbox.test.tsx
+index 35eecc0..8eaf0fd 100644
+--- a/__tests__/m006-inbox.test.tsx
++++ b/__tests__/m006-inbox.test.tsx
+@@ -496,9 +496,8 @@ describe('M-006 SCR-09 Triage Inbox & MOD-04/MOD-05', () => {
+
+   it('shows only the alert content when the referenced task cannot be loaded', async () => {
+     setupUnassignedRiskAlert();
+-    mockGetTaskWithEtag.mockRejectedValue(
+-      new ApiError('Not Found', 404, { status: 404, code: 'TASK_NOT_FOUND' }),
+-    );
++    let rejectTask!: (reason: Error) => void;
++    mockGetTaskWithEtag.mockImplementation(() => new Promise((_, reject) => { rejectTask = reject; }));
+
+     const { getByTestId, getByText, queryByTestId } = await renderWithProviders(
+       <TriageInboxScreen />,
+@@ -509,6 +508,10 @@ describe('M-006 SCR-09 Triage Inbox & MOD-04/MOD-05', () => {
+       expect(mockGetTaskWithEtag).toHaveBeenCalled();
+     });
+     await fireEvent.press(getByTestId('triage-open-risk-modal'));
++    await act(async () => {
++      rejectTask(new ApiError('Not Found', 404, { status: 404, code: 'TASK_NOT_FOUND' }));
++      await new Promise(resolve => setTimeout(resolve, 100));
++    });
+     await waitFor(() => {
+       expect(getByText('Thẻ T-104 đã quá hạn 2 giờ nhưng vẫn ở Cần làm.')).toBeTruthy();
+       expect(queryByTestId('triage-risk-modal-view-task')).toBeNull();
