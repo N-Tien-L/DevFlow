@@ -159,9 +159,7 @@ function mapGenerateError(reason: unknown): { message: string; retryAfter?: numb
       case 'AI_PROVIDER_UNAVAILABLE':
         return { message: 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau ít phút.' };
       default:
-        return {
-          message: problemMessage(reason.problem ?? { status: reason.status }, 'Không tạo được bản nháp board. Vui lòng thử lại.'),
-        };
+        return { message: 'Không tạo được bản nháp board. Vui lòng thử lại.' };
     }
   }
   return { message: 'Không tạo được bản nháp board. Vui lòng thử lại.' };
@@ -203,12 +201,7 @@ function mapSaveError(reason: unknown): { message: string; retryAfter?: number; 
         if (reason.status === 404) {
           return { message: 'Workspace không còn tồn tại.' };
         }
-        return {
-          message: problemMessage(
-            reason.problem ?? { status: reason.status },
-            'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.',
-          ),
-        };
+        return { message: 'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.' };
     }
   }
   return { message: 'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.' };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { summarizeTask } from '../../api/aiApi';
-import { problemCode, problemMessage, retryAfterSeconds } from '../../api/problemDetail';
+import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { useI18n } from '../../i18n/I18nProvider';
 import {
@@ -100,7 +100,7 @@ function mapSummaryError(reason: unknown): { message: string; retryable: boolean
         };
       default:
         return {
-          message: problemMessage(reason.problem ?? { status: reason.status }, 'Không tạo được bản tóm tắt công việc.'),
+          message: 'Không tạo được bản tóm tắt công việc.',
           retryable: reason.status >= 500 || reason.status === 429,
         };
     }

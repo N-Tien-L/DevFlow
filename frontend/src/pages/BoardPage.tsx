@@ -198,7 +198,7 @@ function errorMessage(reason: unknown) {
     if (reason.status === 401) return 'Phiên đăng nhập hết hạn. Hãy đăng nhập lại rồi tải lại board.';
     if (reason.status === 403) return 'Bạn không có quyền thực hiện thay đổi này.';
     if (reason.status === 404) return 'Board hoặc công việc không còn tồn tại.';
-    return reason.message;
+    return boardCrudErrorMessage(reason, 'Đã có lỗi xảy ra. Vui lòng thử lại.');
   }
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.';
 }
@@ -526,7 +526,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
-      warn(reason instanceof ApiError && reason.status === 404
+      warn(reason instanceof ApiError && (reason.status === 400 || reason.status === 404)
         ? 'Công việc không còn tồn tại hoặc bạn không có quyền mở.'
         : errorMessage(reason));
     });

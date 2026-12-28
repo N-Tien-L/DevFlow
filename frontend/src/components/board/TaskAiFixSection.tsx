@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { requestAiChecklist, requestSuggestedFix } from '../../api/aiApi';
 import { createTaskChecklistItem } from '../../api/boardApi';
-import { problemCode, problemMessage, retryAfterSeconds } from '../../api/problemDetail';
+import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import type { AiChecklistProposal, SuggestedFix, SuggestedFixConfidence } from '../../types/ai';
 import { AI_CHECKLIST_MAX_ITEMS } from '../../types/ai';
@@ -118,7 +118,7 @@ function mapError(reason: unknown): { message: string; retryable: boolean } {
       case 'WORKSPACE_ACCESS_DENIED':
         return { message: 'Bạn không còn quyền truy cập workspace của công việc này.', retryable: false };
       default:
-        return { message: problemMessage(reason.problem, 'Không tải được gợi ý sửa lỗi.'), retryable: true };
+        return { message: 'Không tải được gợi ý sửa lỗi.', retryable: true };
     }
   }
   return { message: 'Không tải được gợi ý sửa lỗi.', retryable: true };
@@ -661,5 +661,5 @@ function checklistFailureMessage(reason: unknown): string {
   if (code === 'RATE_LIMIT_EXCEEDED') {
     return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
   }
-  return problemMessage(reason instanceof ApiError ? reason.problem : undefined, 'Không tạo được mục kiểm tra này.');
+  return 'Không tạo được mục kiểm tra này.';
 }

@@ -108,7 +108,7 @@ function errorText(reason: unknown) {
     if (reason.status === 428) return 'Cần tải phiên bản mới nhất của công việc trước khi lưu.';
     if (reason.status === 429) return `Bạn thao tác quá nhanh. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`;
     if (reason.status === 0 || reason.uncertain) return 'Chưa xác định được máy chủ đã lưu hay chưa. Hãy đối soát dữ liệu trước khi gửi lại.';
-    return reason.message;
+    return boardCrudErrorMessage(reason);
   }
   if (reason instanceof Error && reason.message) return reason.message;
   return 'Không kết nối được máy chủ. Nội dung đang sửa vẫn được giữ.';

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listArchivedCards, setTaskArchived, type ApiRequest } from '../../api/boardApi';
 import { retryAfterSeconds } from '../../api/problemDetail';
 import { useCountdown } from '../../hooks/useCountdown';
+import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { ApiError, type ArchivedCard, type ArchivedCardPage, type TaskDetail } from '../../types/board';
 
 interface ArchivedCardsDrawerProps {
@@ -49,7 +50,9 @@ export function ArchivedCardsDrawer({
       setResult(next);
     }).catch((reason: unknown) => {
       if (controller.signal.aborted) return;
-      setLoadError(reason instanceof Error ? reason.message : 'Không thể tải kho lưu trữ.');
+      setLoadError(reason instanceof ApiError && reason.status !== 0
+        ? boardCrudErrorMessage(reason, 'Không thể tải kho lưu trữ.')
+        : 'Không thể tải kho lưu trữ.');
       if (reason instanceof ApiError && reason.status === 429) startWait(retryAfterSeconds(reason) ?? 5);
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
@@ -70,7 +73,7 @@ export function ArchivedCardsDrawer({
       }
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setRestoreError(reason instanceof Error ? reason.message : 'Không thể khôi phục thẻ.');
+      setRestoreError(boardCrudErrorMessage(reason, 'Không thể khôi phục thẻ.'));
       if (reason instanceof ApiError) {
         if (reason.status === 429) startWait(retryAfterSeconds(reason) ?? 5);
         if ([404, 409, 412].includes(reason.status) || reason.uncertain) setRetry((value) => value + 1);

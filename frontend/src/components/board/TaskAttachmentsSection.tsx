@@ -8,6 +8,7 @@ import {
 } from '../../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { ApiError, type TaskAttachment } from '../../types/board';
 import {
   AlertCircleIcon,
@@ -140,9 +141,15 @@ export function attachmentErrorMessage(reason: unknown, maxFileBytes?: number): 
     const seconds = retryAfterSeconds(reason) ?? 5;
     return `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${seconds} giây.`;
   }
+  if (code === 'INVALID_UPLOAD_URL') {
+    return 'Liên kết tải lên không hợp lệ.';
+  }
+  if (code === 'STORAGE_UPLOAD_FAILED') {
+    return 'Không thể tải tệp lên kho lưu trữ. Liên kết tải lên có thể đã hết hạn hoặc kho lưu trữ đang bận.';
+  }
   if (reason instanceof ApiError) {
     if (reason.status === 404) return 'Không tìm thấy tệp hoặc bạn không có quyền truy cập.';
-    if (reason.message) return reason.message;
+    return boardCrudErrorMessage(reason, 'Không thể thực hiện thao tác với tệp đính kèm. Vui lòng thử lại.');
   }
   if (reason instanceof Error && reason.message) return reason.message;
   return 'Không thể thực hiện thao tác với tệp đính kèm. Vui lòng thử lại.';

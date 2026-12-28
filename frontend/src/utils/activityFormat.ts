@@ -110,10 +110,6 @@ export function formatAnalyticsError(reason: unknown): string {
         ? `Quá nhiều yêu cầu tải dữ liệu. Vui lòng thử lại sau ${wait} giây.`
         : 'Quá nhiều yêu cầu tải dữ liệu. Vui lòng thử lại sau ít phút.';
     }
-    if (reason.problem?.detail) {
-      return reason.problem.detail;
-    }
-    return reason.message;
   }
   return 'Không thể tải dữ liệu tiến độ và lịch sử lúc này.';
 }
