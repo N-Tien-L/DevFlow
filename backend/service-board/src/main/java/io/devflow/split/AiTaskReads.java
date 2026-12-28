@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,9 @@ final class AiTaskReads {
     static final int MAX_DESCRIPTION_CHARS = 10_000;
     static final int MAX_COMMENT_CHARS = 5_000;
 
+    /** The caller gives up after the same time. */
+    static final int DUE_TIMEOUT_SECONDS = 5;
+
     private static final String TASK = """
             FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
             """;
@@ -36,8 +41,32 @@ final class AiTaskReads {
     private AiTaskReads() {}
 
     /**
-     * The only read that does not name a workspace, because a task route carries none. It answers with the workspace,
-     * the board and whether the task is active, and with nothing about the task itself.
+     * The monolith's candidates for the deadline-risk scan, from all workspaces and the earliest first. A timer has no
+     * user and no workspace, so the answer holds nothing that a person wrote.
+     */
+    static String due(JdbcTemplate jdbc, Instant from, Instant to, int limit) {
+        var bounded = new JdbcTemplate(jdbc.getDataSource());
+        bounded.setQueryTimeout(DUE_TIMEOUT_SECONDS);
+        return json(bounded.query("""
+                SELECT t.id, b.workspace_id, t.assignee_id, t.due_date, c.status_category
+                """ + TASK + """
+                 WHERE t.due_date >= ? AND t.due_date <= ? AND t.assignee_id IS NOT NULL
+                   AND c.status_category <> 'DONE' AND NOT b.is_archived AND NOT t.is_archived
+                 ORDER BY t.due_date, t.id LIMIT ?
+                """, (row, index) -> {
+                    var task = new LinkedHashMap<String, Object>();
+                    task.put("taskId", row.getString("id"));
+                    task.put("workspaceId", row.getString("workspace_id"));
+                    task.put("assigneeId", row.getString("assignee_id"));
+                    task.put("dueDate", row.getTimestamp("due_date").toInstant().toString());
+                    task.put("statusCategory", row.getString("status_category"));
+                    return task;
+                }, Timestamp.from(from), Timestamp.from(to), limit));
+    }
+
+    /**
+     * The only read about one task that does not name a workspace, because a task route carries none. It answers with
+     * the workspace, the board and whether the task is active, and with nothing about the task itself.
      */
     static String home(JdbcTemplate jdbc, UUID task) {
         return jdbc.queryForList("""

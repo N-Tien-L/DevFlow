@@ -31,6 +31,9 @@ final class ScopedReads {
     private static final Pattern TASK_KEYS = Pattern.compile("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}");
     /** A pipeline id is the caller's free text, so it travels as URL-safe base64. */
     private static final Pattern ENCODED_PIPELINE_ID = Pattern.compile("[A-Za-z0-9_-]{1,1360}");
+    private static final Pattern EPOCH_MILLIS = Pattern.compile("[0-9]{13}");
+    /** The largest page of the deadline-risk scan, which reads one row more than it evaluates. */
+    static final int MAX_DUE_TASKS = 1_001;
     private static final String UUID_ARGUMENT = UUID_PATH.pattern();
     private static final Pattern UUID_LIST = Pattern.compile(
             UUID_ARGUMENT + "(," + UUID_ARGUMENT + "){0,99}");
@@ -95,8 +98,8 @@ final class ScopedReads {
                 case "members" -> "notification".equals(caller);
                 // The address of an email alert, and which members still exist for the cleanup of their settings.
                 case "email", "known-members" -> "notification".equals(caller);
-                // Whether a workspace still exists, before a chat message about it leaves.
-                case "workspace" -> "notification".equals(caller);
+                // Whether a workspace still exists, before a chat message or a new deadline flag about it.
+                case "workspace" -> "notification".equals(caller) || "ai".equals(caller);
                 // Notification needs it so that nobody is alerted about their own pull request.
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
@@ -116,8 +119,10 @@ final class ScopedReads {
                 // Task text and comments. "task-home" answers with identifiers only, so that the caller can be
                 // checked for membership before anything else is read.
                 case "task-titles", "task-home", "ai-task", "ai-thread", "ai-tasks" -> "ai".equals(caller);
-                // The title in a chat message.
-                case "task-title" -> "notification".equals(caller);
+                // Spans all workspaces, because the deadline-risk scan is not run for anybody. IDs, dates and states only.
+                case "due-tasks" -> "ai".equals(caller);
+                // The title in a chat message, and whether a deadline alert still fits its task.
+                case "task-title", "task-deadline" -> "notification".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -133,6 +138,11 @@ final class ScopedReads {
             } catch (NumberFormatException invalid) {
                 return false;
             }
+        }
+        if ("due-tasks".equals(path[4])) {
+            return path.length == 8 && EPOCH_MILLIS.matcher(path[5]).matches() && EPOCH_MILLIS.matcher(path[6]).matches()
+                    && path[5].compareTo(path[6]) <= 0 && path[7].matches("[1-9][0-9]{0,3}")
+                    && Integer.parseInt(path[7]) <= MAX_DUE_TASKS;
         }
         if (Set.of("email", "workspace", "task-titles", "ai-tasks", "task-home").contains(path[4])) {
             return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
