@@ -1,0 +1,74 @@
+# Remaining limitations of the split stack
+
+What the five-service stack (T-085) does not do, does differently from the monolith, or needs an operator for.
+It comes from comparing the 39 main specs with the code of the split stack on 28 December 2026
+(task 14.9), and from the reviews of each slice. The route matrix is in Appendix D of
+`openspec/changes/t-085-five-service-migration/design.md`.
+
+## 1. Closed
+
+| What | Why | What the user sees |
+|---|---|---|
+| Deleting a task, column, board, workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
+| Combined audit log and its export | Needs a merged read over the services (W6, deferred) | The link is hidden |
+| MCP | Closed until `MCP_APPROVED_USERS` names accounts | 403 |
+
+A task can still be archived and restored.
+
+## 2. Needs configuration or an outside account
+
+| What | Without it |
+|---|---|
+| AI provider key | A fixed offline answer, marked as such in the demo |
+| GitHub OAuth app | No sign-in or link with GitHub |
+| GitHub token for logs (`DEVFLOW_GITHUB_LOGS`) and a repository with a failed workflow | No CI summary, suggested fix or failure group from real logs |
+| GitHub App | The pull request tab answers "not configured". With an App, details have 2 s in the split and 8 s in the monolith, so a slow GitHub shows an error instead of partial details |
+| SMTP server | Mail goes to the local Mailpit |
+| Chat webhooks (`DEVFLOW_CHAT_WEBHOOKS`) | The form shows, saving answers 503 |
+
+## 3. Different from the monolith
+
+**Outages**
+
+- A request has one deadline. If another service does not decide in time, the answer is 503 and nothing is written.
+  There is no fallback to an older decision: access decisions live at most 2 s.
+- While Auth is down, nobody can do anything that needs a new decision. A pull request webhook is still accepted,
+  without the name of the person who sent it.
+- While Board is down, a push or pull request webhook that names a task answers 503. GitHub does not send it again by
+  itself; use "Redeliver" in the webhook settings.
+- If Board or Auth stays down for more than about 15 s, events that need it go to quarantine. An operator replays them
+  with `scripts/split/replay.sh`, AI events per task and in order.
+- An AI task summary answers 503 when Auth cannot give the authors' names. The monolith uses a general label.
+
+**Limits**
+
+- Exports run one at a time for the whole Board service, one per user and 12 per minute. A board with more than about
+  36 MB of text is refused with 413.
+- An AI question about a project with more than 2,000 active tasks answers 503.
+- AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
+- A bulk edit of 50 cards with two automation rules takes about 1.1 s on an idle machine. On a machine with a full CPU it can pass
+  the 2 s budget and answer 503, with nothing written.
+- A Git event moves a card into a column that already has 1,000 cards; the monolith refuses it.
+- A GitHub sign-in that takes more than 10 s ends with an error in JSON instead of the sign-in page.
+
+**Behaviour**
+
+- A revoked session is refused on every protected request at once, not only on sensitive ones.
+- Failed CI runs are grouped by their stack hash only, without embeddings.
+- A comment that is deleted before delivery alerts nobody, because events carry identifiers and no text.
+- Board shows names of active members only. A former member appears as `User <id>` in exports.
+- An uncertain, possibly paid AI call is not repeated by itself. An operator decides with
+  `demo.sh ci-summaries list` and `resolve`.
+- Schedules (digests, deadline scan, recurring tasks) use UTC.
+- `BOARD_GIT_AUTO_TRANSITION_ENABLED` and the monolith setting that turns the chat webhook host list off have no effect.
+- Only Auth sends `Retry-After` with a 503 for a busy database. Board, Notification and the gateway send the 503 alone.
+
+## 4. Operations
+
+- Attachments live in one bucket that is not part of the backup. All attachment routes answer 503 while storage is down.
+- A download link stays valid for up to 300 s after the reader loses access.
+- After a webhook secret is rotated, the old one stays valid for 24 hours. The key that encrypts the secrets cannot be
+  rotated.
+- Start Notification before AI when upgrading, so that a new event type has a consumer.
+- The open-source MinIO image has no fix for CVE-2026-40344 and CVE-2026-41145. Its port is bound to this host only.
+- The stack was tested on one machine. There is no staging deployment and no test with the mobile app yet.
