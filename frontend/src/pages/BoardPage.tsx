@@ -712,7 +712,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         let iterations = 0;
         let failure: unknown;
         let terminal = false;
-        let incompleteSnapshot = false;
+        // What this sync saw of the columns. boardRef only follows on the next render, so it cannot answer that here.
+        let snapshotComplete: boolean | undefined;
         while (iterations < 8) {
           const scopes = queuedSyncRef.current;
           if (!hasBoardSyncWork(scopes)) break;
@@ -735,12 +736,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             if (workerToken !== reconciliationWorkerTokenRef.current || workerGeneration !== generationRef.current) break;
             if (result === 'superseded') mergeBoardSyncScopes(queuedSyncRef.current, scopes);
             else if (result === 'partial') {
-              incompleteSnapshot = true;
+              snapshotComplete = false;
               if (scopes.full || scopes.refreshColumns.size > 0) {
                 setScheduleRefreshVersion((version) => version + 1);
               }
             } else if (scopes.full || scopes.refreshColumns.size > 0) {
-              incompleteSnapshot = false;
+              snapshotComplete = true;
               setInsightsRefreshVersion((version) => version + 1);
               setScheduleRefreshVersion((version) => version + 1);
             }
@@ -801,7 +802,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         if (connectionStatusRef.current === 'connected') {
           setSyncBlocked(false);
           syncBlockedRef.current = false;
-          const boardIncomplete = incompleteSnapshot || Boolean(boardRef.current?.columns.some((column) => !column.complete));
+          // A column without a loaded page is still loading or shows its own error; it has not stopped at the page limit.
+          const boardIncomplete = snapshotComplete === undefined
+            ? Boolean(boardRef.current?.columns.some((column) => !column.complete && column.loadedPages > 0))
+            : !snapshotComplete;
           setNotice(boardIncomplete ? t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN }) : null);
         }
       })();
