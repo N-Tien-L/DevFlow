@@ -62,7 +62,8 @@ class BoardAutomationSplitIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow_board");
+            .withDatabaseName("devflow_board")
+            .withCommand("postgres", "-c", "fsync=off", "-c", "shared_preload_libraries=pg_stat_statements");
     private static final UUID WORKSPACE = UUID.randomUUID();
     private static final UUID FOREIGN_WORKSPACE = UUID.randomUUID();
     private static final UUID FOREIGN_USER = UUID.randomUUID();
@@ -674,12 +675,56 @@ class BoardAutomationSplitIntegrationTest {
         jdbc.update("INSERT INTO tasks(column_id, title, \"position\") SELECT ?, 'Card ' || n, n - 1 FROM generate_series(1, 50) n",
                 board.todo());
         var tasks = jdbc.queryForList("SELECT id FROM tasks WHERE column_id=? ORDER BY \"position\"", UUID.class, board.todo());
+        jdbc.execute("CREATE EXTENSION pg_stat_statements");
+        jdbc.execute("SELECT pg_stat_statements_reset()");
         long started = System.nanoTime();
         var result = json(call("POST", board.bulk(), member, Map.of("action", "MOVE",
                 "destinationColumnId", board.review(), "taskIds", tasks), 200));
         System.out.println("Bulk of 50 with two rules took " + (System.nanoTime() - started) / 1_000_000 + " ms");
+        // Every statement costs a part of the 2 s. The rules used to be read four times per card.
+        assertThat(count("SELECT coalesce(sum(calls), 0) FROM pg_stat_statements WHERE query ILIKE '%from board_automation_rules%'"))
+                .isBetween(1L, 6L);
+        assertThat(count("SELECT sum(calls) FROM pg_stat_statements")).isLessThan(1600);
         assertThat(result.path("succeededCount").asInt()).isEqualTo(50);
         assertThat(executions(board)).hasSize(100).allSatisfy(run -> assertThat(run).startsWith("SUCCEEDED"));
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=? AND assignee_id=? AND priority='HIGH'",
+                board.review(), assignee)).isEqualTo(50);
+
+        // The rules are read once per transaction, so a rule that is switched off is gone in the next one.
+        jdbc.update("UPDATE board_automation_rules SET enabled=false WHERE board_id=?", board.id());
+        call("POST", board.bulk(), member, Map.of("action", "MOVE", "destinationColumnId", board.todo(),
+                "taskIds", tasks), 200);
+        call("POST", board.bulk(), member, Map.of("action", "MOVE", "destinationColumnId", board.review(),
+                "taskIds", tasks), 200);
+        assertThat(executions(board)).hasSize(100);
+    }
+
+    /** Auth's answer lives 2 s. Past it the whole edit is refused, and nothing of it may stay. */
+    @Test
+    void aBulkEditThatIsRefusedAtItsEndWritesNothing() throws Exception {
+        UUID member = UUID.randomUUID();
+        var board = board("Refused bulk");
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", board.review()), "SET_PRIORITY",
+                Map.of("priority", "HIGH"));
+        jdbc.update("INSERT INTO tasks(column_id, title, \"position\") SELECT ?, 'Card ' || n, n - 1 FROM generate_series(1, 50) n",
+                board.todo());
+        var tasks = jdbc.queryForList("SELECT id FROM tasks WHERE column_id=? ORDER BY \"position\"", UUID.class, board.todo());
+        String before = state(board);
+        jdbc.execute("""
+                CREATE FUNCTION slow_execution() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN PERFORM pg_sleep(0.1); RETURN NEW; END $$;
+                CREATE TRIGGER slow_execution BEFORE INSERT ON board_automation_executions
+                FOR EACH ROW EXECUTE FUNCTION slow_execution()
+                """);
+        try {
+            call("POST", board.bulk(), member, Map.of("action", "MOVE", "destinationColumnId", board.review(),
+                    "taskIds", tasks), 503);
+        } finally {
+            jdbc.execute("DROP TRIGGER slow_execution ON board_automation_executions; DROP FUNCTION slow_execution()");
+        }
+        assertThat(state(board)).isEqualTo(before);
+        assertThat(executions(board)).isEmpty();
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=?", board.todo())).isEqualTo(50);
     }
 
     @Test
@@ -919,6 +964,10 @@ class BoardAutomationSplitIntegrationTest {
                 SELECT status || ' ' || coalesce(reason, 'null') || ' ' || depth FROM board_automation_executions
                 WHERE board_id=? ORDER BY executed_at, id
                 """, String.class, board.id());
+    }
+
+    private static long count(String sql, Object... arguments) {
+        return jdbc.queryForObject(sql, Long.class, arguments);
     }
 
     private static UUID column(UUID task) {

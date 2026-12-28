@@ -36,8 +36,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -49,6 +51,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Bounded Butler-lite automation execution engine (T-075).
@@ -235,17 +239,7 @@ public class BoardAutomationEngine {
         if (board == null || board.isArchived() || task == null || task.isArchived()) {
             return;
         }
-        // Flush any pending outer changes before querying/running rules so every rule sees consistent
-        // database state and any savepoint rollback leaves the originating user mutation intact.
-        entityManager.flush();
-
-        List<BoardAutomationRuleEntity> rules =
-                ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(
-                        board.getId(), triggerType);
-        if (rules.isEmpty()) {
-            return;
-        }
-        for (BoardAutomationRuleEntity rule : rules) {
+        for (BoardAutomationRuleEntity rule : enabledRules(board.getId(), triggerType)) {
             if (task.isArchived()) {
                 return;
             }
@@ -254,6 +248,9 @@ public class BoardAutomationEngine {
                     newAssigneeId)) {
                 continue;
             }
+            // Flush any pending outer changes before running a rule so it sees consistent database state and
+            // any savepoint rollback leaves the originating user mutation intact.
+            entityManager.flush();
             RuleTaskKey key = new RuleTaskKey(rule.getId(), task.getId());
             if (context.depth() >= maxDepth
                     || context.visited().contains(key)
@@ -271,6 +268,42 @@ public class BoardAutomationEngine {
                     : (rule.getCreatedBy() != null ? rule.getCreatedBy() : DeletedUser.ID);
             executeRuleAction(board, task, rule, effectiveActorId, context.depth(), nextContext);
         }
+    }
+
+    /**
+     * Users change rules only under the Board lock, which this transaction holds, so one read per trigger serves all its
+     * events: a bulk edit of 50 cards asked 200 times. The cleanup of a deleted account takes no Board lock. A rule that
+     * assigns that account may still be tried here, and its action checks the membership itself.
+     */
+    @SuppressWarnings("unchecked")
+    private List<BoardAutomationRuleEntity> enabledRules(UUID boardId, AutomationTriggerType triggerType) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(boardId, triggerType);
+        }
+        var known = (Map<RuleListKey, List<BoardAutomationRuleEntity>>) TransactionSynchronizationManager.getResource(this);
+        if (known == null) {
+            var created = new HashMap<RuleListKey, List<BoardAutomationRuleEntity>>();
+            TransactionSynchronizationManager.bindResource(this, created);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void suspend() {
+                    TransactionSynchronizationManager.unbindResource(BoardAutomationEngine.this);
+                }
+
+                @Override
+                public void resume() {
+                    TransactionSynchronizationManager.bindResource(BoardAutomationEngine.this, created);
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    TransactionSynchronizationManager.unbindResourceIfPossible(BoardAutomationEngine.this);
+                }
+            });
+            known = created;
+        }
+        return known.computeIfAbsent(new RuleListKey(boardId, triggerType), key ->
+                ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(boardId, triggerType));
     }
 
     private void executeRuleAction(
@@ -700,7 +733,7 @@ public class BoardAutomationEngine {
             String reason,
             String metricOutcome) {
         Instant executedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        executionRepository.saveAndFlush(new BoardAutomationExecutionEntity(
+        executionRepository.save(new BoardAutomationExecutionEntity(
                 boardId, rule.getId(), taskId, depth, status, safeReason(reason), executedAt));
         metrics.recordAutomationExecutionAfterCommit(
                 rule.getTriggerType().name(), rule.getActionType().name(), metricOutcome);
@@ -776,6 +809,9 @@ public class BoardAutomationEngine {
     @FunctionalInterface
     private interface JdbcAction {
         void execute(Connection connection) throws SQLException;
+    }
+
+    private record RuleListKey(UUID boardId, AutomationTriggerType triggerType) {
     }
 
     record RuleTaskKey(UUID ruleId, UUID taskId) {
