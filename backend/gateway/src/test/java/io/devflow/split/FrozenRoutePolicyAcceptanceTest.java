@@ -125,21 +125,21 @@ class FrozenRoutePolicyAcceptanceTest {
 
         // When
         RouteDecision closedAccountDeletion = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/auth/me"));
-        RouteDecision closedTaskDelete = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/" + id));
+        RouteDecision closedWebhook = policy.evaluate(RouteMatchRequest.gatewayRest("POST", "/api/v1/gitci/webhooks/git"));
         RouteDecision optionalAiSummary = new DefaultRestrictedRoutePolicy(OptionalSummaryCatalog.ENTRIES, Set.of())
                 .evaluate(RouteMatchRequest.gatewayRest("POST", "/api/v1/ai/tasks/" + id + "/summary"));
         RouteDecision unknownPath = policy.evaluate(RouteMatchRequest.gatewayRest("GET", "/api/v1/nonexistent"));
         RouteDecision wrongMethod = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/me"));
 
         // Then
-        for (RouteDecision d : List.of(closedAccountDeletion, closedTaskDelete, optionalAiSummary, unknownPath, wrongMethod)) {
+        for (RouteDecision d : List.of(closedAccountDeletion, closedWebhook, optionalAiSummary, unknownPath, wrongMethod)) {
             assertFalse(d.allowed());
             assertFalse(d.allowSpaFallback());
             assertTrue(d.httpStatus() == 403 || d.httpStatus() == 404);
             assertNotNull(d.problemCode());
         }
         assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedAccountDeletion.reason());
-        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedTaskDelete.reason());
+        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedWebhook.reason());
         assertEquals(RouteDecisionReason.DENIED_OPTIONAL_CLOSED, optionalAiSummary.reason());
         assertEquals(RouteDecisionReason.DENIED_UNCLASSIFIED_ROUTE, unknownPath.reason());
         assertEquals(RouteDecisionReason.DENIED_UNCLASSIFIED_ROUTE, wrongMethod.reason());

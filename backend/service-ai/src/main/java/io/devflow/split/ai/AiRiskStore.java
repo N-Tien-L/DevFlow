@@ -5,12 +5,14 @@ import io.devflow.ai.internal.risk.DeadlineRiskRules;
 import io.devflow.ai.internal.risk.RiskData;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.RemovedTasks;
 import io.devflow.split.transport.TaskAlertPayloads;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -62,7 +64,8 @@ public final class AiRiskStore implements RiskData.Flags, RiskData.Pace, RiskDat
         try (var conn = data.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                boolean isNew = DeadlineRiskFlagger.store(
+                // The scan read the task from Board some time ago.
+                boolean isNew = RemovedTasks.lock(conn, List.of(candidate.taskId())).isEmpty() && DeadlineRiskFlagger.store(
                         bounded(new SingleConnectionDataSource(conn, true)), candidate, assessment, now);
                 if (isNew) {
                     UUID run = correlation();

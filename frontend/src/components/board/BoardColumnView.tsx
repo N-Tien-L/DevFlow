@@ -16,7 +16,6 @@ import {
 import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { TaskCard } from './TaskCard';
-import { isFeatureAvailable } from '../../config/features';
 import { useI18n } from '../../i18n/I18nProvider';
 
 export interface BoardColumnViewProps {
@@ -169,7 +168,7 @@ export function BoardColumnView({
             onClick={() => onEditColumn(column)}
             className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             aria-label={t('boardColumn.editColumn', { name: column.name })}
-            title={isFeatureAvailable('columnDeletion') ? t('boardColumn.editOrDeleteColumn') : t('boardColumn.editColumn2')}
+            title={t('boardColumn.editOrDeleteColumn')}
           >
             <EditPencilIcon className="size-4" />
           </button>

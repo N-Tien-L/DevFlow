@@ -27,7 +27,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 OWNERS = ('auth', 'board', 'gitci', 'ai', 'notification')
 PRODUCERS = ('board', 'gitci', 'ai')
-CONSUMERS = ('board', 'ai', 'notification')
+CONSUMERS = ('board', 'gitci', 'ai', 'notification')
 APPS = ('gateway',) + OWNERS
 MEMBERS = {'manifest.json'} | {f'{owner}.dump' for owner in OWNERS}
 OPERATOR = re.compile(r'[A-Za-z0-9._@-]{1,64}')
@@ -861,7 +861,7 @@ def main(argv=None):
         commands.choices[name].add_argument('--reason', default='broker recovery')
         commands.choices[name].add_argument('--accept-source-loss', action='store_true')
     sub = commands.add_parser('replay')
-    sub.add_argument('service', choices=('ai', 'notification'))
+    sub.add_argument('service', choices=('gitci', 'ai', 'notification'))
     for name in ('--event-id', '--operator', '--reason', '--token-file'):
         sub.add_argument(name, required=True)
     actions = commands.add_parser('ci-summaries').add_subparsers(dest='action', required=True)

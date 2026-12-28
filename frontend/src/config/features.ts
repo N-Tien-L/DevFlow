@@ -8,17 +8,11 @@ declare global {
 export type SplitClosedFeature =
   | 'accountDeletion'
   | 'workspaceDeletion'
-  | 'boardDeletion'
-  | 'columnDeletion'
-  | 'taskDeletion'
   | 'auditLog';
 
 const CLOSED_IN_SPLIT: ReadonlySet<SplitClosedFeature> = new Set<SplitClosedFeature>([
   'accountDeletion',
   'workspaceDeletion',
-  'boardDeletion',
-  'columnDeletion',
-  'taskDeletion',
   'auditLog',
 ]);
 

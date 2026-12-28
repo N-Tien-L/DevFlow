@@ -53,7 +53,6 @@ import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardValidation';
-import { isFeatureAvailable } from '../../config/features';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
 
@@ -2136,7 +2135,7 @@ export function TaskDetailModal({
                     {archiveWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: archiveWait.remaining }) : t('taskDetail.archiveCard')}
                   </button>
                 )}
-                {!isArchived && isFeatureAvailable('taskDeletion') && (
+                {!isArchived && (
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}

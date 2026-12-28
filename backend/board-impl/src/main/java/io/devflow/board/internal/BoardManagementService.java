@@ -261,7 +261,7 @@ public class BoardManagementService {
                 new BoardMutationData(null, null, null, null, null, null, List.of(), List.of("deleted"),
                         List.of(BoardRefreshTarget.BOARD)), actorId);
         attachmentDeletionWorker.enqueueForBoardAndDeleteMetadata(boardId);
-        taskReferences.removeBoard(boardId);
+        taskReferences.removeBoard(boardId, workspaceId);
         commentReactionRepository.deleteByBoardId(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
         customFieldValueRepository.deleteByBoardId(boardId);
@@ -410,7 +410,8 @@ public class BoardManagementService {
         ColumnEntity column = columnRepository.findByIdAndBoard_Id(columnId, boardId)
                 .orElseThrow(BoardApiException::notFound);
         if (taskRepository.countByColumn_Id(columnId) > 0) {
-            throw BoardApiException.conflict("COLUMN_NOT_EMPTY", "Move or delete the tasks before deleting this column.");
+            throw BoardApiException.conflict("COLUMN_NOT_EMPTY", "Move or delete the tasks before deleting this column. "
+                    + "Restore archived tasks first.");
         }
         int fromPosition = column.getPosition();
         List<ColumnEntity> columns = columnRepository.findAllByBoard_IdOrderByPositionAscIdAsc(boardId);

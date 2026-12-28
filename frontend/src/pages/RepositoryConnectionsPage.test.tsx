@@ -186,6 +186,35 @@ describe('RepositoryConnectionsPage', () => {
     expect(card?.textContent).toContain('Đã sao chép');
   });
 
+  it('opens with a connection on a deleted board and lets another board be chosen and saved', async () => {
+    const goneBoardId = '22222222-2222-4222-8222-999999999999';
+    const created = {
+      ...BASE_CONNECTION,
+      id: '33333333-3333-4333-8333-444444444444',
+      repository: 'devflow/other',
+      repositoryUrl: 'https://github.com/devflow/other',
+    };
+    stubServer({
+      connections: [{ ...BASE_CONNECTION, boardId: goneBoardId }],
+      createResult: () => json(201, { repository: created, webhookSecret: OLD_SECRET }),
+    });
+    await mountPage();
+
+    expect(container.querySelector('article')?.textContent).toContain('devflow/app');
+    const select = container.querySelector<HTMLSelectElement>('select')!;
+    expect(select.value).toBe('');
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['', BOARD.id]);
+
+    await fillRepository('devflow/other');
+    await selectBoard();
+    await act(async () => buttonNamed('Kết nối').click());
+    await settle();
+
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ repository: 'devflow/other', boardId: BOARD.id });
+    expect(container.textContent).toContain(OLD_SECRET);
+  });
+
   it('registers a repository, shows the one-time secret with exact setup instructions, then clears it', async () => {
     stubServer();
     await mountPage();

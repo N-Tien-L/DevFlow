@@ -262,6 +262,55 @@ describe('WorkspaceSettingsPage', () => {
     expect(boardSelect.value).toBe(BOARD_2);
   });
 
+  it('opens with a deleted default board and lets another board be chosen and saved', async () => {
+    const BOARD_GONE = '22222222-2222-4222-8222-999999999999';
+    let settings = { ...SETTINGS, defaultBoardId: BOARD_GONE as string | null };
+    const request = mockAuthRequest(async (path, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (path === '/api/v1/auth/workspaces') return [{ id: WS_1, role: 'OWNER' }];
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return settings;
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      if (path === `/api/v1/workspaces/${WS_1}` && method === 'PATCH') {
+        settings = { ...settings, ...(JSON.parse(String(init?.body)) as Partial<typeof settings>) };
+        return settings;
+      }
+      throw new Error(`Unexpected request ${method} ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+
+    const boardSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="Board mặc định"]')!;
+    expect(boardSelect.value).toBe('');
+    expect(Array.from(boardSelect.options).map((option) => option.value)).toEqual(['', BOARD_1, BOARD_2]);
+    const saveButton = buttonWithText('Lưu thay đổi')!;
+    expect(saveButton.disabled).toBe(true);
+
+    // A rename must not send the dead board ID back.
+    const nameInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!;
+    await act(async () => {
+      setInputValue(nameInput, 'Tên mới');
+    });
+    await act(async () => {
+      saveButton.click();
+    });
+    await settle();
+
+    await act(async () => {
+      setInputValue(boardSelect, BOARD_2);
+    });
+    await act(async () => {
+      saveButton.click();
+    });
+    await settle();
+
+    const bodies = callsTo(request, 'PATCH', `/api/v1/workspaces/${WS_1}`)
+      .map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>);
+    expect(bodies).toEqual([{ name: 'Tên mới' }, { defaultBoardId: BOARD_2 }]);
+    expect(boardSelect.value).toBe(BOARD_2);
+  });
+
   it('sends explicit null when clearing the default board and only name for a rename', async () => {
     let settings = { ...SETTINGS, defaultBoardId: BOARD_1 as string | null };
     const request = mockAuthRequest(async (path, init) => {

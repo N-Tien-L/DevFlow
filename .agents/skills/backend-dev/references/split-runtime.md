@@ -27,10 +27,12 @@ Reuse the `*-impl` controller. Do not write a second endpoint in `service-*`.
 2. **Beans.** Add the controller and everything it needs to `<Module>RestConfiguration`, including repositories and managed entities. The list is explicit, so a missing bean stops the startup.
 3. **Access.** Make sure the owner's preflight covers the controller. In Board, add it to `CONTROLLERS` in `BoardOwnerConfiguration` and check that `BoardOwnerAccess` can find the workspace from the new path or body. A controller outside that set gets no preflight.
 4. **Foreign data.** Add a narrow operation to `ScopedReads`, allow only the caller that needs it and validate its arguments. An unsupported `*-api` method must throw, never return an empty result.
-5. **Events.** Check that the service's outbox accepts every event the route publishes. `BoardTaskOutbox` accepts only `task.created`, `task.assigned` and `task.status_changed`, so comment and watcher routes need new cases and a tested consumer first.
+5. **Events.** Check that the service's outbox accepts every event the route publishes. `BoardTaskOutbox` refuses an event it has no case for, so a new one needs a case and a tested consumer first.
 6. **Test through HTTP.** Extend `<Module>SplitHttpIntegrationTest`: success, no session, outsider, foreign workspace, Auth unavailable, and version conflict for updates.
 
-Routes that delete or erase data across services (workspace, account, task and board deletion, combined audit logs) need the deferred protocols in design section 6. Do not open them by changing the matrix alone.
+Workspace and account deletion and the combined audit log need the deferred protocols in design section 9 (W6). Do not open them by changing the matrix alone.
+
+Task and board deletion send `task.references_removed` to GitCI and AI. Both store the IDs in `split_removed_tasks`. Every new writer there that stores a task ID must call `RemovedTasks.lock` in its own `READ COMMITTED` transaction before it writes, and skip the IDs it returns. Otherwise a late webhook, scan or replay brings back a reference to a deleted task.
 
 ## Board access and downloads
 

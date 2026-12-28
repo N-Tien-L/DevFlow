@@ -9,11 +9,9 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 
 | What | Why | What the user sees |
 |---|---|---|
-| Deleting a task, column, board, workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
+| Deleting a workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
 | Combined audit log and its export | Needs a merged read over the services (W6, deferred) | The link is hidden |
 | MCP | Closed until `MCP_APPROVED_USERS` names accounts | 401, as for an unknown token |
-
-A task can still be archived and restored.
 
 ## 2. Needs configuration or an outside account
 
@@ -48,12 +46,21 @@ A task can still be archived and restored.
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
 - A bulk edit of 50 cards with two automation rules takes 0.5 to 1 s on an idle machine, the first one after a start being
   the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written.
+- Deleting a board with 2,000 cards and files takes about 0.9 s. A much larger board can pass the 2 s budget and
+  answer 503, with nothing deleted.
 - A Git event does not move a card into a column that already has 1,000 cards. The monolith tries again for a while; the
   split records `SKIPPED_TARGET_FULL` at once, so the next event of the card is not held up.
 - A GitHub sign-in that takes more than 10 s ends with an error in JSON instead of the sign-in page.
 
 **Behaviour**
 
+- Deleting a task or a board is final in Board at once. GitCI and AI remove their links, flags and completion figures a
+  moment later, or after they start again. The monolith does it in one transaction.
+- A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.
+- As in the monolith, a member who has a board open when somebody deletes it moves to another board. The notice that
+  the board was deleted disappears as soon as that board has loaded.
+- As in the monolith, a repository connection or a default board can name a deleted board. The connection then shows the ID
+  of the board, and the web UI has no action to move or disconnect it. For the default board, choose another one.
 - A revoked session is refused on every protected request at once, not only on sensitive ones.
 - Failed CI runs are grouped by their stack hash only, without embeddings.
 - A comment that is deleted before delivery alerts nobody, because events carry identifiers and no text.
@@ -87,7 +94,9 @@ Not measured: a longer stop, two services at once, and object storage.
 - A download link stays valid for up to 300 s after the reader loses access.
 - After a webhook secret is rotated, the old one stays valid for 24 hours. The key that encrypts the secrets cannot be
   rotated.
-- Start Notification before AI when upgrading, so that a new event type has a consumer.
+- Start Notification before AI when upgrading, so that a new event type has a consumer. Start GitCI and AI before Board
+  for the same reason.
+- GitCI and AI keep the ID of every deleted task without a time limit, because an operator can replay an old event.
 - No open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody who has seen one signed URL
   write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
   storage port is bound to this host only.
