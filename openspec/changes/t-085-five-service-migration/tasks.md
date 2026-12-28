@@ -131,7 +131,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
 - [ ] 14.6 W4: connect a real AI provider, serve the AI routes and stream chat. Prove session isolation, cancellation, provider failure and no blind paid retry.
   - [x] 14.6.1 W4.1: AI over REST with a real provider (2 routes).
   - [x] 14.6.2 W4.2: Task AI features (4 routes).
-  - [ ] 14.6.3 W4.3: Streaming chat over STOMP.
+  - [x] 14.6.3 W4.3: Streaming chat over STOMP.
   - [ ] 14.6.4 W4.4: Real CI summaries and task events in AI.
 - [ ] 14.7 W5: open the public signed webhook, remaining GitCI and Notification routes, email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs. Prove each job runs in one owner only.
   - [x] 14.7.1 W5.1: Public signed webhook and secret rotation (1 route, 2 jobs).

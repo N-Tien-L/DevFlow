@@ -76,7 +76,8 @@ and checks the session again before it writes.
 ## Gateway realtime relay
 
 Clients send STOMP 1.2 over the gateway's `/ws`. They can subscribe to
-`/topic/boards/{id}`, `/topic/boards/{id}/presence` and `/user/queue/notifications`.
+`/topic/boards/{id}`, `/topic/boards/{id}/presence`, `/user/queue/notifications` and
+`/user/queue/chat`, and send to `/app/chat` and `/app/chat/cancel` only.
 The gateway checks Auth and reads the board with the client's bearer before
 allowing a subscription or sending a batch. The gateway advertises 10-second
 heartbeats and caps connections at 16 per user, with 20 subscriptions and
@@ -119,7 +120,25 @@ optional `recipientUserId` and a `messages` array. Sequences start at 1 and are 
 to the caller and canonical target, including the recipient for a user queue.
 A replay returns 409. A gap or a replaced producer instance closes only sockets
 subscribed to that target so they refetch. Board owns its topics and presence,
-GitCI can publish board topics, and Notification and AI can publish user queues.
+GitCI can publish board topics, Notification and AI can publish to the inbox, and only
+AI can send to the chat queue.
+
+### Chat
+
+`ChatStreams` in the gateway owns every answer in progress, and `AiChatEndpoint` in AI
+produces it. The gateway holds one `POST /internal/ai/chat/{streamId}` open per answer.
+The response is a dot every 200 ms and nothing else: a failed write tells AI that nobody
+waits, and silence tells the gateway that AI is gone. The frames use
+`RealtimeRelay.send`, which waits for the gateway's answer, with `producerId = streamId`.
+Unlike `publish` it has no queue, and a false result must end the answer.
+
+Work of an answer runs on a worker thread that has the request bound to it, so the
+owner reads work there. The endpoint thread stays until the worker has ended. Limits,
+access checks and failure behaviour are in design section 5 of the T-085 change. Never
+retry a broken answer.
+
+`ChatIntentClassifier` reads only the question. `MyTasksService` serves MCP and is not
+wired in the split AI service yet.
 
 ### Inbox push
 
@@ -131,7 +150,8 @@ phone gets the fixed text. A repeated event, an operator replay and a summary th
 completes an existing item send nothing. The push only queues, so a gateway that is down
 or slow neither delays the consumer nor loses the item: clients refetch on reconnect.
 
-`scripts/smoke/realtime-probe.mjs` checks hints, the inbox item and the end of a session.
+`scripts/smoke/realtime-probe.mjs` checks hints, the inbox item, an
+offline chat answer and the end of a session.
 `edge_smoke.sh` runs it through the web edge.
 
 ### Board hints and presence
