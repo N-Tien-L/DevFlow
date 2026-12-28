@@ -3,6 +3,7 @@
 # Exercises the 6-service private split stack, offline Auth bootstrap (no public signup),
 # default-deny gateway enforcement (closed routes, forged headers, method overrides,
 # ambiguous paths), and independent Board restart without disturbing the other 5 PIDs.
+# --build-jars also builds the boot jars, while Docker already pulls and builds what does not need them.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/split/auth_secrets.sh
@@ -20,14 +21,18 @@ origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
 export GITCI_PUBLIC_BASE_URL="$origin"
 # The accounts get their IDs later. The integration tests of Auth cover the list of approved users.
 export MCP_APPROVED_USERS='*'
-stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
+reviewed_stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
+stack() { reviewed_stack -f scripts/split/smoke-speed.compose.yml "$@"; }
+[[ $# == 0 || "$*" == --build-jars ]] || { echo "Usage: $0 [--build-jars]" >&2; exit 2; }
 
+early=  # Background job that pulls and builds images.
 helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.
 
 redact() { python3 scripts/split/scan_leaks.py --redact; }
 
 cleanup() {
     local rc=$? failed=0
+    [[ -z "$early" ]] || { kill "$early" 2>/dev/null; wait "$early"; } || true
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
         stack logs --tail 60 auth board gitci ai notification gateway web mailpit minio 2>&1 | redact || true
     fi
@@ -80,7 +85,14 @@ printf '%s\n' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
 
 echo "[1/5] Validating private compose config & building 7 split images..."
-stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
+reviewed_stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
+if [[ "${1:-}" == --build-jars ]]; then
+    { stack pull --quiet --ignore-buildable && stack build --quiet web minio; } &
+    early=$!
+    (cd backend && ./gradlew :splitBootJars --console=plain)
+    wait "$early"
+    early=
+fi
 stack build --quiet
 
 echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting the services and the web edge..."

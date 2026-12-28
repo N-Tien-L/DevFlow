@@ -1,0 +1,21 @@
+# Shorter waiting in gate_a_smoke.sh only. rehearse.sh starts the reviewed settings unchanged.
+# Docker asks every second until the first success, then at the normal interval.
+x-start: &start {start_period: 60s, start_interval: 1s}
+x-java: &java
+  healthcheck: *start
+  environment:
+    # Quick compiler only: the JVMs live for minutes, and starting them is most of the smoke's time.
+    JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1
+services:
+  postgres: {healthcheck: *start}
+  rabbitmq: {healthcheck: *start}
+  redis: {healthcheck: *start}
+  mailpit: {healthcheck: *start}
+  minio: {healthcheck: *start}
+  web: {healthcheck: *start}
+  auth: *java
+  board: *java
+  gitci: *java
+  ai: *java
+  notification: *java
+  gateway: *java

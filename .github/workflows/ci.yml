@@ -134,8 +134,7 @@ jobs:
           STAGE: ${{ matrix.stage }}
         run: |
           if [[ "$STAGE" == gate-a ]]; then
-            (cd backend && ./gradlew :splitBootJars --console=plain)
-            scripts/split/gate_a_smoke.sh
+            scripts/split/gate_a_smoke.sh --build-jars
           else
             scripts/split/check.sh "$STAGE"
           fi
