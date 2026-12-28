@@ -41,6 +41,8 @@ export const pagesVi = {
   'authSession.refreshNetwork': 'Không thể làm mới phiên do lỗi kết nối. Hãy thử lại khi mạng ổn định.',
   'authSession.ended': 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.',
   'authSession.changed': 'Phiên đăng nhập đã thay đổi.',
+  'authSession.timeoutRead': 'Máy chủ phản hồi quá lâu. Vui lòng thử lại.',
+  'authSession.offlineRead': 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
   'authSession.timeout': 'Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.',
   'authSession.offline': 'Không kết nối được máy chủ. Trạng thái lưu có thể chưa xác định.',
   'authSession.cancelled': 'Yêu cầu đã bị hủy.',

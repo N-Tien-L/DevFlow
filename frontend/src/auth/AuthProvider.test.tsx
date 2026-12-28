@@ -287,6 +287,18 @@ describe('AuthProvider', () => {
       expect(await outcome).toMatchObject({ status: 0, uncertain: false });
     });
 
+    it.each([
+      ['GET', 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'],
+      ['PATCH', 'Không kết nối được máy chủ. Trạng thái lưu có thể chưa xác định.'],
+    ])('mentions an unknown save only for a mutation: %s', async (method, message) => {
+      routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/tasks/t1': () => { throw new TypeError('Failed to fetch'); },
+      });
+      await mount();
+      await expect(auth.request('/api/v1/tasks/t1', { method })).rejects.toMatchObject({ status: 0, message });
+    });
+
     it('marks a stalled mutation as uncertain', async () => {
       routeFetch({ '/api/v1/auth/me': () => json(200, user), '/api/v1/tasks/t1/move': stalledBody });
       await mount();

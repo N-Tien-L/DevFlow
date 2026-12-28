@@ -338,6 +338,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const timeoutForCall = timeoutMs ?? REQUEST_TIMEOUT_MS;
     const method = (init.method ?? 'GET').toUpperCase();
     const mutation = method !== 'GET';
+    const timeoutMessage = () => translate(mutation ? 'authSession.timeout' : 'authSession.timeoutRead');
     // One attempt = fetch + body read under the same timeout and caller signal, so a server that sends
     // headers and then stalls still times out. Only access-token failures trigger ordinary renewal.
     const attempt = async (accessToken: string): Promise<{ value: T } | { unauthorized: string | undefined }> => {
@@ -358,14 +359,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
         try {
           response = await fetch(path, { ...fetchInit, headers, signal: controller.signal });
         } catch {
-          throw new ApiError(timedOut ? translate('authSession.timeout') : translate('authSession.offline'), 0, undefined, mutation);
+          throw new ApiError(timedOut ? timeoutMessage() : translate(mutation ? 'authSession.offline' : 'authSession.offlineRead'), 0, undefined, mutation);
         }
         try {
           if (response.ok) onResponseHeaders?.(response.headers);
           return { value: await readJsonResponse<T>(response, mutation && (response.ok || response.status >= 500)) };
         } catch (reason) {
           // The server answered, so a mutation may already be applied; the body just never arrived in full.
-          if (timedOut) throw new ApiError(translate('authSession.timeout'), 0, undefined, mutation);
+          if (timedOut) throw new ApiError(timeoutMessage(), 0, undefined, mutation);
           if (fetchInit.signal?.aborted) throw new ApiError(translate('authSession.cancelled'), 0, undefined, mutation);
           const code = sessionProblemCode(problemCode(reason));
           if (response.status === 401 && code === AuthErrorCode.SessionInactive) {
