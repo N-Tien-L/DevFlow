@@ -17,6 +17,7 @@ EXACT = {
     "backend/app/src/test/resources/minio/Dockerfile": BACKEND,
     "scripts/split/provision.sh": BACKEND,
     "scripts/smoke/realtime-probe.mjs": {"split", "tools"},
+    "scripts/smoke/postdeploy-check.sh": {"split", "tools"},
     "deploy/split/minio/Dockerfile": BACKEND,
     "docker-compose.yml": {"backend"},
     # Files that no check reads.
