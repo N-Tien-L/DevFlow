@@ -7,3 +7,6 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:rabbitmq")
 }
+
+// The chat test runs the real gateway in front of the real AI owner. Nothing of it reaches the service itself.
+sourceSets.test { java.srcDir(rootProject.file("gateway/src/main/java")) }
