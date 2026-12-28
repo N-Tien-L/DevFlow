@@ -23,6 +23,7 @@ import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.verification.VerificationEmailRequestedEvent;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
+import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -121,6 +124,22 @@ class AuthControllerTest {
         return userRepository.save(user);
     }
 
+    /** The only mail to this address. Mail is sent asynchronously, so one of an earlier test can still arrive. */
+    private MimeMessage mailTo(String address) {
+        ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender, timeout(5000)).send(argThat((MimeMessage sent) -> isTo(sent, address)));
+        verify(mailSender, atLeastOnce()).send(mail.capture());
+        return mail.getAllValues().stream().filter(sent -> isTo(sent, address)).findFirst().orElseThrow();
+    }
+
+    private static boolean isTo(MimeMessage mail, String address) {
+        try {
+            return mail != null && address.equals(mail.getAllRecipients()[0].toString());
+        } catch (MessagingException unreadable) {
+            throw new IllegalStateException(unreadable);
+        }
+    }
+
     private ResultActions postJson(String path, Object body) throws Exception {
         return mockMvc.perform(post(path)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -183,10 +202,7 @@ class AuthControllerTest {
             VerificationTokenEntity token = tokenRepository.findByTokenHash(tokenGenerator.hash(rawToken)).orElseThrow();
             assertThat(token.getUser().getId()).isEqualTo(saved.getId());
 
-            ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
-            verify(mailSender, timeout(5000)).send(mail.capture());
-            assertThat(mail.getValue().getAllRecipients()[0].toString()).isEqualTo("new.user@devflow.io");
-            assertThat(mail.getValue().getSubject()).contains("Verify");
+            assertThat(mailTo("new.user@devflow.io").getSubject()).contains("Verify");
         }
 
         @Test
@@ -205,10 +221,7 @@ class AuthControllerTest {
                     .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
             assertThat(userRepository.findAll()).hasSize(1);
-            ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
-            verify(mailSender, timeout(5000)).send(mail.capture());
-            assertThat(mail.getValue().getAllRecipients()[0].toString()).isEqualTo("existing@devflow.io");
-            assertThat(mail.getValue().getSubject()).contains("register");
+            assertThat(mailTo("existing@devflow.io").getSubject()).contains("register");
         }
 
         @Test
