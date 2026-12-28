@@ -40,6 +40,7 @@ export interface NotificationPreferences {
   zoneId: string;
   digestTime: string;
   channels: Record<NotificationCategory, NotificationChannelPreference>;
+  emailLanguage?: 'vi' | 'en';
 }
 
 export interface NotificationMuteTarget {

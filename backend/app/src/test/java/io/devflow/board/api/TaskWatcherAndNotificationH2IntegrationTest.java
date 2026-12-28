@@ -122,7 +122,8 @@ class TaskWatcherAndNotificationH2IntegrationTest {
                     digest_cutoff_at TIMESTAMP WITH TIME ZONE, next_due_at TIMESTAMP WITH TIME ZONE,
                     push_enabled BOOLEAN NOT NULL DEFAULT TRUE, quiet_hours_enabled BOOLEAN NOT NULL DEFAULT FALSE,
                     quiet_hours_start TIME NOT NULL DEFAULT '22:00', quiet_hours_end TIME NOT NULL DEFAULT '07:00',
-                    critical_bypass_enabled BOOLEAN NOT NULL DEFAULT TRUE, snooze_until TIMESTAMP WITH TIME ZONE)
+                    critical_bypass_enabled BOOLEAN NOT NULL DEFAULT TRUE, snooze_until TIMESTAMP WITH TIME ZONE,
+                    email_language VARCHAR(2) NOT NULL DEFAULT 'vi')
                 """);
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS notification_channels (

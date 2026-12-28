@@ -84,6 +84,8 @@ class NotificationEmailSplitIntegrationTest {
     private static final Set<UUID> ARCHIVED_TASKS = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> KNOWN_BOARDS = ConcurrentHashMap.newKeySet();
     private static final AtomicReference<String> EXCERPT = new AtomicReference<>();
+    /** Null when Board fails to answer. */
+    private static final AtomicReference<String> TITLE = new AtomicReference<>();
     private static final AtomicReference<String> ASSIGNEE = new AtomicReference<>("");
     private static final List<String> READS = new CopyOnWriteArrayList<>();
     private static final List<String> OPEN_TRANSACTIONS = new CopyOnWriteArrayList<>();
@@ -126,6 +128,7 @@ class NotificationEmailSplitIntegrationTest {
             case "known-boards" -> perId(path, id -> Boolean.toString(KNOWN_BOARDS.contains(id)));
             case "assignees" -> ASSIGNEE.get();
             case "watchers" -> "";
+            case "task-title" -> java.util.Objects.requireNonNull(TITLE.get(), "no title");
             case "comment-excerpt" -> EXCERPT.get();
             case "task-deadline" -> ASSIGNEE.get() + "/2026-12-31T18:00:00Z";
             default -> throw new IllegalArgumentException();
@@ -162,6 +165,7 @@ class NotificationEmailSplitIntegrationTest {
         ARCHIVED_TASKS.clear();
         KNOWN_BOARDS.clear();
         EXCERPT.set("Please have a look");
+        TITLE.set("");
         ASSIGNEE.set("");
         SMTP.reset();
         jobs.closeBreaker();
@@ -214,6 +218,33 @@ class NotificationEmailSplitIntegrationTest {
         assertThat(output.getAll()).doesNotContain(address);
         assertThat(jdbc.queryForObject("SELECT string_agg(o::text, ' ') FROM notification_email_outbox o", String.class))
                 .doesNotContain(address, "evil");
+    }
+
+    @Test
+    void anAlertUsesTheChosenLanguageAndTheTitleOfTheTask() throws Exception {
+        channel(user, "MENTION", true, "IMMEDIATE");
+        jdbc.update("UPDATE notification_preferences SET email_language = 'vi' WHERE user_id = ?", user);
+        TITLE.set("Fix the login <b>now</b>");
+        assertThat(consumer().consume(mentioned(1), START)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(jobs.sendAlert()).isTrue();
+
+        assertThat(READS).contains("task-title");
+        assertThat(SMTP.to(address).getFirst().text())
+                .contains("Fix the login <b>now</b>", "Fix the login &lt;b&gt;now&lt;/b&gt;", "lang=\"vi\"")
+                .doesNotContain("Comment mention");
+    }
+
+    @Test
+    void anAlertGoesOutWithoutATitleWhenBoardDoesNotGiveOne() throws Exception {
+        channel(user, "MENTION", true, "IMMEDIATE");
+        TITLE.set(null);
+        assertThat(consumer().consume(mentioned(1), START)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(jobs.sendAlert()).isTrue();
+
+        assertThat(statuses()).containsExactly("SENT");
+        assertThat(SMTP.to(address).getFirst().text()).contains("Subject: DevFlow: Comment mention");
     }
 
     @Test
@@ -734,7 +765,7 @@ class NotificationEmailSplitIntegrationTest {
     }
 
     private static void channel(UUID user, String category, boolean inApp, String email) {
-        jdbc.update("INSERT INTO notification_preferences(user_id) VALUES (?) ON CONFLICT DO NOTHING", user);
+        jdbc.update("INSERT INTO notification_preferences(user_id, email_language) VALUES (?, 'en') ON CONFLICT DO NOTHING", user);
         jdbc.update("INSERT INTO notification_channels(user_id, category, in_app, email_mode) VALUES (?, ?, ?, ?)",
                 user, category, inApp, email);
     }

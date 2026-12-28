@@ -269,6 +269,8 @@ class NotificationSplitHttpIntegrationTest {
         assertThat(defaults.path("quietHoursEnd").asText()).isEqualTo("07:00");
         assertThat(defaults.path("criticalBypassEnabled").asBoolean()).isTrue();
         assertThat(defaults.path("snoozeUntil").isNull()).isTrue();
+        assertThat(defaults.path("emailLanguage").asText()).isEqualTo("vi");
+        call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC", ",\"emailLanguage\":\"fr\""), 400);
 
         assertThat(call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC",
                 ",\"quietHoursEnabled\":true,\"quietHoursStart\":\"08:00\",\"quietHoursEnd\":\"08:00\""), 400)
@@ -279,7 +281,7 @@ class NotificationSplitHttpIntegrationTest {
 
         Instant snooze = START.plusSeconds(7200);
         String settings = ",\"pushEnabled\":false,\"quietHoursEnabled\":true,\"quietHoursStart\":\"23:00\","
-                + "\"quietHoursEnd\":\"06:30\",\"criticalBypassEnabled\":false,\"snoozeUntil\":\"" + snooze + "\"";
+                + "\"quietHoursEnd\":\"06:30\",\"criticalBypassEnabled\":false,\"snoozeUntil\":\"" + snooze + "\",\"emailLanguage\":\"en\"";
         JsonNode updated = call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC", settings), 200);
         assertThat(updated.path("version").asInt()).isEqualTo(1);
         assertThat(updated.path("pushEnabled").asBoolean()).isFalse();
@@ -287,13 +289,14 @@ class NotificationSplitHttpIntegrationTest {
         assertThat(updated.path("quietHoursStart").asText()).isEqualTo("23:00");
         assertThat(updated.path("quietHoursEnd").asText()).isEqualTo("06:30");
         assertThat(updated.path("criticalBypassEnabled").asBoolean()).isFalse();
+        assertThat(updated.path("emailLanguage").asText()).isEqualTo("en");
         assertThat(updated.path("snoozeUntil").asText()).isEqualTo(snooze.toString());
 
         JsonNode legacy = call("PUT", API + "/preferences", USER_JWT, prefs(1, "Asia/Ho_Chi_Minh", ""), 200);
         assertThat(legacy.path("zoneId").asText()).isEqualTo("Asia/Ho_Chi_Minh");
         assertThat(legacy.path("version").asInt()).isEqualTo(2);
         for (String field : List.of("pushEnabled", "quietHoursEnabled", "quietHoursStart", "quietHoursEnd",
-                "criticalBypassEnabled", "snoozeUntil")) {
+                "criticalBypassEnabled", "snoozeUntil", "emailLanguage")) {
             assertThat(legacy.path(field)).isEqualTo(updated.path(field));
         }
 

@@ -21,4 +21,5 @@ export const shellVi = {
   'notification.type.deadlineRisk.body': 'Công việc của bạn có nguy cơ trễ hạn. Mở công việc để xem chi tiết.',
   'notification.item.read': 'Đã đọc: {title}',
   'notification.item.unread': 'Chưa đọc: {title}',
+  'preferences.emailLanguage': 'Ngôn ngữ email',
 } as const;

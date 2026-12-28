@@ -89,7 +89,7 @@ public class NotificationSettingsController {
         var preferences = new NotificationPreferences(request.version(), request.zoneId(), request.digestTime(),
                 Map.copyOf(channels), request.pushEnabled(), request.quietHoursEnabled(),
                 request.quietHoursStart(), request.quietHoursEnd(), request.criticalBypassEnabled(),
-                request.snoozeUntil());
+                request.snoozeUntil(), request.emailLanguage());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(settings.replace(user, preferences, Boolean.TRUE.equals(request.clearSnooze())));
     }
@@ -138,7 +138,8 @@ public class NotificationSettingsController {
             @Pattern(regexp = "(?:[01][0-9]|2[0-3]):[0-5][0-9]") String quietHoursEnd,
             Boolean criticalBypassEnabled,
             Instant snoozeUntil,
-            Boolean clearSnooze) {
+            Boolean clearSnooze,
+            @Pattern(regexp = "vi|en") String emailLanguage) {
         @JsonAnySetter
         public void rejectUnknownField(String key, Object value) {
             throw new IllegalArgumentException("Unexpected notification preference field");

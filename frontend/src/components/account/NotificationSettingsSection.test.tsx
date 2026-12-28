@@ -108,7 +108,7 @@ describe('notification settings', () => {
       expect(container.querySelector('[role="alert"]')).toBeTruthy();
       expect(container.querySelector('form')).toBeNull();
       await act(async () => button('Thử tải lại').click());
-      expect(container.querySelectorAll('select')).toHaveLength(5);
+      expect(container.querySelectorAll('select')).toHaveLength(6);
     },
   );
 
@@ -139,7 +139,7 @@ describe('notification settings', () => {
     await render();
 
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(5);
-    expect(container.querySelectorAll('select')).toHaveLength(5);
+    expect(container.querySelectorAll('select')).toHaveLength(6);
     await act(async () => input('Bình luận trong ứng dụng').click());
     await chooseEmail('Nhắc tên email', 'DAILY');
     await chooseEmail('Giao việc email', 'IMMEDIATE');
@@ -238,6 +238,25 @@ describe('notification settings', () => {
     await act(async () => button('Lưu tùy chọn').click());
     expect(container.textContent).toContain('Đã lưu tùy chọn thông báo.');
     expect(container.textContent).not.toContain('Chưa có hoạt động nào');
+  });
+
+  it('saves the language of the emails', async () => {
+    auth.request.mockResolvedValueOnce({ ...preferences, emailLanguage: 'vi' })
+      .mockResolvedValueOnce({ ...preferences, version: 1, emailLanguage: 'en' });
+    await render();
+    const language = container.querySelector<HTMLSelectElement>('select:has(option[value="en"])')!;
+    expect(language.labels[0].textContent).toContain('Ngôn ngữ email');
+    expect(language.value).toBe('vi');
+
+    await act(async () => {
+      language.value = 'en';
+      language.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('Có thay đổi chưa lưu');
+    await act(async () => button('Lưu tùy chọn').click());
+
+    expect(JSON.parse(auth.request.mock.calls[1][1].body)).toMatchObject({ version: 0, emailLanguage: 'en' });
+    expect(container.textContent).not.toContain('Có thay đổi chưa lưu');
   });
 
   it('aborts pending work on account change and ignores the previous account response', async () => {

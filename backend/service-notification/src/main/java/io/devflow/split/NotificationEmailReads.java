@@ -61,6 +61,12 @@ record NotificationEmailReads(ScopedReads reads, Long deadline) implements Notif
     }
 
     @Override
+    public Optional<String> taskTitle(UUID workspace, UUID task) {
+        String title = get("board", "task-title/" + workspace + "/" + task);
+        return title.isEmpty() ? Optional.empty() : Optional.of(title);
+    }
+
+    @Override
     public Set<UUID> existingMembers(UUID workspace, Set<UUID> users) {
         return confirmed("auth", "known-members", workspace, users);
     }

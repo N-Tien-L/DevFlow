@@ -33,6 +33,9 @@ public interface NotificationOwnerAnswers {
     /** The board of every task that is not archived, on a board that is not archived. */
     Map<UUID, UUID> activeTaskBoards(UUID workspace, Set<UUID> tasks);
 
+    /** Empty when Board does not know the task in this workspace. */
+    Optional<String> taskTitle(UUID workspace, UUID task);
+
     /** Includes members whose account is not active. */
     Set<UUID> existingMembers(UUID workspace, Set<UUID> users);
 

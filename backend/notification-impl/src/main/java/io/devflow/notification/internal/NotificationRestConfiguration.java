@@ -158,9 +158,9 @@ public class NotificationRestConfiguration {
     NotificationEmailWorker notificationEmailWorker(NotificationPreferenceStore preferences,
             NotificationEmailStore outbox, NotificationEmailEligibility eligibility, NotificationEmailSender sender,
             Clock clock, MeterRegistry metrics, PlatformTransactionManager transactionManager,
-            NotificationOwnerFacts facts) {
+            NotificationOwnerFacts facts, NotificationOwnerAnswers owners) {
         return new NotificationEmailWorker(preferences, outbox, eligibility, sender, clock, metrics,
-                transactionManager, facts);
+                transactionManager, facts, owners::taskTitle);
     }
 
     @Bean

@@ -23,4 +23,5 @@ export const shellEn: Record<keyof typeof shellVi, string> = {
   'notification.type.deadlineRisk.body': 'Your task may miss its deadline. Open the task to review it.',
   'notification.item.read': 'Read: {title}',
   'notification.item.unread': 'Unread: {title}',
+  'preferences.emailLanguage': 'Email language',
 };

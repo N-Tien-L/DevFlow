@@ -94,7 +94,7 @@ def run(lab):
     prefs = call("/notifications/preferences")
     channels = {k: dict(inApp=True, email="IMMEDIATE" if k == "CI_FAILURE" else "OFF")
                 for k in ("ASSIGNMENT", "COMMENT", "MENTION", "CI_FAILURE", "DEADLINE_RISK")}
-    call("/notifications/preferences", dict(version=prefs["version"], zoneId="UTC", digestTime="00:00",
+    call("/notifications/preferences", dict(version=prefs["version"], zoneId="UTC", digestTime="00:00", emailLanguage="en",
                                             channels=channels), "PUT")
     link = call("/gitci/workspaces/" + w + "/repositories", dict(repository=args.sandbox, boardId=board))
     lab.secret("gitci_github_logs", f'{link["repository"]["id"]} {repo["id"]} {token}\n')

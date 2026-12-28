@@ -250,6 +250,7 @@ function NotificationSettingsForm() {
     draft && savedSnapshot && (
       draft.zoneId !== savedSnapshot.zoneId
       || draft.digestTime !== savedSnapshot.digestTime
+      || draft.emailLanguage !== savedSnapshot.emailLanguage
       || notificationCategories.some((category) => (
         draft.channels[category].inApp !== savedSnapshot.channels[category].inApp
         || draft.channels[category].email !== savedSnapshot.channels[category].email
@@ -348,6 +349,21 @@ function NotificationSettingsForm() {
                   onChange={(event) => updateSchedule('digestTime', event.target.value)}
                 />
               </div>
+              <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--df-ink)]">
+                <span>{t('preferences.emailLanguage')}</span>
+                <select
+                  value={draft.emailLanguage ?? 'vi'}
+                  onChange={(event) => {
+                    const emailLanguage = event.target.value as NotificationPreferences['emailLanguage'];
+                    setDraft((current) => current && { ...current, emailLanguage });
+                    setMessage((current) => current?.tone === 'success' ? null : current);
+                  }}
+                  className="min-h-9 min-w-28 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2 text-sm text-[var(--df-ink)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                >
+                  <option value="vi" lang="vi">Tiếng Việt</option>
+                  <option value="en" lang="en">English</option>
+                </select>
+              </label>
             </fieldset>
             <div className="flex flex-wrap items-center gap-3">
               <SubmitButton busy={saving} busyLabel={t('preferences.saving')} disabled={loading || reloadRequired || saveWait.active}>
