@@ -19,7 +19,6 @@ describe('BoardTopBar', () => {
     workspaceId: 'ws-1' as const,
     onWorkspaceChange: vi.fn(),
     onBoardChange: vi.fn(),
-    onSelectTask: vi.fn(),
     onRetrySync: vi.fn(),
     onRetryConnection: vi.fn(),
     onSignOut: vi.fn(),
@@ -75,7 +74,6 @@ describe('BoardTopBar', () => {
             syncBlocked
             onWorkspaceChange={vi.fn()}
             onBoardChange={vi.fn()}
-            onSelectTask={vi.fn()}
             onRetrySync={vi.fn()}
             onRetryConnection={onRetryConnection}
             onSignOut={onSignOut}

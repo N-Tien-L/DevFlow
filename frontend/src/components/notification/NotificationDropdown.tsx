@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ApiRequest } from '../../api/boardApi';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -23,7 +24,7 @@ interface NotificationDropdownProps {
   request: ApiRequest;
   triggerRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
-  onSelectNotification?: (notification: NotificationResponse) => void;
+  onSelectNotification?: (notification: NotificationResponse) => Promise<void>;
 }
 
 export function NotificationDropdown({
@@ -32,6 +33,7 @@ export function NotificationDropdown({
   onClose,
   onSelectNotification,
 }: NotificationDropdownProps) {
+  const { t } = useI18n();
   const {
     notifications,
     unreadCount,
@@ -48,7 +50,7 @@ export function NotificationDropdown({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const didAttemptFetchRef = useRef(false);
-  const [markReadError, setMarkReadError] = useState(false);
+  const [failedAction, setFailedAction] = useState<'read' | 'open' | null>(null);
   const [filter, setFilter] = useState<InboxFilter>('all');
   const hasUnread = unreadCount > 0 || notifications.some((notification) => !notification.isRead);
   const visibleNotifications = useMemo(
@@ -95,13 +97,17 @@ export function NotificationDropdown({
   }, [onClose, triggerRef]);
 
   const handleMarkAll = () => {
-    setMarkReadError(false);
-    void markAllAsRead(request).catch(() => setMarkReadError(true));
+    setFailedAction(null);
+    void markAllAsRead(request).catch(() => setFailedAction('read'));
   };
 
   const handleMarkItemRead = (id: string) => {
-    setMarkReadError(false);
-    void markAsRead(request, id).catch(() => setMarkReadError(true));
+    setFailedAction(null);
+    void markAsRead(request, id).catch(() => setFailedAction('read'));
+  };
+
+  const handleSelect = (notification: NotificationResponse) => {
+    void onSelectNotification?.(notification).catch(() => setFailedAction('open'));
   };
 
   return (
@@ -176,9 +182,9 @@ export function NotificationDropdown({
         })}
       </div>
 
-      {markReadError && (
+      {failedAction && (
         <p className="shrink-0 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:bg-rose-950/60 dark:text-rose-200" role="alert">
-          Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.
+          {t(failedAction === 'read' ? 'notification.readError' : 'notification.openError')}
         </p>
       )}
 
@@ -239,7 +245,7 @@ export function NotificationDropdown({
             key={item.id}
             notification={item}
             onMarkRead={handleMarkItemRead}
-            onSelect={onSelectNotification}
+            onSelect={handleSelect}
           />
         ))}
 

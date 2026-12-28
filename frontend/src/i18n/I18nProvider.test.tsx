@@ -88,7 +88,6 @@ describe('I18nProvider', () => {
               syncBlocked={false}
               onWorkspaceChange={vi.fn()}
               onBoardChange={vi.fn()}
-              onSelectTask={vi.fn()}
               onRetrySync={vi.fn()}
               onRetryConnection={vi.fn()}
               onSignOut={vi.fn()}

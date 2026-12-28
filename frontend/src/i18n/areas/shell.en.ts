@@ -24,4 +24,6 @@ export const shellEn: Record<keyof typeof shellVi, string> = {
   'notification.item.read': 'Read: {title}',
   'notification.item.unread': 'Unread: {title}',
   'preferences.emailLanguage': 'Email language',
+  'notification.readError': 'Could not mark as read. Please try again.',
+  'notification.openError': 'Could not open this task. It may have been deleted, or you may no longer have access.',
 };
