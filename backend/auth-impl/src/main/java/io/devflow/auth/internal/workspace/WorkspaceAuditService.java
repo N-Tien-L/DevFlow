@@ -9,6 +9,7 @@ import io.devflow.auth.api.AuditLogPageResponse;
 import io.devflow.auth.internal.entity.WorkspaceSecurityAuditEventEntity;
 import io.devflow.auth.internal.exception.AuditExportBusyException;
 import io.devflow.auth.internal.exception.AuditExportLimitExceededException;
+import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.exception.InvalidAuditFilterException;
 import io.devflow.auth.internal.exception.InvalidExportFormatException;
 import io.devflow.auth.internal.exception.InvalidExportParameterException;
@@ -37,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,6 +78,13 @@ public class WorkspaceAuditService {
             "TASK_REORDERED", "TASK_MOVED", "TASK_LINK_CREATED", "TASK_LINK_DELETED",
             "TASK_COMMENT_EDITED", "TASK_COMMENT_DELETED");
 
+    /**
+     * Deep list pages that may hold remote Board rows at once, up to {@link #MAX_EXPORT_ROWS} each. No database
+     * connection is taken before such a read, so the pool does not limit the memory for them.
+     */
+    static final int MAX_REMOTE_DEEP_READS = 4;
+    private static final long DEEP_READ_WAIT_MS = 500;
+
     private static final Logger log = LoggerFactory.getLogger(WorkspaceAuditService.class);
 
     private final WorkspaceSecurityAuditEventRepository securityAuditRepository;
@@ -87,6 +96,7 @@ public class WorkspaceAuditService {
     private final Clock clock;
     private final Set<UUID> activeExports = ConcurrentHashMap.newKeySet();
     private final Semaphore globalExportSlots = new Semaphore(MAX_GLOBAL_EXPORTS);
+    private final Semaphore remoteDeepReads = new Semaphore(MAX_REMOTE_DEEP_READS);
 
     public WorkspaceAuditService(
             WorkspaceSecurityAuditEventRepository securityAuditRepository,
@@ -123,6 +133,32 @@ public class WorkspaceAuditService {
 
         int offset = page * PAGE_SIZE;
         int maxRows = offset + PAGE_SIZE + 1;
+        if (maxRows <= BATCH_SIZE || !boardAuditSource.remote()) {
+            return readPage(filter, page, maxRows);
+        }
+        acquireDeepRead();
+        try {
+            return readPage(filter, page, maxRows);
+        } finally {
+            remoteDeepReads.release();
+        }
+    }
+
+    private void acquireDeepRead() {
+        boolean acquired = false;
+        try {
+            acquired = remoteDeepReads.tryAcquire(DEEP_READ_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+        if (!acquired) {
+            throw new AuthProblemException(HttpStatus.SERVICE_UNAVAILABLE, "AUDIT_LOG_BUSY",
+                    "The audit log is busy. Please retry shortly.");
+        }
+    }
+
+    private AuditLogPageResponse readPage(AuditFilter filter, int page, int maxRows) {
+        int offset = page * PAGE_SIZE;
         BoardCursor boardRows = boardRows(filter, maxRows);
         List<AuditEntry> merged = repeatableReadTemplate().execute(status -> merge(filter, boardRows, maxRows));
         if (merged == null) {
