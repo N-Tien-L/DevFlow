@@ -468,7 +468,7 @@ class TaskAttachmentApiH2IntegrationTest {
 
         // 1. Attachment deletion under transient storage outage retains outbox key with backoff and recovers.
         UUID retryFileId = uploadAndConfirm(memberBearer, task, "retry-file.png", "image/png", VALID_PNG);
-        String retryKey = "workspaces/" + workspace + "/tasks/" + task + "/" + retryFileId;
+        String retryKey = storedKey(retryFileId);
         assertThat(memoryStorage.exists(retryKey)).isTrue();
 
         memoryStorage.setUnavailable(true);
@@ -494,7 +494,7 @@ class TaskAttachmentApiH2IntegrationTest {
 
         // 2. Task-level outbox enqueue deletes READY immediately and schedules unexpired PENDING staging after TTL (W1).
         UUID taskFileId = uploadAndConfirm(memberBearer, task, "task-file.png", "image/png", VALID_PNG);
-        String taskKey = "workspaces/" + workspace + "/tasks/" + task + "/" + taskFileId;
+        String taskKey = storedKey(taskFileId);
         JsonNode inflightPending = presign(memberBearer, task, "inflight.png", "image/png", VALID_PNG.length);
         UUID inflightId = UUID.fromString(inflightPending.get("attachmentId").asText());
         String inflightStagingKey = "staging/workspaces/" + workspace + "/tasks/" + task + "/" + inflightId;
@@ -515,7 +515,7 @@ class TaskAttachmentApiH2IntegrationTest {
 
         // 3. User account deletion anonymizes uploader_id on surviving attachments to DeletedUser.ID.
         UUID survivingFileId = uploadAndConfirm(memberBearer, secondTask, "keep.png", "image/png", VALID_PNG);
-        String survivingKey = "workspaces/" + workspace + "/tasks/" + secondTask + "/" + survivingFileId;
+        String survivingKey = storedKey(survivingFileId);
         new TransactionTemplate(transactionManager).executeWithoutResult(
                 status -> eventPublisher.publishEvent(new UserAccountDeletedEvent(member)));
         awaitCondition(() -> DeletedUser.ID.equals(jdbc.queryForObject(
@@ -539,7 +539,7 @@ class TaskAttachmentApiH2IntegrationTest {
                 VALUES (?, ?, 'Card B2', 0, 'MEDIUM', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """, taskOnBoard2, col2);
         UUID board2FileId = uploadAndConfirm(ownerBearer, taskOnBoard2, "board2.pdf", "application/pdf", VALID_PDF);
-        String board2Key = "workspaces/" + workspace + "/tasks/" + taskOnBoard2 + "/" + board2FileId;
+        String board2Key = storedKey(board2FileId);
         new TransactionTemplate(transactionManager).executeWithoutResult(
                 status -> assertThat(deletionWorker.enqueueForBoardAndDeleteMetadata(board2)).isEqualTo(1));
         awaitDeletedFromStorage(board2Key);
@@ -588,6 +588,11 @@ class TaskAttachmentApiH2IntegrationTest {
             }
             return !memoryStorage.exists(key);
         });
+    }
+
+    /** Every confirm copies to a key of its own under the key of the upload. */
+    private String storedKey(UUID attachment) {
+        return jdbc.queryForObject("SELECT object_key FROM task_attachments WHERE id = ?", String.class, attachment);
     }
 
     private void awaitDeletedFromStorage(String key) throws InterruptedException {
