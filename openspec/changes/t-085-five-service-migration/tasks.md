@@ -136,7 +136,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
 - [ ] 14.7 W5: open the public signed webhook, remaining GitCI and Notification routes, email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs. Prove each job runs in one owner only.
   - [x] 14.7.1 W5.1: Public signed webhook and secret rotation (1 route, 2 jobs).
   - [ ] 14.7.2 W5.2: Real CI logs, clusters and outbox operations (7 routes, 3 jobs). The two 501 stubs stay closed if the owner accepts D9.
-  - [ ] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
+  - [x] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
   - [ ] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
   - [ ] 14.7.5 W5.5: MCP over SSE. Stretch.
   - [ ] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.

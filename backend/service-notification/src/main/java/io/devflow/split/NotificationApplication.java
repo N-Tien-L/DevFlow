@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -90,8 +89,6 @@ public final class NotificationApplication {
     /** @param deadline {@link System#nanoTime()} after which no read may still run, or null for the limit of one read */
     private record OwnerGateway(ScopedReads reads, Long deadline) implements NotificationScopedReadGateway {
         private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
-        /** Auth refuses a longer list. */
-        private static final int MEMBERS_PER_READ = 100;
 
         @Override
         public NotificationScopedReadGateway within(Duration budget) {
@@ -102,26 +99,18 @@ public final class NotificationApplication {
         public Set<UUID> currentMembers(UUID workspace, Collection<UUID> users) {
             var asked = List.copyOf(new LinkedHashSet<>(users));
             var members = new HashSet<UUID>();
-            for (int from = 0; from < asked.size(); from += MEMBERS_PER_READ) {
-                members.addAll(members(workspace, asked.subList(from, Math.min(from + MEMBERS_PER_READ, asked.size()))));
+            for (int from = 0; from < asked.size(); from += OwnerAnswers.IDS_PER_READ) {
+                members.addAll(members(workspace, asked.subList(from, Math.min(from + OwnerAnswers.IDS_PER_READ, asked.size()))));
             }
             return members;
         }
 
-        /** Every user needs exactly one clear answer. Anything else is a failed read, not a "no". */
         private Set<UUID> members(UUID workspace, List<UUID> users) {
-            String ids = users.stream().map(UUID::toString).collect(Collectors.joining(","));
-            var open = users.stream().map(UUID::toString).collect(Collectors.toCollection(HashSet::new));
             var members = new HashSet<UUID>();
-            for (String line : get("auth", "members/" + workspace + "/" + ids).lines().toList()) {
-                var answer = line.split(":", -1);
-                if (answer.length != 2 || !open.remove(answer[0])
-                        || !("true".equals(answer[1]) || "false".equals(answer[1]))) {
-                    throw new IllegalStateException("Auth gave an unusable membership answer");
-                }
-                if ("true".equals(answer[1])) members.add(UUID.fromString(answer[0]));
-            }
-            if (!open.isEmpty()) throw new IllegalStateException("Auth left a membership undecided");
+            OwnerAnswers.perId(get("auth", "members/" + workspace + "/" + OwnerAnswers.list(users)), users)
+                    .forEach((user, member) -> {
+                        if (OwnerAnswers.decision(member)) members.add(user);
+                    });
             return members;
         }
 

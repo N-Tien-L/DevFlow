@@ -86,6 +86,23 @@ class NotificationBoardScopedReadTest {
                     assertEquals(400, status(origin, key, "notification", batch + ("," + UUID.randomUUID()).repeat(extra)));
                 }
 
+                // The email check asks the same way, but only an active task may still be mentioned in an email.
+                var active = ids.stream().map(id -> id + ":" + (id.equals(task) ? board : "-")).collect(Collectors.toSet());
+                lines = reads.get("board", "active-" + batch).lines().toList();
+                assertEquals(100, lines.size());
+                assertEquals(active, java.util.Set.copyOf(lines));
+                assertEquals(403, status(origin, key, "gitci", "active-task-contexts/" + workspace + "/" + task));
+
+                // Cleanup asks what still exists. An archived board can come back, so it does.
+                UUID archivedBoard = UUID.randomUUID();
+                store.createBoard(archivedBoard, workspace, "Archived board");
+                jdbc.update("UPDATE boards SET is_archived=true WHERE id=?", archivedBoard);
+                UUID unknownBoard = UUID.randomUUID();
+                assertEquals(java.util.Set.of(board + ":true", archivedBoard + ":true", foreignBoard + ":false",
+                        unknownBoard + ":false"), java.util.Set.copyOf(reads.get("board", "known-boards/" + workspace + "/"
+                                + board + "," + archivedBoard + "," + foreignBoard + "," + unknownBoard).lines().toList()));
+                assertEquals(403, status(origin, key, "gitci", "known-boards/" + workspace + "/" + board));
+
                 UUID first = UUID.randomUUID();
                 UUID second = UUID.randomUUID();
                 for (UUID watched : List.of(task, archived, foreign)) {

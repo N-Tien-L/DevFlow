@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (169 Required, 4 Optional, 24 Closed across ai/auth/board/gitci/notification).
+ * (170 Required, 4 Optional, 23 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 169;
+    public static final int EXPECTED_REQUIRED = 170;
     public static final int EXPECTED_OPTIONAL = 4;
-    public static final int EXPECTED_CLOSED = 24;
+    public static final int EXPECTED_CLOSED = 23;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -196,7 +196,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/devices", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/digest/preview", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/digest/preview", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/health", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/mute", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/mutes", RouteDisposition.REQUIRED),

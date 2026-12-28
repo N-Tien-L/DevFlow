@@ -325,7 +325,8 @@ class WebPolicyTests(unittest.TestCase):
     def test_only_reviewed_services_join_the_open_networks(self):
         for name in self.config['services']:
             for network in ('edge', 'egress', 'mail', 'storage'):
-                if (name, network) in (('web', 'edge'), ('web', 'storage'), ('auth', 'egress'), ('auth', 'mail'), ('mailpit', 'mail'),
+                if (name, network) in (('web', 'edge'), ('web', 'storage'), ('auth', 'egress'), ('auth', 'mail'),
+                                       ('notification', 'mail'), ('mailpit', 'mail'),
                                        ('board', 'storage'), ('minio', 'storage')):
                     continue
                 networks = {**self.config['services'][name]['networks'], network: None}
@@ -376,13 +377,28 @@ class WebPolicyTests(unittest.TestCase):
             run = verify(self.changed(self.mail(**changes)), '--web')
             self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_alert_emails_reach_the_local_inbox_only(self):
+        environment = self.config['services']['notification']['environment']
+        for change in ({'MAIL_HOST': 'smtp.example.com'}, {'MAIL_HOST': 'smtp.example.com', 'MAIL_STARTTLS': 'true'},
+                       {'MAIL_PORT': '587'}, {'MAIL_STARTTLS': 'true'}, {'MAIL_PASSWORD_FILE': '/run/secrets/x'},
+                       {'MAIL_USERNAME': 'x'}, {'FRONTEND_BASE_URL': 'http://devflow.localhost:8443'}):
+            self.service('Unreviewed setting: notification', 'notification', environment={**environment, **change})
+        run = verify(self.changed(lambda config: config['services']['notification']['environment'].update(MAIL_HOST='')),
+                     '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for name in ('board', 'gitci', 'ai', 'gateway'):
+            environment = self.config['services'][name]['environment']
+            for change in ({'MAIL_HOST': 'mailpit'}, {'FRONTEND_BASE_URL': 'https://devflow.localhost:8443'}):
+                self.service(f'Unreviewed setting: {name}', name, environment={**environment, **change})
+
     def test_public_host_keeps_the_mail_domain_check(self):
         def hosted(config):
             origin = 'https://app.devflow.example:8443'
             config['services']['web']['environment']['DEVFLOW_EDGE_HOST'] = 'app.devflow.example'
             config['services']['web']['build']['args']['VITE_TURNSTILE_SITE_KEY'] = '0x4AAAAAAAreviewedkey000'
             config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = origin
-            config['services']['auth']['environment']['FRONTEND_BASE_URL'] = origin
+            for name in ('auth', 'notification'):
+                config['services'][name]['environment']['FRONTEND_BASE_URL'] = origin
             config['services']['minio']['environment']['MINIO_API_CORS_ALLOW_ORIGIN'] = origin
         self.reject('mail domain check', hosted)
 
@@ -398,7 +414,8 @@ class WebPolicyTests(unittest.TestCase):
             self.service('trusted proxy', 'gateway', environment={**environment, 'DEVFLOW_SPLIT_TRUSTED_PROXIES': value})
 
     def test_one_public_origin_everywhere(self):
-        for name, key in (('gateway', 'DEVFLOW_ALLOWED_ORIGINS'), ('auth', 'FRONTEND_BASE_URL')):
+        for name, key in (('gateway', 'DEVFLOW_ALLOWED_ORIGINS'), ('auth', 'FRONTEND_BASE_URL'),
+                          ('notification', 'FRONTEND_BASE_URL')):
             environment = self.config['services'][name]['environment']
             self.service('public origin', name, environment={**environment, key: 'https://other.example'})
         environment = self.config['services']['gateway']['environment']
@@ -409,7 +426,8 @@ class WebPolicyTests(unittest.TestCase):
         def hosted(config):
             config['services']['web']['environment']['DEVFLOW_EDGE_HOST'] = 'app.devflow.example'
             config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = 'https://app.devflow.example:8443'
-            config['services']['auth']['environment']['FRONTEND_BASE_URL'] = 'https://app.devflow.example:8443'
+            for name in ('auth', 'notification'):
+                config['services'][name]['environment']['FRONTEND_BASE_URL'] = 'https://app.devflow.example:8443'
         self.reject('Turnstile test key', hosted)
 
     def test_bot_check_stays_on_while_auth_reaches_the_internet(self):

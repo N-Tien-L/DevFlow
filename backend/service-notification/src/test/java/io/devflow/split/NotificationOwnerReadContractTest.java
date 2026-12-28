@@ -107,6 +107,43 @@ class NotificationOwnerReadContractTest {
         });
     }
 
+    @Test
+    void onlyNotificationMayReadAnAddressOrAskWhatStillExists() throws Exception {
+        UUID user = UUID.randomUUID();
+        for (String owner : List.of("auth", "board")) {
+            var calls = new CopyOnWriteArrayList<String>();
+            var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
+            ScopedReads.registerHandler(server, owner, KEY, path -> {
+                calls.add(path[4]);
+                return "answered";
+            });
+            server.start();
+            try {
+                int port = server.getAddress().getPort();
+                String list = "/" + WORKSPACE + "/" + user + "," + UUID.randomUUID();
+                var resources = owner.equals("auth") ? List.of("email/" + user, "known-members" + list)
+                        : List.of("active-task-contexts" + list, "known-boards" + list);
+                for (String resource : resources) {
+                    for (String caller : List.of("gitci", "board", "ai", "gateway", "auth")) {
+                        assertThatThrownBy(() -> reads(caller, port).get(owner, resource)).as(caller + " " + resource)
+                                .isInstanceOf(IllegalStateException.class);
+                    }
+                }
+                for (String broken : List.of("email/", "email/" + user + "/" + user, "email/someone@example.test",
+                        "email/" + user + "," + user, "known-members/" + WORKSPACE, "known-boards/" + WORKSPACE + "/x")) {
+                    assertThatThrownBy(() -> reads("notification", port).get(owner, broken)).as(broken)
+                            .isInstanceOf(IllegalStateException.class);
+                }
+                assertThat(calls).as("a refused read never reaches the owner").isEmpty();
+                for (String resource : resources) {
+                    assertThat(reads("notification", port).get(owner, resource)).isEqualTo("answered");
+                }
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
     private static void withAuth(Function<String[], String> reader, AuthCheck check) throws Exception {
         var auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
         ScopedReads.registerHandler(auth, "auth", KEY, reader);

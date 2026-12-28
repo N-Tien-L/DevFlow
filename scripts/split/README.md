@@ -43,6 +43,9 @@ scripts/split/demo.sh stop    # keeps all data
   memory only. Everybody who can open that page can use the links in them. For real
   delivery set `DEVFLOW_MAIL_HOST`, `DEVFLOW_MAIL_PORT` and `DEVFLOW_MAIL_STARTTLS=true`;
   a server that needs a login also needs a reviewed secret for `MAIL_PASSWORD_FILE`.
+- Alert emails and digests always go to the same inbox, also when Auth uses a real mail
+  server: `notification` joins the `mail` network but not `egress`. Set
+  `DEVFLOW_ALERT_MAIL_HOST=` (empty) to send none. They then stay queued.
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.

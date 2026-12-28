@@ -48,6 +48,7 @@ public final class NotificationSplitConsumer {
     private final AlertPush push;
     private final InboxPush inboxPush;
     private final Set<String> handledEventTypes;
+    private final boolean queuesEmail;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** Called once per new inbox item, after its transaction commits. */
@@ -65,7 +66,7 @@ public final class NotificationSplitConsumer {
     public record InboxItem(UUID id, UUID eventId, UUID recipientId, UUID workspaceId, String type, String title, UUID referenceId) {
     }
 
-    /** Fills the inbox without pushing. Operator replay uses it, so old events never alert a phone. */
+    /** Fills the inbox only. Operator replay uses it, so old events never alert a phone or send an email. */
     public NotificationSplitConsumer(
             DataSource notificationDataSource,
             JdbcSplitTransportStore transportStore,
@@ -78,16 +79,18 @@ public final class NotificationSplitConsumer {
             JdbcSplitTransportStore transportStore,
             NotificationScopedReadGateway scopedReadGateway,
             AlertPush push) {
-        this(notificationDataSource, transportStore, scopedReadGateway, push, (recipient, stored) -> { });
+        this(notificationDataSource, transportStore, scopedReadGateway, push, (recipient, stored) -> { },
+                SUPPORTED_EVENT_TYPES, false);
     }
 
+    /** The live consumer. It also queues the email of an alert in the transaction that stores the inbox item. */
     public NotificationSplitConsumer(
             DataSource notificationDataSource,
             JdbcSplitTransportStore transportStore,
             NotificationScopedReadGateway scopedReadGateway,
             AlertPush push,
             InboxPush inboxPush) {
-        this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, SUPPORTED_EVENT_TYPES);
+        this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, SUPPORTED_EVENT_TYPES, true);
     }
 
     /** {@code handledEventTypes} stands for a build that lacks a handler for a type the broker may already deliver. */
@@ -97,13 +100,15 @@ public final class NotificationSplitConsumer {
             NotificationScopedReadGateway scopedReadGateway,
             AlertPush push,
             InboxPush inboxPush,
-            Set<String> handledEventTypes) {
+            Set<String> handledEventTypes,
+            boolean queuesEmail) {
         this.push = push;
         this.inboxPush = inboxPush;
         this.notificationDataSource = notificationDataSource;
         this.transportStore = transportStore;
         this.scopedReadGateway = scopedReadGateway;
         this.handledEventTypes = Set.copyOf(handledEventTypes);
+        this.queuesEmail = queuesEmail;
     }
 
     public void stop() {
@@ -427,7 +432,7 @@ public final class NotificationSplitConsumer {
     }
 
     /** Returns the item to announce after commit, or null when nothing new was stored. */
-    private static Alert persistInboxItem(Connection conn, SplitEventEnvelope env, Recipient recipient,
+    private Alert persistInboxItem(Connection conn, SplitEventEnvelope env, Recipient recipient,
             Audience audience, TaskAlertPayloads.Commented comment, Instant now, UUID pipelineId, String summary)
             throws SQLException {
         UUID recipientId = recipient.user();
@@ -443,6 +448,10 @@ public final class NotificationSplitConsumer {
             if (ps.executeUpdate() == 0) {
                 return null;
             }
+        }
+        if (queuesEmail) {
+            NotificationDelivery.queueEmail(conn, recipient.alertType(), recipientId, env.workspaceId(), boardId,
+                    env.aggregateId(), env.eventId(), env.correlationId(), env.occurredAt(), now);
         }
         var decision = NotificationDelivery.decide(
                 conn, recipient.alertType(), recipientId, env.workspaceId(), boardId, env.aggregateId());

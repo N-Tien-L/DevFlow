@@ -73,6 +73,7 @@ class NotificationSplitHttpIntegrationTest {
     private static final AtomicReference<AuthDecisionStatus> WRITE_ACCESS = new AtomicReference<>();
     private static final AtomicBoolean USER_MEMBER = new AtomicBoolean();
     private static final AtomicBoolean BOARD_AVAILABLE = new AtomicBoolean();
+    private static final AtomicBoolean AUTH_READS_AVAILABLE = new AtomicBoolean();
     private static final AtomicReference<String> BOARD_BATCH = new AtomicReference<>();
     private static final AtomicReference<java.time.Duration> DECISION_TTL = new AtomicReference<>();
     private static final UUID OTHER_BOARD = UUID.randomUUID();
@@ -105,9 +106,13 @@ class NotificationSplitHttpIntegrationTest {
         Database.configureFlyway(data, "classpath:db/migration").migrate();
         Path keyFile = Files.write(temp.resolve("internal.key"), KEY);
         authReads = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
-        ScopedReads.registerHandler(authReads, "auth", KEY, parts -> Boolean.toString(
-                parts[5].equals(WORKSPACE.toString()) && (parts[6].equals(other.toString())
-                        || (parts[6].equals(user.toString()) && USER_MEMBER.get()))));
+        ScopedReads.registerHandler(authReads, "auth", KEY, parts -> {
+            if (!AUTH_READS_AVAILABLE.get()) throw new IllegalStateException("Auth is down");
+            boolean member = parts[5].equals(WORKSPACE.toString()) && (parts[6].equals(other.toString())
+                    || (parts[6].equals(user.toString()) && USER_MEMBER.get()));
+            // The digest asks about a list of one: its own reader.
+            return parts[4].equals("members") ? parts[6] + ":" + member : Boolean.toString(member);
+        });
         authReads.start();
         boardReads = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
         ScopedReads.registerHandler(boardReads, "board", KEY, parts -> {
@@ -120,6 +125,9 @@ class NotificationSplitHttpIntegrationTest {
             case "task-contexts" -> BOARD_BATCH.get() != null ? BOARD_BATCH.get()
                     : java.util.Arrays.stream(parts[6].split(",")).map(id -> id + ":" + (id.equals(TASK.toString()) ? BOARD
                             : id.equals(OTHER_BOARD_TASK.toString()) ? OTHER_BOARD : "-"))
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            case "active-task-contexts" -> java.util.Arrays.stream(parts[6].split(","))
+                    .map(id -> id + ":" + (id.equals(TASK.toString()) ? BOARD : "-"))
                     .collect(java.util.stream.Collectors.joining("\n"));
             default -> throw new IllegalArgumentException();
             };
@@ -158,6 +166,7 @@ class NotificationSplitHttpIntegrationTest {
                 "--devflow.split.auth-reads-url=http://127.0.0.1:" + authReads.getAddress().getPort(),
                 "--devflow.split.board-reads-url=http://127.0.0.1:" + boardReads.getAddress().getPort(),
                 "--devflow.notification.push.max-devices-per-user=3",
+                "--devflow.notification.email.orphan-cleanup-cron=0 0 0 29 2 *",
                 "--devflow.notification.push.enabled=true", "--devflow.notification.push.initial-backoff=1ms",
                 "--devflow.notification.push.api-url=http://127.0.0.1:" + expo.getAddress().getPort() + "/push");
         gateway = start("", Map.of(), "--devflow.split.internal-secret-file=" + keyFile,
@@ -184,6 +193,7 @@ class NotificationSplitHttpIntegrationTest {
         other = UUID.randomUUID();
         outsider = UUID.randomUUID();
         USER_MEMBER.set(true);
+        AUTH_READS_AVAILABLE.set(true);
         BOARD_AVAILABLE.set(true);
         BOARD_BATCH.set(null);
         DECISION_TTL.set(java.time.Duration.ofSeconds(1));
@@ -371,7 +381,6 @@ class NotificationSplitHttpIntegrationTest {
         insertOutbox();
         call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 204);
         assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status = 'CANCELLED'")).isEqualTo(2);
-        call("GET", API + "/digest/preview", USER_JWT, null, 404);
         assertThat(count("SELECT count(*) FROM notification_mutes")).isEqualTo(2);
         USER_MEMBER.set(false);
         call("GET", API + "/mute?workspaceId=" + WORKSPACE + "&scope=WORKSPACE&targetId=" + WORKSPACE,
@@ -910,13 +919,59 @@ class NotificationSplitHttpIntegrationTest {
         return id;
     }
 
+    /** Ports the preview half of {@code NotificationDeliveryPostgresIntegrationTest}. */
+    @Test
+    void theDigestPreviewAnswersForTheCallerOnlyAndNeverGuesses() throws Exception {
+        for (int item = 0; item < 60; item++) insertOutbox();
+        insertOutbox(OTHER_BOARD, OTHER_BOARD_TASK);
+        jdbc.update("UPDATE notification_email_outbox SET received_at = ?", START.atOffset(ZoneOffset.UTC));
+        JsonNode undecided = call("GET", API + "/digest/preview", USER_JWT, null, 200);
+        assertThat(undecided.path("total").asLong()).as("no digest is switched on").isZero();
+
+        call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC", "").replace(
+                "\"MENTION\":{\"inApp\":true,\"email\":\"OFF\"}",
+                "\"MENTION\":{\"inApp\":true,\"email\":\"DAILY\"}"), 200);
+        var response = request(gateway, "GET", API + "/digest/preview", USER_JWT, null, null, 200);
+        assertThat(response.headers().allValues("Cache-Control")).containsExactly("no-store");
+        JsonNode preview = JSON.readTree(response.body());
+        assertThat(preview.path("total").asLong()).as("an unreadable task does not count").isEqualTo(60);
+        assertThat(preview.path("items")).hasSize(50);
+        assertThat(preview.path("truncated").asBoolean()).isTrue();
+        assertThat(preview.path("localDate").asText()).isEqualTo("2026-12-21");
+        assertThat(preview.path("items").get(0).path("taskId").asText()).isEqualTo(TASK.toString());
+
+        assertThat(call("GET", API + "/digest/preview", OTHER_JWT, null, 200).path("total").asLong()).isZero();
+        assertThat(call("GET", API + "/digest/preview?userId=" + user, OTHER_JWT, null, 200).path("total").asLong())
+                .isZero();
+        for (var available : List.of(BOARD_AVAILABLE, AUTH_READS_AVAILABLE)) {
+            available.set(false);
+            call("GET", API + "/digest/preview", USER_JWT, null, 503);
+            available.set(true);
+        }
+        USER_MEMBER.set(false);
+        assertThat(call("GET", API + "/digest/preview", USER_JWT, null, 200).path("total").asLong()).isZero();
+        assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status <> 'PENDING'"))
+                .as("a preview changes nothing").isZero();
+
+        for (int request = 0; request < 5; request++) call("GET", API + "/digest/preview", USER_JWT, null, 200);
+        call("GET", API + "/digest/preview", USER_JWT, null, 429);
+        call("GET", API + "/preferences", USER_JWT, null, 200);
+    }
+
+    @Test
+    void withoutAMailHostNothingIsMailedAndTheCleanupStillRuns() {
+        assertThat(new io.devflow.notification.internal.EmailJobs(owner).registered()).containsExactly(
+                "NotificationCleanup.purge", "NotificationDeviceCleanup.purgeRevoked",
+                "NotificationEmailCleanup.removeOrphans", "NotificationEmailCleanup.retain");
+    }
+
     @Test
     void closedRoutesStayDeniedAndStartupExcludesBackgroundNotificationBeans() throws Exception {
         var routes = io.devflow.split.contract.route.AppendixDRouteMatrix.ENTRIES.stream()
                 .filter(entry -> entry.owner() == io.devflow.split.contract.route.ServiceOwner.NOTIFICATION)
                 .filter(entry -> entry.disposition() == io.devflow.split.contract.route.RouteDisposition.CLOSED)
                 .toList();
-        assertThat(routes).hasSize(7);
+        assertThat(routes).hasSize(6);
         for (var route : routes) {
             String path = route.pathTemplate().replace("{workspaceId}", WORKSPACE.toString())
                     .replace("{webhookId}", UUID.randomUUID().toString());
@@ -925,9 +980,8 @@ class NotificationSplitHttpIntegrationTest {
         }
         for (String type : List.of("ChatWebhookController", "ChatWebhookService", "ChatWebhookDeliveryWorker",
                 "ChatWebhookDeliveryScheduler", "ChatWebhookEventListeners", "ChatWebhookCleanup",
-                "NotificationHealthController", "NotificationDigests", "NotificationEmailWorker", "NotificationEmailScheduler",
-                "NotificationEmailSender", "NotificationSmtpTransport", "NotificationEventListeners",
-                "NotificationEmailCleanup", "NotificationWebSocketConfiguration", "NotificationWorkspaceErasure")) {
+                "NotificationHealthController", "NotificationEventListeners",
+                "NotificationWebSocketConfiguration", "NotificationWorkspaceErasure")) {
             var excluded = Class.forName("io.devflow.notification.internal." + type);
             assertThat(owner.getBeanNamesForType(excluded)).as(type).isEmpty();
         }

@@ -487,7 +487,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | gitci | auth | `isWorkspaceMember` | 2 | Actor membership |
 | gitci | board | `findBoard` | 1 | Validate board binding |
 | gitci | board | `findTasksByProject` | 1 | Closed cleanup |
-| notification | auth | `findVerifiedEmail` | 1 | Optional email |
+| notification | auth | `findVerifiedEmail` | 1 | Alert emails, `email` read |
 | notification | auth | `findWorkspacesForUser` | 2 | Closed chat webhooks |
 | notification | auth | `isWorkspaceMember` | 7 | Eligibility and preferences |
 | notification | board | `findBoard` | 2 | Mute scope |
@@ -503,6 +503,14 @@ The recipients of an alert are checked with one `members` read from Auth for up 
 Notification only. Auth answers for every requested user; a missing or late answer is a failed read. The reads
 of one event together take at most 10 seconds. After that its delivery is retried and alerts nobody. Each parked
 event that a delivery releases has its own 10 seconds, so a long backlog can still be released.
+
+W5.3 adds five private reads for Notification only. `email` from Auth returns the address of an active account with a
+verified email, or nothing. Notification asks right before it sends and never stores, logs or returns the address.
+`active-task-contexts` from Board decides which tasks may still be mentioned. `known-members` from Auth and
+`known-boards` from Board, with the older `task-contexts`, serve the cleanup and include archived targets and inactive
+accounts. All but `email` answer for every requested ID, and Notification treats a missing, extra or malformed answer
+as a failed read. The reads of one email, one digest or one cleanup page end before its transaction opens and together
+take at most 10 seconds. After a failed read nothing is sent or removed, and an email keeps its number of tries.
 
 ## Appendix B. Owned catalog
 
@@ -575,7 +583,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 169 required, 4 optional and 24 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 170 required, 4 optional and 23 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -762,7 +770,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |
 | notification | GET | `/api/v1/notifications` | Required |
 | notification | GET | `/api/v1/notifications/devices` | Required |
-| notification | GET | `/api/v1/notifications/digest/preview` | Closed |
+| notification | GET | `/api/v1/notifications/digest/preview` | Required |
 | notification | GET | `/api/v1/notifications/health` | Closed |
 | notification | GET | `/api/v1/notifications/mute` | Required |
 | notification | GET | `/api/v1/notifications/mutes` | Required |

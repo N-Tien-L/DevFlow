@@ -4,6 +4,10 @@ dependencies {
     testImplementation("org.testcontainers:postgresql")
 }
 
+sourceSets.test {
+    java.srcDir(rootProject.file("split/testing"))
+}
+
 tasks.test {
     environment("FIXTURE_GITHUB_OWNER_ID", "910004921001")
     environment("FIXTURE_GITHUB_MEMBER_ID", "910004921002")
