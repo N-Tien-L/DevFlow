@@ -129,7 +129,10 @@ commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--app
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
             'mailpit': ['--smtp-disable-rdns', '--max', '200'],
             **{'migrate-' + owner: ['migrate'] for owner in owners}}
-entrypoints = {'provision': ['sh', '/provision.sh']}
+entrypoints = {'provision': ['sh', '/provision.sh'],
+               'auth': ['java', '-Djava.security.properties=/opt/devflow/split-dns.security',
+                        '-XX:+ExitOnOutOfMemoryError', '-XX:MaxRAMPercentage=40', '-XX:ActiveProcessorCount=2',
+                        '-jar', '/opt/devflow/boot.jar']}
 readiness = ['CMD', 'curl', '-fsS', '--max-time', '4', 'http://localhost:8081/actuator/health/readiness']
 healthchecks = {
     'postgres': ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres'],

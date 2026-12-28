@@ -169,6 +169,16 @@ class DeployPolicyTests(unittest.TestCase):
                 config['services'][service].setdefault('environment', {})[key] = value
                 self.assertIn('Unreviewed setting', verify(config).stderr)
 
+    def test_auth_differs_from_the_image_only_in_its_heap_share(self):
+        """Compose replaces the whole entrypoint, so a flag that the image gains later must come here too."""
+        image = re.search(r'^ENTRYPOINT (\[.*\])$', ROOT.joinpath('backend/Dockerfile.split').read_text(encoding='utf-8'),
+                          re.MULTILINE).group(1)
+        self.assertIn('MaxRAMPercentage=50', image)
+        self.assertEqual(json.loads(image.replace('MaxRAMPercentage=50', 'MaxRAMPercentage=40')),
+                         self.config['services']['auth']['entrypoint'])
+        self.reject('Unreviewed setting: auth entrypoint', 'auth', entrypoint=['sh'])
+        self.reject('Unreviewed setting: board entrypoint', 'board', entrypoint=['sh'])
+
     def test_checks_the_auth_settings_and_secret_files(self):
         config = copy.deepcopy(self.config)
         auth = config['services']['auth']
