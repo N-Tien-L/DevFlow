@@ -2,11 +2,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthProvider, useAuth } from './AuthProvider';
+import { AuthProvider, useAccountSecurity, useAuth } from './AuthProvider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Auth = ReturnType<typeof useAuth>;
+type Security = ReturnType<typeof useAccountSecurity>;
 
 const STORAGE_KEY = 'devflow.session.v1';
 const user = { id: 'u1', email: 'an@devflow.dev', fullName: 'An', avatarUrl: null };
@@ -26,9 +27,11 @@ function deferred<T>() {
 
 let root: Root | null = null;
 let auth: Auth;
+let security: Security;
 
 function Probe() {
   auth = useAuth();
+  security = useAccountSecurity();
   return null;
 }
 
@@ -99,20 +102,51 @@ describe('AuthProvider', () => {
     expect(calls(path)).toBe(1);
     expect(auth.user).toEqual(user);
   });
-  it.each(['SESSION_INACTIVE', 'AUTH_SESSION_REVOKED'])('clears an inactive caller without refreshing (%s)', async (code) => {
+  it('clears an inactive caller without refreshing', async () => {
     const path = '/api/v1/auth/me/sessions/target';
     const calls = routeFetch({
       '/api/v1/auth/me': () => json(200, user),
-      [path]: () => json(401, { code }),
+      [path]: () => json(401, { code: 'SESSION_INACTIVE' }),
     });
     await mount();
     await act(async () => {
-      await expect(auth.request(path, { method: 'DELETE' })).rejects.toMatchObject({ problem: { code } });
+      await expect(auth.request(path, { method: 'DELETE' })).rejects.toMatchObject({ problem: { code: 'SESSION_INACTIVE' } });
     });
     expect(calls('/api/v1/auth/refresh')).toBe(0);
     expect(calls(path)).toBe(1);
     expect(auth.user).toBeNull();
     expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('ends a session that the split stack revoked once the refresh is refused', async () => {
+    const path = '/api/v1/auth/me/sessions/target';
+    const calls = routeFetch({
+      '/api/v1/auth/me': () => json(200, user),
+      '/api/v1/auth/refresh': () => json(401, { code: 'INVALID_REFRESH_TOKEN' }),
+      [path]: () => json(401, { code: 'AUTH_SESSION_REVOKED' }),
+    });
+    await mount();
+    await act(async () => {
+      await expect(auth.request(path, { method: 'DELETE' })).rejects.toMatchObject({ status: 401 });
+    });
+    expect(calls('/api/v1/auth/refresh')).toBe(1);
+    expect(calls(path)).toBe(1);
+    expect(auth.user).toBeNull();
+    expect(auth.sessionEnd).toBe('expired');
+  });
+
+  it.each(['AUTHENTICATION_REQUIRED', 'AUTH_SESSION_REVOKED'])('still tells that MFA is on when the answer to its enrollment was lost (%s)', async (code) => {
+    routeFetch({
+      '/api/v1/auth/me': () => json(200, user),
+      '/api/v1/auth/me/mfa': () => json(401, { code }),
+    });
+    await mount();
+    await act(async () => {
+      await expect(security.checkMfaEnrollment(new AbortController().signal)).rejects.toMatchObject({ status: 401 });
+      security.finishMfaEnrollment('responseLost');
+    });
+    expect(security.mfaEnrollmentResult).toBe('responseLost');
+    expect(auth.sessionEnd).toBe('signedOut');
   });
 
   it.each([true, false])('retries a legacy mutation only with a session-bound token (sid=%s)', async (hasSid) => {
@@ -197,7 +231,7 @@ describe('AuthProvider', () => {
   });
 
   describe('request', () => {
-    it.each(['AUTHENTICATION_REQUIRED', 'AUTH_TOKEN_EXPIRED', 'AUTH_INVALID_TOKEN'])('refreshes after an explicit pre-controller rejection and asks for a manual retry (%s)', async (code) => {
+    it.each(['AUTHENTICATION_REQUIRED', 'AUTH_TOKEN_EXPIRED', 'AUTH_INVALID_TOKEN', 'AUTH_SESSION_REVOKED', 'AUTH_UNKNOWN_SIGNING_KEY'])('refreshes after an explicit pre-controller rejection and asks for a manual retry (%s)', async (code) => {
       const path = '/api/v1/auth/me/mfa/enrollment/confirm';
       const calls = routeFetch({
         '/api/v1/auth/me': () => json(200, user),

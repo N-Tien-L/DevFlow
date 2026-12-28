@@ -2,16 +2,16 @@ import { ApiError, type OwnershipBlockingWorkspace, type ProblemDetail } from '.
 
 /**
  * The split stack checks the token before any controller runs, and its 401 names what is wrong with the token.
- * The monolith has one code for a token that a refresh may replace and one for a session that has ended.
+ * The monolith has one code for all of these. AUTH_SESSION_REVOKED belongs here too: it also covers a token from
+ * before an account change, and the refresh that follows ends a session that is really over.
  */
-const SPLIT_SESSION_CODES: Readonly<Record<string, string>> = {
-  AUTH_TOKEN_EXPIRED: 'AUTHENTICATION_REQUIRED',
-  AUTH_INVALID_TOKEN: 'AUTHENTICATION_REQUIRED',
-  AUTH_SESSION_REVOKED: 'SESSION_INACTIVE',
-};
+const SPLIT_TOKEN_CODES: ReadonlySet<string> = new Set([
+  'AUTH_TOKEN_EXPIRED', 'AUTH_INVALID_TOKEN', 'AUTH_SESSION_REVOKED', 'AUTH_UNKNOWN_SIGNING_KEY',
+  'AUTH_UNSUPPORTED_ALGORITHM', 'AUTH_REAUTH_REQUIRED_SID',
+]);
 
 export function sessionProblemCode(code: string | undefined): string | undefined {
-  return code && Object.hasOwn(SPLIT_SESSION_CODES, code) ? SPLIT_SESSION_CODES[code] : code;
+  return code && SPLIT_TOKEN_CODES.has(code) ? AuthErrorCode.AuthenticationRequired : code;
 }
 
 /** Machine-readable `code` values the auth module returns in its RFC 7807 bodies. */
