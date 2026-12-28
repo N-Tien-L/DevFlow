@@ -6401,7 +6401,7 @@
       ],
       "originalFinding": "Production AuthLayout illustrated shows a shallow h-28 BranchIllustration strip on mobile and side panel from md; prototype AuthCard hides the illustration below 55rem. Audit 11 records the responsive adjustment as prototype-only and not pixel-confirmed against AuthLayout.",
       "findingScope": "Registry-discovered design drift (see DEC-017)",
-      "currentStatus": "OPEN",
+      "currentStatus": "RESOLVED",
       "currentEvidence": [
         {
           "ref": "develop",
@@ -6439,9 +6439,27 @@
       ],
       "previousStatus": "OPEN",
       "scope": "PRODUCT_PARITY",
-      "assessment": "Prototype parity criterion remains open. Production reuse is tracked independently.",
-      "blockingCapabilityIds": [
-        "CAP-AUTH-001"
+      "assessment": "Owner chose option A. The prototype matches the production mobile strip. Production layout alignment is part of the auth migration.",
+      "blockingCapabilityIds": [],
+      "resolutionEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/gap-059.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "scenario": "Login and register at 360, 390, 768 and 1440, light and dark, VI and EN",
+          "result": "PASS",
+          "scope": "Chromium, built prototype. 32 cells: strip height and position, no horizontal overflow.",
+          "recordedRevision": "a0870d93f78ada63f44d4a8fbbbe3942745a4168",
+          "observedAt": "2026-12-28T15:07:16.636578+00:00",
+          "resultPointer": [
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/auth/controls.tsx": "e7e6e6e9945a54f9a9fcafbb6e0151cec65cb2c0021ba9fb13bbbf67bf1ce959",
+            "docs/component-gallery/tests/product-auth.mjs": "ec72f9c4de14b19442598c24a01dfcbf273a68cc00de50e31b5e41691784ea01"
+          }
+        }
       ]
     },
     {

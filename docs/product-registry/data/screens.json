@@ -271,8 +271,8 @@
           "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-002"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "OAuth handoff in prototype is simulated; production callback consumes the real handoff.",
       "id": "SCR-AUTH-003",
@@ -364,8 +364,8 @@
           "scenario": "J03 allowed simulated GitHub authorization and reached workspace selection.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -374,7 +374,7 @@
             "docs/component-gallery/src/product/auth/EmailForm.tsx": "42dca26f7f50d66e78f8d6f736a84be6062e81991c3ca7c11b6feb4527dfd2bc",
             "docs/component-gallery/src/product/auth/PasswordFlow.tsx": "4ecc830102d005fbd1bb49cf1ad14a789db597aca6a8d00d63e5d6eb1e8ff007",
             "docs/component-gallery/src/product/auth/SecondFactor.tsx": "84e695874ee29907f8a3f2a16bb54999fd1d7d3f50ee0cd0f11585674253f063",
-            "docs/component-gallery/src/product/auth/controls.tsx": "96a0202405b4bdcb528ccc013b742d44aa1baa550cff890ddc273a257d5ea373",
+            "docs/component-gallery/src/product/auth/controls.tsx": "e7e6e6e9945a54f9a9fcafbb6e0151cec65cb2c0021ba9fb13bbbf67bf1ce959",
             "docs/component-gallery/src/product/auth/index.tsx": "b5cbb818099570fce33b2a9ce761ebdd7bf5d79b9e9f6d269e4925c79fb1f535",
             "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
             "docs/component-gallery/src/product/identity/views.tsx": "377f93cc5c33e8aff7c275959415c8de17ac2c7e5ba45d3e7f01e462808aae15",
@@ -400,8 +400,8 @@
           "note": "J01/J06"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "Prototype supports missing/valid/used/expired states; no real email is sent.",
       "id": "SCR-AUTH-004",
@@ -488,8 +488,8 @@
           "scenario": "Mobile email verification covered expired link, resend and completion.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-auth assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-auth"
@@ -498,11 +498,11 @@
             "docs/component-gallery/src/product/auth/EmailForm.tsx": "42dca26f7f50d66e78f8d6f736a84be6062e81991c3ca7c11b6feb4527dfd2bc",
             "docs/component-gallery/src/product/auth/PasswordFlow.tsx": "4ecc830102d005fbd1bb49cf1ad14a789db597aca6a8d00d63e5d6eb1e8ff007",
             "docs/component-gallery/src/product/auth/SecondFactor.tsx": "84e695874ee29907f8a3f2a16bb54999fd1d7d3f50ee0cd0f11585674253f063",
-            "docs/component-gallery/src/product/auth/controls.tsx": "96a0202405b4bdcb528ccc013b742d44aa1baa550cff890ddc273a257d5ea373",
+            "docs/component-gallery/src/product/auth/controls.tsx": "e7e6e6e9945a54f9a9fcafbb6e0151cec65cb2c0021ba9fb13bbbf67bf1ce959",
             "docs/component-gallery/src/product/auth/index.tsx": "b5cbb818099570fce33b2a9ce761ebdd7bf5d79b9e9f6d269e4925c79fb1f535",
             "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
             "docs/component-gallery/src/product/identity/views.tsx": "377f93cc5c33e8aff7c275959415c8de17ac2c7e5ba45d3e7f01e462808aae15",
-            "docs/component-gallery/tests/product-auth.mjs": "255bb45d993771bdbb2f7a67ebb5ebe7d4d1b9cc1484f1f88ed052188324d997",
+            "docs/component-gallery/tests/product-auth.mjs": "ec72f9c4de14b19442598c24a01dfcbf273a68cc00de50e31b5e41691784ea01",
             "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d"
           }
         }
@@ -806,8 +806,8 @@
           "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-010"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "Prototype verifies guest/account mismatch, single acceptance without duplicating members and scenarios.",
       "id": "SCR-WORK-008",
@@ -888,8 +888,8 @@
           "scenario": "Guest invitation, sign-in return, acceptance, replay and failure cases at 390 and 360 px.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -1147,8 +1147,8 @@
           "path": "docs/component-gallery/audit/02-PRODUCTION_CAPABILITY_INVENTORY.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "Prototype uses testable fixtures (DevFlow/Studio) and new workspaces in memory; production fetches membership-scoped workspaces.",
       "id": "SCR-WORK-001",
@@ -1234,8 +1234,8 @@
           "scenario": "Desktop workspace creation and scope isolation.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -1270,8 +1270,8 @@
           "path": "docs/component-gallery/audit/evidence/batch-1/checks.json"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "",
       "id": "SCR-WORK-002",
@@ -1351,8 +1351,8 @@
           "scenario": "Desktop workspace creation and scope isolation.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -2199,8 +2199,8 @@
           "note": "J07"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "Different responsibilities on the same URL: prototype #product/boards = workspace board chooser; production /boards = BoardPage list/empty state. Migration should merge deliberately, not assume equivalence.",
       "id": "SCR-BOARD-001",
@@ -2290,8 +2290,8 @@
           "scenario": "Back and Forward across boards in the same workspace, a different workspace and the sample board.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-history assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "probe-history"
@@ -2340,8 +2340,8 @@
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "Variant matrix: sample board vs new board differ substantially in available interactions; empty mobile/studio scopes show navigation-only empty panel. Production /boards and /boards/:boardId both use BoardPage with List initial view.",
       "id": "SCR-BOARD-002",
@@ -2469,8 +2469,8 @@
           "scenario": "New board movement, detail, task isolation and reset. No claim about sample board view parity.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-board assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "probe-board"
@@ -3061,8 +3061,8 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "Production modal has full field set; prototype quick-create is intentionally narrow and fails GAP-029.",
       "id": "SCR-BOARD-008",
@@ -3159,8 +3159,8 @@
           "scenario": "J01+J07 quick task creation on FirstBoard only.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -3194,8 +3194,8 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "confidence": "medium",
       "notes": "",
       "id": "SCR-BOARD-009",
@@ -3284,8 +3284,8 @@
           "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"

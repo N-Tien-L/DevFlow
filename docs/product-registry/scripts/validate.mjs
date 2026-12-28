@@ -240,7 +240,7 @@ function semantic(registry) {
   const app = git(['show', 'origin/develop:frontend/src/App.tsx']);
   const gallery = 'docs/component-gallery/src/';
   const readSource = (file) => fs.readFileSync(path.join(repoRoot, gallery, file), 'utf8');
-  const productPages = [...readSource('product/routes.ts').matchAll(/(?:export const pages[^=]*=\s*\[)([^\]]+)\]/g)].flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]));
+  const productPages = [...readSource('product/routes.ts').matchAll(/(?:const (?:allP|p)ages[^=]*=\s*\[)([^\]]+)\]/g)].flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]));
   const identity = readSource('product/identity/contract.ts');
   const identityPages = [...identity.matchAll(/export const (?:authRoutes|workspaceRoutes)\s*=\s*\[([^\]]+)\]/g),
     ...identity.matchAll(/export type Destination\s*=([^;]+);/g)].flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]));

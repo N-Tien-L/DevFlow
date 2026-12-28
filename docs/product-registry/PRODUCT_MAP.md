@@ -7,12 +7,12 @@
 
 | Field | Value |
 |---|---|
-| Captured at | 2026-12-28T14:39:20.354Z |
+| Captured at | 2026-12-28T15:07:24.343Z |
 | Branch | `feature/devflow-ui-prototype` |
-| HEAD | `ff290da9c91b0d9aa452a86106437cb72510c5b7` |
+| HEAD | `aaebc2ee346759b7edf88d99d8b9264823d465f4` |
 | origin/develop | `0cb7ff9f585b57d775921cfb668e9b131fad6f75` |
 | Merge base | `0cb7ff9f585b57d775921cfb668e9b131fad6f75` |
-| Ahead / Behind | 22 / 0 |
+| Ahead / Behind | 25 / 0 |
 | Working tree | no captured product source edits |
 
 ## Totals
@@ -22,7 +22,7 @@
 | Logical screens | 47 |
 | Capabilities | 73 |
 | Interactions | 81 |
-| Design decisions | 25 |
+| Design decisions | 26 |
 | Gaps (incl. GAP-058 restricted demo) | 60 |
 
 ## Screen inventory by module
@@ -90,7 +90,7 @@
 
 | Dimension | Distribution |
 |---|---|
-| Lifecycle | DEFERRED: 7, NEEDS_REVERIFICATION: 1, OPEN: 1, PARTIALLY_RESOLVED: 26, RESOLVED: 25 |
+| Lifecycle | DEFERRED: 7, NEEDS_REVERIFICATION: 1, PARTIALLY_RESOLVED: 26, RESOLVED: 26 |
 | Priority | P0: 16, P1: 39, P2: 3, P3: 2 |
 
 ## Surface legend
@@ -133,7 +133,7 @@ Counts describe the current inventory. Partials, unknowns and unverified records
 - Reuse candidates: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-005, UI-BOARD-006, UI-BOARD-007, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-AI-001, UI-LIB-006, UI-TEAM-001, UI-PRIMITIVE-001, UI-PRIMITIVE-002, UI-PRIMITIVE-003, UI-PRIMITIVE-004, UI-WORK-002, UI-WORK-003
 - Explicit prototype interaction gaps: INT-A11Y-004
 - Business mismatch: —
-- Owner review: DEC-017, DEC-019, DEC-021
-- Migration blocked: CAP-AUTH-001, CAP-GITCI-003, CAP-AI-001, CAP-AI-002, CAP-AI-004, CAP-RT-004
+- Owner review: DEC-019, DEC-021
+- Migration blocked: CAP-GITCI-003, CAP-AI-001, CAP-AI-002, CAP-AI-004, CAP-RT-004
 - Historical evidence with source drift: SCR-WORK-003, SCR-WORK-004, SCR-WORK-005, SCR-BOARD-016, CAP-WORK-002, CAP-WORK-003, CAP-WORK-007, CAP-SEARCH-001, INT-WORK-002, INT-WORK-003, INT-WORK-006, INT-SEARCH-001
 - Without a recorded scoped runtime or test pass: 176

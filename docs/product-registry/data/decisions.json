@@ -152,7 +152,7 @@
         "BranchIllustration"
       ],
       "knownDeviations": [
-        "Production renders BranchIllustration on mobile as h-28 top strip; prototype hides illustration below 55rem (see DEC-017)"
+        "Production renders BranchIllustration on mobile as h-28 top strip; the prototype shows the same strip inside its card (see DEC-017)"
       ],
       "status": "APPROVED",
       "supersededBy": null,
@@ -672,7 +672,7 @@
       "id": "DEC-010",
       "scope": "Notification layout",
       "title": "Keep notification list and reader split; narrow opens content under selected row",
-      "selectedDesign": "Inbox list + reading pane on wide; inline preview under selected row on narrow; mark read/all and mute task use API; mark unread proposed UX.",
+      "selectedDesign": "Inbox list + reading pane on wide; inline preview under selected row on narrow; mark read/all and mute task use API; mark unread dropped (DEC-026).",
       "alternatives": [
         "Bell dropdown only (production current)"
       ],
@@ -1155,13 +1155,19 @@
     {
       "id": "DEC-017",
       "scope": "Auth responsive illustration behavior",
-      "title": "Responsive auth illustration behavior differs between approved production layout and prototype",
-      "selectedDesign": "Production AuthLayout (illustrated=true) renders BranchIllustration as a shallow h-28 top strip on mobile and side panel from md; prototype AuthCard hides illustration below 55rem.",
+      "title": "Responsive auth illustration: strip on small screens, side panel on desktop",
+      "selectedDesign": "Option A: a 112px BranchIllustration strip above the form below the 55rem card width, side panel above it. Matches the production h-28 mobile strip inside the prototype card.",
       "alternatives": [
-        "Production top strip on mobile",
-        "Prototype hidden illustration on mobile/focused card"
+        "Faded motif beside the icon",
+        "Two columns from 768px, hidden on phones"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md",
+          "note": "owner chose option A"
+        }
+      ],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1186,9 +1192,9 @@
         "BranchIllustration"
       ],
       "knownDeviations": [
-        "Production uses a mobile illustration and switches layout at the viewport md breakpoint. Prototype hides the illustration below a 55rem container threshold. Visual acceptance at viewport widths remains open."
+        "Production fills the page and switches to two columns at the viewport md breakpoint. The prototype keeps a centered card and switches at a 55rem container width."
       ],
-      "status": "NEEDS_REVIEW",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1214,8 +1220,8 @@
           "note": "responsive adjustment not pixel-confirmed"
         }
       ],
-      "notes": "Owner review required before migration; do not change UI in this registry task.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "Prototype implements option A. Production migration still has to reconcile the full-page layout and the breakpoint.",
+      "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "SOURCE_CONFIRMED"
     },
     {
@@ -1743,6 +1749,57 @@
           "path": "docs/product-registry/evidence/batch-3/polish.cfbkeD/REVIEW.md"
         }
       ],
+      "approvalScope": "WORKFLOW",
+      "driftStatus": "NOT_ASSESSED"
+    },
+    {
+      "id": "DEC-026",
+      "scope": "Prototype features without a backend",
+      "title": "Keep four prototype features hidden and drop two",
+      "selectedDesign": "Overview dashboard, review queue, CI failure ownership and notification search stay in the prototype behind futureFeatures and do not move to production until a backend exists. Marking unread again and nested comment replies are removed.",
+      "alternatives": [
+        "Remove all of them",
+        "Show them in the real app with local data"
+      ],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md",
+          "note": "owner agreed to the proposal"
+        }
+      ],
+      "currentImplementation": {
+        "productionFrontend": [],
+        "prototype": [
+          {
+            "ref": "worktree",
+            "path": "docs/component-gallery/src/product/demo-mode.tsx"
+          }
+        ]
+      },
+      "affectedScreenIds": [
+        "SCR-NOTIF-002"
+      ],
+      "affectedComponents": [
+        "DashboardViews",
+        "FailureOwner",
+        "Inbox",
+        "TaskDiscussionPanel"
+      ],
+      "knownDeviations": [],
+      "status": "APPROVED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/demo-mode.tsx"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md"
+        }
+      ],
+      "notes": "GAP-041, GAP-051 and GAP-052 stay DEFERRED.",
       "approvalScope": "WORKFLOW",
       "driftStatus": "NOT_ASSESSED"
     }

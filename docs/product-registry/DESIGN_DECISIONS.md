@@ -1,7 +1,7 @@
 <!-- GENERATED FILE — do not edit tables by hand. Source: docs/product-registry/data/decisions. Run: node docs/product-registry/scripts/generate.mjs -->
 # Design Decisions Registry
 
-> 25 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
+> 26 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
 
 ## Decision summary
 
@@ -23,7 +23,7 @@
 | DEC-014 | Prototype entry point and demo controls | Unified Gallery → Prototype → Production workflow | APPROVED | — | SCR-SHELL-001, SCR-DASH-001, SCR-ALT-002 | YES |
 | DEC-015 | CI failure ownership model | Proposal: separate CI failure ownership from task assignee (claim/help/handoff) | APPROVED | — | SCR-GITCI-001, SCR-GITCI-002 | YES |
 | DEC-016 | AI chat entry and placement | Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat | APPROVED | — | SCR-AI-001, SCR-GITCI-001 | YES |
-| DEC-017 | Auth responsive illustration behavior | Responsive auth illustration behavior differs between approved production layout and prototype | NEEDS_REVIEW | — | SCR-AUTH-001, SCR-AUTH-002 | YES |
+| DEC-017 | Auth responsive illustration behavior | Responsive auth illustration: strip on small screens, side panel on desktop | APPROVED | — | SCR-AUTH-001, SCR-AUTH-002 | YES |
 | DEC-018 | Design system token/status color parity | Semantic status and chart tokens across both themes | APPROVED | — | SCR-SHELL-001, SCR-BOARD-002 | YES |
 | DEC-019 | Wireframes and design-review alternatives authority | Wireframes/design-review alternatives are historical references unless explicit approval | NEEDS_REVIEW | — | SCR-ALT-001 | YES |
 | DEC-020 | Direction A/B alternatives | Keep Direction A and B design-review prototypes as historical comparison | SUPERSEDED | DEC-001 | SCR-ALT-001, SCR-ALT-002, SCR-BOARD-007 | no |
@@ -32,6 +32,7 @@
 | DEC-023 | Prototype task title and comment validation limits | Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 | APPROVED | — | SCR-BOARD-007, SCR-ALT-002 | YES |
 | DEC-024 | Workspace Preview | Apply approved workspace settings and audit UI | APPROVED | — | SCR-WORK-004, SCR-WORK-005 | YES |
 | DEC-025 | Batch 3 Gallery review | Integrate Batch 3 in the existing Product Prototype | APPROVED | — | SCR-BOARD-006, SCR-BOARD-002, SCR-BOARD-007, SCR-BOARD-011, SCR-BOARD-012 | YES |
+| DEC-026 | Prototype features without a backend | Keep four prototype features hidden and drop two | APPROVED | — | SCR-NOTIF-002 | no |
 
 ## Decision records
 
@@ -66,7 +67,7 @@
 - **Affected screens:** SCR-AUTH-001, SCR-AUTH-002, SCR-ALT-001
 - **Affected components:** AuthLayout, AuthCard, BranchIllustration
 - **Drift assessment:** NOT_ASSESSED
-- **Known deviations:** Production renders BranchIllustration on mobile as h-28 top strip; prototype hides illustration below 55rem (see DEC-017)
+- **Known deviations:** Production renders BranchIllustration on mobile as h-28 top strip; the prototype shows the same strip inside its card (see DEC-017)
 - **Evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx
 - **Notes:** Design direction approved; responsive parity unconfirmed.
 
@@ -195,7 +196,7 @@
 
 - **Scope:** Notification layout
 - **Status:** APPROVED
-- **Selected design:** Inbox list + reading pane on wide; inline preview under selected row on narrow; mark read/all and mute task use API; mark unread proposed UX.
+- **Selected design:** Inbox list + reading pane on wide; inline preview under selected row on narrow; mark read/all and mute task use API; mark unread dropped (DEC-026).
 - **Alternatives:** Bell dropdown only (production current)
 - **Approval evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md (Thông báo · đã chốt bố cục)
 - **Current implementation:**
@@ -309,22 +310,22 @@
 - **Evidence:** develop:frontend/src/components/ChatPanel.tsx, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md
 - **Notes:** Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat.
 
-### DEC-017 · Responsive auth illustration behavior differs between approved production layout and prototype
+### DEC-017 · Responsive auth illustration: strip on small screens, side panel on desktop
 
 - **Scope:** Auth responsive illustration behavior
-- **Status:** NEEDS_REVIEW
-- **Selected design:** Production AuthLayout (illustrated=true) renders BranchIllustration as a shallow h-28 top strip on mobile and side panel from md; prototype AuthCard hides illustration below 55rem.
-- **Alternatives:** Production top strip on mobile; Prototype hidden illustration on mobile/focused card
-- **Approval evidence:** — (not approved)
+- **Status:** APPROVED
+- **Selected design:** Option A: a 112px BranchIllustration strip above the form below the 55rem card width, side panel above it. Matches the production h-28 mobile strip inside the prototype card.
+- **Alternatives:** Faded motif beside the icon; Two columns from 768px, hidden on phones
+- **Approval evidence:** worktree:docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md (owner chose option A)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/auth/AuthLayout.tsx
   - prototype: worktree:docs/component-gallery/src/product/auth/controls.tsx
 - **Affected screens:** SCR-AUTH-001, SCR-AUTH-002
 - **Affected components:** AuthLayout, AuthCard, BranchIllustration
 - **Drift assessment:** SOURCE_CONFIRMED
-- **Known deviations:** Production uses a mobile illustration and switches layout at the viewport md breakpoint. Prototype hides the illustration below a 55rem container threshold. Visual acceptance at viewport widths remains open.
+- **Known deviations:** Production fills the page and switches to two columns at the viewport md breakpoint. The prototype keeps a centered card and switches at a 55rem container width.
 - **Evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
-- **Notes:** Owner review required before migration; do not change UI in this registry task.
+- **Notes:** Prototype implements option A. Production migration still has to reconcile the full-page layout and the breakpoint.
 
 ### DEC-018 · Semantic status and chart tokens across both themes
 
@@ -458,3 +459,20 @@
 - **Known deviations:** The standalone Gallery composition remains a separate study.; Production metric formulas and migration remain outside the verification scope.
 - **Evidence:** worktree:docs/product-registry/evidence/batch-3/REVIEW.md, worktree:docs/component-gallery/src/product/board-review/Review.tsx, worktree:docs/product-registry/evidence/batch-3/PROTOTYPE.md, worktree:docs/component-gallery/src/product/index.tsx, runtime:docs/product-registry/evidence/batch-3/prototype-results.json, runtime:docs/product-registry/evidence/batch-3/prototype-results.json, worktree:docs/product-registry/evidence/batch-3/polish.cfbkeD/REVIEW.md
 - **Notes:** —
+
+### DEC-026 · Keep four prototype features hidden and drop two
+
+- **Scope:** Prototype features without a backend
+- **Status:** APPROVED
+- **Selected design:** Overview dashboard, review queue, CI failure ownership and notification search stay in the prototype behind futureFeatures and do not move to production until a backend exists. Marking unread again and nested comment replies are removed.
+- **Alternatives:** Remove all of them; Show them in the real app with local data
+- **Approval evidence:** worktree:docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md (owner agreed to the proposal)
+- **Current implementation:**
+  - productionFrontend: —
+  - prototype: worktree:docs/component-gallery/src/product/demo-mode.tsx
+- **Affected screens:** SCR-NOTIF-002
+- **Affected components:** DashboardViews, FailureOwner, Inbox, TaskDiscussionPanel
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** —
+- **Evidence:** worktree:docs/component-gallery/src/product/demo-mode.tsx, worktree:docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md
+- **Notes:** GAP-041, GAP-051 and GAP-052 stay DEFERRED.

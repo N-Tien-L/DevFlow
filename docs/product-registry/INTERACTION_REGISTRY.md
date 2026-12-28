@@ -87,7 +87,7 @@
 | INT-AI-005 | CAP-AI-001 | SCR-AI-001 | Ask grounded project Q&A in chat | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
 | INT-NOTIF-001 | CAP-NOTIF-001 | SCR-NOTIF-001 | Open notification and navigate to target | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | SOURCE_VERIFIED | PRESERVE |
 | INT-NOTIF-002 | CAP-NOTIF-001 | SCR-NOTIF-002 | Filter/search inbox and preview notification | PARTIAL | UNKNOWN | IMPLEMENTED | LOCAL_STATE | 8 | 3 | SOURCE_VERIFIED | ALIGN |
-| INT-NOTIF-003 | CAP-NOTIF-001 | SCR-NOTIF-002 | Mark notification read, unread or read all | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 5 | 1 | SOURCE_VERIFIED | ALIGN |
+| INT-NOTIF-003 | CAP-NOTIF-001 | SCR-NOTIF-002 | Mark notification read or read all | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 1 | SOURCE_VERIFIED | ALIGN |
 | INT-NOTIF-004 | CAP-NOTIF-002 | SCR-NOTIF-002 | Mute notification for a task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 2 | SOURCE_VERIFIED | EXTEND |
 | INT-NOTIF-005 | CAP-NOTIF-001 | SCR-NOTIF-002 | Recover inbox after disconnect/offline | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 1 | SOURCE_VERIFIED | ALIGN |
 | INT-NOTIF-006 | CAP-NOTIF-002 | SCR-NOTIF-003 | Configure notification preferences, digest and preview | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 2 | SOURCE_VERIFIED | ALIGN |
@@ -1946,17 +1946,17 @@
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
 
-### INT-NOTIF-003 · Mark notification read, unread or read all
+### INT-NOTIF-003 · Mark notification read or read all
 
 - **Capability:** CAP-NOTIF-001 · **Screen:** SCR-NOTIF-002
-- **Trigger:** Click read/unread action; Read all button
+- **Trigger:** Click read action; Read all button
 - **Preconditions:** Inbox/bell available
 - **Allowed roles:** USER
 - **State:** unread <-> read; all read → Read state and counts update; production persists mark read/all
 - **Transition:** notification.read changed
 - **Navigation target:** —
 - **Connected data source:** LOCAL_STATE
-- **Implemented states:** read one; read all; unread toggle local; unread count; archived link
+- **Implemented states:** read one; read all; unread count; archived link
 - **Missing states:** Server mark-unread (not in API)
 - **Error handling:** No error in prototype
 - **Keyboard / mobile:** Buttons / Verified inbox matrix

@@ -104,10 +104,8 @@
         "designApproval": "NEEDS_REVIEW",
         "businessParity": "NOT_VERIFIED",
         "contractCompatibility": "NOT_ASSESSED",
-        "migrationReadiness": "BLOCKED",
-        "blockerGapIds": [
-          "GAP-059"
-        ],
+        "migrationReadiness": "NOT_ASSESSED",
+        "blockerGapIds": [],
         "dimensions": {
           "uiCoverage": "IMPLEMENTED",
           "interaction": "NOT_VERIFIED",
@@ -702,8 +700,8 @@
       ],
       "nextAction": "ALIGN",
       "verificationStatus": "TEST_PASSED",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "CAP-AUTH-006",
       "name": "Session lifecycle and safe return-to",
       "module": "auth",
@@ -717,8 +715,8 @@
           "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -1522,8 +1520,8 @@
       ],
       "nextAction": "PRESERVE",
       "verificationStatus": "TEST_PASSED",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "CAP-WORK-001",
       "name": "Workspace selection and creation",
       "module": "workspace",
@@ -1537,8 +1535,8 @@
           "scenario": "Desktop workspace creation and scope isolation.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -2105,8 +2103,8 @@
       ],
       "nextAction": "PRESERVE",
       "verificationStatus": "TEST_PASSED",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "CAP-WORK-004",
       "name": "Invitation acceptance",
       "module": "workspace",
@@ -2120,8 +2118,8 @@
           "scenario": "Guest invitation, sign-in return, acceptance, replay and failure cases at 390 and 360 px.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -4126,8 +4124,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_PASSED",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "CAP-BOARD-001",
       "name": "Board lifecycle and column management",
       "module": "board",
@@ -4141,8 +4139,8 @@
           "scenario": "Created a blank board, added Backlog column and task. WIP behavior and full board lifecycle were not tested.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -4294,8 +4292,8 @@
       ],
       "nextAction": "MERGE",
       "verificationStatus": "TEST_PASSED",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "CAP-BOARD-002",
       "name": "Kanban board and drag/move",
       "module": "board",
@@ -4309,8 +4307,8 @@
           "scenario": "FirstBoard pointer drag at 1440 and move control at 390. No physical device gesture claim.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-board assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "probe-board"
@@ -5754,8 +5752,8 @@
       ],
       "nextAction": "EXTEND",
       "verificationStatus": "TEST_PASSED",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "CAP-TASK-001",
       "name": "Task create and edit fields",
       "module": "task",
@@ -5769,8 +5767,8 @@
           "scenario": "J01+J07 created a task, edited its title and checked it after returning. Other fields were not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -6048,7 +6046,7 @@
         }
       ],
       "knownLimitations": [
-        "Nested replies exist only as a gallery demo without a backend parent ID (owner decision pending). That demo field is still capped at 1,500."
+        "Nested replies were removed from the prototype on 2026-12-28 because the backend has no parent ID."
       ],
       "nextAction": "EXTEND",
       "verificationStatus": "SOURCE_VERIFIED",
@@ -8235,7 +8233,7 @@
           }
         ],
         "dataBinding": "LOCAL_STATE",
-        "note": "Mock inbox with read/unread/read-all/mute/reconnect; mark-unread local only"
+        "note": "Mock inbox with read/unread/read-all/mute/reconnect; mark-unread removed 2026-12-28 (DEC-026)"
       },
       "apiContracts": [
         "GET /api/v1/notifications",

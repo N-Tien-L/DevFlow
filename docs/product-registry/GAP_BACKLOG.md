@@ -9,9 +9,8 @@
 |---|---|
 | DEFERRED | 6 |
 | NEEDS_REVERIFICATION | 1 |
-| OPEN | 1 |
 | PARTIALLY_RESOLVED | 26 |
-| RESOLVED | 25 |
+| RESOLVED | 26 |
 
 | Priority | Count |
 |---|---|
@@ -81,7 +80,7 @@
 | GAP-055 | P2 | shell | Tách regression legacy khỏi product | DEFERRED | DEFER | SCR-ALT-002 | — |
 | GAP-056 | P3 | identity | Quyết định đưa API M-003 lên web | DEFERRED | DEFER | SCR-ACCT-001 | — |
 | GAP-057 | P3 | notification | Chọn phạm vi mobile và inbox mở rộng | DEFERRED | DEFER | SCR-NOTIF-002, SCR-NOTIF-003 | — |
-| GAP-059 | P1 | auth | Design drift: prototype auth illustration responsive behavior | OPEN | ALIGN | SCR-AUTH-001, SCR-AUTH-002 | DEC-017 |
+| GAP-059 | P1 | auth | Design drift: prototype auth illustration responsive behavior | RESOLVED | ALIGN | SCR-AUTH-001, SCR-AUTH-002 | DEC-017 |
 | GAP-060 | P1 | task | Design/behavior drift: prototype task title and comment length limits | RESOLVED | PRESERVE | SCR-BOARD-007 | DEC-023 |
 
 ## New gaps discovered during registry engineering
@@ -1176,11 +1175,11 @@ Assessment — Historical deferral pending explicit owner confirmation of scope 
 
 ### GAP-059 · P1 · Design drift: prototype auth illustration responsive behavior
 
-- **Module:** auth · **Lifecycle:** OPEN · **Disposition/next action:** ALIGN
+- **Module:** auth · **Lifecycle:** RESOLVED · **Disposition/next action:** ALIGN
 - **Finding scope:** Registry-discovered design drift (see DEC-017)
 - **Related screens:** SCR-AUTH-001, SCR-AUTH-002
 - **Related capabilities:** CAP-AUTH-001
-- **Blocks migration of:** CAP-AUTH-001
+- **Blocks migration of:** —
 - **Related interactions:** INT-AUTH-001, INT-AUTH-004
 - **Original finding:** Production AuthLayout illustrated shows a shallow h-28 BranchIllustration strip on mobile and side panel from md; prototype AuthCard hides the illustration below 55rem. Audit 11 records the responsive adjustment as prototype-only and not pixel-confirmed against AuthLayout.
 - **Root cause / current snapshot:** Prototype auth layout implemented as a centered card with illustration hidden below breakpoint instead of production full-page split with mobile strip.
@@ -1189,7 +1188,7 @@ Assessment — Historical deferral pending explicit owner confirmation of scope 
 - **Dependencies:** DEC-017
 - **Acceptance criteria:** Owner confirms intended responsive auth illustration (mobile strip vs hidden); prototype or production layout aligned accordingly and verified at 360/390/768/1440 VI/EN light/dark.
 
-Assessment — Prototype parity criterion remains open. Production reuse is tracked independently.
+Assessment — Owner chose option A. The prototype matches the production mobile strip. Production layout alignment is part of the auth migration.
 - **Verification requirement:** Owner review + visual runtime verification.
 - **Current evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
 

@@ -1109,7 +1109,7 @@
 - **Design references:** —
 - **Capabilities:** CAP-NOTIF-001, CAP-NOTIF-002, CAP-RT-003
 - **Interactions:** INT-NOTIF-002, INT-NOTIF-003, INT-NOTIF-004, INT-NOTIF-005
-- **Decisions:** DEC-010
+- **Decisions:** DEC-010, DEC-026
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** ALIGN · **Confidence:** medium
 - **Notes:** Prototype invented mark-unread/pin/seen and generated checklist notice that notification API does not support (GAP-048). Production has no inbox page.
 

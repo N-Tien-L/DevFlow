@@ -569,8 +569,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-AUTH-006",
       "verificationEvidence": [
         {
@@ -581,8 +581,8 @@
           "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -775,8 +775,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "PRESERVE",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-AUTH-008",
       "verificationEvidence": [
         {
@@ -787,8 +787,8 @@
           "scenario": "Guest invitation, sign-in return, acceptance, replay and failure cases at 390 and 360 px.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -914,8 +914,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-AUTH-009",
       "verificationEvidence": [
         {
@@ -926,8 +926,8 @@
           "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -1609,8 +1609,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "PRESERVE",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-WORK-001",
       "verificationEvidence": [
         {
@@ -1621,8 +1621,8 @@
           "scenario": "Back and Forward across boards in the same workspace, a different workspace and the sample board.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-history assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "probe-history"
@@ -3487,8 +3487,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-BOARD-001",
       "verificationEvidence": [
         {
@@ -3499,8 +3499,8 @@
           "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -3724,8 +3724,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "EXTEND",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-BOARD-003",
       "verificationEvidence": [
         {
@@ -3736,8 +3736,8 @@
           "scenario": "Created a blank board, added Backlog column and task. WIP behavior and full board lifecycle were not tested.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-onboarding"
@@ -3950,8 +3950,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "EXTEND",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-BOARD-005",
       "verificationEvidence": [
         {
@@ -3962,8 +3962,8 @@
           "scenario": "J01+J07 quick task creation on FirstBoard only.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -4085,8 +4085,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-BOARD-006",
       "verificationEvidence": [
         {
@@ -4097,8 +4097,8 @@
           "scenario": "FirstBoard pointer drag at 1440 and move control at 390. No physical device gesture claim.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-board assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "probe-board"
@@ -5369,8 +5369,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-TASK-002",
       "verificationEvidence": [
         {
@@ -5381,8 +5381,8 @@
           "scenario": "J01+J07 created a task, edited its title and checked it after returning. Other fields were not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"
@@ -7402,8 +7402,8 @@
     {
       "capabilityId": "CAP-NOTIF-001",
       "screenId": "SCR-NOTIF-002",
-      "label": "Mark notification read, unread or read all",
-      "trigger": "Click read/unread action; Read all button",
+      "label": "Mark notification read or read all",
+      "trigger": "Click read action; Read all button",
       "preconditions": [
         "Inbox/bell available"
       ],
@@ -7446,7 +7446,7 @@
               "path": "docs/component-gallery/src/sections/Inbox.tsx"
             }
           ],
-          "note": "Local read/unread + read all"
+          "note": "Local read + read all. Marking unread was removed (DEC-026)."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -7465,7 +7465,6 @@
       "implementedStates": [
         "read one",
         "read all",
-        "unread toggle local",
         "unread count",
         "archived link"
       ],
@@ -8330,8 +8329,8 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
-      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+      "lastVerifiedAt": "2026-12-28T15:07:24.293Z",
+      "sourceRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
       "id": "INT-A11Y-003",
       "verificationEvidence": [
         {
@@ -8342,8 +8341,8 @@
           "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
-          "observedAt": "2026-12-28T14:38:19.353Z",
+          "recordedRevision": "aaebc2ee346759b7edf88d99d8b9264823d465f4",
+          "observedAt": "2026-12-28T15:07:24.293Z",
           "resultPointer": [
             "exit",
             "product-identity-e2e"

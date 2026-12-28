@@ -1240,7 +1240,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/card-archive-and-comments/spec.md; openspec/specs/task-comment-notifications/spec.md
 - **Tests:** frontend/src/components/board/CommentReactionsBar.test.tsx; frontend/src/board/commentMentions.test.ts
-- **Known limitations:** Nested replies exist only as a gallery demo without a backend parent ID (owner decision pending). That demo field is still capped at 1,500.
+- **Known limitations:** Nested replies were removed from the prototype on 2026-12-28 because the backend has no parent ID.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
