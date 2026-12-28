@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, MessageSquare, RefreshCw, Send, Square, X } from "lucide-react";
+import { CheckCircle2, MessageSquare, RefreshCw, Send, Square, SquarePen, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useGallery } from "@/gallery";
+import { DemoOnly } from "../demo-mode";
 import {
   buildGroundedReply,
   parseSafeMarkdown,
@@ -11,12 +13,29 @@ import {
   type ProposedTaskItem,
 } from "./model";
 
+const MAX_MESSAGE = 2000;
+const chatErrors: Record<string, readonly [string, string]> = {
+  CONNECTION_LOST: ["Mất kết nối khi đang trả lời. Kết nối lại rồi thử lại.", "The connection dropped during the answer. Reconnect and try again."],
+  WORKSPACE_ACCESS_DENIED: ["Bạn không có quyền truy cập workspace này.", "You do not have access to this workspace."],
+  AUTHENTICATION_REQUIRED: ["Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.", "Your session expired. Sign in again."],
+  AI_RATE_LIMITED: ["Bạn đã gửi quá nhiều yêu cầu. Đợi một lúc rồi thử lại.", "You sent too many requests. Wait a moment and try again."],
+  AI_CHAT_STREAMS_LIMIT: ["Có quá nhiều câu trả lời đang chạy. Dừng bớt rồi thử lại.", "Too many answers are running. Stop one and try again."],
+  AI_CHAT_BUSY: ["Trợ lý đang bận. Hãy thử lại sau giây lát.", "The assistant is busy. Try again shortly."],
+  AI_CHAT_FAILED: ["Không xử lý được tin nhắn. Hãy thử lại.", "The message could not be processed. Try again."],
+  AI_OUTPUT_INVALID: ["Câu trả lời không dùng được. Thử lại hoặc hỏi theo cách khác.", "The answer was not usable. Try again or rephrase."],
+  AI_QUESTION_TOO_LONG: ["Câu hỏi về dự án tối đa 1.000 ký tự.", "Project questions can be up to 1,000 characters."],
+};
+const notRetryable = new Set(["WORKSPACE_ACCESS_DENIED", "AUTHENTICATION_REQUIRED", "AI_QUESTION_TOO_LONG"]);
+
 export interface AiChatPanelProps {
   workspaceId: string;
   boardId: string;
   open: boolean;
   onClose: () => void;
-  onCreateTask?: (title: string, description: string) => string;
+  columns: { id: string; name: string }[];
+  scopeLabel: string;
+  readOnly?: boolean;
+  onCreateTask?: (title: string, description: string, columnId: string) => string;
 }
 
 function SafeMarkdown({ content }: { content: string }) {
@@ -56,16 +75,57 @@ export function AiChatPanel({
   boardId,
   open,
   onClose,
+  columns,
+  scopeLabel,
+  readOnly = false,
   onCreateTask,
 }: AiChatPanelProps) {
   const { t } = useGallery();
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
-  const [input, setInput] = useState("Chia task kiểm tra lại lỗi CI PR #142");
+  const [input, setInput] = useState("");
+  const [connection, setConnection] = useState<"connected" | "reconnecting" | "error">("connected");
+  const [nextError, setNextError] = useState("");
+  const [columnId, setColumnId] = useState("");
+  const target = columns.some(column => column.id === columnId) ? columnId : columns[0]?.id ?? "";
+  const overLimit = input.length > MAX_MESSAGE;
   const [streamingId, setStreamingId] = useState<string | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const timerRef = useRef<number | null>(null);
   const streamTokenRef = useRef<number>(0);
+  const reconnectRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(reconnectRef.current), []);
 
-  function cancelStream(reason?: string) {
+  function reconnect() {
+    setConnection("reconnecting");
+    reconnectRef.current = window.setTimeout(() => setConnection("connected"), 600);
+  }
+
+  // The server does not replay an answer to a new connection, so it fails and can be asked again.
+  function disconnect() {
+    failAnswer("CONNECTION_LOST");
+    setConnection("error");
+  }
+
+  function stopTimer() {
+    streamTokenRef.current += 1;
+    if (timerRef.current !== null) window.clearInterval(timerRef.current);
+    timerRef.current = null;
+  }
+
+  function failAnswer(code: string) {
+    stopTimer();
+    setMessages(previous => previous.map(message => message.status === "streaming" ? { ...message, status: "error", errorCode: code } : message));
+    setStreamingId(null);
+  }
+
+  function newConversation() {
+    stopTimer();
+    setStreamingId(null);
+    setMessages([]);
+    inputRef.current?.focus();
+  }
+
+  function cancelStream() {
     streamTokenRef.current += 1;
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
@@ -78,7 +138,6 @@ export function AiChatPanel({
             ? {
                 ...m,
                 status: "cancelled",
-                content: reason ? `${m.content}\n\n[${reason}]` : m.content,
               }
             : m,
         ),
@@ -87,9 +146,10 @@ export function AiChatPanel({
     }
   }
 
-  // Workspace switch cancels active stream and drops any late chunks.
+  // Another workspace starts a new conversation; late chunks of the old one are dropped.
   useEffect(() => {
-    cancelStream("Stream cancelled on workspace switch");
+    cancelStream();
+    setMessages([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId]);
 
@@ -97,8 +157,7 @@ export function AiChatPanel({
 
   function sendPrompt(text: string) {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    cancelStream();
+    if (!trimmed || trimmed.length > MAX_MESSAGE || connection !== "connected" || streamingId) return;
 
     const userMsg: ChatMessageItem = {
       id: `u-${Date.now()}`,
@@ -123,12 +182,19 @@ export function AiChatPanel({
       status: "streaming",
       grounding: built.grounding,
       proposals: [],
+      question: trimmed,
       createdAt: new Date().toISOString(),
     };
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setStreamingId(replyId);
     setInput("");
+    if (nextError) {
+      const code = nextError;
+      setNextError("");
+      timerRef.current = window.setTimeout(() => failAnswer(code), 200);
+      return;
+    }
 
     let idx = 0;
     timerRef.current = window.setInterval(() => {
@@ -174,10 +240,10 @@ export function AiChatPanel({
   }
 
   function confirmProposal(msgId: string, prop: ProposedTaskItem) {
-    if (prop.status !== "idle") return;
-    if (onCreateTask) {
-      onCreateTask(prop.title.trim(), prop.description);
-    }
+    const title = prop.title.trim();
+    if (prop.status !== "idle" || !title || !target || readOnly) return;
+    const steps = (prop.checklist ?? []).map(step => `- [ ] ${step}`).join("\n");
+    onCreateTask?.(title, [prop.description, steps].filter(Boolean).join("\n\n"), target);
     updateProposal(msgId, prop.id, { status: "created" });
   }
 
@@ -192,25 +258,31 @@ export function AiChatPanel({
       <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex items-center gap-2">
           <MessageSquare size={16} className="text-primary" />
-          <span className="text-sm font-semibold">{t("AI Chat (GAP-046)", "AI Chat (GAP-046)")}</span>
-          <Badge variant="outline" className="text-[10px] font-mono">
-            {workspaceId}/{boardId}
-          </Badge>
+          <span className="text-sm font-semibold">{t("AI Chat", "AI Chat")}</span>
+          <span role="status" data-chat-connection={connection} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span aria-hidden className={"size-2 rounded-full " + (connection === "connected" ? "bg-(--success)" : connection === "error" ? "bg-destructive" : "bg-(--warning)")}/>
+            {connection === "connected" ? t("Sẵn sàng", "Ready") : connection === "error" ? t("Mất kết nối", "Disconnected") : t("Đang kết nối lại…", "Reconnecting…")}
+          </span>
+          {connection === "error" && <Button size="sm" variant="outline" onClick={reconnect}>{t("Kết nối lại", "Reconnect")}</Button>}
         </div>
+        <Button variant="ghost" size="icon-sm" className="ml-auto" disabled={!messages.length} onClick={newConversation}
+          aria-label={t("Cuộc trò chuyện mới", "New conversation")} title={t("Cuộc trò chuyện mới", "New conversation")}><SquarePen size={15}/></Button>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("Đóng chat", "Close chat")}>
           <X size={15} />
         </Button>
       </div>
 
+      <p className="border-b px-4 py-2 text-xs text-muted-foreground wrap-anywhere">{scopeLabel}</p>
       <div className="flex-1 space-y-3 overflow-y-auto p-3" data-testid="b7-chat-messages">
-        {messages.length === 0 && (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              "Hỏi đáp theo phạm vi workspace/board hiện tại. Đề xuất task chỉ lưu sau khi bạn xác nhận.",
-              "Scoped Q&A for the current workspace/board. Proposed tasks are only saved after confirmation.",
-            )}
-          </p>
-        )}
+        {messages.length === 0 && <div className="space-y-2 text-sm">
+          <p className="text-muted-foreground">{t("Hỏi về tiến độ và công việc của dự án. Công việc AI đề xuất chỉ được tạo khi bạn xác nhận.", "Ask about progress and tasks. Suggested tasks are created only after you confirm.")}</p>
+          {[
+            t("Dự án còn bao nhiêu công việc chưa hoàn thành?", "How many tasks are still open?"),
+            t("Những công việc nào đang quá hạn?", "Which tasks are overdue?"),
+            t("Chia task kiểm tra lại lỗi CI PR #142", "Break down a task to recheck the CI failure on PR #142"),
+          ].map(prompt => <Button key={prompt} size="sm" variant="outline" className="h-auto min-h-9 w-full justify-start py-2 text-left whitespace-normal"
+            disabled={connection !== "connected"} onClick={() => sendPrompt(prompt)}>{prompt}</Button>)}
+        </div>}
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -225,32 +297,34 @@ export function AiChatPanel({
               <p>{msg.content}</p>
             ) : (
               <>
-                <SafeMarkdown content={msg.content || "…"} />
-                {msg.grounding && (
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {msg.grounding.map((g) => (
-                      <Badge key={g} variant="secondary" className="text-[10px] font-mono">
-                        {g}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
+                {(msg.content || msg.status === "streaming") && <SafeMarkdown content={msg.content || "…"} />}
                 {msg.status === "cancelled" && (
                   <div className="flex items-center gap-2 pt-1 text-[11px] text-amber-700 dark:text-amber-400">
-                    <span>{t("Đã hủy stream", "Stream cancelled")}</span>
+                    <span>{t("Đã dừng trả lời", "Answer stopped")}</span>
                     <Button
                       size="sm"
                       variant="ghost"
                       className="h-6 px-2 text-[11px]"
-                      onClick={() => sendPrompt("Chia task kiểm tra lại lỗi CI PR #142")}
+                      disabled={connection !== "connected" || !!streamingId}
+                      onClick={() => sendPrompt(msg.question ?? "")}
                     >
                       <RefreshCw size={11} className="mr-1" />
                       {t("Thử lại", "Retry")}
                     </Button>
                   </div>
                 )}
+                {msg.status === "error" && <div role="alert" data-chat-error={msg.errorCode} className="space-y-1.5 text-xs text-destructive">
+                  <p>{t(...(chatErrors[msg.errorCode ?? ""] ?? chatErrors.AI_CHAT_FAILED))}</p>
+                  {!notRetryable.has(msg.errorCode ?? "") && <Button size="sm" variant="outline" data-chat-retry disabled={connection !== "connected" || !!streamingId}
+                    onClick={() => sendPrompt(msg.question ?? "")}><RefreshCw size={12}/>{t("Thử lại", "Retry")}</Button>}
+                </div>}
                 {msg.proposals && msg.proposals.length > 0 && (
                   <div className="space-y-2 border-t pt-2">
+                    {columns.length ? <label className="grid gap-1 text-xs font-medium">{t("Tạo vào cột", "Create in column")}
+                      <select data-testid="b7-proposal-column" className="min-h-9 rounded-md border bg-background px-2" value={target} onChange={event => setColumnId(event.target.value)}>
+                        {columns.map(column => <option key={column.id} value={column.id}>{column.name}</option>)}
+                      </select>
+                    </label> : <p className="text-xs">{t("Mở một board có ít nhất một cột để tạo công việc.", "Open a board with at least one column to create tasks.")}</p>}
                     {msg.proposals.map((prop, idx) => (
                       <div
                         key={prop.id}
@@ -261,6 +335,8 @@ export function AiChatPanel({
                           value={prop.title}
                           disabled={prop.status !== "idle"}
                           onChange={(e) => updateProposal(msg.id, prop.id, { title: e.target.value })}
+                          maxLength={255}
+                          aria-label={t("Tiêu đề công việc đề xuất", "Suggested task title")}
                           data-testid={`b7-proposal-title-${idx}`}
                           className="h-7 text-xs"
                         />
@@ -279,6 +355,7 @@ export function AiChatPanel({
                               <Button
                                 size="sm"
                                 className="h-7 px-2 text-xs"
+                                disabled={!prop.title.trim() || !target || readOnly}
                                 data-testid={`b7-proposal-confirm-${idx}`}
                                 onClick={() => confirmProposal(msg.id, prop)}
                               >
@@ -308,32 +385,45 @@ export function AiChatPanel({
         ))}
       </div>
 
+      <DemoOnly><div data-chat-demo className="flex flex-wrap gap-2 border-t px-3 pt-2 text-xs">
+        <Button size="sm" variant="ghost" onClick={disconnect}>{t("Mô phỏng mất kết nối", "Simulate disconnect")}</Button>
+        <select aria-label={t("Lỗi mô phỏng cho câu hỏi tới", "Simulated error for the next question")} className="min-h-8 rounded-md border bg-background px-2" value={nextError} onChange={event => setNextError(event.target.value)}>
+          <option value="">{t("Không mô phỏng lỗi", "No simulated error")}</option>
+          {Object.keys(chatErrors).filter(code => code !== "CONNECTION_LOST").map(code => <option key={code}>{code}</option>)}
+        </select>
+      </div></DemoOnly>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           sendPrompt(input);
         }}
-        className="flex items-center gap-2 border-t p-3"
+        className="flex items-end gap-2 border-t p-3"
       >
-        <Input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={t("Hỏi về board hoặc yêu cầu chia task…", "Ask about the board or break down tasks…")}
-          data-testid="b7-chat-input"
-          className="h-9 text-xs"
-        />
+        <div className="min-w-0 flex-1">
+          <Textarea ref={inputRef} rows={2} value={input} data-testid="b7-chat-input" className="max-h-32 min-h-11 text-sm"
+            aria-label={t("Tin nhắn", "Message")} aria-invalid={overLimit}
+            placeholder={connection === "connected" ? t("Hỏi về board hoặc yêu cầu chia việc…", "Ask about the board or break down a task…") : t("Đang chờ kết nối tới trợ lý…", "Waiting to connect to the assistant…")}
+            onChange={event => setInput(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              sendPrompt(input);
+            }}/>
+          <span data-chat-count className={"text-xs tabular-nums " + (overLimit ? "text-destructive" : "text-muted-foreground")}>{input.length}/{MAX_MESSAGE}</span>
+        </div>
         {streamingId ? (
           <Button
             type="button"
             size="sm"
             variant="outline"
             data-testid="b7-chat-cancel"
-            onClick={() => cancelStream("Cancelled by user")}
+            aria-label={t("Dừng trả lời", "Stop answering")}
+            onClick={() => cancelStream()}
           >
             <Square size={13} />
           </Button>
         ) : (
-          <Button type="submit" size="sm" data-testid="b7-chat-send">
+          <Button type="submit" size="sm" data-testid="b7-chat-send" aria-label={t("Gửi", "Send")} disabled={!input.trim() || overLimit || connection !== "connected"}>
             <Send size={13} />
           </Button>
         )}

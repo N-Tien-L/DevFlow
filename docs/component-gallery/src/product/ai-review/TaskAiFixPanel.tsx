@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Copy, RefreshCw, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { addChecklistItem } from "@/product/task-collaboration/model";
 import {
@@ -163,7 +164,7 @@ export function TaskAiFixPanel({
         <div className="flex items-center gap-2">
           <Wrench size={15} className="text-primary" />
           <h3 className="text-sm font-semibold">
-            {t("Đề xuất sửa lỗi CI & Checklist AI (GAP-045)", "Suggested Fix & AI Checklist (GAP-045)")}
+            {t("Đề xuất sửa lỗi CI & Checklist AI", "Suggested Fix & AI Checklist")}
           </h3>
         </div>
         <div className="flex items-center gap-1">
@@ -182,7 +183,7 @@ export function TaskAiFixPanel({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <DemoOnly><select
           value={mode}
           onChange={(e) => setMode(e.target.value as FixMode)}
           aria-label={t("Kịch bản phản hồi", "Response scenario")}
@@ -197,7 +198,7 @@ export function TaskAiFixPanel({
           <option value="terminal">CI_SUMMARY_NOT_FOUND (terminal)</option>
           <option value="denied">WORKSPACE_ACCESS_DENIED</option>
           <option value="expired">CI_SUMMARY_EXPIRED</option>
-        </select>
+        </select></DemoOnly>
         <Button size="sm" variant="outline" data-testid="b7-fix-load" onClick={() => handleLoadFix()}>
           <RefreshCw size={13} className="mr-1" />
           {t("Tải đề xuất", "Load suggestion")}
@@ -263,7 +264,7 @@ export function TaskAiFixPanel({
               <p className="font-medium">
                 {t("Đề xuất checklist (xác nhận lưu từng mục)", "Checklist proposal (confirm per item)")}
               </p>
-              <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <DemoOnly><label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={failSecondItem}
@@ -271,7 +272,7 @@ export function TaskAiFixPanel({
                   data-testid="b7-fix-sim-partial-fail"
                 />
                 {t("Giả lập lỗi mục #2", "Simulate fail on item #2")}
-              </label>
+              </label></DemoOnly>
             </div>
             <ul className="space-y-1">
               {suggestions.map((item, idx) => {

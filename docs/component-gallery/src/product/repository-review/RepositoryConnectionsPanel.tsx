@@ -82,8 +82,8 @@ function SecretPanel({
           <p className="text-xs text-muted-foreground">
             {view.fullName} ·{" "}
             {t(
-              "Secret giả dùng cho xem thử cục bộ. Không lưu vào URL, bộ nhớ trình duyệt hay log. Đóng hoặc rời màn hình sẽ xoá khỏi giao diện.",
-              "Synthetic secret for local preview only. Never stored in URL, browser storage, or logs. Closing or leaving clears it from view.",
+              "Secret chỉ hiển thị lần này. Hãy sao chép trước khi đóng.",
+              "This secret is shown only once. Copy it before closing.",
             )}
           </p>
         </div>
@@ -92,8 +92,8 @@ function SecretPanel({
           {t("Đã lưu, đóng", "Saved, close")}
         </Button>
       </div>
-      <CopyField label={t("Webhook URL (mẫu)", "Webhook URL (sample)")} value={view.webhookUrl} testId="b6-secret-url" />
-      <CopyField label={t("Webhook secret (giả, 1 lần)", "Webhook secret (synthetic, once)")} value={view.secret} testId="b6-secret-value" />
+      <CopyField label={t("Webhook URL", "Webhook URL")} value={view.webhookUrl} testId="b6-secret-url" />
+      <CopyField label={t("Webhook secret (hiển thị một lần)", "Webhook secret (shown once)")} value={view.secret} testId="b6-secret-value" />
       <div className="rounded-lg border bg-background/80 p-3 text-xs leading-5">
         <strong>{t("Hướng dẫn cập nhật GitHub:", "GitHub update steps:")}</strong>
         <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-muted-foreground">
@@ -236,7 +236,7 @@ export function RepositoryConnectionsPanel({
           </div>
           <p className="text-xs text-muted-foreground">
             {t(
-              "Chọn board cùng workspace, kiểm tra định dạng owner/repo, trùng lặp và nhận secret giả một lần.",
+              "Chọn board và nhập kho theo dạng owner/repo. Secret chỉ hiển thị một lần.",
               "Select a board in the same workspace, validate owner/repo format, prevent duplicates, and receive a synthetic secret once.",
             )}
           </p>
@@ -357,6 +357,9 @@ export function RepositoryConnectionsPanel({
                       {conn.previousSecretValidUntil
                         ? ` · ${t("Secret cũ còn hiệu lực 24h", "Previous secret valid 24h")}`
                         : ""}
+                    </p>
+                    <p data-testid={`b6-repo-failures-${conn.id}`} className={conn.recentFailureCount ? "text-xs font-semibold text-destructive" : "text-xs text-muted-foreground"}>
+                      {t("Lỗi xác thực webhook gần đây:", "Recent webhook authentication failures:")} {conn.recentFailureCount}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">

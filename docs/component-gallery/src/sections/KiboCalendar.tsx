@@ -9,6 +9,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { today } from "@/fixtures";
+import { ErrorText } from "@/product/errors";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
 import { useOptionalBoardWork } from "@/product/board-review/session";
@@ -74,7 +75,7 @@ export function CalendarDemo({ alternate = false, boardId }: { alternate?: boole
               </Button>
             ))}
           </div>
-          {scheduleError && <p role="alert" className="text-xs text-destructive">{scheduleError}</p>}
+          {scheduleError && <p role="alert" className="text-xs text-destructive"><ErrorText code={scheduleError}/></p>}
         </div>
       )}
       {product && !alternate && mode === "week" ? (

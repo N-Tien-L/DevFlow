@@ -797,6 +797,7 @@ export type WebhookMutationResult =
   | { ok: false; problem: AsyncProblemDetail };
 
 let webhookSeq = 10;
+export const MAX_WEBHOOK_DESTINATIONS = 10;
 
 export function createWebhook(
   state: WebhookState,
@@ -805,6 +806,10 @@ export function createWebhook(
 ): WebhookMutationResult {
   const denied = assertAdmin(role);
   if (denied) return { ok: false, problem: denied };
+  if (state.destinations.length >= MAX_WEBHOOK_DESTINATIONS) return { ok: false, problem: {
+    status: 409, title: "Destination limit reached",
+    detail: `A workspace can have up to ${MAX_WEBHOOK_DESTINATIONS} webhook destinations.`, retryable: false,
+  } };
   const fieldErrors = validateWebhookDraft(input, true);
   if (Object.keys(fieldErrors).length > 0) {
     return {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Bell, GitBranch, GitFork, MailPlus, Shield, Users, Webhook } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
 import { teamMembers } from "./shared";
@@ -55,7 +56,7 @@ export function WorkspaceSettings({ workspace, apply, href = "#settings" }: {
       <nav aria-label={t("Danh mục cài đặt","Settings categories")} className={cn(panel,"p-2")}>
         <div className="mb-2 flex items-center gap-3 border-b px-2 pb-3 pt-1">
           <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"><GitBranch size={20}/></span>
-          <div><b className="text-base">{workspace?.name ?? "DevFlow"}</b><p className="text-xs text-muted-foreground">{roleLabel(role, t)} · {t("Mô phỏng","Simulation")}</p></div>
+          <div><b className="text-base">{workspace?.name ?? "DevFlow"}</b><p className="text-xs text-muted-foreground">{roleLabel(role, t)}</p></div>
         </div>
         <div className="grid grid-cols-2 gap-1 @min-[50rem]:grid-cols-1">
           {scopes.map(key=>{
@@ -107,7 +108,7 @@ export function WorkspaceSettings({ workspace, apply, href = "#settings" }: {
           ? workspace && apply && <WorkspaceMembers key={key} workspace={workspace} apply={apply}/>
           : <Members key={String(member)} member={member}/>)}
         {scope==="preferences"&&<PreferencesPanel key={key}/>}
-        <p className="text-xs leading-5 text-muted-foreground">{t("Dữ liệu mẫu chỉ lưu trong phiên. Không gửi email, webhook hay yêu cầu đến GitHub.","Sample data stays in this session. No email, webhook or GitHub requests are sent.")}</p>
+        <DemoOnly><p className="text-xs leading-5 text-muted-foreground">{t("Dữ liệu mẫu chỉ lưu trong phiên. Không gửi email, webhook hay yêu cầu đến GitHub.","Sample data stays in this session. No email, webhook or GitHub requests are sent.")}</p></DemoOnly>
       </div>
     </div>
   </section>
@@ -128,7 +129,7 @@ function Members({member}:{member:boolean}){
         {!member&&<Button disabled={!choices.length} onClick={()=>setInvite(!invite)}><MailPlus/>{t("Mời thành viên","Invite member")}</Button>}
       </div>
       {!member&&invite&&<div className={cn(row,"border-b bg-muted")}>
-        <select className={field} aria-label={t("Email mẫu","Sample email")} value={email} onChange={e=>setCandidate(e.target.value)}>{choices.map(c=><option key={c}>{c}</option>)}</select>
+        <select className={field} aria-label={t("Email","Email")} value={email} onChange={e=>setCandidate(e.target.value)}>{choices.map(c=><option key={c}>{c}</option>)}</select>
         <Button onClick={()=>{setSettings(s=>s.role==="member"?s:{...s,invites:[email,...invites].join(",")});setInvite(false)}}>{t("Gửi lời mời","Send invite")}</Button>
       </div>}
       <ul className="divide-y">{teamMembers.map((m,i)=>{

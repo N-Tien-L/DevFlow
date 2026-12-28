@@ -10,6 +10,7 @@ import { Audit, General, WorkspaceSettingsFrame } from "../workspace/ReviewSetti
 import { roleOf } from "../workspace/model";
 import { useIdentity } from "../identity/contract";
 import { WorkspaceSettings } from "@/sections/WorkspaceSettings";
+import { LeaveDetail, useCloseGuard } from "../unsaved";
 import type { DetailProps, WorkflowProps } from "../contract";
 
 export function Workflow({ page, pr, scope, settingsView }: WorkflowProps) {
@@ -38,8 +39,14 @@ export function Workflow({ page, pr, scope, settingsView }: WorkflowProps) {
 
 export function Detail({ open, close, restoreFocus, readOnly }: DetailProps) {
   const { current, t } = useGallery();
+  const { request, guard } = useCloseGuard(close);
+  // Closing changes the route first, so the missing-link notice does not appear for a task removed here.
+  function leave(then: () => void) {
+    window.addEventListener("hashchange", then, { once: true });
+    close();
+  }
   return (
-    <Dialog open={open && !!current} onOpenChange={nextOpen=>{ if (!nextOpen) close(); }}>
+    <Dialog open={open && !!current} onOpenChange={nextOpen=>{ if (!nextOpen) request(); }}>
       <DialogContent
         aria-describedby={undefined}
         className="max-h-[94dvh] max-w-[calc(100%-1rem)] gap-0 overflow-y-auto overscroll-contain bg-background p-3 sm:max-w-[min(960px,calc(100vw-32px))] sm:p-5"
@@ -52,7 +59,9 @@ export function Detail({ open, close, restoreFocus, readOnly }: DetailProps) {
           {current?.id} · {t("Chi tiết công việc", "Task details")}
         </DialogTitle>
         {readOnly && <p role="status">{t("Board lưu trữ · Chỉ đọc", "Archived board · Read only")}</p>}
-        {current && <div inert={readOnly}><TaskDetail key={current.id} /></div>}
+        {current && guard(<LeaveDetail.Provider value={leave}>
+          <div inert={readOnly}><TaskDetail key={current.id} /></div>
+        </LeaveDetail.Provider>)}
       </DialogContent>
     </Dialog>
   );

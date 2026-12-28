@@ -3,6 +3,7 @@ import { AlertCircle, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import {
   generateTaskSummary,
@@ -85,7 +86,7 @@ export function TaskSummaryPanel({
         <div className="flex items-center gap-2">
           <Sparkles size={15} className="text-primary" />
           <h3 className="text-sm font-semibold">
-            {t("Tóm tắt task (cục bộ · tách khỏi phân tích CI)", "Task summary (local · separate from CI analysis)")}
+            {t("Tóm tắt công việc", "Task summary")}
           </h3>
         </div>
         {summary && (
@@ -106,7 +107,7 @@ export function TaskSummaryPanel({
           <RefreshCw size={13} className="mr-1" />
           {summary ? t("Tạo lại", "Retry") : t("Tạo tóm tắt", "Generate summary")}
         </Button>
-        <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <DemoOnly><label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <input
             type="checkbox"
             checked={simGitError}
@@ -114,7 +115,7 @@ export function TaskSummaryPanel({
             data-testid="b7-summary-sim-git-error"
           />
           {t("Giả lập lỗi Git", "Simulate Git error")}
-        </label>
+        </label></DemoOnly>
         <Button
           size="sm"
           variant="ghost"
@@ -147,7 +148,7 @@ export function TaskSummaryPanel({
           )}
           <div className="space-y-1">
             <label htmlFor={`b7-summary-overview-${taskId}`} className="font-medium">
-              {t("Tổng quan (chỉnh sửa cục bộ, không ghi task)", "Overview (local edit, does not mutate task)")}
+              {t("Tổng quan · Chỉnh sửa không làm thay đổi công việc", "Overview · Edits do not change the task")}
             </label>
             <textarea
               id={`b7-summary-overview-${taskId}`}
@@ -185,7 +186,7 @@ export function TaskSummaryPanel({
               <Input
                 value={newAction}
                 onChange={(e) => setNewAction(e.target.value)}
-                placeholder={t("Thêm mục cục bộ…", "Add local item…")}
+                placeholder={t("Thêm mục…", "Add an item…")}
                 data-testid="b7-summary-add-input"
                 className="h-8 text-xs"
               />

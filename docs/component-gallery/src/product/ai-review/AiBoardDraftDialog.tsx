@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Sparkles, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import {
   confirmCreateBoardFromDraft,
@@ -99,7 +100,7 @@ export function AiBoardDraftDialog({
           <div className="flex items-center gap-2">
             <Sparkles size={16} className="text-primary" />
             <h3 className="text-base font-bold">
-              {t("Board nháp AI (GAP-044)", "AI Board Draft (GAP-044)")}
+              {t("Tạo board bằng AI", "Create a board with AI")}
             </h3>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("Đóng", "Close")}>
@@ -123,7 +124,7 @@ export function AiBoardDraftDialog({
             placeholder={t("Mô tả board cần khởi tạo…", "Describe the board to draft…")}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <DemoOnly><select
               value={simMode}
               onChange={(e) => setSimMode(e.target.value as "ok" | "schema" | "timeout")}
               data-testid="b7-draft-sim-mode"
@@ -132,7 +133,7 @@ export function AiBoardDraftDialog({
               <option value="ok">{t("Phản hồi hợp lệ", "Valid response")}</option>
               <option value="schema">{t("Lỗi schema", "Schema error")}</option>
               <option value="timeout">{t("Quá thời gian chờ", "Timeout")}</option>
-            </select>
+            </select></DemoOnly>
             <Button size="sm" data-testid="b7-draft-generate" onClick={handlePropose}>
               {t("Tạo bản nháp", "Generate draft")}
             </Button>
@@ -171,7 +172,7 @@ export function AiBoardDraftDialog({
                 {t("Cột:", "Columns:")} {draft.columns.map((c) => c.name).join(" → ")}
               </p>
               <p className="mt-1 font-medium">
-                {t("Công việc mẫu:", "Draft tasks:")} {draft.tasks.length}
+                {t("Công việc đề xuất:", "Draft tasks:")} {draft.tasks.length}
               </p>
             </div>
             <div className="flex justify-end gap-2">

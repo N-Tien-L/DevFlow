@@ -1,3 +1,4 @@
+import { demoControls } from "@/product/demo-mode";
 import {useState,useRef,useLayoutEffect,type ReactNode} from "react";
 import {ArrowRightLeft, UserCheck, Users} from "lucide-react";
 import {useGallery} from "@/gallery";
@@ -129,10 +130,10 @@ export function FailureOwner(){
         <Button onClick={()=>change({phase:"resolved"},"CI #"+(882+f.attempts)+" đạt, đã giải quyết","CI #"+(882+f.attempts)+" passed, resolved")}>{t("CI đạt","CI passed")}</Button>
         <Button variant="outline" onClick={()=>change({phase:"active"},"CI #"+(882+f.attempts)+" thất bại, tiếp tục sửa","CI #"+(882+f.attempts)+" failed, continue fixing")}>{t("CI thất bại","CI failed")}</Button>
       </>}
-      {product && f.phase==="checking" && <p className="w-full text-muted-foreground">
+      {product && demoControls && f.phase==="checking" && <p className="w-full text-muted-foreground">
         {t("Đổi kết quả kiểm thử trong menu Demo.","Set the retest result in the Demo menu.")} · CI #{882+f.attempts}
       </p>}
-      {!mine && f.owner && !recipient && f.phase!=="resolved" && <p className="text-xs text-muted-foreground">
+      {!mine && f.owner && !recipient && f.phase!=="resolved" && (!product || demoControls) && <p className="text-xs text-muted-foreground">
         {product
           ? t("Chọn "+name(f.owner)+" làm người thao tác CI trong menu Demo để điều phối.","Select "+name(f.owner)+" as the CI actor in the Demo menu to manage this failure.")
           : <>{t("Đổi vai trò sang ","Switch to ")}{name(f.owner)}{t(" để điều phối."," to manage this failure.")}</>}

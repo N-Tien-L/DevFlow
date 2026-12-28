@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import {
   applyHeadChecks,
@@ -46,13 +47,13 @@ function CiIcon({ status }: { status: CiStatus }) {
 function ProvenanceBadge({ provenance }: { provenance: EvidenceProvenance }) {
   const { t } = useGallery();
   return provenance === "simulated_run" ? (
-    <Badge variant="outline" data-testid="b6-provenance-simulated" className="text-[10px]">
+    <DemoOnly><Badge variant="outline" data-testid="b6-provenance-simulated" className="text-[10px]">
       {t("Run mô phỏng", "Simulated run")}
-    </Badge>
+    </Badge></DemoOnly>
   ) : (
-    <Badge variant="secondary" data-testid="b6-provenance-provider" className="text-[10px]">
+    <DemoOnly><Badge variant="secondary" data-testid="b6-provenance-provider" className="text-[10px]">
       {t("Provider mẫu", "Sample provider")}
-    </Badge>
+    </Badge></DemoOnly>
   );
 }
 
@@ -139,7 +140,7 @@ export function TaskGitEvidencePanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{t("Git và CI", "Git and CI")}</h3>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button
+          <DemoOnly><Button
             type="button"
             variant="ghost"
             size="sm"
@@ -151,7 +152,7 @@ export function TaskGitEvidencePanel({
             }}
           >
             {simulateDown ? t("Bật lại provider", "Restore provider") : t("Thử lỗi provider", "Simulate down")}
-          </Button>
+          </Button></DemoOnly>
           {onOpenTriage && (
             <Button type="button" variant="outline" size="sm" onClick={onOpenTriage}>
               {t("Mở triage CI", "Open CI triage")}
@@ -271,7 +272,7 @@ export function TaskGitEvidencePanel({
                       </Button>
                     ))}
                     {olderHead && (
-                      <Button
+                      <DemoOnly><Button
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -280,7 +281,7 @@ export function TaskGitEvidencePanel({
                         onClick={() => simulateLateStaleCheck(pr.prKey, activeHead, olderHead)}
                       >
                         {t("Thử check cũ về muộn", "Simulate late check")}
-                      </Button>
+                      </Button></DemoOnly>
                     )}
                   </div>
                 )}

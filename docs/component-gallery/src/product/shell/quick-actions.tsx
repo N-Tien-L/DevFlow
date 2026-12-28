@@ -16,6 +16,8 @@ import { pages } from "./navigation";
 
 const pageIds = Object.keys(pages) as Page[];
 const shownOverlay = "dialog[open], [role=dialog], [role=menu], [role=listbox]";
+/** The search endpoint rejects shorter queries. */
+const minSearch = 3;
 const editable = 'input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]';
 
 function isEditing(target: EventTarget | null) {
@@ -39,6 +41,7 @@ export function CommandSearch({ navigate, scope, openSearchTask, searchData }: P
   const [result, setResult] = useState<{ workspace: string; query: string; items: ReturnType<typeof searchTasks> }>();
   const allowed = workspaces.find(item => item.id === workspace);
   const activeQuery = query.trim();
+  const tooShort = activeQuery.length > 0 && activeQuery.length < minSearch;
   const visible = result?.workspace === workspace && result.query === activeQuery && !!allowed;
   const availableTasks = visible ? result.items : [];
 
@@ -50,12 +53,12 @@ export function CommandSearch({ navigate, scope, openSearchTask, searchData }: P
   useEffect(() => {
     if (!open || !allowed) return;
     const request = window.setTimeout(() => {
-      const items = searchTasks(workspace === "studio" ? "studio" : "core", tasks, settings, activeQuery, scoped)
+      const items = tooShort ? [] : searchTasks(workspace === "studio" ? "studio" : "core", tasks, settings, activeQuery, scoped)
         .filter(item => allowed.boards.some(board => board.id === boardFor[item.scope]));
       setResult({ workspace, query: activeQuery, items });
     }, 180);
     return () => window.clearTimeout(request);
-  }, [open, allowed, workspace, activeQuery, tasks, settings, scoped]);
+  }, [open, allowed, workspace, activeQuery, tooShort, tasks, settings, scoped]);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
@@ -136,6 +139,7 @@ export function CommandSearch({ navigate, scope, openSearchTask, searchData }: P
           </label>
           <CommandList className="mt-1 max-h-[min(52dvh,22rem)]">
             {(!visible && allowed) ? <p role="status" className="px-3 py-2 text-xs">{t("Đang tìm…", "Searching…")}</p>
+              : tooShort ? <p role="status" data-search-hint className="px-3 py-2 text-xs text-muted-foreground">{t(`Nhập ít nhất ${minSearch} ký tự để tìm công việc.`, `Type at least ${minSearch} characters to search tasks.`)}</p>
               : <CommandEmpty>{t("Không tìm thấy kết quả.", "No matching results.")}</CommandEmpty>}
             {availableTasks.length > 0 && (
               <CommandGroup heading={t("Công việc", "Tasks")}>

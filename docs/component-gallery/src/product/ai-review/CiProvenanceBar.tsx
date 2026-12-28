@@ -2,13 +2,19 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import {
   applyWebhookEvidenceEvent,
   INITIAL_CI_EVIDENCE,
   prIdentityKey,
   type CiEvidenceRecord,
+  type CiRunState,
 } from "./model";
+
+const ciStatusLabels: Record<CiRunState, readonly [string, string]> = {
+  PASSED: ["Đạt", "Passed"], FAILED: ["Thất bại", "Failed"], PENDING: ["Đang chờ", "Pending"], RUNNING: ["Đang chạy", "Running"], MISSING_LOG: ["Thiếu log", "Log missing"],
+};
 
 export function CiProvenanceBar() {
   const { t } = useGallery();
@@ -84,19 +90,19 @@ export function CiProvenanceBar() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <h3 className="text-sm font-semibold">
-            {t("Nguồn bằng chứng CI (GAP-042)", "CI Evidence Provenance (GAP-042)")}
+            {t("Bằng chứng CI", "CI evidence")}
           </h3>
           <p className="text-xs text-muted-foreground">
             {t(
-              "Phân biệt dữ liệu provider mẫu với run mô phỏng. Không cho client tự đánh dấu đạt.",
-              "Separates sample provider evidence from simulated runs. Clients cannot force PASSED.",
+              "Trạng thái lấy từ lần chạy CI của PR và chỉ thay đổi khi CI gửi kết quả mới.",
+              "Status comes from the pull request’s CI run and changes only when CI reports a new result.",
             )}
           </p>
         </div>
-        <Badge variant="outline" data-testid="b7-gap041-deferred">
+        <DemoOnly><Badge variant="outline" data-testid="b7-gap041-deferred">
           <ShieldAlert size={12} className="mr-1" />
-          {t("GAP-041: DEFERRED", "GAP-041: DEFERRED")}
-        </Badge>
+          {t("Phân công lỗi: chờ quyết định", "Failure ownership: awaiting decision")}
+        </Badge></DemoOnly>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -126,14 +132,14 @@ export function CiProvenanceBar() {
           </code>
         </div>
         <div>
-          <span className="text-muted-foreground">{t("Run / Attempt / Nguồn:", "Run / Attempt / Source:")}</span>{" "}
+          <span className="text-muted-foreground">{t("Lần chạy / Lần thử:", "Run / Attempt:")}</span>{" "}
           <code className="font-mono font-medium">
-            #{current.runId} / #{current.attempt} / {current.source}
+            #{current.runId} / #{current.attempt}
           </code>
         </div>
         <div>
           <span className="text-muted-foreground">{t("Trạng thái:", "Status:")}</span>{" "}
-          <Badge variant="secondary" data-testid="b7-ci-status">{current.status}</Badge>
+          <Badge variant="secondary" data-testid="b7-ci-status" data-ci-status={current.status}>{t(...ciStatusLabels[current.status])}</Badge>
           {!current.logAvailable && (
             <span className="ml-2 text-amber-600 dark:text-amber-400">
               {t("Chưa có log", "Log unavailable")}
@@ -141,11 +147,11 @@ export function CiProvenanceBar() {
           )}
         </div>
         <div className="text-muted-foreground" data-testid="b7-ci-attribution">
-          {current.attributionNote}
+          {t(current.attributionNote.replace("Commit author", "Tác giả commit").replace("PR author", "Tác giả PR"), current.attributionNote)}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <DemoOnly><div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" data-testid="b7-sim-late-webhook" onClick={simulateLateWebhook}>
           {t("Thử webhook muộn", "Simulate late webhook")}
         </Button>
@@ -155,7 +161,7 @@ export function CiProvenanceBar() {
         <Button size="sm" variant="outline" data-testid="b7-sim-new-head" onClick={simulateNewHead}>
           {t("Nhận head mới", "Receive new head")}
         </Button>
-      </div>
+      </div></DemoOnly>
 
       {feedback && (
         <p role="status" data-testid="b7-ci-feedback" className="rounded-lg bg-muted p-2 text-xs font-mono">

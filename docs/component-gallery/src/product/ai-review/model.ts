@@ -65,7 +65,7 @@ export const INITIAL_CI_EVIDENCE: CiEvidenceRecord[] = [
     source: "provider_sample",
     logAvailable: true,
     updatedAt: "2026-12-22T09:10:00Z",
-    attributionNote: "Commit author: Xuan Le (attribution only — GAP-041 DEFERRED)",
+    attributionNote: "Commit author: Xuan Le",
   },
   {
     id: "ev-web-142-r882-a2",
@@ -79,7 +79,7 @@ export const INITIAL_CI_EVIDENCE: CiEvidenceRecord[] = [
     source: "provider_sample",
     logAvailable: false,
     updatedAt: "2026-12-22T09:42:00Z",
-    attributionNote: "PR author: Xuan Le (attribution only — GAP-041 DEFERRED)",
+    attributionNote: "PR author: Xuan Le",
   },
   {
     id: "ev-api-142-r910-a1",
@@ -93,7 +93,7 @@ export const INITIAL_CI_EVIDENCE: CiEvidenceRecord[] = [
     source: "provider_sample",
     logAvailable: false,
     updatedAt: "2026-12-22T09:15:00Z",
-    attributionNote: "Commit author: Anh Ly (attribution only — GAP-041 DEFERRED)",
+    attributionNote: "Commit author: Anh Ly",
   },
 ];
 
@@ -173,9 +173,9 @@ export function applyWebhookEvidenceEvent(
 // GAP-043 · Task Summary (mirrors TaskSummaryController / TaskSummarySection)
 // ---------------------------------------------------------------------------
 
-export const TASK_SUMMARY_MAX_OVERVIEW_LENGTH = 1000;
-export const TASK_SUMMARY_MAX_ITEMS_PER_SECTION = 10;
-export const TASK_SUMMARY_MAX_ITEM_LENGTH = 300;
+export const TASK_SUMMARY_MAX_OVERVIEW_LENGTH = 600;
+export const TASK_SUMMARY_MAX_ITEMS_PER_SECTION = 6;
+export const TASK_SUMMARY_MAX_ITEM_LENGTH = 240;
 
 export interface TaskSummaryGitContext {
   branch?: string;
@@ -245,8 +245,8 @@ export function generateTaskSummary(input: {
     data: {
       taskId: input.taskId,
       overview: hasGit
-        ? `Tổng hợp cục bộ cho ${input.taskId} (${input.taskTitle}) từ ${input.commentCount} bình luận và ngữ cảnh PR #142.`
-        : `Tổng hợp cục bộ cho ${input.taskId} (${input.taskTitle}) từ ${input.commentCount} bình luận (không có ngữ cảnh Git/CI).`,
+        ? `Tóm tắt ${input.taskId} (${input.taskTitle}) từ ${input.commentCount} bình luận và ngữ cảnh PR #142.`
+        : `Tóm tắt ${input.taskId} (${input.taskTitle}) từ ${input.commentCount} bình luận (không có ngữ cảnh Git/CI).`,
       decisions: [
         "Giữ Task Detail chỉ đọc, gom toàn bộ chỉnh sửa vào modal Cấu hình.",
         "Không tự ghi thay đổi vào task khi chưa xác nhận.",
@@ -280,11 +280,14 @@ export const BOARD_DRAFT_COLUMN_CATEGORIES = ["TODO", "IN_PROGRESS", "IN_REVIEW"
 export type BoardDraftColumnCategory = (typeof BOARD_DRAFT_COLUMN_CATEGORIES)[number];
 
 export const BOARD_DRAFT_MIN_COLUMNS = 2;
-export const BOARD_DRAFT_MAX_COLUMNS = 8;
+export const BOARD_DRAFT_MAX_COLUMNS = 6;
 export const BOARD_DRAFT_MIN_TASKS = 1;
-export const BOARD_DRAFT_MAX_TASKS = 20;
-export const BOARD_DRAFT_MAX_DESCRIPTION_LENGTH = 1000;
+export const BOARD_DRAFT_MAX_TASKS = 12;
+export const BOARD_DRAFT_MAX_DESCRIPTION_LENGTH = 4_000;
 export const BOARD_DRAFT_MAX_BOARD_NAME_LENGTH = 100;
+export const BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH = 100;
+export const BOARD_DRAFT_MAX_TASK_TITLE_LENGTH = 200;
+export const BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH = 1_000;
 
 export interface BoardDraftColumn {
   name: string;
@@ -322,20 +325,12 @@ export function proposeBoardDraft(input: {
   simulateSchemaError?: boolean;
   simulateTimeout?: boolean;
 }): Result<BoardDraftProposal> {
-  if (input.role === "MEMBER") {
-    return {
-      ok: false,
-      code: "WORKSPACE_ACCESS_DENIED",
-      message: "Chỉ OWNER hoặc ADMIN mới có quyền tạo board từ bản nháp AI.",
-      retryable: false,
-    };
-  }
   const desc = input.description.trim();
-  if (desc.length < 10) {
+  if (!desc) {
     return {
       ok: false,
       code: "VALIDATION_FAILED",
-      message: "Mô tả phải có ít nhất 10 ký tự để tạo bản nháp board.",
+      message: "Nhập mô tả để tạo bản nháp board.",
       retryable: false,
     };
   }
@@ -430,6 +425,14 @@ export function validateBoardDraft(draft: BoardDraftProposal): Result<BoardDraft
         retryable: false,
       };
     }
+    if (t.title.trim().length > BOARD_DRAFT_MAX_TASK_TITLE_LENGTH || t.description.length > BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH) {
+      return {
+        ok: false,
+        code: "VALIDATION_FAILED",
+        message: `Tiêu đề tối đa ${BOARD_DRAFT_MAX_TASK_TITLE_LENGTH} ký tự, mô tả tối đa ${BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH} ký tự.`,
+        retryable: false,
+      };
+    }
     if (t.columnIndex < 0 || t.columnIndex >= draft.columns.length) {
       return {
         ok: false,
@@ -450,14 +453,6 @@ export function confirmCreateBoardFromDraft(input: {
   role: AiRole;
   idempotencyKey: string;
 }): Result<{ board: CreatedDraftBoard; deduplicated: boolean }> {
-  if (input.role === "MEMBER") {
-    return {
-      ok: false,
-      code: "WORKSPACE_ACCESS_DENIED",
-      message: "Bạn không còn quyền tạo board trong workspace này.",
-      retryable: false,
-    };
-  }
   if (input.activeWorkspaceId !== input.draft.workspaceId) {
     return {
       ok: false,
@@ -647,6 +642,9 @@ export interface ChatMessageItem {
   status: "streaming" | "done" | "cancelled" | "error";
   grounding?: string[];
   proposals?: ProposedTaskItem[];
+  /** The question an answer belongs to, so a retry asks the same thing. */
+  question?: string;
+  errorCode?: string;
   createdAt: string;
 }
 
@@ -715,11 +713,11 @@ export function buildGroundedReply(prompt: string, workspaceId: string, boardId:
     lower.includes("chia") || lower.includes("breakdown") || lower.includes("task") || lower.includes("tạo");
   return {
     chunks: [
-      `## Trả lời theo phạm vi \`${workspaceId}/${boardId}\`\n`,
-      `Đã rà soát dữ liệu cục bộ của board **${boardId}**.\n`,
+      "## Kết quả rà soát\n",
+      `Đã đọc dữ liệu của board **${boardId}**.\n`,
       isBreakdown
         ? "- Đề xuất 2 công việc con bên dưới; chỉ lưu khi bạn bấm Xác nhận.\n- Nội dung AI không tự động thực thi hành động."
-        : "- PR #142 đang lỗi ở attempt #1 (provider mẫu).\n- Không phát hiện URL nguy hiểm nào được kích hoạt.",
+        : "- PR #142 đang lỗi ở lần chạy 1.\n- Không phát hiện URL nguy hiểm nào được kích hoạt.",
     ],
     grounding: [`workspace:${workspaceId}`, `board:${boardId}`, "source:local-fixture"],
     proposals: isBreakdown
@@ -734,7 +732,7 @@ export function buildGroundedReply(prompt: string, workspaceId: string, boardId:
           {
             id: `prop-${Date.now()}-2`,
             title: "Bổ sung tài liệu vận hành CI",
-            description: "Phân biệt rõ provider evidence với simulated run.",
+            description: "Ghi rõ cách đọc kết quả CI.",
             checklist: ["Ghi chú nguồn dữ liệu", "Cập nhật hướng dẫn retry"],
             status: "idle",
           },

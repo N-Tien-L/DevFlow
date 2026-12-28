@@ -161,10 +161,10 @@ export function Triage() {
           <h3 className="flex items-center gap-2 text-base font-bold">
             <Sparkles className="size-5 text-primary" />
             {t("Phân tích lỗi CI","CI failure analysis")}
-            <span className="text-xs font-medium text-muted-foreground">· {t("Mô phỏng","Simulation")}</span>
+            {!product && <span className="text-xs font-medium text-muted-foreground">· {t("Mô phỏng","Simulation")}</span>}
           </h3>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">{t("ID mẫu","Sample IDs")}</span>
+            {!product && <span className="text-xs text-muted-foreground">{t("ID mẫu","Sample IDs")}</span>}
             <CopyAction key={command} label={t("Sao chép lệnh MCP","Copy MCP command")} value={command}/>
           </div>
         </header>

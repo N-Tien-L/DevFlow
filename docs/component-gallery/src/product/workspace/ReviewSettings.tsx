@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ClipboardList, Download, Settings, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { guardSettingsHistory } from "./history";
 import type { WorkspaceFixture } from "../identity/contract";
@@ -169,11 +170,11 @@ export function General({ workspace, apply, leave }: { workspace: WorkspaceFixtu
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 font-semibold text-destructive">
-            <Trash2 className="size-4 shrink-0" aria-hidden="true"/>{t("Xóa dữ liệu mẫu", "Delete sample data")}
+            <Trash2 className="size-4 shrink-0" aria-hidden="true"/>{t("Xóa workspace", "Delete workspace")}
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {product
-              ? t("Xóa workspace mẫu và các bảng trong phiên dùng thử này.", "Remove the sample workspace and its boards from this preview session.")
+              ? t("Xóa vĩnh viễn workspace cùng toàn bộ board và công việc bên trong. Không thể hoàn tác.", "Permanently delete this workspace with all its boards and tasks. This cannot be undone.")
               : t("Xóa workspace mẫu và các bảng trong phiên Gallery này.", "Remove the sample workspace and its boards from this Gallery session.")}
           </p>
         </div>
@@ -204,14 +205,21 @@ export function Audit({ workspace }: { workspace?: WorkspaceFixture }) {
   const { t } = useGallery();
   const [filters, setFilters] = useState<AuditFilters>({});
   const [page, setPage] = useState(0);
-  const [scenario, setScenario] = useState<"ready" | "busy" | "limit" | "forbidden">("ready");
+  const [scenario, setScenario] = useState<"ready" | "busy" | "limit" | "forbidden" | "load">("ready");
+  const [wait, setWait] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(pending.current), []);
+  useEffect(() => {
+    if (!wait) return;
+    const timer = window.setTimeout(() => setWait(wait - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
   if (!workspace?.access || !permits(roleOf(workspace), "audit")) return <WorkspaceError code="forbidden"/>;
   const invalidRange = !!filters.from && !!filters.to && filters.from > filters.to;
-  const result = invalidRange ? { total: 0, events: [] } : readAudit(workspace, filters, page);
+  const failed = scenario === "load";
+  const result = invalidRange || failed ? { total: 0, events: [] } : readAudit(workspace, filters, page);
   const actions = [...new Set(workspace.access.audit.filter(event => !filters.source || filters.source === event.source).map(event => event.action))];
   function update(key: keyof AuditFilters, value: string) {
     setFilters(previous => ({ ...previous, [key]: value, ...(key === "source" ? { action: "" } : {}) }));
@@ -219,12 +227,12 @@ export function Audit({ workspace }: { workspace?: WorkspaceFixture }) {
     setError("");
   }
   function download(format: "csv" | "json") {
-    if (pending.current !== undefined || invalidRange) return;
+    if (pending.current !== undefined || invalidRange || wait) return;
     setBusy(true);
     setError("");
     pending.current = window.setTimeout(() => {
       try {
-        const data = exportAudit(workspace, filters, format, scenario);
+        const data = exportAudit(workspace, filters, format, scenario === "load" ? "ready" : scenario);
         const url = URL.createObjectURL(new Blob([data], { type: format === "csv" ? "text/csv;charset=utf-8" : "application/json" }));
         const link = document.createElement("a");
         link.download = "workspace-audit." + format;
@@ -233,6 +241,8 @@ export function Audit({ workspace }: { workspace?: WorkspaceFixture }) {
         window.setTimeout(() => URL.revokeObjectURL(url), 500);
       } catch (reason) {
         setError((reason as Error).message);
+        // Rate limits and a busy exporter answer with Retry-After.
+        if ((reason as Error).message === "busy") setWait(5);
       } finally {
         pending.current = undefined;
         setBusy(false);
@@ -282,23 +292,29 @@ export function Audit({ workspace }: { workspace?: WorkspaceFixture }) {
         </label>
       </fieldset>
       <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border/75 px-4 py-3 @min-[38rem]:px-5">
-        <label className={label + " w-full @min-[30rem]:w-auto"}>{t("Kịch bản xuất", "Export scenario")}
+        <DemoOnly><label className={label + " w-full @min-[30rem]:w-auto"}>{t("Kịch bản xuất", "Export scenario")}
           <select aria-label={t("Kịch bản xuất", "Export scenario")} className={control} value={scenario} onChange={event => setScenario(event.target.value as typeof scenario)}>
             <option value="ready">{t("Bình thường", "Normal")}</option><option value="busy">{t("Bận", "Busy")}</option>
             <option value="limit">{t("Vượt giới hạn", "Limit exceeded")}</option><option value="forbidden">403</option>
+            <option value="load">{t("Lỗi tải danh sách", "List load error")}</option>
           </select>
-        </label>
+        </label></DemoOnly>
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("Định dạng xuất", "Export format")}>
-          <Button className="min-h-10" variant="outline" disabled={busy || invalidRange} onClick={() => download("csv")}>
+          <Button className="min-h-10" variant="outline" disabled={busy || invalidRange || wait > 0} onClick={() => download("csv")}>
             <Download aria-hidden="true"/>CSV
           </Button>
-          <Button className="min-h-10" variant="outline" disabled={busy || invalidRange} onClick={() => download("json")}>
+          <Button className="min-h-10" variant="outline" disabled={busy || invalidRange || wait > 0} onClick={() => download("json")}>
             <Download aria-hidden="true"/>JSON
           </Button>
+          {wait > 0 && <p data-export-wait className="text-sm text-muted-foreground tabular-nums">{t(`Thử lại sau ${wait} giây`, `Try again in ${wait}s`)}</p>}
           {busy && <p className="text-sm text-muted-foreground" role="status">{t("Đang xuất…", "Exporting…")}</p>}
         </div>
       </div>
     </div>
+    {failed && <div role="alert" data-audit-error className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+      {t("Không tải được nhật ký. Bộ lọc vẫn được giữ.", "Could not load the audit log. Your filters are kept.")}
+      <Button size="sm" variant="outline" onClick={() => setScenario("ready")}>{t("Tải lại", "Reload")}</Button>
+    </div>}
     {(invalidRange || error) && <WorkspaceError code={invalidRange ? "invalid-range" : error}/>}
     <div className={panel}>
       <div role="table" aria-label={t("Sự kiện workspace", "Workspace events")}>
@@ -328,7 +344,7 @@ export function Audit({ workspace }: { workspace?: WorkspaceFixture }) {
           </div>)}
         </div>
       </div>
-      {result.total === 0 && !invalidRange &&
+      {result.total === 0 && !invalidRange && !failed &&
         <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t("Không có sự kiện phù hợp.", "No matching events.")}</p>}
       <Pagination page={page} last={Math.ceil(result.total / auditPageSize) - 1} change={setPage}/>
     </div>

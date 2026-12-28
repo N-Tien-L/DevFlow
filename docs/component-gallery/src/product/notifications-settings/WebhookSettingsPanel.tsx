@@ -10,11 +10,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
 import {
   CHAT_WEBHOOK_EVENT_FAMILIES,
   CHAT_WEBHOOK_PLATFORMS,
+  MAX_WEBHOOK_DESTINATIONS,
   createIdempotencyGuard,
   createInitialWebhookState,
   createWebhook,
@@ -270,12 +272,12 @@ export function WebhookSettingsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
           {t(
-            "Workspace " + workspaceId + " · Chỉ hiển thị URL đã che (…/****abcd). Dữ liệu mẫu lưu trong phiên.",
-            "Workspace " + workspaceId + " · Masked URLs only (…/****abcd). Sample data stored in session.",
+            `${state.destinations.length}/${MAX_WEBHOOK_DESTINATIONS} đích · URL webhook luôn được che khi hiển thị.`,
+            `${state.destinations.length}/${MAX_WEBHOOK_DESTINATIONS} destinations · Webhook URLs are always masked.`,
           )}
         </p>
         {!isReadOnly && (
-          <Button size="sm" data-webhook-add onClick={startCreate}>
+          <Button size="sm" data-webhook-add disabled={state.destinations.length >= MAX_WEBHOOK_DESTINATIONS} onClick={startCreate}>
             <Plus className="size-4" />
             {t("Thêm webhook", "Add webhook")}
           </Button>
@@ -290,8 +292,8 @@ export function WebhookSettingsPanel({
         >
           <Shield className="size-4 shrink-0" />
           {t(
-            "HTTP 403 · Cần quyền Quản trị hoặc Chủ workspace để thay đổi webhook.",
-            "HTTP 403 · Owner or Admin role is required to manage webhooks.",
+            "Cần quyền Quản trị hoặc Chủ workspace để thay đổi webhook.",
+            "Owner or Admin role is required to manage webhooks.",
           )}
         </p>
       )}
@@ -365,7 +367,7 @@ export function WebhookSettingsPanel({
           </div>
           <label className="grid gap-1 text-xs font-semibold">
             {editing === "create"
-              ? t("URL webhook giả (chỉ https://)", "Fake webhook URL (https:// only)")
+              ? t("URL webhook (https://)", "Webhook URL (https://)")
               : t("Thay URL (để trống để giữ URL đã lưu)", "Replace URL (leave blank to keep stored URL)")}
             <input
               type="url"
@@ -474,8 +476,10 @@ export function WebhookSettingsPanel({
                 <div className="min-w-0">
                   <h4 className="font-bold wrap-anywhere">{selected.label}</h4>
                   <p className="mt-1 font-mono text-xs text-muted-foreground wrap-anywhere">
-                    {PLATFORM_LABELS[selected.platform]} · {selected.maskedUrl} · Breaker:{" "}
-                    {selected.circuitBreakerState}
+                    {PLATFORM_LABELS[selected.platform]} · {selected.maskedUrl} ·{" "}
+                    {selected.circuitBreakerState === "CLOSED" ? t("Đang gửi bình thường", "Sending normally")
+                      : selected.circuitBreakerState === "OPEN" ? t("Tạm ngừng gửi do lỗi liên tiếp", "Paused after repeated failures")
+                      : t("Đang thử gửi lại", "Trying again")}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -524,8 +528,8 @@ export function WebhookSettingsPanel({
                 >
                   <span className="text-xs font-medium">
                     {t(
-                      `Xoá đích "${selected.label}"? Hành động này chỉ áp dụng trong phiên mẫu.`,
-                      `Delete destination "${selected.label}"? This applies to the session fixture only.`,
+                      `Xoá đích "${selected.label}"? Không thể hoàn tác.`,
+                      `Delete destination "${selected.label}"? This cannot be undone.`,
                     )}
                   </span>
                   <div className="flex gap-2">
@@ -594,7 +598,7 @@ export function WebhookSettingsPanel({
                     </Button>
                     {!isReadOnly && (
                       <>
-                        <Button
+                        <DemoOnly><Button
                           size="sm"
                           variant="outline"
                           disabled={!selected.enabled}
@@ -602,8 +606,8 @@ export function WebhookSettingsPanel({
                           onClick={() => handleTest(selected, true, 503)}
                         >
                           {t("Mô phỏng lỗi 503", "Simulate 503")}
-                        </Button>
-                        <Button
+                        </Button></DemoOnly>
+                        <DemoOnly><Button
                           size="sm"
                           variant="outline"
                           disabled={!selected.enabled}
@@ -611,7 +615,7 @@ export function WebhookSettingsPanel({
                           onClick={() => handleTest(selected, true, 429)}
                         >
                           {t("Mô phỏng 429", "Simulate 429")}
-                        </Button>
+                        </Button></DemoOnly>
                       </>
                     )}
                   </div>
@@ -619,7 +623,7 @@ export function WebhookSettingsPanel({
 
                 <div>
                   <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                    {t("Lịch sử gửi thử", "Delivery history")}
+                    {t("Kết quả gửi thử trong phiên này", "Test results in this session")}
                   </h4>
                   {deliveryLog.length === 0 ? (
                     <p className="text-xs text-muted-foreground">

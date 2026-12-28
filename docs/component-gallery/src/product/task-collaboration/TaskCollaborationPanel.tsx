@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import {
   addChecklistItem,
@@ -33,7 +34,6 @@ import {
   WORKSPACE_STORAGE_QUOTA_BYTES,
   type ActivityEntry,
   type ChecklistItem,
-  type CollabRole,
   type FailStage,
   type TaskAttachment,
   type TaskWatcher,
@@ -48,7 +48,6 @@ export interface TaskCollaborationPanelProps {
   workspaceId?: string;
   taskId: string;
   boardId: string;
-  role?: CollabRole;
   boardArchived?: boolean;
   currentUser?: TaskWatcher;
   revision?: number;
@@ -60,7 +59,6 @@ export function TaskCollaborationPanel({
   workspaceId = "devflow",
   taskId,
   boardId,
-  role = "OWNER",
   boardArchived = false,
   currentUser = { userId: "u-tl", name: "Tien Lam", initials: "TL" },
   revision = 0,
@@ -385,7 +383,7 @@ export function TaskCollaborationPanel({
               </strong>
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5">
+              <DemoOnly><label className="flex items-center gap-1.5">
                 <input
                   type="checkbox"
                   checked={simChecklistError}
@@ -393,7 +391,7 @@ export function TaskCollaborationPanel({
                   className="accent-primary"
                 />
                 {t("Mô phỏng lỗi lưu", "Simulate save error")}
-              </label>
+              </label></DemoOnly>
               <Button
                 type="button"
                 variant="outline"
@@ -567,7 +565,7 @@ export function TaskCollaborationPanel({
                 {formatBytes(usedBytes)} / {formatBytes(WORKSPACE_STORAGE_QUOTA_BYTES)}
               </strong>
             </span>
-            <label className="flex items-center gap-1.5">
+            <DemoOnly><label className="flex items-center gap-1.5">
               <span>{t("Lỗi giả lập:", "Fault injection:")}</span>
               <select
                 data-testid="b6-upload-fail-stage"
@@ -581,7 +579,7 @@ export function TaskCollaborationPanel({
                 <option value="confirm">confirm</option>
                 <option value="expired_url">expired URL</option>
               </select>
-            </label>
+            </label></DemoOnly>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/30 p-3">
@@ -595,7 +593,7 @@ export function TaskCollaborationPanel({
                 onChange={handleFileChange}
               />
             </label>
-            <Button
+            <DemoOnly><Button
               type="button"
               variant="outline"
               size="sm"
@@ -612,8 +610,8 @@ export function TaskCollaborationPanel({
               }
             >
               {t("Tải tệp mẫu (.txt)", "Upload sample (.txt)")}
-            </Button>
-            <Button
+            </Button></DemoOnly>
+            <DemoOnly><Button
               type="button"
               variant="outline"
               size="sm"
@@ -629,7 +627,7 @@ export function TaskCollaborationPanel({
               }
             >
               {t("Thử tệp bị chặn (.html)", "Test blocked (.html)")}
-            </Button>
+            </Button></DemoOnly>
           </div>
 
           {uploadStageLabel && (
@@ -657,7 +655,7 @@ export function TaskCollaborationPanel({
                   }}
                 >
                   <RefreshCw data-icon="inline-start" />
-                  {t("Thử lại (không nhân đôi)", "Retry (idempotent)")}
+                  {t("Thử lại", "Retry")}
                 </Button>
               )}
             </div>
@@ -698,7 +696,7 @@ export function TaskCollaborationPanel({
                     >
                       <Download size={13} />
                     </Button>
-                    {!boardArchived && (role === "OWNER" || role === "ADMIN" || att.uploadedBy === currentUser.name) && (
+                    {!boardArchived && (
                       confirmDeleteId === att.id ? (
                         <>
                           <Button

@@ -10,7 +10,7 @@ export const REPOSITORY_PATTERN =
   /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
 
 export const MAX_BATCH_TASK_IDS = 50;
-export const CI_FAILURE_CLUSTER_MAX_PAGE = 20;
+export const CI_FAILURE_CLUSTER_MAX_PAGE = 10_000;
 
 export function isManagerRole(role: RepoRole): boolean {
   return role === "OWNER" || role === "ADMIN";
@@ -48,6 +48,8 @@ export interface RepositoryConnection {
   secretVersion: number;
   previousSecretValidUntil: string | null;
   lastEventAt: string | null;
+  /** Webhook deliveries with a bad signature in the recent window. */
+  recentFailureCount: number;
   createdAt: string;
 }
 
@@ -115,6 +117,7 @@ export function createInitialRepoState(): {
         secretVersion: 1,
         previousSecretValidUntil: null,
         lastEventAt: "2026-12-22T09:42:00Z",
+        recentFailureCount: 0,
         createdAt: "2026-11-10T08:00:00Z",
       },
       {
@@ -128,6 +131,7 @@ export function createInitialRepoState(): {
         secretVersion: 2,
         previousSecretValidUntil: "2026-12-23T09:00:00Z",
         lastEventAt: "2026-12-22T09:15:00Z",
+        recentFailureCount: 2,
         createdAt: "2026-11-12T08:00:00Z",
       },
       {
@@ -141,6 +145,7 @@ export function createInitialRepoState(): {
         secretVersion: 1,
         previousSecretValidUntil: null,
         lastEventAt: null,
+        recentFailureCount: 0,
         createdAt: "2026-12-18T10:00:00Z",
       },
     ],
@@ -227,6 +232,7 @@ export function registerRepository(
     secretVersion: 1,
     previousSecretValidUntil: null,
     lastEventAt: null,
+    recentFailureCount: 0,
     createdAt: now,
   };
   const handoff: SecretHandoff = {
@@ -844,6 +850,13 @@ export function listFailureClusters(
     },
   };
 }
+
+/** Failed runs a user can send for clustering; the server reads their logs. */
+export const failedRuns = [
+  { failureId: "fail-882", repositoryId: "repo-web", run: 882, attempt: 2, signature: "board-sync.test.ts: expected progress received backlog", log: "AssertionError: Expected 'progress', received 'backlog'" },
+  { failureId: "fail-880", repositoryId: "repo-web", run: 880, attempt: 1, signature: "auth-session.spec.ts: refresh timeout", log: "TimeoutError: refresh request exceeded 5000 ms" },
+  { failureId: "fail-879", repositoryId: "repo-api", run: 879, attempt: 1, signature: "flyway-checksum-mismatch: V41", log: "FlywayValidateException: Validate failed: Migration checksum mismatch" },
+];
 
 export function submitSampleFailure(
   clusters: CiFailureCluster[],

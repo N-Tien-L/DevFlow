@@ -2,27 +2,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Layers, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import {
   createInitialClusters,
   createInitialRepoState,
   listFailureClusters,
   listWorkspaceConnections,
+  failedRuns,
   submitSampleFailure,
   type CiFailureCluster,
   type CiFailureClusterPage,
-  type RepoRole,
 } from "./model";
+
+const methods = {
+  EXACT_SIGNATURE: ["Trùng chữ ký", "Same signature"],
+  EMBEDDING_SIMILARITY: ["Tương đồng ngữ nghĩa", "Similar meaning"],
+  LEXICAL_FALLBACK: ["Tương đồng từ ngữ", "Similar wording"],
+} as const;
 
 export interface CiFailureClustersSectionProps {
   workspaceId?: string;
-  role?: RepoRole;
   initialRepositoryId?: string;
 }
 
 export function CiFailureClustersSection({
   workspaceId = "devflow",
-  role = "OWNER",
   initialRepositoryId,
 }: CiFailureClustersSectionProps) {
   const { t } = useGallery();
@@ -43,10 +48,8 @@ export function CiFailureClustersSection({
   const [page, setPage] = useState(0);
   const [pageData, setPageData] = useState<CiFailureClusterPage | null>(null);
   const [error, setError] = useState("");
-  const [signature, setSignature] = useState("");
-  const [sampleLog, setSampleLog] = useState("");
   const [simulateFallback, setSimulateFallback] = useState(false);
-  const [lastReqId, setLastReqId] = useState<string>("");
+  const [sent, setSent] = useState<string[]>([]);
   const [submitNote, setSubmitNote] = useState<string>("");
 
   useEffect(() => {
@@ -60,6 +63,8 @@ export function CiFailureClustersSection({
     setError("");
     setSubmitNote("");
   }, [workspaceId, initialRepositoryId, repos]);
+
+  const runs = failedRuns.filter(run => run.repositoryId === repositoryId);
 
   // Guard against stale results when switching repository mid-query.
   useEffect(() => {
@@ -84,17 +89,15 @@ export function CiFailureClustersSection({
     setPageData(res.data);
   }, [clusters, repoState.connections, workspaceId, repositoryId, page]);
 
-  function handleSubmit(event: React.FormEvent, reuseLastId = false) {
-    event.preventDefault();
+  function handleSubmit(run: typeof failedRuns[number]) {
     setError("");
     setSubmitNote("");
-    const clientRequestId = reuseLastId && lastReqId ? lastReqId : `req-${Date.now()}`;
     const res = submitSampleFailure(clusters, repoState.connections, seenReqIds.current, {
       workspaceId,
       repositoryId,
-      signature,
-      sampleLog,
-      clientRequestId,
+      signature: run.signature,
+      sampleLog: run.log,
+      clientRequestId: run.failureId,
       simulateFallback,
     });
     if (!res.ok) {
@@ -103,17 +106,13 @@ export function CiFailureClustersSection({
     }
     seenReqIds.current = res.data.seenRequestIds;
     setClusters(res.data.clusters);
-    setLastReqId(clientRequestId);
+    setSent(previous => [...new Set([...previous, run.failureId])]);
+    const { deduplicated, similarity } = res.data.submission;
+    const match = similarity === null ? "" : ` · ${Math.round(similarity * 100)}%`;
     setSubmitNote(
-      res.data.submission.deduplicated
-        ? t(
-            `Đã chặn gửi trùng (${clientRequestId}) · giữ nguyên cụm hiện có.`,
-            `Duplicate prevented (${clientRequestId}) · kept existing cluster.`,
-          )
-        : t(
-            `Đã ghi nhận lỗi (${res.data.submission.method}${res.data.submission.similarity !== null ? ` · ${Math.round(res.data.submission.similarity * 100)}%` : ""}).`,
-            `Recorded failure (${res.data.submission.method}${res.data.submission.similarity !== null ? ` · ${Math.round(res.data.submission.similarity * 100)}%` : ""}).`,
-          ),
+      deduplicated
+        ? t(`CI #${run.run} đã được phân nhóm trước đó.`, `CI #${run.run} was already grouped.`)
+        : t(`Đã phân nhóm CI #${run.run}${match}.`, `Grouped CI #${run.run}${match}.`),
     );
   }
 
@@ -127,8 +126,8 @@ export function CiFailureClustersSection({
           </h3>
           <p className="text-xs text-muted-foreground">
             {t(
-              `Workspace: ${workspaceId} · Vai trò: ${role} · Dữ liệu mô phỏng cục bộ.`,
-              `Workspace: ${workspaceId} · Role: ${role} · Local simulated data.`,
+              `Các lần CI thất bại có cùng nguyên nhân được gom thành một cụm.`,
+              `CI failures with the same cause are grouped into one cluster.`,
             )}
           </p>
         </div>
@@ -189,7 +188,7 @@ export function CiFailureClustersSection({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge variant="secondary">{cluster.count}x</Badge>
                     <Badge variant="outline" className="text-[10px]">
-                      {cluster.method}
+                      {t(methods[cluster.method][0], methods[cluster.method][1])}
                       {cluster.similarity !== null ? ` · ${Math.round(cluster.similarity * 100)}%` : ""}
                     </Badge>
                   </div>
@@ -236,54 +235,28 @@ export function CiFailureClustersSection({
         </div>
       )}
 
-      {repos.length > 0 && (
-        <form onSubmit={(e) => handleSubmit(e, false)} className="grid gap-2 border-t pt-3">
-          <p className="text-xs font-semibold">{t("Gửi lỗi mẫu để gom cụm", "Submit sample failure")}</p>
-          <input
-            data-testid="b6-cluster-sig-input"
-            type="text"
-            placeholder={t("Chữ ký lỗi (ví dụ: timeout: auth-session)", "Failure signature (e.g. timeout: auth-session)")}
-            value={signature}
-            onChange={(e) => setSignature(e.target.value)}
-            className="min-h-9 rounded-lg border bg-background px-3 text-xs"
-          />
-          <input
-            data-testid="b6-cluster-log-input"
-            type="text"
-            placeholder={t("Dòng log mẫu", "Sample log line")}
-            value={sampleLog}
-            onChange={(e) => setSampleLog(e.target.value)}
-            className="min-h-9 rounded-lg border bg-background px-3 text-xs"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={simulateFallback}
-                onChange={(e) => setSimulateFallback(e.target.checked)}
-                className="accent-primary"
-              />
-              {t("Mô phỏng fallback", "Simulate fallback")}
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {lastReqId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="b6-cluster-retry-dup"
-                  onClick={(e) => handleSubmit(e, true)}
-                >
-                  {t("Gửi lại (test trùng)", "Retry (dedupe)")}
+      {runs.length > 0 && (
+        <div className="grid gap-2 border-t pt-3">
+          <h4 className="text-xs font-semibold">{t("Lần chạy lỗi có thể phân nhóm", "Failed runs you can group")}</h4>
+          <ul className="divide-y rounded-lg border">
+            {runs.map(run => {
+              const label = `CI #${run.run} · ${t("lần", "attempt")} ${run.attempt}`;
+              const done = sent.includes(run.failureId);
+              return <li key={run.failureId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <span className="font-medium">{label}</span>
+                <Button type="button" size="sm" variant="outline" data-testid={`b6-cluster-submit-${run.failureId}`}
+                  aria-label={`${done ? t("Kiểm tra trạng thái", "Check status") : t("Gửi phân nhóm", "Send for grouping")} · ${label}`}
+                  onClick={() => handleSubmit(run)}>
+                  <Send data-icon="inline-start"/>{done ? t("Kiểm tra trạng thái", "Check status") : t("Gửi phân nhóm", "Send for grouping")}
                 </Button>
-              )}
-              <Button type="submit" size="sm" data-testid="b6-cluster-submit">
-                <Send data-icon="inline-start" />
-                {t("Gửi lỗi mẫu", "Submit")}
-              </Button>
-            </div>
-          </div>
-        </form>
+              </li>;
+            })}
+          </ul>
+          <DemoOnly><label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" checked={simulateFallback} onChange={event => setSimulateFallback(event.target.checked)} className="accent-primary"/>
+            {t("Mô phỏng fallback", "Simulate fallback")}
+          </label></DemoOnly>
+        </div>
       )}
     </section>
   );

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Check, RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
 import {
@@ -132,7 +133,7 @@ export function PreferencesPanel() {
 
   return (
     <div data-preferences-panel className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+      <DemoOnly><div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span data-prefs-version>
           {t("Phiên bản", "Version")}: v{draft.version} ({t("server", "server")} v{serverPrefs.version})
         </span>
@@ -140,7 +141,7 @@ export function PreferencesPanel() {
           {t("Bảo toàn M-003", "Preserved M-003")}: Push {serverPrefs.pushEnabled ? "ON" : "OFF"} · DND{" "}
           {serverPrefs.dndEnabled ? `${serverPrefs.dndStart}–${serverPrefs.dndEnd}` : "OFF"}
         </span>
-      </div>
+      </div></DemoOnly>
 
       {problem && (
         <div
@@ -278,14 +279,14 @@ export function PreferencesPanel() {
             {t("Huỷ", "Cancel")}
           </Button>
         )}
-        <Button
+        <DemoOnly><Button
           size="sm"
           variant="outline"
           data-prefs-sim-stale
           onClick={simulateStaleConflict}
         >
           {t("Mô phỏng version cũ (409)", "Simulate stale version (409)")}
-        </Button>
+        </Button></DemoOnly>
         <Button variant="ghost" onClick={() => go("notifications")}>
           {t("Xem thông báo", "View notifications")}
         </Button>

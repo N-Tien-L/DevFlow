@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
 import type { Notice, Kind } from "@/notices";
@@ -168,7 +169,7 @@ export function Inbox() {
       idempotency.current.fail(opKey);
       setFailedMarkId(id);
       setSimulateMarkFail(false);
-      setFeedback(t("Lỗi HTTP 503 khi đánh dấu đã đọc. Chưa cập nhật số chưa đọc.", "HTTP 503 marking read. Unread count unchanged."));
+      setFeedback(t("Chưa đánh dấu được. Hãy thử lại.", "Could not mark it as read. Try again."));
       requestAnimationFrame(() => markErrorRef.current?.focus());
       return;
     }
@@ -176,7 +177,7 @@ export function Inbox() {
     setFailedMarkId(null);
     setLocalUnreadIds((prev) => prev.filter((item) => item !== id));
     setNotices((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    setFeedback(t("Đã đánh dấu đã đọc (authoritative).", "Marked read (authoritative)."));
+    setFeedback(t("Đã đánh dấu đã đọc.", "Marked read."));
   }
 
   function toggleLocalUnread(id: number) {
@@ -185,8 +186,8 @@ export function Inbox() {
     );
     setFeedback(
       t(
-        "Chỉ đổi nhãn cục bộ (preview). Không thay đổi số chưa đọc trên server.",
-        "Local preview only. Does not change server authoritative unread count.",
+        "Chỉ đánh dấu trên thiết bị này. Số chưa đọc không đổi.",
+        "Marked on this device only. The unread count stays the same.",
       ),
     );
   }
@@ -433,13 +434,13 @@ export function Inbox() {
             >
               <Mail />
               {isLocalUnread
-                ? t("Bỏ nhãn chưa đọc cục bộ", "Clear local unread")
-                : t("Đánh dấu chưa đọc (cục bộ)", "Mark unread (local)")}
+                ? t("Bỏ đánh dấu chưa đọc", "Clear unread mark")
+                : t("Đánh dấu chưa đọc trên máy này", "Mark unread on this device")}
             </Button>
           )}
           {n.read && (
             <span className="rounded bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-              {t("Chỉ lưu cục bộ · không đổi server", "Local only · server unchanged")}
+              {t("Chỉ trên thiết bị này", "This device only")}
             </span>
           )}
           {task && linkState === "OK" && (
@@ -464,11 +465,11 @@ export function Inbox() {
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>DevFlow · Sprint 14 ·</span>
             <span data-unread-authoritative className="font-semibold text-foreground">
-              {authoritativeUnread} {t("chưa đọc (server)", "unread (server)")}
+              {authoritativeUnread} {t("chưa đọc", "unread")}
             </span>
             {localUnreadCount > 0 && (
               <span data-unread-local className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                +{localUnreadCount} {t("cục bộ", "local")}
+                +{localUnreadCount} {t("trên máy này", "on this device")}
               </span>
             )}
             {dedupeCount > 0 && (
@@ -683,7 +684,7 @@ export function Inbox() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <DemoOnly><div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>{t("Mô phỏng", "Simulation")}</span>
         <Button size="sm" variant="outline" onClick={simulate}>
           {t("Nhận lượt nhắc T-204", "Receive T-204 mention")}
@@ -705,9 +706,11 @@ export function Inbox() {
         <Button size="sm" variant="outline" onClick={() => setSync("error")}>
           {t("Mất kết nối", "Disconnect")}
         </Button>
+      </div></DemoOnly>
+      <p className="flex flex-wrap gap-2 text-xs text-muted-foreground">
         <span role="status">{feedback}</span>
         <span role="status">{sync === "done" && t("Đã đồng bộ", "Synced")}</span>
-      </div>
+      </p>
     </section>
   );
 }

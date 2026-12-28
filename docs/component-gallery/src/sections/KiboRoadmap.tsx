@@ -37,7 +37,7 @@ export function KiboRoadmap({ alternate = false }: { alternate?: boolean }) {
     <div className="flex h-full min-w-0 flex-col gap-2 p-2">
       <div className="flex flex-wrap items-center justify-between gap-1 text-sm text-muted-foreground">
         <p>Sprint 14 · {date(today)} – {date(sprintEnd)}</p>
-        {location.hash !== "#sprint" && !comparing && (
+        {!location.hash.startsWith("#product") && location.hash !== "#sprint" && !comparing && (
           <a className="font-semibold text-primary hover:underline" href="#sprint">{t("So sánh bố cục sprint", "Compare sprint layouts")}</a>
         )}
       </div>
@@ -106,6 +106,8 @@ export function KiboRoadmap({ alternate = false }: { alternate?: boolean }) {
               <div>
                 {features.map((feature, index) => {
                   const task = tasks[index];
+                  // A bar would invent a deadline, so an open-ended task keeps an empty row.
+                  if (!task.due) return <div key={feature.id} data-unscheduled={feature.id} style={{ height: "var(--gantt-row-height)" }}/>;
                   return (
                     <GanttFeatureItem
                       key={feature.id}

@@ -72,7 +72,7 @@ export function BoardPresenceStrip({
           ? t("Mất kết nối · Dữ liệu cũ", "Disconnected · Stale")
           : state.status === "RECONNECTING"
             ? t("Đang kết nối lại", "Reconnecting")
-            : t("Trực tuyến (mẫu)", "Live (mock)")}
+            : t("Trực tuyến", "Live")}
       </Badge>
 
       {showControls && hasAccess && (

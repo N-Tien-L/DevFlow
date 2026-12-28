@@ -33,6 +33,7 @@ import { TaskGitEvidencePanel } from "@/product/repository-review/TaskGitEvidenc
 import { TaskCollaborationPanel } from "@/product/task-collaboration/TaskCollaborationPanel";
 import { TaskSummaryPanel } from "@/product/ai-review/TaskSummaryPanel";
 import { TaskAiFixPanel } from "@/product/ai-review/TaskAiFixPanel";
+import { useUnsaved } from "@/product/unsaved";
 import { NotificationMuteMenu } from "@/product/notifications-settings/NotificationMuteMenu";
 import { teamMembers } from "./shared";
 
@@ -186,6 +187,8 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
   const titleInput = useRef<HTMLInputElement>(null);
   const [newTitle, setNewTitle] = useState<string>();
   const editing = newTitle !== undefined;
+  const titleLength = [...(newTitle ?? "").trim()].length;
+  useUnsaved(editing && newTitle !== title(task));
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [task.id]);
@@ -227,7 +230,6 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
   const taskBoardObj = work?.state.boards.find((b) => b.id === taskBoardId);
   const taskWorkspaceId = taskBoardObj?.workspaceId ?? "devflow";
   const taskBoardArchived = taskBoardObj?.archived ?? false;
-  const taskWorkspaceRole = (work?.state.workspaces.find((w) => w.id === taskWorkspaceId)?.role ?? "OWNER") as "OWNER" | "ADMIN" | "MEMBER";
   const [collabRev, setCollabRev] = useState(0);
   const summary = (
     <header className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
@@ -268,18 +270,19 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
       {product && editing && <form className="grid gap-2" onSubmit={event=>{
         event.preventDefault();
         const value = newTitle?.trim();
-        if (!value) return;
+        if (!value || titleLength > 255) return;
         if (value !== title(task)) update(task.id, {title: value, en: value});
         closeEditor();
       }}>
         <label className="grid gap-1 text-sm font-semibold">
           {t("Tiêu đề công việc", "Task title")}
-          <input ref={titleInput} required maxLength={160} value={newTitle}
+          <input ref={titleInput} required value={newTitle} aria-invalid={titleLength > 255 || undefined}
             onChange={event=>setNewTitle(event.target.value)}
             className="min-h-10 min-w-0 rounded-lg border bg-background px-3 font-normal"/>
         </label>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!newTitle?.trim()}>{t("Lưu tiêu đề", "Save title")}</Button>
+          <span className={"self-center text-xs tabular-nums " + (titleLength > 255 ? "text-destructive" : "text-muted-foreground")}>{titleLength}/255</span>
+          <Button type="submit" disabled={!titleLength || titleLength > 255}>{t("Lưu tiêu đề", "Save title")}</Button>
           <Button type="button" variant="outline" onClick={closeEditor}>{t("Huỷ", "Cancel")}</Button>
         </div>
       </form>}
@@ -534,7 +537,6 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
                     workspaceId={taskWorkspaceId}
                     taskId={task.id}
                     boardId={taskBoardId}
-                    role={taskWorkspaceRole}
                     boardArchived={taskBoardArchived}
                     revision={collabRev}
                   />
