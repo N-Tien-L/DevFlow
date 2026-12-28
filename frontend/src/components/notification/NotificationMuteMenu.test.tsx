@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../../i18n/I18nProvider';
 import { ApiError } from '../../types/board';
 import { NotificationMuteMenu } from './NotificationMuteMenu';
 
@@ -56,6 +57,17 @@ describe('notification mute menu', () => {
     });
     expect(container.textContent).toContain('Đã tắt thông báo cho cả bảng.');
     expect(button('Tắt riêng cho công việc này')).toBeDefined();
+  });
+
+  it('is written in English when the interface is English', async () => {
+    auth.request.mockResolvedValueOnce({ muted: false, effectiveMuted: false });
+    await act(async () => root.render(
+      <I18nProvider initialLocale="en"><NotificationMuteMenu workspaceId="w" scope="BOARD" targetId="t" /></I18nProvider>,
+    ));
+    await act(async () => button('Board notifications').click());
+
+    expect(container.textContent).toContain('Notifications for this board are on.');
+    expect(button('Turn off board notifications')).toBeDefined();
   });
 
   it('persists board mute and unmute and reloads current state when reopened', async () => {

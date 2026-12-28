@@ -17,6 +17,7 @@ export interface NotificationState {
   hasMore: boolean;
   currentPage: number;
   isDropdownOpen: boolean;
+  /** Empty when the failure has no message of its own. */
   error: string | null;
 
   // Actions
@@ -87,7 +88,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       }
     } catch (err) {
       set({
-        error: err instanceof Error ? err.message : 'Không thể tải thông báo.',
+        error: err instanceof Error ? err.message : '',
         isLoading: false,
         isLoadingMore: false,
       });

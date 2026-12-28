@@ -411,6 +411,9 @@ describe('NotificationBell Component', () => {
     });
     await act(async () => { root?.render(<I18nProvider initialLocale="en"><Bell /></I18nProvider>); });
 
+    expect(container!.textContent).toContain('Mark all as read');
+    expect(container!.textContent).toContain('Unread');
+    expect(container!.textContent).not.toMatch(/[ạảấầậắặẹếềệịọốồộớờợụứừựđ]/i);
     const item = container!.querySelector('[role="button"]')!;
     expect(item.getAttribute('aria-label')).toBe('Unread: Task assigned to you');
     expect(item.textContent).toContain('A task has been assigned to you.');

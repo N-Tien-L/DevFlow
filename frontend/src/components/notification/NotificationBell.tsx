@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getTaskDetail } from '../../api/boardApi';
+import { useI18n } from '../../i18n/I18nProvider';
 import { useAuth } from '../../auth/AuthProvider';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { NotificationResponse } from '../../types/notification';
@@ -9,6 +10,7 @@ import { NotificationDropdown } from './NotificationDropdown';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function NotificationBell() {
+  const { t } = useI18n();
   const { request } = useAuth();
   const navigate = useNavigate();
   const opening = useRef<AbortController | null>(null);
@@ -52,8 +54,8 @@ export function NotificationBell() {
         aria-controls={isDropdownOpen ? "notification-dropdown" : undefined}
         aria-label={
           unreadCount > 0
-            ? `Thông báo (${unreadCount} chưa đọc)`
-            : 'Thông báo'
+            ? t('notification.bellUnread', { count: unreadCount })
+            : t('notification.title')
         }
         className="relative grid size-10 place-items-center rounded-lg text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
       >
@@ -84,7 +86,7 @@ export function NotificationBell() {
 
       {/* Screen reader live notification announcement */}
       <span className="sr-only" role="status" aria-live="polite">
-        {unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc.` : ''}
+        {unreadCount > 0 ? t('notification.live', { count: unreadCount }) : ''}
       </span>
 
       {isDropdownOpen && (
