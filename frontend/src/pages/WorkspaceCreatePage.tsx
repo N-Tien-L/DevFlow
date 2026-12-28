@@ -11,6 +11,7 @@ import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
 import { useCountdown } from '../hooks/useCountdown';
 import { ApiError } from '../types/board';
+import { useI18n } from '../i18n/I18nProvider';
 
 interface Failure {
   message: string;
@@ -19,6 +20,7 @@ interface Failure {
 }
 
 export default function WorkspaceCreatePage() {
+  const { t } = useI18n();
   const { request } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -49,20 +51,19 @@ export default function WorkspaceCreatePage() {
       const code = problemCode(reason);
       if (fieldErrors(reason).name) {
         // Server messages are English; the only server-side name rule beyond ours is "visible characters".
-        setServerError(validateWorkspaceName(name) ?? 'Tên workspace cần có ký tự hiển thị (không chỉ gồm thẻ HTML hay khoảng trắng).');
+        setServerError(validateWorkspaceName(name) ?? t('wsCreate.nameInvisible'));
         inputRef.current?.focus();
       } else if (code === 'WORKSPACE_LIMIT_REACHED') {
         setFailure({
-          message: `Bạn đã đạt giới hạn số workspace có thể tạo. Hãy dùng một workspace hiện có hoặc ${
-            isFeatureAvailable('workspaceDeletion') ? 'xóa bớt workspace không dùng' : 'chuyển quyền chủ sở hữu một workspace cho người khác'}.`,
+          message: t('wsCreate.limit', { action: isFeatureAvailable('workspaceDeletion') ? t('wsCreate.limitDelete') : t('wsCreate.limitTransfer') }),
         });
       } else if (code === AuthErrorCode.RateLimitExceeded) {
         wait.start(retryAfterSeconds(reason) ?? 60);
         setFailure({ message: authErrorMessage(reason) });
       } else if (reason instanceof ApiError && reason.uncertain) {
-        setFailure({ message: 'Chưa rõ workspace đã được tạo hay chưa do mất kết nối với máy chủ.', uncertain: true });
+        setFailure({ message: t('wsCreate.unknownResult'), uncertain: true });
       } else {
-        setFailure({ message: authErrorMessage(reason, 'Không tạo được workspace. Vui lòng thử lại.') });
+        setFailure({ message: authErrorMessage(reason, t('wsCreate.failed')) });
       }
     } finally {
       setBusy(false);
@@ -72,14 +73,14 @@ export default function WorkspaceCreatePage() {
   return (
     <SettingsPage
       compact
-      title="Tạo workspace mới"
-      description="Workspace là không gian chung để nhóm quản lý board Kanban, thành viên và tích hợp Git/CI. Bạn sẽ là chủ sở hữu."
-      action={<Link className={linkClass} to="/workspaces">← Quay lại danh sách workspace</Link>}
+      title={t('topbar.createWorkspaceMenu')}
+      description={t('wsCreate.intro')}
+      action={<Link className={linkClass} to="/workspaces">{t('wsCreate.back')}</Link>}
     >
       <form className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-6" onSubmit={handleSubmit} noValidate>
         <TextField
-          label="Tên workspace"
-          placeholder="VD: DevFlow Core Engineering"
+          label={t('workspaceSettings.nameLabel')}
+          placeholder={t('wsCreate.nameExample')}
           autoComplete="organization"
           maxLength={WORKSPACE_NAME_MAX_LENGTH}
           value={name}
@@ -87,7 +88,7 @@ export default function WorkspaceCreatePage() {
           error={fieldError}
           hint={(
             <div className="flex items-center justify-between gap-2">
-              <span>Dùng tên dự án hoặc tên đội ngũ của bạn.</span>
+              <span>{t('wsCreate.nameHint')}</span>
               <span className="tabular-nums font-medium">{name.trim().length}/{WORKSPACE_NAME_MAX_LENGTH}</span>
             </div>
           )}
@@ -102,13 +103,13 @@ export default function WorkspaceCreatePage() {
         {failure && (
           <FormAlert tone="error">
             {failure.message}
-            {failure.uncertain && <> Hãy <Link className={linkClass} to="/workspaces">kiểm tra danh sách workspace</Link> trước khi thử lại.</>}
+            {failure.uncertain && <>{' '}{t('wsCreate.checkStart')}{' '}<Link className={linkClass} to="/workspaces">{t('invite.checkList')}</Link>{' '}{t('wsCreate.checkEnd')}</>}
           </FormAlert>
         )}
 
         <div className="sm:w-fit">
-          <SubmitButton busy={busy} busyLabel="Đang tạo workspace…" disabled={wait.active}>
-            {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Tạo workspace'}
+          <SubmitButton busy={busy} busyLabel={t('wsCreate.creating')} disabled={wait.active}>
+            {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('wsCreate.submit')}
           </SubmitButton>
         </div>
       </form>

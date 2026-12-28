@@ -116,7 +116,7 @@ it('removes stale confirmation when session disappears', () => {
 it('does not restore a stale dialog when a removed session reappears', () => {
   show();
   click('Thu hồi');
-  expect(host.textContent).toContain('không thể gia hạn');
+  expect(host.textContent).toContain('sẽ bị đăng xuất. Việc này có thể diễn ra ngay hoặc chậm nhất sau khoảng một giờ');
   show({ sessions: [] });
   show();
   expect(host.querySelector('[role="dialog"]')).toBeNull();

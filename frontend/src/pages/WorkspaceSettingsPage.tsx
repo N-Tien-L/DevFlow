@@ -37,9 +37,9 @@ function visibleLength(value: string): number {
 }
 
 export default function WorkspaceSettingsPage() {
+  const { t } = useI18n();
   const { workspaceId = '' } = useParams<{ workspaceId: string }>();
   const { request, user, sessionGeneration } = useAuth();
-  const { t } = useI18n();
   const navigate = useNavigate();
   const scope = `${user?.id ?? ''}:${workspaceId}:${sessionGeneration}`;
 
@@ -590,12 +590,12 @@ export function workspaceSettingsErrorMessage(
   t?: (key: Parameters<ReturnType<typeof useI18n>['t']>[0], params?: Record<string, string | number>) => string,
 ): string {
   if (hasProblemCode(reason, 'WORKSPACE_PERMISSION_DENIED') || (reason instanceof ApiError && reason.status === 403)) {
-    return t ? t('workspaceSettings.errorForbidden') : 'Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý cài đặt này.';
+    return t ? t('workspaceSettings.errorForbidden') : t('workspaceSettings.errorForbidden');
   }
   if (reason instanceof ApiError && reason.status === 429) {
     const wait = retryAfterSeconds(reason);
     return wait
-      ? (t ? t('workspaceSettings.errorRateLimited', { seconds: wait }) : `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${wait} giây.`)
+      ? (t ? t('workspaceSettings.errorRateLimited', { seconds: wait }) : t('wsSettings.tooFast', { wait }))
       : fallback;
   }
   if (reason instanceof ApiError) {

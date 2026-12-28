@@ -63,100 +63,103 @@ import {
   type TaskTemplate,
   type WorkspaceMember,
 } from '../types/board';
+import { translate } from '../i18n/translate';
+import { useI18n, type I18nContextValue, type Locale, type MessageKey } from '../i18n/I18nProvider';
 
 type AutomationTab = 'rules' | 'templates' | 'recurring';
 
-const TRIGGER_LABELS: Record<AutomationTriggerType, string> = {
-  TASK_CREATED: 'Khi tạo công việc mới',
-  TASK_MOVED_TO_COLUMN: 'Khi chuyển vào cột cụ thể',
-  TASK_MOVED_TO_CATEGORY: 'Khi chuyển vào nhóm trạng thái',
-  TASK_PRIORITY_CHANGED: 'Khi đổi độ ưu tiên',
-  TASK_ASSIGNED: 'Khi giao người phụ trách',
-  CHECKLIST_COMPLETED: 'Khi hoàn thành toàn bộ checklist',
+const TRIGGER_LABELS: Record<AutomationTriggerType, MessageKey> = {
+  TASK_CREATED: 'automation.triggerCreated',
+  TASK_MOVED_TO_COLUMN: 'automation.triggerColumn',
+  TASK_MOVED_TO_CATEGORY: 'automation.triggerCategory',
+  TASK_PRIORITY_CHANGED: 'automation.triggerPriority',
+  TASK_ASSIGNED: 'automation.triggerAssigned',
+  CHECKLIST_COMPLETED: 'automation.triggerChecklist',
 };
 
-const ACTION_LABELS: Record<AutomationActionType, string> = {
-  MOVE_TO_COLUMN: 'Chuyển sang cột',
-  SET_PRIORITY: 'Đặt độ ưu tiên',
-  ASSIGN_USER: 'Giao người phụ trách',
-  ADD_LABEL: 'Gắn nhãn',
-  ADD_COMMENT: 'Thêm bình luận tự động',
+const ACTION_LABELS: Record<AutomationActionType, MessageKey> = {
+  MOVE_TO_COLUMN: 'automation.actionMove',
+  SET_PRIORITY: 'automation.actionPriority',
+  ASSIGN_USER: 'automation.actionAssign',
+  ADD_LABEL: 'automation.actionLabel',
+  ADD_COMMENT: 'automation.actionComment',
 };
 
 const EXECUTION_STATUS_META: Record<
   AutomationExecutionStatus,
-  { label: string; tone: 'success' | 'warning' | 'danger' }
+  { label: MessageKey; tone: 'success' | 'warning' | 'danger' }
 > = {
-  SUCCEEDED: { label: 'Thành công', tone: 'success' },
-  SKIPPED_DEPTH_LIMIT: { label: 'Chặn giới hạn đệ quy', tone: 'warning' },
-  FAILED: { label: 'Thất bại', tone: 'danger' },
+  SUCCEEDED: { label: 'automation.succeeded', tone: 'success' },
+  SKIPPED_DEPTH_LIMIT: { label: 'automation.depthBlocked', tone: 'warning' },
+  FAILED: { label: 'automation.failed', tone: 'danger' },
 };
 
 function executionMeta(status: AutomationExecutionStatus) {
   return Object.hasOwn(EXECUTION_STATUS_META, status)
     ? EXECUTION_STATUS_META[status]
-    : { label: 'Chưa rõ trạng thái', tone: 'warning' as const };
+    : { label: 'automation.unknownStatus' as const, tone: 'warning' as const };
 }
 
-const EXECUTION_REASON_LABELS: Record<string, string> = {
-  MAX_DEPTH_EXCEEDED: 'Đạt giới hạn độ sâu đệ quy',
-  CYCLE_DETECTED: 'Phát hiện vòng lặp quy tắc',
-  COLUMN_NOT_CONFIGURED: 'Chưa cấu hình cột đích cho hành động',
-  COLUMN_NOT_FOUND: 'Cột đích không còn tồn tại',
-  TASK_LIMIT_REACHED: 'Cột đích đã đầy công việc',
-  PRIORITY_NOT_CONFIGURED: 'Chưa cấu hình độ ưu tiên cho hành động',
-  LABEL_NOT_FOUND: 'Nhãn không còn tồn tại',
-  TASK_LABEL_LIMIT_REACHED: 'Công việc đã đạt tối đa 10 nhãn',
-  ASSIGNEE_NOT_MEMBER: 'Người phụ trách không còn trong workspace',
-  COMMENT_INVALID: 'Nội dung bình luận không hợp lệ',
-  ALREADY_IN_COLUMN: 'Công việc đã nằm trong cột đích',
-  ALREADY_AT_PRIORITY: 'Công việc đã ở mức ưu tiên này',
-  ALREADY_ASSIGNED: 'Công việc đã giao cho người này',
-  LABEL_ALREADY_ATTACHED: 'Nhãn đã được gắn trước đó',
-  PERMISSION_CHECK_UNAVAILABLE: 'Tạm thời không kiểm tra được quyền thành viên',
-  SERVICE_UNAVAILABLE: 'Dịch vụ tạm thời không khả dụng',
-  ACTION_EXECUTION_ERROR: 'Không thể thực thi hành động tự động do lỗi hệ thống',
-  BOARD_ARCHIVED: 'Board đang ở trạng thái lưu trữ',
-  TASK_ARCHIVED: 'Công việc đã được lưu trữ',
+const EXECUTION_REASON_LABELS: Record<string, MessageKey> = {
+  MAX_DEPTH_EXCEEDED: 'automation.reasonDepth',
+  CYCLE_DETECTED: 'automation.reasonCycle',
+  COLUMN_NOT_CONFIGURED: 'automation.reasonNoColumn',
+  COLUMN_NOT_FOUND: 'automation.reasonColumnGone',
+  TASK_LIMIT_REACHED: 'automation.reasonColumnFull',
+  PRIORITY_NOT_CONFIGURED: 'automation.reasonNoPriority',
+  LABEL_NOT_FOUND: 'automation.reasonLabelGone',
+  TASK_LABEL_LIMIT_REACHED: 'automation.reasonLabelLimit',
+  ASSIGNEE_NOT_MEMBER: 'automation.reasonNotMember',
+  COMMENT_INVALID: 'automation.reasonBadComment',
+  ALREADY_IN_COLUMN: 'automation.reasonInColumn',
+  ALREADY_AT_PRIORITY: 'automation.reasonAtPriority',
+  ALREADY_ASSIGNED: 'automation.reasonAssigned',
+  LABEL_ALREADY_ATTACHED: 'automation.reasonLabelled',
+  PERMISSION_CHECK_UNAVAILABLE: 'automation.reasonPermission',
+  SERVICE_UNAVAILABLE: 'automation.reasonUnavailable',
+  ACTION_EXECUTION_ERROR: 'automation.reasonError',
+  BOARD_ARCHIVED: 'automation.reasonBoardArchived',
+  TASK_ARCHIVED: 'automation.reasonTaskArchived',
 };
 
 function formatExecutionReason(
   reason: string | null,
   status: AutomationExecutionStatus,
+  t: I18nContextValue['t'],
 ): string {
   if (!reason) return '—';
   const mapped = EXECUTION_REASON_LABELS[reason];
-  if (mapped) return mapped;
-  if (status === 'SKIPPED_DEPTH_LIMIT') return 'Bị chặn bởi giới hạn đệ quy';
-  if (status === 'FAILED') return 'Không thể thực thi hành động tự động';
-  return 'Đã xử lý tự động';
+  if (mapped) return t(mapped);
+  if (status === 'SKIPPED_DEPTH_LIMIT') return t('automation.blockedDepth');
+  if (status === 'FAILED') return t('automation.actionFailed');
+  return t('automation.handled');
 }
 
-const CADENCE_LABELS: Record<RecurringCadence, string> = {
-  DAILY: 'Hàng ngày',
-  WEEKLY: 'Hàng tuần',
-  MONTHLY: 'Hàng tháng',
+const CADENCE_LABELS: Record<RecurringCadence, MessageKey> = {
+  DAILY: 'automation.daily',
+  WEEKLY: 'automation.weekly',
+  MONTHLY: 'automation.monthly',
 };
 
-const DAY_OF_WEEK_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
-  { value: 1, label: 'Thứ 2' },
-  { value: 2, label: 'Thứ 3' },
-  { value: 3, label: 'Thứ 4' },
-  { value: 4, label: 'Thứ 5' },
-  { value: 5, label: 'Thứ 6' },
-  { value: 6, label: 'Thứ 7' },
-  { value: 7, label: 'Chủ nhật' },
+const DAY_OF_WEEK_OPTIONS: ReadonlyArray<{ value: number; label: MessageKey }> = [
+  { value: 1, label: 'automation.mon' },
+  { value: 2, label: 'automation.tue' },
+  { value: 3, label: 'automation.wed' },
+  { value: 4, label: 'automation.thu' },
+  { value: 5, label: 'automation.fri' },
+  { value: 6, label: 'automation.sat' },
+  { value: 7, label: 'automation.sun' },
 ];
 
 const STATUS_CATEGORIES: ColumnStatusCategory[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 
-function formatDateTime(iso: string | null): string {
-  if (!iso) return 'Chưa chạy';
+function formatDateTime(iso: string | null, t: I18nContextValue['t'], locale: Locale): string {
+  if (!iso) return t('automation.neverRun');
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
-  return date.toLocaleString('vi-VN', {
+  return date.toLocaleString(locale, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -174,6 +177,7 @@ function toDatetimeLocalValue(iso: string | null): string {
 }
 
 export default function BoardAutomationPage() {
+  const { t } = useI18n();
   const { boardId } = useParams();
 
   if (!boardId) {
@@ -181,14 +185,14 @@ export default function BoardAutomationPage() {
       <main className="mx-auto max-w-5xl px-4 py-10">
         <EmptyStatePanel
           icon={<AlertCircleIcon className="size-6" />}
-          title="Chưa chọn board"
-          description="Hãy mở một board trước khi quản lý quy tắc tự động hóa và mẫu công việc."
+          title={t('automation.noBoard')}
+          description={t('automation.noBoardHint')}
           actions={(
             <Link
               to="/boards"
               className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
             >
-              <span>Quay về danh sách Board</span>
+              <span>{t('automation.toBoards')}</span>
             </Link>
           )}
         />
@@ -200,6 +204,7 @@ export default function BoardAutomationPage() {
 }
 
 function BoardAutomationPageContent({ boardId }: { boardId: string }) {
+  const { t, locale } = useI18n();
   const { user, ready: authReady, request, sessionGeneration } = useAuth();
 
   const [activeTab, setActiveTab] = useState<AutomationTab>('rules');
@@ -308,9 +313,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     return latest;
   }, [executions]);
   const automationTabs = [
-    { id: 'rules', label: 'Quy tắc tự động', count: rules.length, icon: SparklesIcon },
-    { id: 'templates', label: 'Mẫu công việc', count: templates.length, icon: CheckSquareIcon },
-    { id: 'recurring', label: 'Công việc định kỳ', count: recurringTasks.length, icon: ClockIcon },
+    { id: 'rules', label: t('automation.tabRules'), count: rules.length, icon: SparklesIcon },
+    { id: 'templates', label: t('automation.tabTemplates'), count: templates.length, icon: CheckSquareIcon },
+    { id: 'recurring', label: t('automation.tabRecurring'), count: recurringTasks.length, icon: ClockIcon },
   ] as const;
 
   const isAdmin = userRole === 'ADMIN' || userRole === 'OWNER';
@@ -384,7 +389,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       setLoading(false);
     } catch (reason: unknown) {
       if (!mountedRef.current || controller.signal.aborted || generation !== generationRef.current) return;
-      setError(boardCrudErrorMessage(reason, 'Không tải được dữ liệu tự động hóa của board.'));
+      setError(boardCrudErrorMessage(reason, translate('automation.loadFailed')));
       setLoading(false);
     }
   }, [boardId, request, user?.id]);
@@ -406,7 +411,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       await task();
     } catch (reason: unknown) {
       if (mountedRef.current) {
-        onError(boardCrudErrorMessage(reason, 'Thao tác không thành công. Vui lòng thử lại.'));
+        onError(boardCrudErrorMessage(reason, t('automation.saveFailed')));
       }
     } finally {
       busyRef.current = false;
@@ -489,14 +494,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     setRuleFormError(null);
     const trimmedName = ruleName.trim();
     if (!trimmedName) {
-      setRuleFormError('Vui lòng nhập tên quy tắc tự động.');
+      setRuleFormError(t('automation.needRuleName'));
       return;
     }
 
     const triggerConfig: Partial<AutomationTriggerConfig> = {};
     if (triggerType === 'TASK_MOVED_TO_COLUMN') {
       if (!triggerColumnId) {
-        setRuleFormError('Vui lòng chọn cột kích hoạt.');
+        setRuleFormError(t('automation.needTriggerColumn'));
         return;
       }
       triggerConfig.columnId = triggerColumnId;
@@ -511,7 +516,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     const actionConfig: Partial<AutomationActionConfig> = {};
     if (actionType === 'MOVE_TO_COLUMN') {
       if (!actionColumnId) {
-        setRuleFormError('Vui lòng chọn cột đích.');
+        setRuleFormError(t('automation.needTargetColumn'));
         return;
       }
       actionConfig.columnId = actionColumnId;
@@ -519,19 +524,19 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       actionConfig.priority = actionPriority;
     } else if (actionType === 'ASSIGN_USER') {
       if (!actionAssigneeId) {
-        setRuleFormError('Vui lòng chọn thành viên phụ trách.');
+        setRuleFormError(t('automation.needAssignee'));
         return;
       }
       actionConfig.assigneeId = actionAssigneeId;
     } else if (actionType === 'ADD_LABEL') {
       if (!actionLabelId) {
-        setRuleFormError('Vui lòng chọn nhãn cần gắn.');
+        setRuleFormError(t('automation.needLabel'));
         return;
       }
       actionConfig.labelId = actionLabelId;
     } else if (actionType === 'ADD_COMMENT') {
       if (!actionComment.trim()) {
-        setRuleFormError('Vui lòng nhập nội dung bình luận tự động.');
+        setRuleFormError(t('automation.needComment'));
         return;
       }
       actionConfig.content = actionComment.trim();
@@ -620,7 +625,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     setTplFormError(null);
     const trimmedName = tplName.trim();
     if (!trimmedName) {
-      setTplFormError('Vui lòng nhập tên mẫu công việc.');
+      setTplFormError(t('automation.needTemplateName'));
       return;
     }
     const checklistItems = tplChecklistText
@@ -628,7 +633,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
     if (checklistItems.length > 20) {
-      setTplFormError('Mỗi mẫu công việc chỉ được chứa tối đa 20 mục checklist.');
+      setTplFormError(t('automation.checklistLimit'));
       return;
     }
 
@@ -724,17 +729,17 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     setRecFormError(null);
     const trimmedTitle = recTitle.trim();
     if (!trimmedTitle) {
-      setRecFormError('Vui lòng nhập tiêu đề công việc định kỳ.');
+      setRecFormError(t('automation.needTaskTitle'));
       return;
     }
     if (!recColumnId) {
-      setRecFormError('Vui lòng chọn cột đích.');
+      setRecFormError(t('automation.needTargetColumn'));
       return;
     }
     const maxInterval = recCadence === 'DAILY' ? 30 : 12;
     const parsedInterval = /^\d+$/.test(recInterval.trim()) ? Number.parseInt(recInterval.trim(), 10) : Number.NaN;
     if (!Number.isFinite(parsedInterval) || parsedInterval < 1 || parsedInterval > maxInterval) {
-      setRecFormError(`Chu kỳ lặp phải là số nguyên từ 1 đến ${maxInterval}.`);
+      setRecFormError(t('automation.intervalRange', { maxInterval }));
       return;
     }
 
@@ -742,7 +747,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     if (recCadence === 'WEEKLY') {
       parsedDayOfWeek = /^\d+$/.test(recDayOfWeek.trim()) ? Number.parseInt(recDayOfWeek.trim(), 10) : Number.NaN;
       if (!Number.isFinite(parsedDayOfWeek) || parsedDayOfWeek < 1 || parsedDayOfWeek > 7) {
-        setRecFormError('Ngày trong tuần phải từ Thứ 2 đến Chủ nhật.');
+        setRecFormError(t('automation.weekdayRange'));
         return;
       }
     }
@@ -751,7 +756,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     if (recCadence === 'MONTHLY') {
       parsedDayOfMonth = /^\d+$/.test(recDayOfMonth.trim()) ? Number.parseInt(recDayOfMonth.trim(), 10) : Number.NaN;
       if (!Number.isFinite(parsedDayOfMonth) || parsedDayOfMonth < 1 || parsedDayOfMonth > 28) {
-        setRecFormError('Ngày trong tháng phải là số nguyên từ 1 đến 28.');
+        setRecFormError(t('automation.monthDayRange'));
         return;
       }
     }
@@ -760,7 +765,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     if (recNextRunLocal.trim()) {
       const parsed = new Date(recNextRunLocal);
       if (!Number.isFinite(parsed.getTime())) {
-        setRecFormError('Thời điểm chạy kế tiếp không hợp lệ.');
+        setRecFormError(t('automation.badNextRun'));
         return;
       }
       nextRunIso = parsed.toISOString();
@@ -815,40 +820,40 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
   };
 
   const describeTrigger = (rule: BoardAutomationRule): string => {
-    const base = TRIGGER_LABELS[rule.triggerType];
+    const base = t(TRIGGER_LABELS[rule.triggerType]);
     if (rule.triggerType === 'TASK_MOVED_TO_COLUMN' && rule.triggerConfig.columnId) {
       const col = columnsById.get(rule.triggerConfig.columnId);
-      return `${base}: ${col?.name ?? 'Cột đã xóa'}`;
+      return `${base}: ${col?.name ?? t('automation.deletedColumn')}`;
     }
     if (rule.triggerType === 'TASK_MOVED_TO_CATEGORY' && rule.triggerConfig.statusCategory) {
-      return `${base}: ${STATUS_CATEGORY_META[rule.triggerConfig.statusCategory].label}`;
+      return `${base}: ${t(STATUS_CATEGORY_META[rule.triggerConfig.statusCategory].key)}`;
     }
     if (rule.triggerType === 'TASK_PRIORITY_CHANGED' && rule.triggerConfig.priority) {
       return `${base}: ${PRIORITY_LABEL[rule.triggerConfig.priority]}`;
     }
     if (rule.triggerType === 'TASK_ASSIGNED' && rule.triggerConfig.assigneeId) {
       const member = membersById.get(rule.triggerConfig.assigneeId);
-      return `${base}: ${member?.fullName ?? 'Thành viên'}`;
+      return `${base}: ${member?.fullName ?? t('shell.member')}`;
     }
     return base;
   };
 
   const describeAction = (rule: BoardAutomationRule): string => {
-    const base = ACTION_LABELS[rule.actionType];
+    const base = t(ACTION_LABELS[rule.actionType]);
     if (rule.actionType === 'MOVE_TO_COLUMN' && rule.actionConfig.columnId) {
       const col = columnsById.get(rule.actionConfig.columnId);
-      return `${base}: ${col?.name ?? 'Cột đã xóa'}`;
+      return `${base}: ${col?.name ?? t('automation.deletedColumn')}`;
     }
     if (rule.actionType === 'SET_PRIORITY' && rule.actionConfig.priority) {
       return `${base}: ${PRIORITY_LABEL[rule.actionConfig.priority]}`;
     }
     if (rule.actionType === 'ASSIGN_USER' && rule.actionConfig.assigneeId) {
       const member = membersById.get(rule.actionConfig.assigneeId);
-      return `${base}: ${member?.fullName ?? 'Thành viên'}`;
+      return `${base}: ${member?.fullName ?? t('shell.member')}`;
     }
     if (rule.actionType === 'ADD_LABEL' && rule.actionConfig.labelId) {
       const label = labelsById.get(rule.actionConfig.labelId);
-      return `${base}: ${label?.name ?? 'Nhãn đã xóa'}`;
+      return `${base}: ${label?.name ?? t('automation.deletedLabel')}`;
     }
     if (rule.actionType === 'ADD_COMMENT' && rule.actionConfig.content) {
       return `${base}: "${rule.actionConfig.content}"`;
@@ -858,17 +863,17 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
   const describeCadence = (schedule: RecurringTaskSchedule): string => {
     if (schedule.cadence === 'DAILY') {
-      return schedule.intervalValue === 1 ? 'Hàng ngày' : `Mỗi ${schedule.intervalValue} ngày`;
+      return schedule.intervalValue === 1 ? t('automation.daily') : t('automation.everyDays', { intervalValue: schedule.intervalValue });
     }
     if (schedule.cadence === 'WEEKLY') {
-      const dayLabel = DAY_OF_WEEK_OPTIONS.find((item) => item.value === schedule.dayOfWeek)?.label ?? 'Thứ 2';
+      const dayLabel = t(DAY_OF_WEEK_OPTIONS.find((item) => item.value === schedule.dayOfWeek)?.label ?? 'automation.mon');
       return schedule.intervalValue === 1
-        ? `Hàng tuần (${dayLabel})`
-        : `Mỗi ${schedule.intervalValue} tuần (${dayLabel})`;
+        ? t('automation.weeklyOn', { dayLabel })
+        : t('automation.everyWeeksOn', { intervalValue: schedule.intervalValue, dayLabel });
     }
     return schedule.intervalValue === 1
-      ? `Hàng tháng (Ngày ${schedule.dayOfMonth ?? 1})`
-      : `Mỗi ${schedule.intervalValue} tháng (Ngày ${schedule.dayOfMonth ?? 1})`;
+      ? t('automation.monthlyOn', { value: schedule.dayOfMonth ?? 1 })
+      : t('automation.everyMonthsOn', { intervalValue: schedule.intervalValue, value: schedule.dayOfMonth ?? 1 });
   };
 
   return (
@@ -882,17 +887,17 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 <span className="sr-only">{' · '}</span>
               </>
             )}
-            Tự động hóa
+            {t('subnav.automation')}
           </h1>
           <button
             type="button"
             onClick={() => void loadAll()}
             disabled={loading || busy}
-            aria-label="Làm mới dữ liệu tự động hóa"
+            aria-label={t('automation.refreshData')}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
           >
             <RefreshIcon className="size-3.5" />
-            <span>Làm mới</span>
+            <span>{t('automation.refresh')}</span>
           </button>
         </div>
       </header>
@@ -905,7 +910,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
           >
             <InfoIcon className="mt-0.5 size-4 shrink-0 text-sky-600" />
             <span>
-              Bạn đang ở chế độ chỉ xem (Thành viên). Chỉ Quản trị viên hoặc Chủ sở hữu workspace mới có quyền tạo, chỉnh sửa hoặc xóa quy tắc tự động, mẫu công việc và lịch định kỳ.
+              {t('automation.readOnly')}
             </span>
           </div>
         )}
@@ -916,7 +921,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
             className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/50 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
           >
             <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            <span>Board đang ở trạng thái lưu trữ. Hãy khôi phục board để thay đổi cấu hình tự động hóa.</span>
+            <span>{t('automation.archived')}</span>
           </div>
         )}
 
@@ -932,7 +937,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
             <button
               type="button"
               onClick={() => setActionError(null)}
-              aria-label="Đóng thông báo lỗi"
+              aria-label={t('automation.closeError')}
               className="rounded-lg p-1 text-rose-600 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900"
             >
               <XIcon className="size-4" />
@@ -943,7 +948,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
         {/* Section Tabs */}
         <div
           role="tablist"
-          aria-label="Danh mục tự động hóa"
+          aria-label={t('automation.sections')}
           className="flex flex-wrap items-center gap-1 border-b border-slate-100"
         >
           {automationTabs.map((tab, index) => {
@@ -994,12 +999,12 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
             role="status"
           >
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tải cấu hình tự động hóa và mẫu công việc…</span>
+            <span>{t('automation.loading')}</span>
           </div>
         ) : error ? (
           <EmptyStatePanel
             icon={<AlertCircleIcon className="size-6" />}
-            title="Không tải được trang tự động hóa"
+            title={t('automation.pageFailed')}
             description={error}
             actions={(
               <button
@@ -1008,7 +1013,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
               >
                 <RefreshIcon className="size-4" />
-                <span>Thử lại</span>
+                <span>{t('common.retry')}</span>
               </button>
             )}
           />
@@ -1025,9 +1030,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-950">Quy tắc tự động</h2>
+                      <h2 className="text-base font-bold text-slate-950">{t('automation.tabRules')}</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Thiết lập tối đa 50 quy tắc phản ứng với sự kiện trên board.
+                        {t('automation.rulesHint')}
                       </p>
                     </div>
                     {canMutate && (
@@ -1038,7 +1043,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
                       >
                         <PlusIcon className="size-3.5" />
-                        <span>Tạo quy tắc mới</span>
+                        <span>{t('automation.newRule')}</span>
                       </button>
                     )}
                   </div>
@@ -1051,13 +1056,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                     >
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold text-slate-950">
-                          {editingRuleId ? 'Chỉnh sửa quy tắc tự động' : 'Thêm quy tắc tự động'}
+                          {editingRuleId ? t('automation.editRule') : t('automation.addRule')}
                         </h3>
                         <button
                           type="button"
                           onClick={() => setRuleFormOpen(false)}
                           className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-900"
-                          aria-label="Đóng biểu mẫu quy tắc"
+                          aria-label={t('automation.closeRule')}
                         >
                           <XIcon className="size-4" />
                         </button>
@@ -1075,13 +1080,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="block text-xs font-semibold text-slate-700">
-                          Tên quy tắc
+                          {t('automation.ruleName')}
                           <input
                             type="text"
                             maxLength={120}
                             value={ruleName}
                             onChange={(e) => setRuleName(e.target.value)}
-                            placeholder="VD: Chuyển Review -> Ưu tiên Cao"
+                            placeholder={t('automation.ruleNameExample')}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                           />
                         </label>
@@ -1092,36 +1097,36 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             onChange={(e) => setRuleEnabled(e.target.checked)}
                             className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                           />
-                          <span>Kích hoạt ngay</span>
+                          <span>{t('automation.enableNow')}</span>
                         </label>
                       </div>
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
                           <label className="block text-xs font-semibold text-slate-700">
-                            Điều kiện kích hoạt (Nếu)
+                            {t('automation.triggerHeading')}
                             <select
-                              aria-label="Điều kiện kích hoạt"
+                              aria-label={t('automation.trigger')}
                               value={triggerType}
                               onChange={(e) => setTriggerType(e.target.value as AutomationTriggerType)}
                               className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
                             >
                               {(Object.keys(TRIGGER_LABELS) as AutomationTriggerType[]).map((key) => (
-                                <option key={key} value={key}>{TRIGGER_LABELS[key]}</option>
+                                <option key={key} value={key}>{t(TRIGGER_LABELS[key])}</option>
                               ))}
                             </select>
                           </label>
 
                           {triggerType === 'TASK_MOVED_TO_COLUMN' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Cột kích hoạt
+                              {t('automation.triggerColumnLabel')}
                               <select
-                                aria-label="Cột kích hoạt"
+                                aria-label={t('automation.triggerColumnLabel')}
                                 value={triggerColumnId}
                                 onChange={(e) => setTriggerColumnId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
-                                <option value="">Chọn cột kích hoạt</option>
+                                <option value="">{t('automation.pickTriggerColumn')}</option>
                                 {(board?.columns ?? []).map((col) => (
                                   <option key={col.id} value={col.id}>{col.name}</option>
                                 ))}
@@ -1131,15 +1136,15 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {triggerType === 'TASK_MOVED_TO_CATEGORY' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Nhóm trạng thái
+                              {t('automation.category')}
                               <select
-                                aria-label="Nhóm trạng thái kích hoạt"
+                                aria-label={t('automation.triggerCategoryLabel')}
                                 value={triggerCategory}
                                 onChange={(e) => setTriggerCategory(e.target.value as ColumnStatusCategory)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
                                 {STATUS_CATEGORIES.map((cat) => (
-                                  <option key={cat} value={cat}>{STATUS_CATEGORY_META[cat].label}</option>
+                                  <option key={cat} value={cat}>{t(STATUS_CATEGORY_META[cat].key)}</option>
                                 ))}
                               </select>
                             </label>
@@ -1147,9 +1152,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {triggerType === 'TASK_PRIORITY_CHANGED' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Mức ưu tiên mới
+                              {t('automation.newPriority')}
                               <select
-                                aria-label="Mức ưu tiên kích hoạt"
+                                aria-label={t('automation.triggerPriorityLabel')}
                                 value={triggerPriority}
                                 onChange={(e) => setTriggerPriority(e.target.value as TaskPriority)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
@@ -1163,14 +1168,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {triggerType === 'TASK_ASSIGNED' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Người được giao (tùy chọn)
+                              {t('automation.assigneeOptional')}
                               <select
-                                aria-label="Người được giao kích hoạt"
+                                aria-label={t('automation.triggerAssignee')}
                                 value={triggerAssigneeId}
                                 onChange={(e) => setTriggerAssigneeId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
-                                <option value="">Bất kỳ thành viên nào</option>
+                                <option value="">{t('automation.anyMember')}</option>
                                 {members.map((member) => (
                                   <option key={member.userId} value={member.userId}>{member.fullName}</option>
                                 ))}
@@ -1181,29 +1186,29 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
                           <label className="block text-xs font-semibold text-slate-700">
-                            Hành động tự động (Thì)
+                            {t('automation.actionHeading')}
                             <select
-                              aria-label="Hành động tự động"
+                              aria-label={t('automation.action')}
                               value={actionType}
                               onChange={(e) => setActionType(e.target.value as AutomationActionType)}
                               className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-900"
                             >
                               {(Object.keys(ACTION_LABELS) as AutomationActionType[]).map((key) => (
-                                <option key={key} value={key}>{ACTION_LABELS[key]}</option>
+                                <option key={key} value={key}>{t(ACTION_LABELS[key])}</option>
                               ))}
                             </select>
                           </label>
 
                           {actionType === 'MOVE_TO_COLUMN' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Cột đích
+                              {t('automation.targetColumn')}
                               <select
-                                aria-label="Cột đích hành động"
+                                aria-label={t('automation.actionColumn')}
                                 value={actionColumnId}
                                 onChange={(e) => setActionColumnId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
-                                <option value="">Chọn cột đích</option>
+                                <option value="">{t('automation.pickTargetColumn')}</option>
                                 {(board?.columns ?? []).map((col) => (
                                   <option key={col.id} value={col.id}>{col.name}</option>
                                 ))}
@@ -1213,9 +1218,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {actionType === 'SET_PRIORITY' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Độ ưu tiên áp dụng
+                              {t('automation.applyPriority')}
                               <select
-                                aria-label="Độ ưu tiên hành động"
+                                aria-label={t('automation.actionPriorityLabel')}
                                 value={actionPriority}
                                 onChange={(e) => setActionPriority(e.target.value as TaskPriority)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
@@ -1229,14 +1234,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {actionType === 'ASSIGN_USER' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Thành viên phụ trách
+                              {t('automation.assignee')}
                               <select
-                                aria-label="Thành viên hành động"
+                                aria-label={t('automation.actionMember')}
                                 value={actionAssigneeId}
                                 onChange={(e) => setActionAssigneeId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
-                                <option value="">Chọn thành viên</option>
+                                <option value="">{t('automation.pickMember')}</option>
                                 {members.map((member) => (
                                   <option key={member.userId} value={member.userId}>{member.fullName}</option>
                                 ))}
@@ -1246,14 +1251,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {actionType === 'ADD_LABEL' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Nhãn cần gắn
+                              {t('automation.labelToAdd')}
                               <select
-                                aria-label="Nhãn hành động"
+                                aria-label={t('automation.actionLabelField')}
                                 value={actionLabelId}
                                 onChange={(e) => setActionLabelId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
-                                <option value="">Chọn nhãn</option>
+                                <option value="">{t('automation.pickLabel')}</option>
                                 {labels.map((label) => (
                                   <option key={label.id} value={label.id}>{label.name}</option>
                                 ))}
@@ -1263,13 +1268,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                           {actionType === 'ADD_COMMENT' && (
                             <label className="block text-xs font-semibold text-slate-700">
-                              Nội dung bình luận (tối đa 1.000 ký tự)
+                              {t('automation.commentLabel')}
                               <textarea
                                 rows={2}
                                 maxLength={1000}
                                 value={actionComment}
                                 onChange={(e) => setActionComment(e.target.value)}
-                                placeholder="VD: Đã chuyển sang bước review, vui lòng kiểm tra CI."
+                                placeholder={t('automation.commentExample')}
                                 className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2 text-xs"
                               />
                             </label>
@@ -1283,7 +1288,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           onClick={() => setRuleFormOpen(false)}
                           className="min-h-9 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          Hủy
+                          {t('common.cancel')}
                         </button>
                         <button
                           type="submit"
@@ -1291,7 +1296,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                         >
                           {busy && <LoadingSpinner className="size-3.5 text-white" />}
-                          <span>{editingRuleId ? 'Lưu quy tắc' : 'Tạo quy tắc'}</span>
+                          <span>{editingRuleId ? t('automation.saveRule') : t('automation.createRule')}</span>
                         </button>
                       </div>
                     </form>
@@ -1300,8 +1305,8 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   {rules.length === 0 ? (
                     <EmptyStatePanel
                       icon={<SparklesIcon className="size-6" />}
-                      title="Chưa có quy tắc tự động nào"
-                      description="Tạo quy tắc đầu tiên để tự động gán độ ưu tiên, người phụ trách, nhãn hoặc chuyển cột khi công việc thay đổi."
+                      title={t('automation.noRules')}
+                      description={t('automation.noRulesHint')}
                     />
                   ) : (
                     <ul className="divide-y divide-slate-200/80">
@@ -1313,7 +1318,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-semibold break-words text-slate-950">{rule.name}</span>
                                 <Badge tone={rule.enabled ? 'success' : 'neutral'}>
-                                  {rule.enabled ? 'Đang bật' : 'Đã tắt'}
+                                  {rule.enabled ? t('automation.on') : t('automation.off')}
                                 </Badge>
                               </div>
                               <p className="mt-1 text-xs text-slate-600">
@@ -1323,13 +1328,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                               </p>
                               {execution && (
                                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                                  <span>Lần chạy gần nhất</span>
+                                  <span>{t('automation.lastRun')}</span>
                                   <Badge tone={executionMeta(execution.status).tone}>
-                                    {executionMeta(execution.status).label}
+                                    {t(executionMeta(execution.status).label)}
                                   </Badge>
-                                  <span>{formatDateTime(execution.executedAt)}</span>
+                                  <span>{formatDateTime(execution.executedAt, t, locale)}</span>
                                   {execution.status !== 'SUCCEEDED' && (
-                                    <span className="break-words">{formatExecutionReason(execution.reason, execution.status)}</span>
+                                    <span className="break-words">{formatExecutionReason(execution.reason, execution.status, t)}</span>
                                   )}
                                 </div>
                               )}
@@ -1343,12 +1348,12 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                   onClick={() => void handleToggleRule(rule)}
                                   className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                                 >
-                                  {rule.enabled ? 'Tắt' : 'Bật'}
+                                  {rule.enabled ? t('automation.turnOff') : t('automation.turnOn')}
                                 </button>
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Sửa quy tắc ${rule.name}`}
+                                  aria-label={t('automation.editRuleNamed', { name: rule.name })}
                                   onClick={() => openEditRuleForm(rule)}
                                   className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-50"
                                 >
@@ -1357,7 +1362,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Xóa quy tắc ${rule.name}`}
+                                  aria-label={t('automation.deleteRuleNamed', { name: rule.name })}
                                   onClick={() => void handleDeleteRule(rule.id)}
                                   className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-200 disabled:opacity-50"
                                 >
@@ -1377,7 +1382,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <HistoryIcon className="size-4 text-slate-500" />
-                      <h2 className="text-sm font-bold text-slate-950">Lịch sử thực thi gần đây (50 lượt mới nhất)</h2>
+                      <h2 className="text-sm font-bold text-slate-950">{t('automation.history')}</h2>
                     </div>
                     <button
                       type="button"
@@ -1386,29 +1391,29 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                       className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       <RefreshIcon className="size-3.5" />
-                      <span>Tải lại lịch sử</span>
+                      <span>{t('automation.reloadHistory')}</span>
                     </button>
                   </div>
 
                   {executions.length === 0 ? (
                     <p className="py-6 text-center text-xs text-slate-500">
-                      Chưa có lượt thực thi tự động nào được ghi nhận trên board này.
+                      {t('automation.noHistory')}
                     </p>
                   ) : (
                     <div
                       className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-indigo-500"
                       role="region"
-                      aria-label="Bảng lịch sử thực thi"
+                      aria-label={t('automation.historyTable')}
                       tabIndex={0}
                     >
                       <table className="w-full min-w-[32rem] text-left text-xs">
                         <thead className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                           <tr>
-                            <th className="py-2 pr-3">Thời gian</th>
-                            <th className="py-2 pr-3">Quy tắc</th>
-                            <th className="py-2 pr-3">Độ sâu</th>
-                            <th className="py-2 pr-3">Trạng thái</th>
-                            <th className="py-2">Chi tiết</th>
+                            <th className="py-2 pr-3">{t('audit.colTime')}</th>
+                            <th className="py-2 pr-3">{t('automation.colRule')}</th>
+                            <th className="py-2 pr-3">{t('automation.colDepth')}</th>
+                            <th className="py-2 pr-3">{t('automation.colStatus')}</th>
+                            <th className="py-2">{t('automation.colDetail')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -1417,23 +1422,23 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             return (
                               <tr key={entry.id}>
                                 <td className="whitespace-nowrap py-2.5 pr-3 text-slate-600">
-                                  {formatDateTime(entry.executedAt)}
+                                  {formatDateTime(entry.executedAt, t, locale)}
                                 </td>
                                 <td className="py-2.5 pr-3 font-medium text-slate-900">
-                                  {entry.ruleName ?? 'Quy tắc đã xóa'}
+                                  {entry.ruleName ?? t('automation.deletedRule')}
                                 </td>
                                 <td className="py-2.5 pr-3 tabular-nums text-slate-600">{entry.depth}</td>
                                 <td className="py-2.5 pr-3">
-                                  <Badge tone={meta.tone}>{meta.label}</Badge>
+                                  <Badge tone={meta.tone}>{t(meta.label)}</Badge>
                                 </td>
                                 <td className="py-2.5 text-slate-600">
-                                  {formatExecutionReason(entry.reason, entry.status)}
+                                  {formatExecutionReason(entry.reason, entry.status, t)}
                                   {entry.triggerTaskId && (
                                     <Link
                                       to={`/boards/${boardId}?task=${encodeURIComponent(entry.triggerTaskId)}`}
                                       className="mt-1 block w-fit font-semibold text-indigo-700 hover:underline"
                                     >
-                                      Mở công việc
+                                      {t('automation.openTask')}
                                     </Link>
                                   )}
                                 </td>
@@ -1459,9 +1464,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-950">Mẫu công việc</h2>
+                      <h2 className="text-base font-bold text-slate-950">{t('automation.tabTemplates')}</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Gồm 2 mẫu mặc định (Bug / Feature) và tối đa 30 mẫu tùy chỉnh kèm checklist tự động khi tạo thẻ.
+                        {t('automation.templatesHint')}
                       </p>
                     </div>
                     {canMutate && (
@@ -1472,7 +1477,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
                       >
                         <PlusIcon className="size-3.5" />
-                        <span>Tạo mẫu tùy chỉnh</span>
+                        <span>{t('automation.newTemplate')}</span>
                       </button>
                     )}
                   </div>
@@ -1485,13 +1490,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                     >
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold text-slate-950">
-                          {editingTemplateId ? 'Chỉnh sửa mẫu công việc' : 'Thêm mẫu công việc tùy chỉnh'}
+                          {editingTemplateId ? t('automation.editTemplate') : t('automation.addTemplate')}
                         </h3>
                         <button
                           type="button"
                           onClick={() => setTemplateFormOpen(false)}
                           className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-900"
-                          aria-label="Đóng biểu mẫu template"
+                          aria-label={t('automation.closeTemplate')}
                         >
                           <XIcon className="size-4" />
                         </button>
@@ -1509,20 +1514,20 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
-                          Tên mẫu
+                          {t('automation.templateName')}
                           <input
                             type="text"
                             maxLength={120}
                             value={tplName}
                             onChange={(e) => setTplName(e.target.value)}
-                            placeholder="VD: Triển khai bản phát hành"
+                            placeholder={t('automation.templateExample')}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
                           />
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Loại mặc định
+                          {t('automation.defaultType')}
                           <select
-                            aria-label="Loại công việc mặc định"
+                            aria-label={t('automation.defaultTypeLabel')}
                             value={tplIssueType}
                             onChange={(e) => setTplIssueType(e.target.value as TaskIssueType)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
@@ -1533,9 +1538,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </select>
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Ưu tiên mặc định
+                          {t('automation.defaultPriority')}
                           <select
-                            aria-label="Độ ưu tiên mặc định"
+                            aria-label={t('automation.defaultPriorityLabel')}
                             value={tplPriority}
                             onChange={(e) => setTplPriority(e.target.value as TaskPriority)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
@@ -1549,14 +1554,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="block text-xs font-semibold text-slate-700">
-                          Story Points mặc định
+                          {t('automation.defaultPoints')}
                           <select
-                            aria-label="Story Points mặc định"
+                            aria-label={t('automation.defaultPoints')}
                             value={tplStoryPoints}
                             onChange={(e) => setTplStoryPoints(e.target.value)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
-                            <option value="">Không đặt sẵn</option>
+                            <option value="">{t('automation.noPreset')}</option>
                             {FIBONACCI_STORY_POINTS.map((sp) => (
                               <option key={sp} value={String(sp)}>{sp}</option>
                             ))}
@@ -1565,23 +1570,23 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                       </div>
 
                       <label className="block text-xs font-semibold text-slate-700">
-                        Mô tả mẫu (Markdown)
+                        {t('automation.templateBody')}
                         <textarea
                           rows={4}
                           value={tplDescription}
                           onChange={(e) => setTplDescription(e.target.value)}
-                          placeholder="## Mục tiêu&#10;- ..."
+                          placeholder={t('automation.templateBodyExample')}
                           className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-mono"
                         />
                       </label>
 
                       <label className="block text-xs font-semibold text-slate-700">
-                        Danh sách checklist mặc định (mỗi dòng 1 mục, tối đa 20 mục)
+                        {t('automation.checklist')}
                         <textarea
                           rows={4}
                           value={tplChecklistText}
                           onChange={(e) => setTplChecklistText(e.target.value)}
-                          placeholder="Kiểm tra migration&#10;Chạy smoke test"
+                          placeholder={t('automation.checklistExample')}
                           className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs"
                         />
                       </label>
@@ -1592,7 +1597,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           onClick={() => setTemplateFormOpen(false)}
                           className="min-h-9 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700"
                         >
-                          Hủy
+                          {t('common.cancel')}
                         </button>
                         <button
                           type="submit"
@@ -1600,7 +1605,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                         >
                           {busy && <LoadingSpinner className="size-3.5 text-white" />}
-                          <span>{editingTemplateId ? 'Lưu mẫu' : 'Tạo mẫu'}</span>
+                          <span>{editingTemplateId ? t('automation.saveTemplate') : t('automation.createTemplate')}</span>
                         </button>
                       </div>
                     </form>
@@ -1609,8 +1614,8 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   {templates.length === 0 && (
                     <EmptyStatePanel
                       icon={<CheckSquareIcon className="size-6" />}
-                      title="Chưa có mẫu công việc"
-                      description="Mẫu lưu sẵn loại, độ ưu tiên và checklist để dùng khi tạo thẻ."
+                      title={t('automation.noTemplates')}
+                      description={t('automation.noTemplatesHint')}
                     />
                   )}
                   <div className="grid gap-3 md:grid-cols-2">
@@ -1624,9 +1629,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="min-w-0 font-semibold break-words text-slate-950">{tpl.name}</h3>
                               {tpl.builtIn ? (
-                                <Badge tone="brand">Mẫu mặc định</Badge>
+                                <Badge tone="brand">{t('automation.defaultTemplate')}</Badge>
                               ) : (
-                                <Badge tone="neutral">Tùy chỉnh</Badge>
+                                <Badge tone="neutral">{t('automation.custom')}</Badge>
                               )}
                             </div>
 
@@ -1635,7 +1640,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Sửa mẫu ${tpl.name}`}
+                                  aria-label={t('automation.editTemplateNamed', { name: tpl.name })}
                                   onClick={() => openEditTemplateForm(tpl)}
                                   className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-indigo-600"
                                 >
@@ -1644,7 +1649,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Xóa mẫu ${tpl.name}`}
+                                  aria-label={t('automation.deleteTemplateNamed', { name: tpl.name })}
                                   onClick={() => void handleDeleteTemplate(tpl.id)}
                                   className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-200"
                                 >
@@ -1655,9 +1660,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </div>
 
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                            <span>Loại: <strong>{ISSUE_TYPE_LABEL[tpl.defaultIssueType]}</strong></span>
+                            <span>{t('automation.type')}{' '}<strong>{ISSUE_TYPE_LABEL[tpl.defaultIssueType]}</strong></span>
                             <span>·</span>
-                            <span>Ưu tiên: <strong>{PRIORITY_LABEL[tpl.defaultPriority]}</strong></span>
+                            <span>{t('automation.priority')}{' '}<strong>{PRIORITY_LABEL[tpl.defaultPriority]}</strong></span>
                             {tpl.defaultStoryPoints !== null && (
                               <>
                                 <span>·</span>
@@ -1695,9 +1700,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-950">Công việc định kỳ</h2>
+                      <h2 className="text-base font-bold text-slate-950">{t('automation.tabRecurring')}</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Lên lịch tạo thẻ hằng ngày, hằng tuần hoặc hằng tháng.
+                        {t('automation.recurringHint')}
                       </p>
                     </div>
                     {canMutate && (
@@ -1708,7 +1713,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
                       >
                         <PlusIcon className="size-3.5" />
-                        <span>Tạo lịch định kỳ</span>
+                        <span>{t('automation.newSchedule')}</span>
                       </button>
                     )}
                   </div>
@@ -1721,13 +1726,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                     >
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold text-slate-950">
-                          {editingRecurringId ? 'Chỉnh sửa lịch định kỳ' : 'Thêm lịch công việc định kỳ'}
+                          {editingRecurringId ? t('automation.editSchedule') : t('automation.addSchedule')}
                         </h3>
                         <button
                           type="button"
                           onClick={() => setRecurringFormOpen(false)}
                           className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-900"
-                          aria-label="Đóng biểu mẫu công việc định kỳ"
+                          aria-label={t('automation.closeSchedule')}
                         >
                           <XIcon className="size-4" />
                         </button>
@@ -1745,25 +1750,25 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">
-                          Tiêu đề công việc
+                          {t('ai.boardDraft.taskTitlePlaceholder')}
                           <input
                             type="text"
                             maxLength={255}
                             value={recTitle}
                             onChange={(e) => setRecTitle(e.target.value)}
-                            placeholder="VD: Kiểm tra phát hành cuối tuần"
+                            placeholder={t('automation.titleExample')}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
                           />
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Cột tạo mới
+                          {t('automation.createColumn')}
                           <select
-                            aria-label="Cột tạo mới định kỳ"
+                            aria-label={t('automation.recurringColumn')}
                             value={recColumnId}
                             onChange={(e) => setRecColumnId(e.target.value)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
-                            <option value="">Chọn cột đích</option>
+                            <option value="">{t('automation.pickTargetColumn')}</option>
                             {(board?.columns ?? []).map((col) => (
                               <option key={col.id} value={col.id}>{col.name}</option>
                             ))}
@@ -1773,20 +1778,20 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <label className="block text-xs font-semibold text-slate-700">
-                          Chu kỳ
+                          {t('automation.cadence')}
                           <select
-                            aria-label="Chu kỳ lặp"
+                            aria-label={t('automation.cadenceLabel')}
                             value={recCadence}
                             onChange={(e) => setRecCadence(e.target.value as RecurringCadence)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
                             {(Object.keys(CADENCE_LABELS) as RecurringCadence[]).map((key) => (
-                              <option key={key} value={key}>{CADENCE_LABELS[key]}</option>
+                              <option key={key} value={key}>{t(CADENCE_LABELS[key])}</option>
                             ))}
                           </select>
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Khoảng lặp ({recCadence === 'DAILY' ? '1–30 ngày' : recCadence === 'WEEKLY' ? '1–12 tuần' : '1–12 tháng'})
+                          {t('automation.intervalPrefix')}{recCadence === 'DAILY' ? t('automation.intervalDays') : recCadence === 'WEEKLY' ? t('automation.intervalWeeks') : t('automation.intervalMonths')})
                           <input
                             type="number"
                             min={1}
@@ -1799,15 +1804,15 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                         {recCadence === 'WEEKLY' && (
                           <label className="block text-xs font-semibold text-slate-700">
-                            Ngày trong tuần
+                            {t('automation.weekday')}
                             <select
-                              aria-label="Ngày trong tuần"
+                              aria-label={t('automation.weekday')}
                               value={recDayOfWeek}
                               onChange={(e) => setRecDayOfWeek(e.target.value)}
                               className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                             >
                               {DAY_OF_WEEK_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={String(opt.value)}>{opt.label}</option>
+                                <option key={opt.value} value={String(opt.value)}>{t(opt.label)}</option>
                               ))}
                             </select>
                           </label>
@@ -1815,7 +1820,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                         {recCadence === 'MONTHLY' && (
                           <label className="block text-xs font-semibold text-slate-700">
-                            Ngày trong tháng (1–28)
+                            {t('automation.monthDay')}
                             <input
                               type="number"
                               min={1}
@@ -1828,14 +1833,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                         )}
 
                         <label className="block text-xs font-semibold text-slate-700">
-                          Gắn mẫu (tùy chọn)
+                          {t('automation.attachTemplate')}
                           <select
-                            aria-label="Mẫu liên kết định kỳ"
+                            aria-label={t('automation.recurringTemplate')}
                             value={recTemplateId}
                             onChange={(e) => handleRecurringTemplateChange(e.target.value)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
-                            <option value="">Không dùng mẫu</option>
+                            <option value="">{t('automation.noTemplate')}</option>
                             {templates.map((tpl) => (
                               <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
                             ))}
@@ -1845,9 +1850,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <label className="block text-xs font-semibold text-slate-700">
-                          Độ ưu tiên
+                          {t('automation.priorityField')}
                           <select
-                            aria-label="Độ ưu tiên định kỳ"
+                            aria-label={t('automation.recurringPriority')}
                             value={recPriority}
                             onChange={(e) => setRecPriority(e.target.value as TaskPriority)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
@@ -1858,9 +1863,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </select>
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Loại công việc
+                          {t('automation.typeField')}
                           <select
-                            aria-label="Loại công việc định kỳ"
+                            aria-label={t('automation.recurringType')}
                             value={recIssueType}
                             onChange={(e) => setRecIssueType(e.target.value as TaskIssueType)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
@@ -1871,21 +1876,21 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </select>
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Người phụ trách
+                          {t('automation.owner')}
                           <select
-                            aria-label="Người phụ trách định kỳ"
+                            aria-label={t('automation.recurringOwner')}
                             value={recAssigneeId}
                             onChange={(e) => setRecAssigneeId(e.target.value)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
-                            <option value="">Chưa giao</option>
+                            <option value="">{t('board.filters.unassigned')}</option>
                             {members.map((member) => (
                               <option key={member.userId} value={member.userId}>{member.fullName}</option>
                             ))}
                           </select>
                         </label>
                         <label className="block text-xs font-semibold text-slate-700">
-                          Lần chạy kế tiếp (tùy chọn)
+                          {t('automation.nextRunOptional')}
                           <input
                             type="datetime-local"
                             value={recNextRunLocal}
@@ -1903,7 +1908,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             onChange={(e) => setRecEnabled(e.target.checked)}
                             className="size-4 rounded border-slate-300 text-indigo-600"
                           />
-                          <span>Bật lịch định kỳ</span>
+                          <span>{t('automation.enableSchedule')}</span>
                         </label>
 
                         <div className="flex gap-2">
@@ -1912,7 +1917,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             onClick={() => setRecurringFormOpen(false)}
                             className="min-h-9 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700"
                           >
-                            Hủy
+                            {t('common.cancel')}
                           </button>
                           <button
                             type="submit"
@@ -1920,7 +1925,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                           >
                             {busy && <LoadingSpinner className="size-3.5 text-white" />}
-                            <span>{editingRecurringId ? 'Lưu lịch' : 'Tạo lịch'}</span>
+                            <span>{editingRecurringId ? t('automation.saveSchedule') : t('automation.createSchedule')}</span>
                           </button>
                         </div>
                       </div>
@@ -1930,8 +1935,8 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   {recurringTasks.length === 0 ? (
                     <EmptyStatePanel
                       icon={<CalendarIcon className="size-6" />}
-                      title="Chưa có lịch công việc định kỳ"
-                      description="Lên lịch tự động tạo công việc triage, release checklist hoặc báo cáo định kỳ cho đội ngũ."
+                      title={t('automation.noSchedules')}
+                      description={t('automation.noSchedulesHint')}
                     />
                   ) : (
                     <ul className="divide-y divide-slate-200/80">
@@ -1945,16 +1950,16 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="min-w-0 font-semibold break-words text-slate-950">{schedule.title}</span>
                                 <Badge tone={schedule.enabled ? 'success' : 'neutral'}>
-                                  {schedule.enabled ? 'Đang chạy' : 'Tạm dừng'}
+                                  {schedule.enabled ? t('automation.running') : t('automation.paused')}
                                 </Badge>
                                 <Badge tone="brand">{describeCadence(schedule)}</Badge>
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                                <span>Cột: <strong>{col?.name ?? '—'}</strong></span>
-                                {tpl && <span>Mẫu: <strong>{tpl.name}</strong></span>}
-                                {assignee && <span>Phụ trách: <strong>{assignee.fullName}</strong></span>}
-                                <span>Chạy kế tiếp: <strong>{formatDateTime(schedule.nextRunAt)}</strong></span>
-                                <span>Lần cuối: <strong>{formatDateTime(schedule.lastRunAt)}</strong></span>
+                                <span>{t('automation.colLabel')}{' '}<strong>{col?.name ?? '—'}</strong></span>
+                                {tpl && <span>{t('automation.templateLabel')}{' '}<strong>{tpl.name}</strong></span>}
+                                {assignee && <span>{t('automation.ownerLabel')}{' '}<strong>{assignee.fullName}</strong></span>}
+                                <span>{t('automation.nextLabel')}{' '}<strong>{formatDateTime(schedule.nextRunAt, t, locale)}</strong></span>
+                                <span>{t('automation.lastLabel')}{' '}<strong>{formatDateTime(schedule.lastRunAt, t, locale)}</strong></span>
                               </div>
                             </div>
 
@@ -1966,12 +1971,12 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                   onClick={() => void handleToggleRecurring(schedule)}
                                   className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                                 >
-                                  {schedule.enabled ? 'Tạm dừng' : 'Bật lại'}
+                                  {schedule.enabled ? t('automation.paused') : t('automation.resume')}
                                 </button>
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Sửa lịch ${schedule.title}`}
+                                  aria-label={t('automation.editScheduleNamed', { title: schedule.title })}
                                   onClick={() => openEditRecurringForm(schedule)}
                                   className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-indigo-600 disabled:opacity-50"
                                 >
@@ -1980,7 +1985,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Xóa lịch ${schedule.title}`}
+                                  aria-label={t('automation.deleteScheduleNamed', { title: schedule.title })}
                                   onClick={() => void handleDeleteRecurring(schedule.id)}
                                   className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-200 disabled:opacity-50"
                                 >

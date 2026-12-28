@@ -11,8 +11,10 @@ import { FormAlert, SecondaryButton, SubmitButton, TextField, linkClass } from '
 import { TurnstileField } from '../components/auth/TurnstileField';
 import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
+import { useI18n } from '../i18n/I18nProvider';
 
 function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; onSent(email: string): void }) {
+  const { t } = useI18n();
   const [email, setEmail] = useState(initialEmail);
   const [touched, setTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -40,8 +42,8 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
     }
     if (!turnstile.satisfied) {
       setBotMessage(turnstile.status === 'misconfigured'
-        ? { text: 'Thiếu cấu hình kiểm tra bảo mật nên chưa thể gửi yêu cầu. Vui lòng liên hệ quản trị viên.' }
-        : { text: 'Vui lòng hoàn tất bước kiểm tra bảo mật bên dưới.', missing: true });
+        ? { text: t('forgot.noBotConfig') }
+        : { text: t('forgot.completeCheck'), missing: true });
       return;
     }
     setBusy(true);
@@ -52,18 +54,18 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
       const failure = forgotPasswordFailure(reason);
       switch (failure.kind) {
         case 'email':
-          setServerEmailError('Email không đúng định dạng.');
+          setServerEmailError(t('forgot.emailFormat'));
           emailRef.current?.focus();
           break;
         case 'botChallenge':
-          setBotMessage({ text: 'Không xác minh được bạn là người thật. Vui lòng thực hiện lại bước kiểm tra bảo mật.' });
+          setBotMessage({ text: t('forgot.botFailed') });
           break;
         case 'wait':
           wait.start(failure.retryAfterSeconds);
           setError(authErrorMessage(reason));
           break;
         case 'failed':
-          setError(authErrorMessage(reason, 'Không gửi được yêu cầu. Vui lòng thử lại.'));
+          setError(authErrorMessage(reason, t('forgot.failed')));
           break;
       }
     } finally {
@@ -76,9 +78,9 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
   return (
     <form className="space-y-4" onSubmit={handleSubmit} noValidate>
       <TextField
-        label="Email tài khoản"
+        label={t('forgot.emailLabel')}
         type="email"
-        placeholder="ban@congty.vn"
+        placeholder={t('auth.emailExample')}
         inputMode="email"
         autoComplete="email"
         autoCapitalize="none"
@@ -100,14 +102,15 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
 
       {error && <FormAlert tone="error">{error}</FormAlert>}
 
-      <SubmitButton busy={busy} busyLabel="Đang gửi…" disabled={wait.active || turnstile.status === 'misconfigured'}>
-        {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Gửi liên kết đặt lại'}
+      <SubmitButton busy={busy} busyLabel={t('forgot.sending')} disabled={wait.active || turnstile.status === 'misconfigured'}>
+        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('forgot.submit')}
       </SubmitButton>
     </form>
   );
 }
 
 export default function ForgotPasswordPage() {
+  const { t } = useI18n();
   const location = useLocation();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [lastEmail, setLastEmail] = useState(() => emailFromState(location.state));
@@ -118,23 +121,23 @@ export default function ForgotPasswordPage() {
     headingRef.current?.focus();
   }, [sentTo]);
 
-  const backToLogin = <Link className={linkClass} to="/login" state={{ email: sentTo ?? lastEmail }}>Quay lại đăng nhập</Link>;
+  const backToLogin = <Link className={linkClass} to="/login" state={{ email: sentTo ?? lastEmail }}>{t('forgot.back')}</Link>;
 
   if (sentTo) {
     return (
       <AuthLayout
         headingRef={headingRef}
-        title="Kiểm tra hộp thư"
+        title={t('forgot.checkInbox')}
         // Identical whether or not the address has an account: the page must not reveal which emails are registered.
-        description={<>Nếu <strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{sentTo}</strong> có tài khoản DevFlow, chúng tôi đã gửi liên kết đặt lại mật khẩu tới địa chỉ này.</>}
+        description={<>{t('forgot.sentStart')}{' '}<strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{sentTo}</strong>{' '}{t('forgot.sentEnd')}</>}
         footer={backToLogin}
       >
         <div className="space-y-4">
           <FormAlert tone="info">
-            Liên kết có thời hạn và chỉ dùng được một lần; yêu cầu mới sẽ vô hiệu hóa liên kết cũ. Không thấy email? Hãy kiểm tra thư mục spam hoặc gửi lại sau ít phút.
+            {t('forgot.sentNote')}
           </FormAlert>
           <SecondaryButton className="w-full" onClick={() => { setSentTo(null); setFormKey((value) => value + 1); }}>
-            Gửi lại hoặc dùng email khác
+            {t('forgot.again')}
           </SecondaryButton>
         </div>
       </AuthLayout>
@@ -144,11 +147,11 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       headingRef={headingRef}
-      title="Quên mật khẩu"
-      description="Nhập email tài khoản của bạn. Chúng tôi sẽ gửi liên kết một lần để đặt mật khẩu mới."
+      title={t('forgot.title')}
+      description={t('forgot.subtitle')}
       footer={(
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Nhớ ra mật khẩu?</span>
+          <span>{t('forgot.remember')}</span>
           {backToLogin}
         </div>
       )}

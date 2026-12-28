@@ -10,6 +10,7 @@ import {
   InfoIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 const inputClass =
   'min-h-11 w-full rounded-lg border bg-[var(--df-surface)] px-3 py-2 text-base text-[var(--df-ink)] outline-none transition placeholder:text-[var(--df-ink-muted)] focus:ring-2 disabled:cursor-not-allowed disabled:bg-[var(--df-surface-subtle)] disabled:opacity-65 sm:text-sm';
@@ -75,6 +76,7 @@ export function TextField({ label, error, hint, inputRef, trailing, className, .
 }
 
 export function PasswordField(props: Omit<TextFieldProps, 'type' | 'trailing'>) {
+  const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   return (
     <TextField
@@ -90,8 +92,8 @@ export function PasswordField(props: Omit<TextFieldProps, 'type' | 'trailing'>) 
           onClick={() => setVisible((value) => !value)}
         >
           {visible ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
-          <span>{visible ? 'Ẩn' : 'Hiện'}</span>
-          <span className="sr-only"> mật khẩu</span>
+          <span>{visible ? t('password.hide') : t('password.show')}</span>
+          <span className="sr-only">{' '}{t('password.word')}</span>
         </button>
       )}
     />

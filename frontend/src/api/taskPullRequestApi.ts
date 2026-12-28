@@ -1,4 +1,5 @@
 import type { ApiRequest } from './boardApi';
+import { translate as t } from '../i18n/translate';
 
 export interface LinkedPullRequest {
   id: string;
@@ -60,7 +61,7 @@ export async function readPullRequestPage(
       && typeof row.prNumber === 'number' && Number.isSafeInteger(row.prNumber) && row.prNumber > 0
       && typeof row.title === 'string' && typeof row.status === 'string'
       && typeof row.repositoryName === 'string' && nullableString(row.url))) {
-    throw new Error('Phản hồi danh sách Pull Request không hợp lệ.');
+    throw new Error(t('apiPr.badList'));
   }
   return raw as unknown as TaskPullRequestPage;
 }
@@ -81,7 +82,7 @@ export async function readPullRequestDetails(
       && (row.durationMillis === null || (typeof row.durationMillis === 'number'
         && Number.isSafeInteger(row.durationMillis) && row.durationMillis >= 0))
       && nullableString(row.logUrl) && nullableString(row.checkUrl))) {
-    throw new Error('Phản hồi chi tiết Pull Request không hợp lệ.');
+    throw new Error(t('apiPr.badDetail'));
   }
   return raw as unknown as TaskPullRequestDetails;
 }

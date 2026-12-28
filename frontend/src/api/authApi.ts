@@ -13,6 +13,7 @@ import type {
   CreatedPersonalAccessTokenResponse,
 } from '../types/auth';
 import type { ApiRequest } from './boardApi';
+import { translate as t } from '../i18n/translate';
 
 // Unauthenticated auth endpoints. They never carry a Bearer token; authenticated calls go through AuthProvider.request.
 
@@ -59,7 +60,7 @@ function isTokenResponse(value: unknown): value is AuthResponse {
 async function readTokens(response: Response): Promise<AuthResponse> {
   const value = await readJsonResponse<unknown>(response);
   if (response.status === 200 && isTokenResponse(value)) return value;
-  throw new ApiError('Không đọc được phản hồi đăng nhập.', response.status);
+  throw new ApiError(t('apiAuth.badLogin'), response.status);
 }
 
 async function readSignIn(response: Response): Promise<SignInResponse> {
@@ -75,7 +76,7 @@ async function readSignIn(response: Response): Promise<SignInResponse> {
       deadline: deadlineFor(value.expiresAt, clock, CHALLENGE_LIFETIME_MS),
     };
   }
-  throw new ApiError('Không đọc được phản hồi đăng nhập.', response.status);
+  throw new ApiError(t('apiAuth.badLogin'), response.status);
 }
 
 function normaliseEmail(email: string) {
@@ -110,10 +111,10 @@ async function sendPublic<T>(method: 'GET' | 'POST', path: string, body: unknown
     });
     return await read(response);
   } catch (reason) {
-    if (timedOut) throw new ApiError('Máy chủ phản hồi quá lâu. Vui lòng thử lại.', 0);
+    if (timedOut) throw new ApiError(t('apiAuth.timeout'), 0);
     if (signal?.aborted) throw cancelled(signal);
     if (reason instanceof ApiError) throw reason;
-    throw new ApiError('Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại.', 0);
+    throw new ApiError(t('apiAuth.offline'), 0);
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', onCallerAbort);
@@ -336,7 +337,7 @@ export async function startMfaEnrollment(request: ApiRequest, password: string |
   });
   if (!enrollment?.enrollmentId || !enrollment.manualKey || !enrollment.provisioningUri?.startsWith('otpauth://totp/')
     || !Number.isFinite(Date.parse(enrollment.expiresAt))) {
-    throw new ApiError('Không đọc được thông tin thiết lập.', 200, undefined, true);
+    throw new ApiError(t('apiAuth.badSetup'), 200, undefined, true);
   }
   return { ...enrollment, deadline: deadlineFor(enrollment.expiresAt, clock ?? responseClock(new Headers()), ENROLLMENT_LIFETIME_MS) };
 }
@@ -347,7 +348,7 @@ async function requestRecoveryCodes(request: ApiRequest, path: string, proof: ob
   });
   if (!Array.isArray(result?.recoveryCodes) || !result.recoveryCodes.length
     || result.recoveryCodes.some((code) => typeof code !== 'string' || !code)) {
-    throw new ApiError('Không đọc được bộ mã khôi phục.', 200, undefined, true);
+    throw new ApiError(t('apiAuth.badRecovery'), 200, undefined, true);
   }
   return result.recoveryCodes;
 }
@@ -364,7 +365,7 @@ export async function listBrowserSessions(request: ApiRequest, cursor: string | 
   const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   const page = await request<BrowserSessionsPage>(`${BROWSER_SESSIONS}${search}`, { signal });
   if (!Array.isArray(page?.sessions) || (typeof page.nextCursor !== 'string' && page.nextCursor !== null)) {
-    throw new ApiError('Không đọc được danh sách phiên đăng nhập.', 200);
+    throw new ApiError(t('apiAuth.badSessions'), 200);
   }
   return page;
 }

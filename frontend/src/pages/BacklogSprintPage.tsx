@@ -53,67 +53,70 @@ import {
   type SprintUnfinishedAction,
   type WorkspaceMember,
 } from '../types/board';
+import { translate } from '../i18n/translate';
+import { useI18n, type I18nContextValue } from '../i18n/I18nProvider';
 
 function formatSprintError(reason: unknown): string {
   if (reason instanceof ApiError) {
     const code = problemCode(reason);
     if (code === 'ACTIVE_SPRINT_EXISTS') {
-      return 'Bảng này đã có một sprint đang chạy. Hãy hoàn thành sprint hiện tại trước khi bắt đầu sprint mới.';
+      return translate('backlog.errActive');
     }
     if (code === 'INVALID_SPRINT_STATE') {
-      return 'Trạng thái sprint không cho phép thao tác này. Hãy tải lại dữ liệu.';
+      return translate('backlog.errState');
     }
     if (code === 'TARGET_SPRINT_REQUIRED') {
-      return 'Vui lòng chọn sprint kế hoạch đích để chuyển các công việc chưa hoàn thành.';
+      return translate('backlog.errNeedTarget');
     }
     if (code === 'INVALID_TARGET_SPRINT') {
-      return 'Sprint đích không hợp lệ hoặc không ở trạng thái Kế hoạch.';
+      return translate('backlog.errBadTarget');
     }
     if (code === 'INVALID_DATE_RANGE') {
-      return 'Ngày kết thúc phải sau hoặc trùng với ngày bắt đầu (tối đa 365 ngày).';
+      return translate('backlog.errDates');
     }
     if (code === 'INVALID_ANCHOR') {
-      return 'Vị trí sắp xếp không còn hợp lệ. Danh sách backlog sẽ được làm mới.';
+      return translate('backlog.errPosition');
     }
     if (code === 'TASK_NOT_IN_BACKLOG') {
-      return 'Công việc này đang thuộc một sprint. Hãy đưa về backlog trước khi sắp xếp.';
+      return translate('backlog.errInSprint');
     }
     if (code === 'TASK_ARCHIVED') {
-      return 'Không thể thao tác với công việc đã lưu trữ.';
+      return translate('backlog.errArchivedTask');
     }
     if (code === 'BOARD_ARCHIVED') {
-      return 'Board đã lưu trữ nên không thể thay đổi backlog hoặc sprint.';
+      return translate('backlog.errArchivedBoard');
     }
     if (code === 'SPRINT_LIMIT_REACHED') {
-      return 'Board đã đạt giới hạn tối đa số lượng sprint.';
+      return translate('backlog.errSprintLimit');
     }
     if (code === 'FIELD_REQUIRED' || code === 'FIELD_TOO_LONG' || code === 'VALIDATION_FAILED') {
-      return 'Thông tin nhập chưa hợp lệ (tên sprint tối đa 120 ký tự, mục tiêu tối đa 1.000 ký tự).';
+      return translate('backlog.errInput');
     }
     if (code === 'RATE_LIMIT_EXCEEDED' || reason.status === 429) {
       const wait = retryAfterSeconds(reason);
-      return wait ? `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${wait} giây.` : 'Bạn thao tác quá nhanh. Thử lại sau ít giây.';
+      return wait ? translate('backlog.errRateWait', { wait }) : translate('backlog.errRate');
     }
-    if (reason.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-    if (reason.status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
-    if (reason.status === 404) return 'Không tìm thấy board, sprint hoặc công việc yêu cầu.';
+    if (reason.status === 401) return translate('backlog.errSession');
+    if (reason.status === 403) return translate('backlog.errForbidden');
+    if (reason.status === 404) return translate('backlog.errNotFound');
   }
-  return 'Không thể hoàn tất thao tác lúc này. Vui lòng thử lại.';
+  return translate('backlog.errGeneric');
 }
 
-function sprintStatusLabel(status: SprintStatus): { label: string; tone: 'success' | 'brand' | 'neutral' } {
-  if (status === 'ACTIVE') return { label: 'Đang chạy', tone: 'success' };
-  if (status === 'PLANNED') return { label: 'Kế hoạch', tone: 'brand' };
-  return { label: 'Đã hoàn thành', tone: 'neutral' };
+function sprintStatusLabel(status: SprintStatus, t: I18nContextValue['t']): { label: string; tone: 'success' | 'brand' | 'neutral' } {
+  if (status === 'ACTIVE') return { label: t('backlog.stateActive'), tone: 'success' };
+  if (status === 'PLANNED') return { label: t('backlog.statePlanned'), tone: 'brand' };
+  return { label: t('backlog.stateCompleted'), tone: 'neutral' };
 }
 
-function formatDateRange(start: string | null, end: string | null): string {
-  if (!start && !end) return 'Chưa đặt lịch';
+function formatDateRange(start: string | null, end: string | null, t: I18nContextValue['t']): string {
+  if (!start && !end) return t('backlog.unscheduled');
   if (start && end) return `${start} -> ${end}`;
-  return start ?? end ?? 'Chưa đặt lịch';
+  return start ?? end ?? t('backlog.unscheduled');
 }
 
 export default function BacklogSprintPage() {
+  const { t } = useI18n();
   const { boardId } = useParams();
 
   if (!boardId) {
@@ -121,14 +124,14 @@ export default function BacklogSprintPage() {
       <main className="mx-auto max-w-5xl px-4 py-10">
         <EmptyStatePanel
           icon={<AlertCircleIcon className="size-6" />}
-          title="Chưa chọn board"
-          description="Hãy mở một board trước khi quản lý Backlog và Sprint."
+          title={t('backlog.noBoard')}
+          description={t('backlog.noBoardHint')}
           actions={(
             <Link
               to="/boards"
               className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
             >
-              <span>Quay về danh sách Board</span>
+              <span>{t('backlog.toBoards')}</span>
             </Link>
           )}
         />
@@ -140,6 +143,7 @@ export default function BacklogSprintPage() {
 }
 
 function BacklogSprintPageContent({ boardId }: { boardId: string }) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { user, ready: authReady, request, getValidAccessToken, sessionGeneration } = useAuth();
 
@@ -373,15 +377,15 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
     event.preventDefault();
     if (!sprintFormMode || readOnly || busy) return;
     if (!formName.trim()) {
-      setModalError('Tên sprint không được để trống.');
+      setModalError(t('backlog.nameRequired'));
       return;
     }
     if (sprintFormMode.kind === 'edit' && sprintFormMode.sprint.status === 'ACTIVE' && (!formStartDate || !formEndDate)) {
-      setModalError('Sprint đang chạy phải giữ đầy đủ ngày bắt đầu và ngày kết thúc.');
+      setModalError(t('backlog.activeDates'));
       return;
     }
     if (formStartDate && formEndDate && formEndDate < formStartDate) {
-      setModalError('Ngày kết thúc phải sau hoặc trùng với ngày bắt đầu.');
+      setModalError(t('backlog.endBeforeStart'));
       return;
     }
 
@@ -405,7 +409,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         );
         if (isStaleMutation(controller)) return;
         lastLocalMutationAtRef.current = Date.now();
-        setActionNotice('Đã tạo sprint mới thành công.');
+        setActionNotice(t('backlog.created'));
       } else {
         await updateSprint(
           request,
@@ -420,7 +424,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         );
         if (isStaleMutation(controller)) return;
         lastLocalMutationAtRef.current = Date.now();
-        setActionNotice('Đã cập nhật thông tin sprint.');
+        setActionNotice(t('backlog.updated'));
       }
       setSprintFormMode(null);
       setModalError(null);
@@ -443,7 +447,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
       await startSprint(request, sprint.id, undefined, controller.signal);
       if (isStaleMutation(controller)) return;
       lastLocalMutationAtRef.current = Date.now();
-      setActionNotice(`Đã bắt đầu "${sprint.name}".`);
+      setActionNotice(t('backlog.started', { name: sprint.name }));
       await loadData(true);
     } catch (reason: unknown) {
       if (isStaleMutation(controller)) return;
@@ -466,7 +470,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
     event.preventDefault();
     if (!completingSprint || readOnly || busy) return;
     if (unfinishedAction === 'MOVE_TO_NEXT_SPRINT' && !targetSprintId) {
-      setModalError('Vui lòng chọn sprint kế hoạch đích.');
+      setModalError(t('backlog.pickTarget'));
       return;
     }
 
@@ -490,7 +494,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
       setCompletingSprint(null);
       setModalError(null);
       setActionNotice(
-        `Đã hoàn thành "${result.sprint.name}" (${result.completedTaskCount} thẻ xong, ${result.movedTaskCount} thẻ chưa xong đã được chuyển).`,
+        t('backlog.completed', { name: result.sprint.name, completedTaskCount: result.completedTaskCount, movedTaskCount: result.movedTaskCount }),
       );
       await loadData(true);
     } catch (reason: unknown) {
@@ -511,7 +515,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
       await assignTasksToSprint(request, sprintId, [taskId], controller.signal);
       if (isStaleMutation(controller)) return;
       lastLocalMutationAtRef.current = Date.now();
-      setActionNotice('Đã thêm công việc vào sprint.');
+      setActionNotice(t('backlog.added'));
       await loadData(true);
     } catch (reason: unknown) {
       if (isStaleMutation(controller)) return;
@@ -531,7 +535,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
       await removeTasksFromSprint(request, sprintId, [taskId], controller.signal);
       if (isStaleMutation(controller)) return;
       lastLocalMutationAtRef.current = Date.now();
-      setActionNotice('Đã đưa công việc trở lại Product Backlog.');
+      setActionNotice(t('backlog.removed'));
       await loadData(true);
     } catch (reason: unknown) {
       if (isStaleMutation(controller)) return;
@@ -590,7 +594,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         backlogRef.current = updated;
         return updated;
       });
-      setActionNotice(`Đã cập nhật thứ tự ưu tiên cho "${moved.title}".`);
+      setActionNotice(t('backlog.reordered', { title: moved.title }));
       if (response.rebalanced) {
         await loadData(true);
       }
@@ -649,7 +653,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
   };
 
   const renderSprintCard = (sprint: SprintResponse) => {
-    const statusMeta = sprintStatusLabel(sprint.status);
+    const statusMeta = sprintStatusLabel(sprint.status, t);
     const pct = sprint.totalTaskCount > 0
       ? Math.round((sprint.doneTaskCount / sprint.totalTaskCount) * 100)
       : 0;
@@ -673,7 +677,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
               <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                 <CalendarIcon className="size-3.5" />
-                <span>{formatDateRange(sprint.startDate, sprint.endDate)}</span>
+                <span>{formatDateRange(sprint.startDate, sprint.endDate, t)}</span>
               </span>
             </div>
             {sprint.goal && (
@@ -683,18 +687,18 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="tabular-nums rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-              {sprint.doneTaskCount}/{sprint.totalTaskCount} thẻ · {sprint.doneStoryPoints}/{sprint.totalStoryPoints} pts
+              {t('backlog.sprintTotals', { doneTaskCount: sprint.doneTaskCount, totalTaskCount: sprint.totalTaskCount, doneStoryPoints: sprint.doneStoryPoints, totalStoryPoints: sprint.totalStoryPoints })}
             </span>
             {!readOnly && sprint.status !== 'COMPLETED' && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => openEditSprint(sprint)}
-                aria-label={`Chỉnh sửa ${sprint.name}`}
+                aria-label={t('backlog.editNamed', { name: sprint.name })}
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
               >
                 <EditPencilIcon className="size-3.5" />
-                <span>Sửa</span>
+                <span>{t('backlog.edit')}</span>
               </button>
             )}
             {!readOnly && sprint.status === 'PLANNED' && (
@@ -704,7 +708,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 onClick={() => void handleStartSprint(sprint)}
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
               >
-                <span>Bắt đầu sprint</span>
+                <span>{t('backlog.start')}</span>
               </button>
             )}
             {!readOnly && sprint.status === 'ACTIVE' && (
@@ -715,7 +719,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 <CheckCircleIcon className="size-3.5" />
-                <span>Hoàn thành sprint</span>
+                <span>{t('backlog.complete')}</span>
               </button>
             )}
           </div>
@@ -736,8 +740,8 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         {sprint.tasks.length === 0 ? (
           <div className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-4 text-center text-xs text-slate-500">
             {sprint.status === 'COMPLETED'
-              ? 'Không có công việc nào được hoàn thành trong sprint này.'
-              : 'Chưa có công việc nào trong sprint này. Chọn công việc từ Backlog bên dưới để thêm vào sprint.'}
+              ? t('backlog.noDone')
+              : t('backlog.sprintEmpty')}
           </div>
         ) : (
           <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/40">
@@ -779,7 +783,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                         onClick={() => void handleRemoveFromSprint(sprint.id, task.id)}
                         className="rounded-lg border border-slate-100 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 dark:hover:text-rose-200 disabled:opacity-50"
                       >
-                        Đưa về Backlog
+                        {t('backlog.toBacklog')}
                       </button>
                     )}
                   </div>
@@ -791,7 +795,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
         {sprint.status === 'ACTIVE' && unfinishedCount > 0 && (
           <p className="mt-2 text-[11px] text-slate-500">
-            Còn {unfinishedCount} công việc chưa hoàn thành trong sprint hiện tại.
+            {t('backlog.unfinished', { unfinishedCount })}
           </p>
         )}
       </article>
@@ -816,7 +820,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               {readOnly && (
                 <Badge tone="warning">
                   <ArchiveIcon className="size-3" />
-                  <span>Đã lưu trữ · Chỉ xem</span>
+                  <span>{t('common.archivedReadOnly')}</span>
                 </Badge>
               )}
             </div>
@@ -825,11 +829,11 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
             type="button"
             onClick={() => void loadData(false)}
             disabled={loading || busy}
-            aria-label="Làm mới dữ liệu"
+            aria-label={t('backlog.refreshData')}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
           >
             <RefreshIcon className="size-3.5" />
-            <span>Làm mới</span>
+            <span>{t('backlog.refresh')}</span>
           </button>
         </div>
       </header>
@@ -847,7 +851,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
             <button
               type="button"
               onClick={() => setActionError(null)}
-              aria-label="Đóng thông báo lỗi"
+              aria-label={t('backlog.closeError')}
               className="rounded-lg p-1 text-rose-600 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900"
             >
               <XIcon className="size-3.5" />
@@ -864,7 +868,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
             <button
               type="button"
               onClick={() => setActionNotice(null)}
-              aria-label="Đóng thông báo"
+              aria-label={t('backlog.closeNotice')}
               className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
             >
               <XIcon className="size-3.5" />
@@ -875,12 +879,12 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         {loading && !backlog ? (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-600" role="status">
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tải Backlog và Sprint…</span>
+            <span>{t('backlog.loading')}</span>
           </div>
         ) : error ? (
           <EmptyStatePanel
             icon={<AlertCircleIcon className="size-6" />}
-            title="Không tải được Backlog & Sprint"
+            title={t('backlog.loadFailed')}
             description={error}
             actions={(
               <button
@@ -889,17 +893,17 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
               >
                 <RefreshIcon className="size-4" />
-                <span>Thử lại</span>
+                <span>{t('common.retry')}</span>
               </button>
             )}
           />
         ) : (
           <>
             {/* Sprints Section */}
-            <section className="space-y-3" aria-label="Danh sách Sprint">
+            <section className="space-y-3" aria-label={t('backlog.sprintList')}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-extrabold tracking-tight text-slate-950">
-                  Quản lý Sprint
+                  {t('backlog.manage')}
                 </h2>
                 {!readOnly && (
                   <button
@@ -909,7 +913,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
                   >
                     <PlusIcon className="size-3.5" />
-                    <span>Tạo sprint mới</span>
+                    <span>{t('backlog.newSprint')}</span>
                   </button>
                 )}
               </div>
@@ -919,9 +923,9 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
               {!activeSprint && plannedSprints.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 px-6 py-8 text-center">
-                  <p className="text-sm font-semibold text-slate-700">Chưa có sprint nào đang chạy hoặc trong kế hoạch.</p>
+                  <p className="text-sm font-semibold text-slate-700">{t('backlog.noSprints')}</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Tạo sprint mới để phân bổ công việc từ Product Backlog.
+                    {t('backlog.noSprintsHint')}
                   </p>
                 </div>
               )}
@@ -935,7 +939,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
                   >
                     {showCompleted ? <ChevronUpIcon className="size-3.5" /> : <ChevronDownIcon className="size-3.5" />}
-                    <span>Sprint đã hoàn thành ({completedSprints.length})</span>
+                    <span>{t('backlog.completedSprints', { count: completedSprints.length })}</span>
                   </button>
                   {showCompleted && (
                     <div className="mt-2.5 space-y-3">
@@ -958,18 +962,18 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                   </h2>
                   {!readOnly && (
                     <p className="text-xs text-slate-500">
-                      Kéo thả hoặc dùng nút lên và xuống để sắp xếp thứ tự ưu tiên.
+                      {t('backlog.reorderHint')}
                     </p>
                   )}
                 </div>
                 <span className="tabular-nums rounded-xl bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                  {backlog?.totalCount ?? 0} công việc · {backlog?.totalStoryPoints ?? 0} story points
+                  {t('backlog.totals', { value: backlog?.totalCount ?? 0, value2: backlog?.totalStoryPoints ?? 0 })}
                 </span>
               </div>
 
               {!backlog || backlog.items.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-8 text-center text-xs text-slate-500">
-                  Product Backlog đang trống. Mọi công việc đang mở đã được phân vào sprint hoặc bạn có thể tạo công việc mới từ Bảng Kanban.
+                  {t('backlog.backlogEmpty')}
                 </div>
               ) : (
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/80" data-testid="backlog-list">
@@ -995,7 +999,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                           <span
                             className="cursor-grab text-slate-600 active:cursor-grabbing"
                             aria-hidden="true"
-                            title="Kéo để sắp xếp lại"
+                            title={t('backlog.drag')}
                           >
                             <GripVerticalIcon className="size-4" />
                           </span>
@@ -1034,8 +1038,8 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                 type="button"
                                 disabled={busy || index === 0}
                                 onClick={() => void reorderBacklogByIndex(index, index - 1)}
-                                aria-label={`Di chuyển lên: ${task.title}`}
-                                title="Di chuyển lên"
+                                aria-label={t('backlog.moveUpTitle', { title: task.title })}
+                                title={t('backlog.moveUp')}
                                 className="grid size-8 place-items-center rounded-lg border border-slate-100 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                               >
                                 <ChevronUpIcon className="size-3.5" />
@@ -1044,8 +1048,8 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                 type="button"
                                 disabled={busy || index === backlog.items.length - 1}
                                 onClick={() => void reorderBacklogByIndex(index, index + 1)}
-                                aria-label={`Di chuyển xuống: ${task.title}`}
-                                title="Di chuyển xuống"
+                                aria-label={t('backlog.moveDownTitle', { title: task.title })}
+                                title={t('backlog.moveDown')}
                                 className="grid size-8 place-items-center rounded-lg border border-slate-100 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                               >
                                 <ChevronDownIcon className="size-3.5" />
@@ -1055,7 +1059,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
                           {!readOnly && assignableSprints.length > 0 && (
                             <select
-                              aria-label={`Chuyển ${task.title} vào sprint`}
+                              aria-label={t('backlog.moveToSprint', { title: task.title })}
                               disabled={busy}
                               value=""
                               onChange={(event) => {
@@ -1066,10 +1070,10 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                               }}
                               className="max-w-full min-h-8 rounded-lg border border-slate-100 bg-white px-2 text-[11px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                             >
-                              <option value="">+ Đưa vào sprint…</option>
+                              <option value="">{t('backlog.addToSprint')}</option>
                               {assignableSprints.map((s) => (
                                 <option key={s.id} value={s.id}>
-                                  {s.name}{s.status === 'ACTIVE' ? ' (Đang chạy)' : ''}
+                                  {s.name}{s.status === 'ACTIVE' ? t('backlog.activeSuffix') : ''}
                                 </option>
                               ))}
                             </select>
@@ -1100,12 +1104,12 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
           >
             <div className="flex items-center justify-between gap-2">
               <h2 id="sprint-form-modal-title" className="text-base font-extrabold text-slate-950">
-                {sprintFormMode.kind === 'create' ? 'Tạo sprint mới' : 'Chỉnh sửa sprint'}
+                {sprintFormMode.kind === 'create' ? t('backlog.newSprint') : t('backlog.editTitle')}
               </h2>
               <button
                 type="button"
                 onClick={closeSprintFormModal}
-                aria-label="Đóng"
+                aria-label={t('common.close')}
                 className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
               >
                 <XIcon className="size-4" />
@@ -1114,33 +1118,33 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
             <div className="mt-4 space-y-3">
               <label className="block text-xs font-semibold text-slate-700">
-                Tên sprint
+                {t('backlog.nameLabel')}
                 <input
                   type="text"
                   required
                   maxLength={120}
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Ví dụ: Sprint 12 — Release"
+                  placeholder={t('backlog.namePlaceholder')}
                   className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
 
               <label className="block text-xs font-semibold text-slate-700">
-                Mục tiêu sprint (tùy chọn)
+                {t('backlog.goalLabel')}
                 <textarea
                   rows={3}
                   maxLength={1000}
                   value={formGoal}
                   onChange={(e) => setFormGoal(e.target.value)}
-                  placeholder="Mô tả mục tiêu cần bàn giao trong sprint…"
+                  placeholder={t('backlog.goalPlaceholder')}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Ngày bắt đầu
+                  {t('backlog.startDate')}
                   <input
                     type="date"
                     value={formStartDate}
@@ -1149,7 +1153,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                   />
                 </label>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Ngày kết thúc
+                  {t('backlog.endDate')}
                   <input
                     type="date"
                     value={formEndDate}
@@ -1177,14 +1181,14 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 onClick={closeSprintFormModal}
                 className="min-h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Hủy
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="min-h-9 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
-                {sprintFormMode.kind === 'create' ? 'Tạo sprint' : 'Lưu thay đổi'}
+                {sprintFormMode.kind === 'create' ? t('backlog.createSprint') : t('workspaceSettings.save')}
               </button>
             </div>
           </form>
@@ -1205,12 +1209,12 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
           >
             <div className="flex items-center justify-between gap-2">
               <h2 id="complete-sprint-modal-title" className="text-base font-extrabold text-slate-950">
-                Hoàn thành {completingSprint.name}
+                {t('backlog.completeNamed', { name: completingSprint.name })}
               </h2>
               <button
                 type="button"
                 onClick={closeCompleteModal}
-                aria-label="Đóng"
+                aria-label={t('common.close')}
                 className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
               >
                 <XIcon className="size-4" />
@@ -1219,19 +1223,18 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
             <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <p>
-                <strong className="text-emerald-700">{completingSprint.doneTaskCount}</strong> công việc đã hoàn thành
-                ({completingSprint.doneStoryPoints} pts) sẽ được giữ lại trong lịch sử sprint.
+                <strong className="text-emerald-700">{completingSprint.doneTaskCount}</strong>{' '}{t('backlog.doneKept', { doneStoryPoints: completingSprint.doneStoryPoints })}
               </p>
               <p className="mt-1">
                 <strong className="text-amber-700">
                   {completingSprint.totalTaskCount - completingSprint.doneTaskCount}
-                </strong> công việc chưa hoàn thành ({completingSprint.totalStoryPoints - completingSprint.doneStoryPoints} pts) cần chọn nơi chuyển:
+                </strong>{' '}{t('backlog.openToMove', { value: completingSprint.totalStoryPoints - completingSprint.doneStoryPoints })}
               </p>
             </div>
 
             <fieldset className="mt-4 space-y-2.5">
               <legend className="text-xs font-bold text-slate-800">
-                Xử lý công việc chưa hoàn thành
+                {t('backlog.handleUnfinished')}
               </legend>
 
               <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-xs hover:bg-slate-50">
@@ -1244,8 +1247,8 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                   className="mt-0.5"
                 />
                 <span>
-                  <strong className="block text-slate-900">Chuyển về Product Backlog</strong>
-                  <span className="text-slate-500">Đưa toàn bộ công việc chưa xong về cuối danh sách backlog.</span>
+                  <strong className="block text-slate-900">{t('backlog.moveBacklog')}</strong>
+                  <span className="text-slate-500">{t('backlog.moveBacklogHint')}</span>
                 </span>
               </label>
 
@@ -1270,20 +1273,20 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                   className="mt-0.5"
                 />
                 <span className="flex-1">
-                  <strong className="block text-slate-900">Chuyển sang Sprint kế tiếp</strong>
+                  <strong className="block text-slate-900">{t('backlog.moveNext')}</strong>
                   <span className="text-slate-500">
                     {plannedSprints.length === 0
-                      ? 'Cần tạo ít nhất một sprint Kế hoạch trước khi dùng tùy chọn này.'
-                      : 'Chuyển tự động sang một sprint Kế hoạch trên cùng board.'}
+                      ? t('backlog.moveNextNeedsSprint')
+                      : t('backlog.moveNextHint')}
                   </span>
                 </span>
               </label>
 
               {unfinishedAction === 'MOVE_TO_NEXT_SPRINT' && plannedSprints.length > 0 && (
                 <label className="block text-xs font-semibold text-slate-700">
-                  Chọn sprint kế hoạch đích
+                  {t('backlog.chooseTarget')}
                   <select
-                    aria-label="Chọn sprint kế hoạch đích"
+                    aria-label={t('backlog.chooseTarget')}
                     value={targetSprintId}
                     onChange={(e) => setTargetSprintId(e.target.value)}
                     className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -1315,14 +1318,14 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 onClick={closeCompleteModal}
                 className="min-h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Hủy
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="min-h-9 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
-                Xác nhận hoàn thành
+                {t('backlog.confirmComplete')}
               </button>
             </div>
           </form>

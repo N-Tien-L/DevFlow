@@ -7,14 +7,15 @@ import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError } from '../../types/board';
 import { AuthLayout } from './AuthLayout';
 import { SubmitButton, TextField, linkClass } from './FormControls';
-
-const EXPIRED = 'Yêu cầu xác minh đã hết hạn hoặc đã được sử dụng. Vui lòng đăng nhập lại.';
+import { translate } from '../../i18n/translate';
+import { useI18n } from '../../i18n/I18nProvider';
 
 export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   challenge: MfaChallenge;
   onComplete?: () => void;
   onRestart: (message?: string) => void;
 }) {
+  const { t } = useI18n();
   const { completeOAuthLogin } = useAuth();
   const [factor, setFactor] = useState<MfaFactor>('TOTP');
   const [code, setCode] = useState('');
@@ -29,7 +30,7 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   useLayoutEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      if (!request.current) onRestart(EXPIRED);
+      if (!request.current) onRestart(translate('mfaChallenge.expired'));
     }, Math.max(0, deadline - performance.now()));
     return () => window.clearTimeout(timeout);
   }, [deadline, onRestart]);
@@ -39,12 +40,12 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
     event.preventDefault();
     if (request.current || wait.active) return;
     if (performance.now() >= deadline) {
-      onRestart(EXPIRED);
+      onRestart(t('mfaChallenge.expired'));
       return;
     }
     const submittedCode = code.trim();
     if (recovery ? !submittedCode : !/^\d{6}$/.test(submittedCode)) {
-      setError(recovery ? 'Vui lòng nhập mã khôi phục.' : 'Vui lòng nhập mã gồm 6 chữ số.');
+      setError(recovery ? t('mfaChallenge.needRecovery') : t('mfaChallenge.needCode'));
       input.current?.focus();
       return;
     }
@@ -63,9 +64,9 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
       const kind = problemCode(reason);
       const status = reason instanceof ApiError ? reason.status : 0;
       if (kind === AuthErrorCode.MfaChallengeInvalid || performance.now() >= deadline) {
-        onRestart(EXPIRED);
+        onRestart(t('mfaChallenge.expired'));
       } else if (kind === AuthErrorCode.InvalidMfaCode) {
-        setError('Mã không đúng hoặc đã được sử dụng. Hãy nhập mã mới.');
+        setError(t('mfaChallenge.wrongCode'));
         input.current?.focus();
       } else if ((status === 503 && kind === AuthErrorCode.DatabaseBusy)
         || (status === 429 && kind === AuthErrorCode.RateLimitExceeded)) {
@@ -74,9 +75,9 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
       } else if (kind === AuthErrorCode.MfaUnavailable) {
         setError(authErrorMessage(reason));
       } else if (status < 300 || status === 401 || status >= 500) {
-        onRestart('Không xác định được kết quả xác minh. Vui lòng đăng nhập lại.');
+        onRestart(t('mfaChallenge.unknownResult'));
       } else {
-        setError('Không thể xác minh mã. Vui lòng thử lại.');
+        setError(t('mfaChallenge.failed'));
       }
     } finally {
       if (!abort.signal.aborted) {
@@ -87,10 +88,10 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   }
 
   return (
-    <AuthLayout title="Xác minh hai bước">
+    <AuthLayout title={t('mfaChallenge.title')}>
       <form className="space-y-4" onSubmit={submit} noValidate>
         <TextField
-          label={recovery ? 'Mã khôi phục' : 'Mã từ ứng dụng xác thực'}
+          label={recovery ? t('mfaChallenge.recoveryLabel') : t('mfaChallenge.appLabel')}
           inputRef={(element) => { input.current = element; }}
           autoComplete={recovery ? 'off' : 'one-time-code'}
           autoCapitalize="none"
@@ -103,21 +104,21 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
           readOnly={busy}
           required
         />
-        <SubmitButton busy={busy} busyLabel="Đang xác minh…" disabled={wait.active}>
-          {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Xác minh'}
+        <SubmitButton busy={busy} busyLabel={t('mfaChallenge.verifying')} disabled={wait.active}>
+          {wait.active ? t('mfaChallenge.retryIn', { remaining: wait.remaining }) : t('mfaChallenge.verify')}
         </SubmitButton>
         <button type="button" className={linkClass} disabled={busy} onClick={() => {
           setFactor(recovery ? 'TOTP' : 'RECOVERY_CODE');
           setCode('');
           setError(null);
         }}>
-          {recovery ? 'Dùng mã từ ứng dụng xác thực' : 'Dùng mã khôi phục'}
+          {recovery ? t('mfaChallenge.useApp') : t('mfaChallenge.useRecovery')}
         </button>
         <button type="button" className={`${linkClass} block`} onClick={() => {
           request.current?.abort();
           onRestart();
         }}>
-          Quay lại đăng nhập
+          {t('mfaChallenge.back')}
         </button>
       </form>
     </AuthLayout>

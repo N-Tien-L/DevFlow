@@ -9,6 +9,7 @@ import type {
   UpdateWorkspaceSettingsPatch,
   WorkspaceSettingsResponse,
 } from '../types/audit';
+import { translate as t } from '../i18n/translate';
 
 const DEFAULT_EXPORT_TIMEOUT_MS = 60_000;
 
@@ -169,8 +170,8 @@ export async function downloadAuditLogExport(
       });
     } catch (reason) {
       if (options.signal?.aborted) throw reason;
-      if (timedOut) throw new ApiError('Xuất nhật ký quá thời gian chờ. Vui lòng thử lại.', 0);
-      throw new ApiError('Không kết nối được máy chủ để xuất nhật ký.', 0);
+      if (timedOut) throw new ApiError(t('apiWsSettings.exportTimeout'), 0);
+      throw new ApiError(t('apiWsSettings.exportOffline'), 0);
     }
 
     if (!response.ok) {
@@ -192,8 +193,8 @@ export async function downloadAuditLogExport(
       blob = await readBlobWithAbort(response, controller.signal);
     } catch (reason) {
       if (options.signal?.aborted) throw reason;
-      if (timedOut) throw new ApiError('Xuất nhật ký quá thời gian chờ. Vui lòng thử lại.', 0);
-      throw new ApiError('Không thể tải trọn vẹn tệp nhật ký. Vui lòng thử lại.', 0);
+      if (timedOut) throw new ApiError(t('apiWsSettings.exportTimeout'), 0);
+      throw new ApiError(t('apiWsSettings.exportIncomplete'), 0);
     }
 
     const fallback = `workspace-audit.${options.format}`;
