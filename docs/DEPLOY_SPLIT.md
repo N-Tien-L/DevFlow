@@ -145,6 +145,13 @@ scripts/split/hosted.sh rollback <old commit>
 `rollback` keeps the data. It closes the app, waits until no event is left that the old version does not know, and then starts the old
 version. It also works after `down`.
 
+Workspaces and accounts are erased in the background. An upgrade goes on with open erasures by itself. A version from before this
+function keeps them but does **not** run them, so that data stays until you upgrade again. `rollback` warns about it. To look before:
+
+```sh
+docker exec $(docker ps -q --filter name=devflow-hosted-postgres-1) psql -U postgres -d devflow_auth -Atc "SELECT count(*) FROM split_erasure_jobs"   # should be 0
+```
+
 ### If a command stops
 
 Every command that fails half-way ends with one line: `STOPPED: <what>. The app is open|closed. Next: <command>`. Run that command.
@@ -182,6 +189,17 @@ copies are in *state*`/tmp` only while it runs. If it is killed, the next `up`, 
 A set can only be restored with the commit that wrote it. *state*`/backups/<name>/commit` names it. The set from before an upgrade
 belongs to the **old** commit.
 
+**A restore brings back every workspace and account that was deleted after the backup**, and these people can sign in again. The only
+list of those deletions is in the old volumes. If they are lost, it cannot be made again. So before step 5, on the old server, while its
+PostgreSQL runs (if it does not: `docker start devflow-hosted-postgres-1`), write down what this prints:
+
+```sh
+P=$(docker ps -q --filter name=devflow-hosted-postgres-1)       # another COMPOSE_PROJECT_NAME: use that name
+docker exec $P psql -U postgres -d devflow_auth -Atc "SELECT 'account', user_id, deleted_at FROM account_deletion_audit WHERE deleted_at > '<time of the backup>'
+  UNION ALL SELECT kind || ' (not finished)', subject_id, created_at FROM split_erasure_jobs"
+docker exec $P psql -U postgres -d devflow_board -Atc "SELECT 'workspace', workspace_id, erased_at FROM split_erased_workspaces WHERE erased_at > '<time of the backup>'"
+```
+
 To restore:
 
 1. **On a new server** only: do section 1 **without the DNS records** and clone the repository, but do **not** run `init`. Unpack your copy of *state* with
@@ -194,6 +212,9 @@ To restore:
    `devflow-hosted-2`. The damaged volumes stay as they are.
 6. `scripts/split/hosted.sh restore <name>`.
 7. Sign in and look at a card with a file. For a new server, point the DNS records of section 1 to it only now.
+8. Have the listed workspaces and accounts deleted again. Only the owner of a workspace and the holder of an account can do it, in the
+   app and with their password, so write to them. Their names are in the restored `devflow_auth`: `SELECT id, name, owner_id FROM workspaces`
+   and `SELECT id, email FROM users`. Keep the old volumes until this is done.
 
 It starts nothing until rows, files and privileges match the set. Queued events are sent again from the databases. If it stops:
 
@@ -260,7 +281,8 @@ front: the mobile app cannot pass its sign-in page.
 
 - `rollback` was rehearsed from the version that deletes cards and boards, and from the one with the combined audit log, to the one
   before each. The databases keep the newer
-  migrations, and what was deleted stays deleted. Before a later upgrade, check that its migrations only add things. If one removes
+  migrations, and what was erased stays erased. Unfinished erasures wait (section 7), and a restore brings deleted data back
+  (section 8). Before a later upgrade, check that its migrations only add things. If one removes
   or changes something the old version uses, only a restore (section 8) brings the old version back.
 - The app is closed during an upgrade, a backup and a restore. One server, no failover.
 - Behind the orange cloud of Cloudflare, all visitors would share the limits by address. Use *DNS only*, or way B.
