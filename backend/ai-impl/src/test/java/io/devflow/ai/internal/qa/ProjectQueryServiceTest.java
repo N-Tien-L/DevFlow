@@ -323,24 +323,29 @@ class ProjectQueryServiceTest {
 
     @Test
     void anAnswerWhoseCheckHasNoProviderCallLeftIsNotShown() {
+        assertThat(answerThatNeedsACheck(0)).isEqualTo(ProjectQueryPrompts.NO_INFORMATION);
+        assertThat(nliChecks("no_call_left")).isEqualTo(1.0);
+        assertThat(abstentions("nli_not_run")).isEqualTo(1.0);
+        assertThat(capturedUserPrompts).hasSize(1);
+    }
+
+    @Test
+    void anAnswerWhoseCheckHasAProviderCallLeftIsShown() {
+        assertThat(answerThatNeedsACheck(1)).isEqualTo("Alice Nguyen");
+        assertThat(nliChecks("supported")).isEqualTo(1.0);
+        assertThat(capturedUserPrompts).hasSize(2);
+    }
+
+    private String answerThatNeedsACheck(int callsLeft) {
         stubGatewayWithNli(
                 new GroundedQaResponse(List.of("T1"), "Implement VNPay webhook retry", "Checked.", "", true,
                         "Alice Nguyen"),
                 new NliVerificationResponse(true, "supported"),
                 null,
                 "gpt-test");
-        String question = "Who worked on VNPay in 2024?";
-        try (var spent = AiCallBudget.open(0, Instant.now().plusSeconds(60), Duration.ZERO)) {
-            assertThat(service.answer(USER_ID, PROJECT_ID, question).answer())
-                    .isEqualTo(ProjectQueryPrompts.NO_INFORMATION);
+        try (var budget = AiCallBudget.open(callsLeft, Instant.now().plusSeconds(60), Duration.ZERO)) {
+            return service.answer(USER_ID, PROJECT_ID, "Who worked on VNPay in 2024?").answer();
         }
-        assertThat(nliChecks("no_call_left")).isEqualTo(1.0);
-        assertThat(capturedUserPrompts).hasSize(1);
-
-        try (var left = AiCallBudget.open(1, Instant.now().plusSeconds(60), Duration.ZERO)) {
-            assertThat(service.answer(USER_ID, PROJECT_ID, question).answer()).isEqualTo("Alice Nguyen");
-        }
-        assertThat(nliChecks("supported")).isEqualTo(1.0);
     }
 
     @Test
