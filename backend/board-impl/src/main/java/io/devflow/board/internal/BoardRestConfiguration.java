@@ -1,6 +1,7 @@
 package io.devflow.board.internal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.board.internal.entity.AccountCleanupJobEntity;
 import io.devflow.board.internal.entity.AttachmentDeletionOutboxEntity;
 import io.devflow.board.api.BoardMutationMessage;
 import io.devflow.board.internal.entity.BoardAuditEntity;
@@ -89,13 +90,14 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardLabelMetrics.class, TaskLinkMetrics.class, BoardCustomFieldAndExportMetrics.class,
         BoardListAndBulkMetrics.class, TaskChecklistMetrics.class, BoardAutomationMetrics.class,
         TaskLabelReader.class, TaskAssigneeReader.class, TaskLinkReader.class,
-        TaskChecklistReader.class, TaskAttachmentReader.class, BoardAttachmentConfiguration.class
+        TaskChecklistReader.class, TaskAttachmentReader.class, BoardAttachmentConfiguration.class,
+        AccountCleanupProcessor.class
 })
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, PropertyPlaceholderAutoConfiguration.class})
 @EnableTransactionManagement(proxyTargetClass = true)
 @EnableJpaRepositories(basePackageClasses = BoardRepository.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern =
-                "(?!.*\\.(AttachmentDeletionOutbox|Board(Audit|AutomationExecution|AutomationRule|CustomField|DraftSaveReceipt|FilterPreset"
+                "(?!.*\\.(AccountCleanupJob|AttachmentDeletionOutbox|Board(Audit|AutomationExecution|AutomationRule|CustomField|DraftSaveReceipt|FilterPreset"
                 + "|RecurringTask|RecurringTaskRun|TaskTemplate)?|Column|Comment|CommentMention|Sprint|Task(Assignee"
                 + "|Attachment|ChecklistItem|CommentReaction|CustomFieldValue|Label|LabelMapping|Link|StatusTransition"
                 + "|Watcher)?)Repository$).*"))
@@ -153,6 +155,7 @@ public class BoardRestConfiguration {
     @Bean
     PersistenceManagedTypes boardManagedTypes() {
         Class<?>[] types = {
+                AccountCleanupJobEntity.class,
                 AttachmentDeletionOutboxEntity.class, BoardAuditEntity.class, BoardAutomationExecutionEntity.class, BoardAutomationRuleEntity.class,
                 BoardCustomFieldEntity.class, BoardDraftSaveReceiptEntity.class, BoardEntity.class,
                 BoardFilterPresetEntity.class, BoardRecurringTaskEntity.class, BoardRecurringTaskRunEntity.class,

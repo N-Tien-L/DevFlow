@@ -65,12 +65,22 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
         };
     }
 
-    /** Also runs without a repository key, so that no removal waits in the queue. */
+    /** Also runs without a repository key, so that no removal waits and a deleted workspace can be erased. */
     static void consumeRemovals(DataSource data, SingletonBeanRegistry beans) {
         if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") == null) return;
         var store = new JdbcSplitTransportStore(data, null);
         beans.registerSingleton("gitTaskRemovals", BrokerLoop.consume("gitci", Management.meters(beans), store,
                 new GitCiTaskRemovalConsumer(store)::consume));
+        beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", privateReads(data),
+                server -> ErasureCalls.register(server, "gitci", SplitRuntimeEndpoints.loadInternalHmacKey(),
+                        new ScopedReads("gitci"), erasers(data))));
+    }
+
+    static Map<ErasureCalls.Subject, ErasureCalls.Eraser> erasers(DataSource data) {
+        return Map.of(ErasureCalls.Subject.WORKSPACE, workspace -> {
+            GitCiWorkspaceErasure.erase(data, workspace);
+            return ErasureCalls.Answer.ERASED;
+        });
     }
 
     static void start(DataSource data, SingletonBeanRegistry beans) {
@@ -83,7 +93,6 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             var service = webhookService(data, key, new GitCiRuntime(), hints::changed);
             beans.registerSingleton("signedWebhookService", service);
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
-            beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", privateReads(data)));
             beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", meters, broker -> {
                 for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
                 var relay = new GitCiOutboxRelayWorker(data, broker);

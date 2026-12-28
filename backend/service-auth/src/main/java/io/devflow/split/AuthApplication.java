@@ -69,6 +69,8 @@ public final class AuthApplication {
             }
             case "workspace" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id=?)",
                     Boolean.class, UUID.fromString(path[5])).toString();
+            case "user" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM users WHERE id=?)",
+                    Boolean.class, UUID.fromString(path[5])).toString();
             // Empty when the account may not get email. The address must not be logged or stored by the caller.
             case "email" -> jdbc.queryForList("""
                     SELECT email FROM users WHERE id=? AND status='ACTIVE' AND email_verified_at IS NOT NULL

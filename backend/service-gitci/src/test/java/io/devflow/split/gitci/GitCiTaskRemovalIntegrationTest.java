@@ -106,7 +106,8 @@ class GitCiTaskRemovalIntegrationTest {
         jdbc.execute("TRUNCATE repositories, split_transport_deliveries, split_transport_sequences,"
                 + " split_transport_quarantine, split_transport_receipts, split_transport_cursors,"
                 + " split_transport_parked, split_transport_consumer_retries, split_transport_replay_audit,"
-                + " split_ci_task_failed_intents, split_removed_tasks, split_fixture_idempotency CASCADE");
+                + " split_ci_task_failed_intents, split_removed_tasks, split_erased_workspaces,"
+                + " split_fixture_idempotency CASCADE");
         repository = bind(remoteId, "devflow/removal");
         webhooks = new SplitGitHubWebhookService(jdbc.getDataSource(),
                 new GitHubRawWebhookVerifier(jdbc.getDataSource(), KEY), new StaleReferences(), (changed, tasks) -> {});
@@ -114,6 +115,10 @@ class GitCiTaskRemovalIntegrationTest {
     }
 
     private UUID bind(long remote, String name) throws Exception {
+        return bind(workspace, remote, name);
+    }
+
+    private UUID bind(UUID workspace, long remote, String name) throws Exception {
         return new GitCiOfflineBindingCommand(jdbc.getDataSource()).execute(
                 new FixtureRunRequest(FixtureEnvironment.STAGING_ISOLATED, "staging.local", Set.of("staging.local"),
                         "v1", FixtureInvocationMode.OFFLINE_OPERATOR_CLI, false, "ops-test", null),
@@ -444,6 +449,80 @@ class GitCiTaskRemovalIntegrationTest {
 
         assertThat(links(doomed)).containsExactly(0L, 0L, 0L);
         assertThat(links(kept)).containsExactly(1L, 1L, 1L);
+    }
+
+    /** What was never sent goes with the workspace, and the relay goes on with the events of the others. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theRelayGoesOnAfterAnErasureThatOvertakesIt(boolean claimed) throws Exception {
+        linkBothTasks();
+        long remote = REMOTE_IDS.incrementAndGet();
+        UUID others = UUID.randomUUID();
+        UUID other = bind(others, remote, "devflow/other");
+        assertThat(send(other, "other", "push", commits(remote, SHA, "T-001")).httpStatus()).isEqualTo(204);
+        if (claimed) {
+            // The relay holds a lease on every event while the broker is slow.
+            jdbc.update("UPDATE split_transport_deliveries SET lease_owner='relay', attempt_count=1,"
+                    + " lease_expires_at=now() + interval '30 seconds'");
+        }
+        long mine = jdbc.queryForObject("SELECT count(*) FROM split_transport_deliveries WHERE event_id IN"
+                + " (SELECT id FROM git_domain_event_outbox WHERE workspace_id=?)", Long.class, others);
+        assertThat(pendingDeliveries()).isGreaterThan(mine);
+
+        GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace);
+
+        assertThat(jdbc.queryForList("SELECT id FROM repositories", UUID.class)).containsExactly(other);
+        assertThat(pendingDeliveries()).isEqualTo(mine);
+        try (var broker = broker()) {
+            for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
+            assertThat(new GitCiOutboxRelayWorker(jdbc.getDataSource(), broker)
+                    .relayPending(Instant.now().plusSeconds(60), 100)).isEqualTo((int) mine);
+        }
+        assertThat(jdbc.queryForList("SELECT DISTINCT status FROM split_transport_deliveries", String.class))
+                .containsExactly("CONFIRMED");
+        assertThat(count("split_transport_quarantine")).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"push,true", "push,false", "pull_request,true", "pull_request,false", "workflow_run,true",
+            "workflow_run,false"})
+    void aWebhookThatOverlapsAnErasureLeavesNoRow(String type, boolean webhookFirst) throws Exception {
+        accept("push", push("T-001 earlier", "workflow_run".equals(type) ? SHA : OTHER_SHA));
+        CompletableFuture<Void> erasure;
+        CompletableFuture<SplitGitHubWebhookService.WebhookOutcome> webhook;
+        try (var gate = jdbc.getDataSource().getConnection(); var statement = gate.createStatement()) {
+            if (webhookFirst) {
+                statement.execute("SELECT pg_advisory_lock(8502)");
+                webhook = CompletableFuture.supplyAsync(() -> send("paused", type, webhook(type)));
+                awaitWaiting(1);
+                erasure = CompletableFuture.runAsync(this::eraseWorkspace);
+            } else {
+                // Holds the erasure right before its first statement about the repository.
+                gate.setAutoCommit(false);
+                statement.execute("LOCK TABLE split_transport_deliveries IN SHARE MODE");
+                erasure = CompletableFuture.runAsync(this::eraseWorkspace);
+                awaitWaiting(1);
+                webhook = CompletableFuture.supplyAsync(() -> send("late", type, webhook(type)));
+            }
+            awaitWaiting(2);
+            if (webhookFirst) statement.execute("SELECT pg_advisory_unlock(8502)");
+            else gate.commit();
+        }
+        erasure.get(10, TimeUnit.SECONDS);
+        assertThat(webhook.get(10, TimeUnit.SECONDS).httpStatus()).isEqualTo(webhookFirst ? 204 : 401);
+
+        assertThat(everything().entrySet().stream().filter(table -> table.getValue().stream()
+                .anyMatch(row -> row.contains(workspace.toString()) || row.contains(repository.toString())))
+                .map(Map.Entry::getKey)).containsOnly("split_erased_workspaces", "split_fixture_idempotency");
+        assertThat(count("split_transport_deliveries")).isZero();
+    }
+
+    private void eraseWorkspace() {
+        try {
+            GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace);
+        } catch (java.sql.SQLException failed) {
+            throw new IllegalStateException(failed);
+        }
     }
 
     private void linkBothTasks() throws Exception {
