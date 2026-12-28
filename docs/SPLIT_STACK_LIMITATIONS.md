@@ -62,7 +62,25 @@ A task can still be archived and restored.
 - `BOARD_GIT_AUTO_TRANSITION_ENABLED` and the monolith setting that turns the chat webhook host list off have no effect.
 - When a database or another service is busy, Board's 503 and the gateway's own session check carry no `Retry-After`.
 
-## 4. Operations
+## 4. When a service stops
+
+Measured on the demo stack on 28 December 2026. One service at a time was stopped for a few seconds and started again.
+No request took longer than 2 s to fail, and none answered 500.
+
+| Stopped | Answers 503 | Still works | Usable again after |
+|---|---|---|---|
+| AI | AI features | Everything else | 1 s |
+| Notification | Inbox. A comment made meanwhile arrived in the inbox after the restart | Everything else | 5 s |
+| GitCI | Git activity of a card | Everything else | 3 s |
+| Board | Boards, cards, AI questions and webhooks that name a task | Account, members, inbox, Git activity | 9 s |
+| Auth | Everything that needs an access decision | A pull request webhook is accepted | 8 s |
+| RabbitMQ | Nothing. A comment made meanwhile reached the inbox after the restart | Everything | At once |
+| Redis | Everything that needs an access decision | Not checked | 1 s |
+| PostgreSQL | Everything that needs an access decision | Not checked | 3 s |
+
+Not measured: a longer stop, two services at once, and object storage.
+
+## 5. Operations
 
 - Attachments live in one bucket that is not part of the backup. All attachment routes answer 503 while storage is down.
 - A download link stays valid for up to 300 s after the reader loses access.
@@ -72,5 +90,7 @@ A task can still be archived and restored.
 - No open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody who has seen one signed URL
   write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
   storage port is bound to this host only.
-- There is no Prometheus endpoint, so nobody can watch latency or full connection pools over time.
+- Prometheus and Grafana run only with `DEVFLOW_METRICS=true`, keep 24 hours or 256 MB, and have no alert rules.
+  No meter counts busy-database answers. None shows how many events of Board or AI wait for the broker, or for how long.
+  GitCI has both for Git events and CI failures, but not for its queue of failed CI tasks (`split_ci_task_failed_intents`).
 - The stack was tested on one machine. There is no staging deployment and no test with the mobile app yet.

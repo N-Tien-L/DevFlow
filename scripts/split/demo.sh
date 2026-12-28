@@ -37,7 +37,11 @@ fi
 overlays=(-f compose.split.yml -f compose.split.web.yml)
 # Real CI logs need a token file that you create first. See "CI logs from GitHub" in README.md.
 [[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
-stack() { docker compose "${overlays[@]}" "$@"; }
+# Prometheus and Grafana are optional. recovery.py never needs them, so they stay out of the overlays it receives.
+monitoring=(-f compose.split.metrics.yml)
+metrics=()
+[[ "${DEVFLOW_METRICS:-false}" != true ]] || metrics=("${monitoring[@]}")
+stack() { docker compose "${overlays[@]}" "${metrics[@]}" "$@"; }
 sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
 
 create_credentials() {
@@ -76,6 +80,11 @@ up() {
         [[ -f "backend/$module/build/libs/boot.jar" ]] || { echo "Run first: $0 build" >&2; exit 1; }
     done
     create_credentials
+    local review=(--web)
+    if [[ ${#metrics[@]} != 0 ]]; then
+        add_grafana_secret "$SPLIT_SECRETS"
+        review+=(--metrics)
+    fi
     add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
     add_chat_secret "$SPLIT_SECRETS"
     if [[ ! -e "$SPLIT_SECRETS/replay_token" ]]; then
@@ -98,16 +107,23 @@ up() {
             echo "Set DEVFLOW_AI_OFFLINE=false to use the provider, or empty the key file for offline answers." >&2
         fi
     fi
-    stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
+    stack --profile provision config --format json | python3 scripts/split/verify_stack.py "${review[@]}"
     stack build --quiet
     stack up -d --wait postgres
     stack run -T --rm --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact
+    # Compose would leave them running, with their ports open, when an earlier start had asked for them.
+    [[ ${#metrics[@]} != 0 ]] ||
+        docker compose "${overlays[@]}" "${monitoring[@]}" rm --stop --force prometheus grafana
     stack up -d --wait --wait-timeout 240
     echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
     echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
     echo "Attachments are stored locally; the browser reaches them at http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
     echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
     echo "The bot check uses published test values. CI summaries come from: $summaries."
+    if [[ ${#metrics[@]} != 0 ]]; then
+        echo "Grafana: http://127.0.0.1:${DEVFLOW_GRAFANA_PORT:-3001} (admin, password in $SPLIT_SECRETS/grafana_admin_password)"
+        echo "Prometheus: http://127.0.0.1:${DEVFLOW_PROMETHEUS_PORT:-9090}"
+    fi
 }
 
 seed() {
@@ -145,10 +161,13 @@ case $1 in
     replay|ci-summaries)
         COMPOSE_FILE=$(printf '%s\n' "${overlays[@]}" | grep -vx -- -f | paste -sd:) \
             exec python3 scripts/split/recovery.py "$@" ;;
-    stop) stack --profile provision down --remove-orphans ;;
+    stop)
+        metrics=("${monitoring[@]}")  # Also when it was started with the switch and stopped without it.
+        stack --profile provision down --remove-orphans ;;
     reset)
         read -rp "Type $COMPOSE_PROJECT_NAME to delete its database, broker data and credentials: " answer
         [[ "$answer" == "$COMPOSE_PROJECT_NAME" ]] || { echo 'Nothing was deleted.' >&2; exit 1; }
+        metrics=("${monitoring[@]}")
         stack --profile provision down -v --remove-orphans
         rm -rf "$SPLIT_SECRETS" "$state"/new.* ;;
     *) usage ;;

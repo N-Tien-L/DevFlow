@@ -3,6 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 python3 -m unittest discover -s scripts/split
 python3 scripts/split/history.py
+# The optional monitoring overlay is reviewed here and started by nothing below.
+SPLIT_SECRETS=/nonexistent docker compose -f compose.split.yml -f compose.split.web.yml -f compose.split.metrics.yml \
+    --profile provision config --format json |
+    SPLIT_SECRETS=/nonexistent python3 scripts/split/verify_stack.py --web --metrics
 java_cmd=${JAVA_HOME:+$JAVA_HOME/bin/}java
 if "$java_cmd" -version 2>&1 | grep -E 'version "21[."]' >/dev/null; then
     (cd backend && ./gradlew :splitBootJars :service-auth:test --console=plain)

@@ -3,6 +3,7 @@
 --web also accepts compose.split.web.yml: the TLS port, the demo inbox and attachment storage on loopback, and Auth's
 way out to Turnstile. AI and Notification each have a network that is internal until the operator opens it.
 On top of that it accepts compose.split.github-logs.yml: GitCI's way out to GitHub, only with its own token file.
+--web --metrics also accepts compose.split.metrics.yml: Prometheus and Grafana on two more loopback ports.
 """
 import json
 import os
@@ -10,9 +11,10 @@ from pathlib import Path
 import re
 import sys
 
-web_mode = sys.argv[1:] == ['--web']
-if sys.argv[1:] and not web_mode:
-    raise SystemExit('Usage: verify_stack.py [--web]')
+web_mode = sys.argv[1:2] == ['--web']
+metrics_mode = sys.argv[1:] == ['--web', '--metrics']
+if sys.argv[1:] not in ([], ['--web'], ['--web', '--metrics']):
+    raise SystemExit('Usage: verify_stack.py [--web [--metrics]]')
 owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
 # Reviewed budget in MiB, design section 8. A new service needs its own entry.
 memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
@@ -126,6 +128,33 @@ healthchecks = {
     'gateway': readiness, **{owner: readiness for owner in owners}}
 user_id = r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 mcp_users = re.compile(rf'\s*(\*|{user_id}(\s*,\s*{user_id})*)?\s*', re.IGNORECASE)
+
+
+if metrics_mode:
+    root = scripts.parents[1]
+    memory_caps.update({'prometheus': 256, 'grafana': 256})  # Together the metrics budget of section 8.
+    users.update({'prometheus': '65534:65534', 'grafana': '472:0'})
+    volume_mounts['prometheus'] = ('promdata', '/prometheus')
+    bind_mounts['prometheus'] = {(str(root / 'infra/split/prometheus.yml'), '/etc/prometheus/prometheus.yml')}
+    bind_mounts['grafana'] = {(str(root / 'infra/grafana/provisioning'), '/etc/grafana/provisioning'),
+                              (str(root / 'infra/split/grafana'), '/etc/grafana/dashboards')}
+    expected_secrets.update({'prometheus': [], 'grafana': [('grafana_admin_password', 'grafana_admin_password')]})
+    fixed_values.update({('grafana', key): value for key, value in {
+        'GF_SECURITY_ADMIN_USER': 'admin',
+        'GF_SECURITY_ADMIN_PASSWORD__FILE': '/run/secrets/grafana_admin_password',
+        'GF_USERS_ALLOW_SIGN_UP': 'false',
+        'GF_ANALYTICS_REPORTING_ENABLED': 'false',
+        'GF_ANALYTICS_CHECK_FOR_UPDATES': 'false',
+        'GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES': 'false',
+        'GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH': '/etc/grafana/dashboards/devflow-split.json'}.items()})
+    open_networks['monitor'] = {'prometheus', 'grafana'}
+    closed_members.update({'prometheus': {'apps', 'monitor'}, 'grafana': {'monitor'}})
+    loopback_targets.update({'prometheus': [9090], 'grafana': [3000]})
+    commands['prometheus'] = ['--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.path=/prometheus',
+                              '--storage.tsdb.retention.time=24h', '--storage.tsdb.retention.size=256MB']
+    healthchecks.update({
+        'prometheus': ['CMD', 'wget', '-q', '--spider', 'http://localhost:9090/-/ready'],
+        'grafana': ['CMD', 'wget', '-q', '--spider', 'http://localhost:3000/api/health']})
 
 
 def reviewed_mount(name, mount):

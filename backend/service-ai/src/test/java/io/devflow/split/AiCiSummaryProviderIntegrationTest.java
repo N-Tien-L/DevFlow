@@ -204,7 +204,9 @@ class AiCiSummaryProviderIntegrationTest {
         var first = ai("provider.key", "--devflow.ai.gemini.read-timeout=1s");
         deliver(event);
         assertThat(await(event, "UNCERTAIN")).isTrue();
-        assertThat(first.getBean(MeterRegistry.class).get("devflow.split.ai.jobs.uncertain").gauge().value()).isOne();
+        var waiting = first.getBean(MeterRegistry.class).get("devflow.split.ai.jobs.uncertain").gauge();
+        for (int i = 0; i < 100 && waiting.value() != 1; i++) Thread.sleep(100);
+        assertThat(waiting.value()).isOne();
         assertThat(output.getAll()).contains("The result of a CI summary is unknown");
         first.close();
 
@@ -426,8 +428,8 @@ class AiCiSummaryProviderIntegrationTest {
         });
 
         assertThat(Thread.getAllStackTraces().keySet().stream().map(Thread::getName)
-                .filter(name -> name.endsWith("-broker") || name.startsWith("ai-ci"))).containsExactlyInAnyOrder(
-                        "ai-broker", "ai-relay-broker", "ai-ci-summary-jobs");
+                .filter(name -> name.endsWith("-broker") || name.startsWith("ai-ci") || name.endsWith("-count")))
+                .containsExactlyInAnyOrder("ai-broker", "ai-relay-broker", "ai-ci-summary-jobs", "ai-uncertain-count");
         assertThat(app.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks())
                 .extracting(Object::toString).containsExactlyInAnyOrder(
                         "io.devflow.ai.internal.risk.DeadlineRiskScanJob.scheduledScan",
@@ -436,6 +438,7 @@ class AiCiSummaryProviderIntegrationTest {
 
         app.close();
         assertThat(workers()).isZero();
+        assertThat(Thread.getAllStackTraces().keySet()).extracting(Thread::getName).doesNotContain("ai-uncertain-count");
     }
 
     private static long workers() {

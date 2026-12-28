@@ -253,6 +253,173 @@ class DeployPolicyTests(unittest.TestCase):
                 self.assertNotIn(value, run.stderr)
 
 
+class MetricsOverlayTests(unittest.TestCase):
+    """The monitoring overlay is opt-in: two loopback ports, bounded retention, and no change to the other services."""
+
+    @staticmethod
+    def render(*overlays, **env):
+        files = [value for name in ('compose.split.yml', 'compose.split.web.yml', *overlays) for value in ('-f', name)]
+        rendered = subprocess.run(
+            ['docker', 'compose', *files, '--profile', 'provision', 'config', '--format', 'json'],
+            cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **env},
+            text=True, capture_output=True, check=True)
+        return json.loads(rendered.stdout)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.default = cls.render()
+        cls.config = cls.render('compose.split.metrics.yml')
+
+    def reject(self, expected, change):
+        config = copy.deepcopy(self.config)
+        change(config)
+        run = verify(config, '--web', '--metrics')
+        self.assertNotEqual(run.returncode, 0, expected)
+        self.assertIn(expected, run.stderr)
+
+    def test_committed_overlay_passes_only_when_asked_for(self):
+        run = verify(self.config, '--web', '--metrics')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn('All split networks must be internal', verify(self.config, '--web').stderr)
+        self.assertIn('Missing split service', verify(self.default, '--web', '--metrics').stderr)
+
+    def test_default_stack_is_unchanged(self):
+        added = {'services': {'prometheus', 'grafana'}, 'networks': {'monitor'}, 'volumes': {'promdata'},
+                 'secrets': {'grafana_admin_password'}}
+        for section, names in added.items():
+            with self.subTest(section=section):
+                self.assertEqual(set(self.config[section]) - set(self.default[section]), names)
+                self.assertEqual({name: self.config[section][name] for name in self.default[section]},
+                                 self.default[section])
+
+    def test_publishes_two_configurable_loopback_ports(self):
+        services = self.config['services']
+        self.assertEqual([(p['host_ip'], p['published']) for p in services['prometheus']['ports']],
+                         [('127.0.0.1', '9090')])
+        self.assertEqual([(p['host_ip'], p['published']) for p in services['grafana']['ports']],
+                         [('127.0.0.1', '3001')])
+        moved = self.render('compose.split.metrics.yml', DEVFLOW_PROMETHEUS_PORT='19090',
+                            DEVFLOW_GRAFANA_PORT='13001')
+        self.assertEqual(moved['services']['prometheus']['ports'][0]['published'], '19090')
+        self.assertEqual(moved['services']['grafana']['ports'][0]['published'], '13001')
+        self.assertEqual(verify(moved, '--web', '--metrics').returncode, 0)
+        for name in ('prometheus', 'grafana'):
+            with self.subTest(service=name):
+                self.reject('Unexpected exposure',
+                            lambda c: c['services'][name]['ports'][0].update(host_ip='0.0.0.0'))
+
+    def test_retention_is_bounded_by_time_and_size(self):
+        command = self.config['services']['prometheus']['command']
+        self.assertIn('--storage.tsdb.retention.time=24h', command)
+        self.assertIn('--storage.tsdb.retention.size=256MB', command)
+        for flag in command:
+            with self.subTest(without=flag):
+                self.reject('Unreviewed setting: prometheus command',
+                            lambda c: c['services']['prometheus']['command'].remove(flag))
+
+    def test_monitoring_reaches_no_database_and_no_internet(self):
+        services, networks = self.config['services'], self.config['networks']
+        self.assertEqual(set(services['prometheus']['networks']), {'apps', 'monitor'})
+        self.assertEqual(set(services['grafana']['networks']), {'monitor'})
+        self.assertEqual(networks['monitor']['driver_opts'], {'com.docker.network.bridge.enable_ip_masquerade': 'false'})
+        for name, network in (('prometheus', 'data'), ('prometheus', 'egress'), ('grafana', 'apps'),
+                              ('grafana', 'data'), ('auth', 'monitor'), ('postgres', 'monitor')):
+            with self.subTest(service=name, network=network):
+                self.reject('network', lambda c: c['services'][name]['networks'].update({network: None}))
+        self.reject('Unreviewed network: monitor', lambda c: c['networks']['monitor'].pop('driver_opts'))
+
+    def test_grafana_password_comes_from_a_generated_file_only(self):
+        grafana = self.config['services']['grafana']
+        self.assertEqual(grafana['environment']['GF_SECURITY_ADMIN_PASSWORD__FILE'],
+                         '/run/secrets/grafana_admin_password')
+        self.reject('Unreviewed setting: grafana GF_SECURITY_ADMIN_PASSWORD',
+                    lambda c: c['services']['grafana']['environment'].update(GF_SECURITY_ADMIN_PASSWORD='admin'))
+        self.reject('Unreviewed setting: grafana GF_AUTH_ANONYMOUS_ENABLED',
+                    lambda c: c['services']['grafana']['environment'].update(GF_AUTH_ANONYMOUS_ENABLED='true'))
+        with tempfile.TemporaryDirectory() as directory:
+            script = 'source scripts/split/auth_secrets.sh; add_grafana_secret "$1"'
+            subprocess.run(['bash', '-euc', script, '-', directory], cwd=ROOT, check=True)
+            secret = Path(directory, 'grafana_admin_password')
+            first = secret.read_text().strip()
+            self.assertRegex(first, r'^[0-9a-f]{32,}$')
+            subprocess.run(['bash', '-euc', script, '-', directory], cwd=ROOT, check=True)
+            self.assertEqual(secret.read_text().strip(), first)
+
+    def test_every_service_is_scraped_on_its_management_port(self):
+        text = (ROOT / 'infra/split/prometheus.yml').read_text()
+        jobs = re.findall(r'job_name: (\S+)', text)
+        self.assertEqual(sorted(jobs), sorted(['gateway', 'auth', 'board', 'gitci', 'ai', 'notification']))
+        self.assertEqual(re.findall(r'targets: \["([^"]+)"\]', text), [f'{job}:8081' for job in jobs])
+        self.assertEqual(text.count('metrics_path: /actuator/prometheus'), len(jobs))
+
+    def test_dashboard_covers_each_service(self):
+        board = json.loads((ROOT / 'infra/split/grafana/devflow-split.json').read_text())
+        queries = ' '.join(target['expr'] for panel in board['panels'] for target in panel.get('targets', []))
+        for needed in ('up{', 'http_server_requests_seconds_count', 'http_server_requests_seconds_bucket',
+                       'status=~"5.."', 'hikaricp_connections_active', 'jvm_memory_used_bytes',
+                       'devflow_split_delivery_total', 'outcome="quarantined"', 'devflow_gitci_ci_outbox_depth',
+                       'devflow_board_attachment_cleanup_pending', 'devflow_split_ai_jobs_uncertain'):
+            with self.subTest(metric=needed):
+                self.assertIn(needed, queries)
+
+    def test_dashboard_asks_only_for_meters_that_the_split_writes(self):
+        # Classes that only the monolith creates have more devflow meters. A panel for one of those stays empty.
+        gitci = 'gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiRetentionJobs.java'
+        relay = 'split/web/io/devflow/split/RealtimeRelay.java'
+        broker = 'split/transport/io/devflow/split/BrokerLoop.java'
+        writers = {
+            'devflow_board_attachment_cleanup_pending':
+                ('devflow.board.attachment_cleanup.pending',
+                 'board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentMetrics.java'),
+            'devflow_gitci_outbox_depth': ('devflow.gitci.outbox.depth', gitci),
+            'devflow_gitci_outbox_oldest_pending_seconds': ('devflow.gitci.outbox.oldest.pending.seconds', gitci),
+            'devflow_gitci_ci_outbox_depth': ('devflow.gitci.ci.outbox.depth', gitci),
+            'devflow_gitci_ci_outbox_oldest_seconds': ('devflow.gitci.ci.outbox.oldest.seconds', gitci),
+            'devflow_split_ai_jobs_uncertain':
+                ('devflow.split.ai.jobs.uncertain', 'service-ai/src/main/java/io/devflow/split/AiSummaryWorker.java'),
+            'devflow_split_broker_reconnects_total': ('devflow.split.broker.reconnects', broker),
+            'devflow_split_delivery_total': ('devflow.split.delivery', broker),
+            'devflow_split_realtime_sender_dropped_total': ('devflow.split.realtime.sender.dropped', relay),
+            'devflow_split_realtime_dropped_total':
+                ('METRIC + "dropped"', 'gateway/src/main/java/io/devflow/split/ws/StompSessions.java'),
+        }
+        asked = set(re.findall(r'\bdevflow_\w+', (ROOT / 'infra/split/grafana/devflow-split.json').read_text()))
+        self.assertEqual(asked, set(writers))
+        for metric, (name, source) in writers.items():
+            with self.subTest(metric=metric):
+                self.assertIn(name, (ROOT / 'backend' / source).read_text())
+
+    def test_dashboard_latency_leaves_out_the_open_streams(self):
+        board = json.loads((ROOT / 'infra/split/grafana/devflow-split.json').read_text())
+        [panel] = [panel for panel in board['panels'] if panel['title'].startswith('p95 latency')]
+        # An MCP or chat stream is one request for as long as it stays open, so it would be the p95.
+        self.assertIn('uri!~"/sse|/internal/ai/chat/.*"', panel['targets'][0]['expr'])
+
+    def test_demo_starts_it_only_on_request_and_always_takes_it_down(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory, 'docker.log')
+            docker = Path(directory, 'docker')
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\n')
+            docker.chmod(0o755)
+            env = {**os.environ, 'PATH': f'{directory}:{os.environ["PATH"]}', 'DOCKER_LOG': str(log),
+                   'DEVFLOW_DEMO_STATE': directory}
+            env.pop('DEVFLOW_METRICS', None)
+
+            def calls(command, **extra):
+                log.write_text('')
+                subprocess.run(['bash', 'scripts/split/demo.sh', command], cwd=ROOT, env={**env, **extra},
+                               check=True, capture_output=True)
+                return log.read_text()
+
+            self.assertNotIn('compose.split.metrics.yml', calls('status'))
+            self.assertIn('-f compose.split.metrics.yml', calls('status', DEVFLOW_METRICS='true'))
+            for extra in ({}, {'DEVFLOW_METRICS': 'true'}):
+                with self.subTest(extra=extra):
+                    down = calls('stop', **extra)
+                    self.assertEqual(down.count('-f compose.split.metrics.yml'), 1)
+                    self.assertIn('down --remove-orphans', down)
+
+
 class WebPolicyTests(unittest.TestCase):
     """The web overlay opens two loopback ports and one way out. Nothing else may change."""
 

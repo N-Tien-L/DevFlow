@@ -102,6 +102,14 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
         this.mcp = mcp;
     }
 
+    private RequestTimings timings;
+
+    /** Times every request that this filter sees. The management endpoints skip the filter and are not counted. */
+    public RestrictedRouteEnforcementFilter timedBy(RequestTimings requestTimings) {
+        this.timings = requestTimings;
+        return this;
+    }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         if (managementPort <= 0 || request.getLocalPort() != managementPort) {
@@ -116,6 +124,7 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                 || "/actuator/health/liveness".equals(rawPath)
                 || "/actuator/health/readiness".equals(rawPath)
                 || "/actuator/metrics".equals(rawPath)
+                || "/actuator/prometheus".equals(rawPath)
                 || rawPath.matches("/actuator/metrics/devflow\\.split\\.[a-z.]+");
     }
 
@@ -123,6 +132,16 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+        if (timings == null) {
+            enforce(request, response, filterChain);
+            return;
+        }
+        timings.time(request, response, (req, res) -> enforce(request, response, filterChain));
+    }
+
+    private void enforce(HttpServletRequest request,
+                         HttpServletResponse response,
+                         FilterChain filterChain) throws ServletException, IOException {
         String method = request.getMethod();
         if (method == null || method.isBlank()) {
             writeProblemDetail(response, RouteDecision.deny(
@@ -167,6 +186,9 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
 
         boolean mcpRoute = McpRoutes.owns(rawPath) && (directOwnerCall ? targetOwner == ServiceOwner.AI : mcp != null);
         RouteDecision decision = (mcpRoute ? mcpPolicy : policy).evaluate(matchRequest);
+        if (decision.matchedEntry() != null) {
+            request.setAttribute(RequestTimings.ROUTE, decision.matchedEntry().pathTemplate());
+        }
         if (!decision.allowed()) {
             writeProblemDetail(response, decision);
             return;

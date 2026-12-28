@@ -83,6 +83,27 @@ combined audit log with its export. The web image hides these buttons and links
 gateway refuses the routes. Tasks and boards can still be archived. The history of a board or a task is
 not affected.
 
+## Metrics
+
+Each service and the gateway answer `/actuator/prometheus` on their internal management port 8081, with JVM,
+connection pool, HTTP and `devflow.*` figures. Port 8080 and the web edge serve no actuator path.
+`compose.split.metrics.yml` adds Prometheus and Grafana to the demo. It is off unless you ask for it:
+
+```sh
+DEVFLOW_METRICS=true scripts/split/demo.sh up   # repeat the variable for status
+```
+
+- Grafana: `http://127.0.0.1:3001`, user `admin`, password in
+  `~/.local/state/devflow-demo/secrets/grafana_admin_password`. The dashboard "DevFlow split services" opens first.
+- Prometheus: `http://127.0.0.1:9090`. "Status", "Targets" shows whether each service answers.
+- Set `DEVFLOW_GRAFANA_PORT` or `DEVFLOW_PROMETHEUS_PORT` if a port is taken.
+- Prometheus keeps one day of samples and at most 256 MB. Grafana keeps nothing across restarts, so change the
+  dashboard in `infra/split/grafana/`. The two containers may use 512 MiB together.
+- Anybody on this machine can read Prometheus, which has no login.
+- `stop` and `reset` remove both, also without the variable. `reset` deletes the samples too.
+- The `uri` label is a route of the matrix, or `UNKNOWN`. No label holds an ID or anything else from a request.
+- No alert rules come with this stack.
+
 ## Deadline alerts
 
 AI looks for open, assigned tasks with a deadline at risk at a quarter past every hour (UTC). For a demo, let it look

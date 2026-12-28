@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -33,6 +34,8 @@ final class AiSummaryWorker implements SmartInitializingSingleton, AutoCloseable
     private final boolean enabled;
     private final MeterRegistry meters;
     private AutoCloseable running = () -> {};
+    private AutoCloseable counting = () -> {};
+    private final AtomicReference<Double> uncertain = new AtomicReference<>(Double.NaN);
 
     AiSummaryWorker(BeanFactory beans, DataSource data, JdbcSplitTransportStore store, ScopedReads reads,
             MeterRegistry meters) {
@@ -56,7 +59,7 @@ final class AiSummaryWorker implements SmartInitializingSingleton, AutoCloseable
         this.meters = meters;
         this.jobs = new AiCiSummaryJobs(data, store, signal -> excerpt(reads, signal), provider, Clock.systemUTC(),
                 timeout, sanitizer);
-        Gauge.builder("devflow.split.ai.jobs.uncertain", jobs, AiCiSummaryJobs::uncertain)
+        Gauge.builder("devflow.split.ai.jobs.uncertain", uncertain, AtomicReference::get)
                 .description("CI summaries whose provider result is unknown; each one needs an operator")
                 .register(meters);
     }
@@ -72,6 +75,21 @@ final class AiSummaryWorker implements SmartInitializingSingleton, AutoCloseable
 
     @Override
     public void afterSingletonsInstantiated() {
+        // A scrape must not wait for the database, so it reads the stored number. Unknown is NaN.
+        counting = BrokerLoop.stopping(Thread.ofPlatform().daemon(true).name("ai-uncertain-count").start(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    uncertain.set((double) jobs.uncertain());
+                } catch (RuntimeException unavailable) {
+                    uncertain.set(Double.NaN);
+                }
+                try {
+                    Thread.sleep(5_000);
+                } catch (InterruptedException stop) {
+                    return;
+                }
+            }
+        }));
         if (!enabled) return;
         var errors = meters.counter("devflow.split.ai.jobs.errors");
         running = BrokerLoop.stopping(Thread.ofPlatform().daemon(true).name("ai-ci-summary-jobs").start(() -> {
@@ -92,7 +110,11 @@ final class AiSummaryWorker implements SmartInitializingSingleton, AutoCloseable
 
     @Override
     public void close() throws Exception {
-        running.close();
+        try {
+            counting.close();
+        } finally {
+            running.close();
+        }
     }
 
     private static final class IsolatedSummaryFixture implements AiCiSummaryJobs.Provider {
