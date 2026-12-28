@@ -47,17 +47,17 @@ jobs:
           case "$SHARD" in
             modules)
               # Two test JVMs at most: more of them starve the tests with a time limit.
-              ./gradlew --no-build-cache :ciModulesCheck --max-workers=2 --console=plain
+              ./gradlew :ciModulesCheck --max-workers=2 --console=plain
               ;;
             services-a|services-b|services-c)
-              ./gradlew --no-build-cache ":ci-$SHARD-check" -PciServiceForks=2 --max-workers=2 --console=plain
+              ./gradlew ":ci-$SHARD-check" -PciServiceForks=2 --max-workers=2 --console=plain
               ;;
             app-h2|app-pg-a|app-pg-b|app-pg-c)
               plan="$RUNNER_TEMP/app-test-plan"
               python3 ../scripts/ci/backend_shards.py . prepare --plan-dir "$plan"
               task=:app:test
               if [[ "$SHARD" == app-h2 ]]; then task=:app:check; fi
-              ./gradlew --no-build-cache :app:ciTestInventory "$task" --console=plain \
+              ./gradlew :app:ciTestInventory "$task" --console=plain \
                 -PciAppShard="$SHARD" -PciAppPlan="$plan"
               ;;
             *)
