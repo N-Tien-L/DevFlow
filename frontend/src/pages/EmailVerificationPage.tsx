@@ -6,8 +6,10 @@ import { useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { removeTokenFromAddressBar } from '../auth/urlToken';
 import { AuthLayout } from '../components/auth/AuthLayout';
-import { FormAlert, SecondaryButton, linkClass, primaryLinkClass } from '../components/auth/FormControls';
+import { FormAlert, PasswordField, SecondaryButton, linkClass, primaryLinkClass } from '../components/auth/FormControls';
+import { PasswordChecklist } from '../components/auth/PasswordChecklist';
 import { ResendVerification } from '../components/auth/ResendVerification';
+import { MailIcon } from '../components/common/Icons';
 import { LoadingSpinner } from '../components/common/UiPrimitives';
 import { useCountdown } from '../hooks/useCountdown';
 import { validateNewPassword } from '../auth/validation';
@@ -50,6 +52,7 @@ export default function EmailVerificationPage() {
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const wait = useCountdown();
   const startWait = wait.start;
 
@@ -64,6 +67,7 @@ export default function EmailVerificationPage() {
     const validation = validateNewPassword(password);
     if (validation) {
       setError(validation);
+      passwordRef.current?.focus();
       return;
     }
     const request = new AbortController();
@@ -93,6 +97,8 @@ export default function EmailVerificationPage() {
   return (
     <AuthLayout
       headingRef={headingRef}
+      icon={<MailIcon />}
+      description={outcome.kind === 'setup' ? t('verifyEmail.setupIntro') : undefined}
       title={t(titles[outcome.kind])}
       footer={outcome.kind === 'verified' ? undefined : (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -103,20 +109,23 @@ export default function EmailVerificationPage() {
     >
       {outcome.kind === 'setup' && (
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <label className="block text-sm">
-            {t('verifyEmail.newPassword')}
-            <input required type="password" autoComplete="new-password" value={password}
-              onChange={event => { setPassword(event.target.value); setError(''); }}
-              className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-700" />
-          </label>
-          <p className="text-sm">{t('verifyEmail.passwordHint')}</p>
-          {error && <FormAlert tone="error">{error}</FormAlert>}
+          <PasswordField
+            label={t('verifyEmail.newPassword')}
+            placeholder={t('reset.newPlaceholder')}
+            autoComplete="new-password"
+            value={password}
+            error={error || undefined}
+            inputRef={passwordRef}
+            hint={<PasswordChecklist password={password} />}
+            onChange={(event) => { setPassword(event.target.value); setError(''); }}
+            required
+          />
           <button type="submit" className={primaryLinkClass}>{t('verifyEmail.submit')}</button>
         </form>
       )}
 
       {outcome.kind === 'verifying' && (
-        <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 px-4 py-4 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300" role="status">
+        <div className="flex items-center gap-3 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-4 py-4 text-sm" role="status">
           <LoadingSpinner className="size-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
           <span>{t('verifyEmail.checking')}</span>
         </div>

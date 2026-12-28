@@ -12,6 +12,7 @@ import {
   type FieldErrors,
   type RegisterField,
 } from '../auth/validation';
+import { ArrowRightIcon, MailIcon, UserPlusIcon } from '../components/common/Icons';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
 import { GitHubSignIn } from '../components/auth/GitHubSignIn';
@@ -159,7 +160,7 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       )}
 
       <SubmitButton busy={busy} busyLabel={t('register.creating')} disabled={wait.active || turnstile.status === 'misconfigured'}>
-        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('register.submit')}
+        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : <>{t('register.submit')}<ArrowRightIcon className="size-4" /></>}
       </SubmitButton>
     </form>
   );
@@ -181,8 +182,9 @@ export default function RegisterPage() {
     return (
       <AuthLayout
         headingRef={headingRef}
+        icon={<MailIcon />}
         title={t('forgot.checkInbox')}
-        description={<>{t('register.sentStart')}{' '}<strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>{t('register.sentEnd')}</>}
+        description={<>{t('register.sentStart')}{' '}<strong className="break-all font-semibold text-[var(--df-ink)]">{registered.email}</strong>{t('register.sentEnd')}</>}
         footer={(
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{t('register.verified')}</span>
@@ -207,8 +209,10 @@ export default function RegisterPage() {
     <AuthLayout
       illustrated
       headingRef={headingRef}
+      icon={<UserPlusIcon />}
       title={t('register.submit')}
-      description={<>{t('register.haveAccount')}{' '}<Link className={linkClass} to="/login">{t('verifyEmail.signIn')}</Link></>}
+      description={t('register.subtitle')}
+      footer={<>{t('register.haveAccount')}{' '}<Link className={linkClass} to="/login">{t('verifyEmail.signIn')}</Link></>}
     >
       {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
       <GitHubSignIn returnTo={returnToFromSearch(location.search)} />

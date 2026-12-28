@@ -7,8 +7,10 @@ import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../a
 import { useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { WORKSPACE_NAME_MAX_LENGTH, validateWorkspaceName } from '../auth/validation';
+import { ArrowRightIcon, GitPullRequestIcon, KanbanIcon, UsersIcon } from '../components/common/Icons';
+import { Avatar, RoleBadge } from '../components/common/UiPrimitives';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
+import { FormAlert, SubmitButton, TextField, linkClass, secondaryButtonClass } from '../components/auth/FormControls';
 import { useCountdown } from '../hooks/useCountdown';
 import { ApiError } from '../types/board';
 import { useI18n } from '../i18n/I18nProvider';
@@ -18,6 +20,13 @@ interface Failure {
   /** The request may have reached the server; the user should check the list before retrying. */
   uncertain?: boolean;
 }
+
+const ideas = ['wsCreate.ideaProduct', 'wsCreate.ideaMobile', 'wsCreate.ideaPlatform'] as const;
+const benefits = [
+  ['wsCreate.benefitBoards', KanbanIcon],
+  ['wsCreate.benefitGit', GitPullRequestIcon],
+  ['wsCreate.benefitMembers', UsersIcon],
+] as const;
 
 export default function WorkspaceCreatePage() {
   const { t } = useI18n();
@@ -70,49 +79,102 @@ export default function WorkspaceCreatePage() {
     }
   }
 
+  function update(value: string) {
+    setName(value);
+    setServerError(undefined);
+  }
+
+  const previewName = name.trim() || t('wsCreate.ideaProduct');
+
   return (
     <SettingsPage
-      compact
-      title={t('topbar.createWorkspaceMenu')}
+      section="workspaces"
+      title={t('wsCreate.submit')}
       description={t('wsCreate.intro')}
-      action={<Link className={linkClass} to="/workspaces">{t('wsCreate.back')}</Link>}
+      back={(
+        <Link className="inline-flex min-h-9 items-center gap-1.5 rounded-sm text-sm font-medium text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]" to="/workspaces">
+          <ArrowRightIcon className="size-4 rotate-180" />
+          {t('wsSelect.title')}
+        </Link>
+      )}
     >
-      <form className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-6" onSubmit={handleSubmit} noValidate>
-        <TextField
-          label={t('workspaceSettings.nameLabel')}
-          placeholder={t('wsCreate.nameExample')}
-          autoComplete="organization"
-          maxLength={WORKSPACE_NAME_MAX_LENGTH}
-          value={name}
-          inputRef={inputRef}
-          error={fieldError}
-          hint={(
-            <div className="flex items-center justify-between gap-2">
-              <span>{t('wsCreate.nameHint')}</span>
-              <span className="tabular-nums font-medium">{name.trim().length}/{WORKSPACE_NAME_MAX_LENGTH}</span>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.9fr)] lg:items-start">
+        <form className="min-w-0 space-y-5 rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 shadow-[0_1px_2px_rgba(35,30,25,0.05)] sm:p-6" onSubmit={handleSubmit} noValidate>
+          <TextField
+            label={t('workspaceSettings.nameLabel')}
+            aside={<span className="text-xs font-medium tabular-nums text-[var(--df-ink-muted)]">{name.trim().length}/{WORKSPACE_NAME_MAX_LENGTH}</span>}
+            placeholder={t('wsCreate.nameExample')}
+            autoComplete="organization"
+            maxLength={WORKSPACE_NAME_MAX_LENGTH}
+            value={name}
+            inputRef={inputRef}
+            error={fieldError}
+            hint={t('wsCreate.nameHint')}
+            onChange={(event) => update(event.target.value)}
+            required
+            autoFocus
+          />
+
+          <div className="space-y-2">
+            <p id="workspace-name-ideas" className="text-xs font-medium text-[var(--df-ink-muted)]">{t('wsCreate.ideas')}</p>
+            <div role="group" aria-labelledby="workspace-name-ideas" className="flex flex-wrap gap-1.5">
+              {ideas.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="min-h-8 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2.5 text-xs font-medium text-[var(--df-ink-muted)] hover:border-[var(--df-brand)] hover:text-[var(--df-ink)]"
+                  onClick={() => {
+                    update(t(key));
+                    inputRef.current?.focus();
+                  }}
+                >
+                  {t(key)}
+                </button>
+              ))}
             </div>
+          </div>
+
+          {failure && (
+            <FormAlert tone="error">
+              {failure.message}
+              {failure.uncertain && <>{' '}{t('wsCreate.checkStart')}{' '}<Link className={linkClass} to="/workspaces">{t('invite.checkList')}</Link>{' '}{t('wsCreate.checkEnd')}</>}
+            </FormAlert>
           )}
-          onChange={(event) => {
-            setName(event.target.value);
-            setServerError(undefined);
-          }}
-          required
-          autoFocus
-        />
 
-        {failure && (
-          <FormAlert tone="error">
-            {failure.message}
-            {failure.uncertain && <>{' '}{t('wsCreate.checkStart')}{' '}<Link className={linkClass} to="/workspaces">{t('invite.checkList')}</Link>{' '}{t('wsCreate.checkEnd')}</>}
-          </FormAlert>
-        )}
+          <div className="flex flex-col gap-2.5 border-t border-[var(--df-border)] pt-4 sm:flex-row">
+            <div className="sm:w-fit">
+              <SubmitButton busy={busy} busyLabel={t('wsCreate.creating')} disabled={wait.active}>
+                {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : <>{t('wsCreate.submit')}<ArrowRightIcon className="size-4" /></>}
+              </SubmitButton>
+            </div>
+            <Link className={secondaryButtonClass} to="/workspaces">{t('common.cancel')}</Link>
+          </div>
+        </form>
 
-        <div className="sm:w-fit">
-          <SubmitButton busy={busy} busyLabel={t('wsCreate.creating')} disabled={wait.active}>
-            {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('wsCreate.submit')}
-          </SubmitButton>
-        </div>
-      </form>
+        <aside
+          aria-hidden="true"
+          className="min-w-0 rounded-2xl border border-[var(--df-border)] bg-[var(--df-canvas)] bg-[radial-gradient(var(--df-border)_1px,transparent_1px)] [background-size:14px_14px] p-5"
+        >
+          <p className="text-xs font-semibold text-[var(--df-ink-muted)]">{t('wsCreate.preview')}</p>
+          <div className="mt-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 shadow-[0_4px_16px_rgba(35,30,25,0.06)]">
+            <div className="flex items-center gap-3">
+              <Avatar seed={previewName} name={previewName} size="lg" className="rounded-xl" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{previewName}</p>
+                <p className="mt-1"><RoleBadge role="OWNER" /></p>
+              </div>
+            </div>
+            <ul className="mt-4 space-y-2 border-t border-[var(--df-border)] pt-3.5 text-xs text-[var(--df-ink-muted)]">
+              {benefits.map(([key, Icon]) => (
+                <li key={key} className="flex items-center gap-2">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-md bg-[var(--df-tint)] text-[var(--df-on-tint)]"><Icon className="size-3" /></span>
+                  <span>{t(key)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      </div>
     </SettingsPage>
   );
 }

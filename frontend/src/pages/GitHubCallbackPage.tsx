@@ -7,6 +7,7 @@ import { takeFragmentParam } from '../auth/oauthUrl';
 import { loginPathWithReturnTo, takeOAuthReturnTo } from '../auth/returnTo';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { MfaChallengeForm } from '../components/auth/MfaChallengeForm';
+import { GitHubIcon } from '../components/common/Icons';
 import { LoadingSpinner } from '../components/common/UiPrimitives';
 import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { useI18n } from '../i18n/I18nProvider';
@@ -87,9 +88,9 @@ export default function GitHubCallbackPage() {
   if (pending) return <MfaChallengeForm challenge={pending} onComplete={finish} onRestart={restart} />;
 
   return (
-    <AuthLayout title={t('githubCallback.title')} description={t('githubCallback.wait')}>
-      <div className="flex items-center justify-center gap-2 py-4 text-sm font-medium text-slate-600 dark:text-slate-300" role="status">
-        <LoadingSpinner className="size-4 text-indigo-600 dark:text-indigo-400" />
+    <AuthLayout icon={<GitHubIcon />} title={t('githubCallback.title')} description={t('githubCallback.wait')}>
+      <div className="flex items-center justify-center gap-2 py-4 text-sm font-medium text-[var(--df-ink-muted)]" role="status">
+        <LoadingSpinner className="size-4 text-[var(--df-brand)]" />
         <span>{t('githubCallback.finishing')}</span>
       </div>
     </AuthLayout>

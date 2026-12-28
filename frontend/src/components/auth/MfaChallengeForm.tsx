@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { authErrorMessage } from '../../auth/authErrorMessage';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError } from '../../types/board';
+import { KeyIcon, ShieldCheckIcon } from '../common/Icons';
 import { AuthLayout } from './AuthLayout';
 import { SubmitButton, TextField, linkClass } from './FormControls';
 import { translate } from '../../i18n/translate';
@@ -88,7 +89,19 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   }
 
   return (
-    <AuthLayout title={t('mfaChallenge.title')}>
+    <AuthLayout
+      icon={recovery ? <KeyIcon /> : <ShieldCheckIcon />}
+      title={t('mfaChallenge.title')}
+      description={recovery ? t('mfaChallenge.recoveryIntro') : t('mfaChallenge.appIntro')}
+      footer={(
+        <button type="button" className={linkClass} onClick={() => {
+          request.current?.abort();
+          onRestart();
+        }}>
+          {t('mfaChallenge.back')}
+        </button>
+      )}
+    >
       <form className="space-y-4" onSubmit={submit} noValidate>
         <TextField
           label={recovery ? t('mfaChallenge.recoveryLabel') : t('mfaChallenge.appLabel')}
@@ -113,12 +126,6 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
           setError(null);
         }}>
           {recovery ? t('mfaChallenge.useApp') : t('mfaChallenge.useRecovery')}
-        </button>
-        <button type="button" className={`${linkClass} block`} onClick={() => {
-          request.current?.abort();
-          onRestart();
-        }}>
-          {t('mfaChallenge.back')}
         </button>
       </form>
     </AuthLayout>

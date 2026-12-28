@@ -6,6 +6,7 @@ import { authErrorMessage } from '../auth/authErrorMessage';
 import { forgotPasswordFailure } from '../auth/passwordReset';
 import { emailFromState } from '../auth/routerState';
 import { EMAIL_MAX_LENGTH, validateForgotPassword } from '../auth/validation';
+import { ArrowRightIcon, MailIcon } from '../components/common/Icons';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
 import { TurnstileField } from '../components/auth/TurnstileField';
@@ -103,7 +104,7 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
       {error && <FormAlert tone="error">{error}</FormAlert>}
 
       <SubmitButton busy={busy} busyLabel={t('forgot.sending')} disabled={wait.active || turnstile.status === 'misconfigured'}>
-        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('forgot.submit')}
+        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : <>{t('forgot.submit')}<ArrowRightIcon className="size-4" /></>}
       </SubmitButton>
     </form>
   );
@@ -127,9 +128,10 @@ export default function ForgotPasswordPage() {
     return (
       <AuthLayout
         headingRef={headingRef}
+        icon={<MailIcon />}
         title={t('forgot.checkInbox')}
         // Identical whether or not the address has an account: the page must not reveal which emails are registered.
-        description={<>{t('forgot.sentStart')}{' '}<strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{sentTo}</strong>{' '}{t('forgot.sentEnd')}</>}
+        description={<>{t('forgot.sentStart')}{' '}<strong className="break-all font-semibold text-[var(--df-ink)]">{sentTo}</strong>{' '}{t('forgot.sentEnd')}</>}
         footer={backToLogin}
       >
         <div className="space-y-4">
@@ -147,6 +149,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       headingRef={headingRef}
+      icon={<MailIcon />}
       title={t('forgot.title')}
       description={t('forgot.subtitle')}
       footer={(

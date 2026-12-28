@@ -54,13 +54,13 @@ export function GitHubSignIn({ returnTo }: { returnTo: string }) {
         className={secondaryLinkClass}
       >
         {busy ? <LoadingSpinner className="size-4" /> : <GitHubIcon className="size-5" />}
-        <span>Continue with GitHub</span>
+        <span>{t('github.continue')}</span>
       </button>
       {error && <FormAlert tone="error">{error}</FormAlert>}
       <div className="flex items-center gap-3 text-xs font-medium text-[var(--df-ink-muted)]" role="separator">
-        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+        <span className="h-px flex-1 bg-[var(--df-border)]" />
         <span>{t('github.orEmail')}</span>
-        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+        <span className="h-px flex-1 bg-[var(--df-border)]" />
       </div>
     </div>
   );
