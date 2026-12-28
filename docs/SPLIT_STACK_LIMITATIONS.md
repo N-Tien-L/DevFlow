@@ -46,7 +46,7 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
 - A bulk edit of 50 cards with two automation rules takes 0.5 to 1 s on an idle machine, the first one after a start being
   the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written.
-- Deleting a board with 2,000 cards and files takes 0.6 to 0.9 s. A much larger board can pass the 2 s budget and
+- Deleting a board with 2,000 cards and files takes about 0.9 s. A much larger board can pass the 2 s budget and
   answer 503, with nothing deleted.
 - A Git event does not move a card into a column that already has 1,000 cards. The monolith tries again for a while; the
   split records `SKIPPED_TARGET_FULL` at once, so the next event of the card is not held up.
@@ -57,6 +57,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 - Deleting a task or a board is final in Board at once. GitCI and AI remove their links, flags and completion figures a
   moment later, or after they start again. The monolith does it in one transaction.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.
+- As in the monolith, a member who has a board open when somebody deletes it moves to another board. The notice that
+  the board was deleted disappears as soon as that board has loaded.
 - As in the monolith, a repository connection or a default board can name a deleted board. The connection then shows the ID
   of the board, and the web UI has no action to move or disconnect it. For the default board, choose another one.
 - A revoked session is refused on every protected request at once, not only on sensitive ones.

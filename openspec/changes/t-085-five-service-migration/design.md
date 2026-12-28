@@ -557,9 +557,9 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
 - **Budget.** Measure a board with 2,000 cards and attachments before opening the route. If it does
   not fit the normal 2 s budget with margin, give this route a longer budget, as exports have. The
   Auth decision must still be valid at the commit. Past the budget everything rolls back.
-  Measured on 29 December 2026 through the gateway in the integration test, with a file, a comment and a
-  transition on each of 2,000 cards: 0.89 s for the first board and 0.6 to 0.7 s for the next two.
-  The route keeps the normal budget.
+  Measured on 29 December 2026 with 2,000 cards: 0.90 to 0.95 s in three runs through the complete demo
+  stack with a file on each card, and 0.55 to 0.89 s in the integration test with a comment and a
+  transition too. The route keeps the normal budget.
 - **Board IDs elsewhere.** The default board of a workspace in Auth and the board of a repository
   in GitCI are soft references that the monolith does not clear either. They can name a deleted
   board. The UI must cope with it; clearing them would need a new event and is out of scope.

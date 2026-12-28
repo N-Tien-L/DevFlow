@@ -2940,33 +2940,34 @@ class BoardSplitHttpIntegrationTest {
         assertThat(outboxRows()).isEqualTo(events + batches);
     }
 
-    /** A slower deletion would need a route budget of its own. The gateway allows two seconds. */
+    /**
+     * A slower deletion would need a route budget of its own. The gateway allows two seconds.
+     * One board only: the tests share a workspace, which has 9,999 task numbers.
+     */
     @Test
     void aBoardWith2000CardsAndFilesIsDeletedWithinTheNormalBudget() throws Exception {
         UUID member = UUID.randomUUID();
-        for (int run = 1; run <= 3; run++) {
-            var fixture = featureBoard("Large board " + run, WORKSPACE, member);
-            seedCards(fixture.columnId(), 1_999);
-            String cards = " FROM tasks t JOIN columns c ON c.id=t.column_id WHERE c.board_id=?";
-            jdbc.update("INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename, content_type,"
-                    + " byte_size, status, uploader_id) SELECT t.id, ?, 'large/' || gen_random_uuid(), 'a.png', 'image/png',"
-                    + " 1, 'READY', t.id" + cards, WORKSPACE, fixture.boardId());
-            jdbc.update("INSERT INTO task_comments (task_id, author_id, content) SELECT t.id, t.id, 'Text'" + cards,
-                    fixture.boardId());
-            jdbc.update("INSERT INTO task_status_transitions (board_id, task_id, to_category) SELECT c.board_id, t.id, 'TODO'"
-                    + cards, fixture.boardId());
-            jdbc.execute("ANALYZE");
-            long files = jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox", Long.class);
+        var fixture = featureBoard("Large board", WORKSPACE, member);
+        seedCards(fixture.columnId(), 1_999);
+        String cards = " FROM tasks t JOIN columns c ON c.id=t.column_id WHERE c.board_id=?";
+        jdbc.update("INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename, content_type,"
+                + " byte_size, status, uploader_id) SELECT t.id, ?, 'large/' || gen_random_uuid(), 'a.png', 'image/png',"
+                + " 1, 'READY', t.id" + cards, WORKSPACE, fixture.boardId());
+        jdbc.update("INSERT INTO task_comments (task_id, author_id, content) SELECT t.id, t.id, 'Text'" + cards,
+                fixture.boardId());
+        jdbc.update("INSERT INTO task_status_transitions (board_id, task_id, to_category) SELECT c.board_id, t.id, 'TODO'"
+                + cards, fixture.boardId());
+        jdbc.execute("ANALYZE");
+        long files = jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox", Long.class);
 
-            long start = System.nanoTime();
-            featureCall("DELETE", fixture.boardPath(), member, null, 204);
-            System.out.printf("Deleted 2,000 cards with files in %d ms%n",
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        long start = System.nanoTime();
+        featureCall("DELETE", fixture.boardPath(), member, null, 204);
+        System.out.printf("Deleted 2,000 cards with files in %d ms%n",
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
 
-            assertThat(removals(fixture.boardId())).hasSize(20);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox", Long.class))
-                    .isEqualTo(files + 2_000);
-        }
+        assertThat(removals(fixture.boardId())).hasSize(20);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox", Long.class))
+                .isEqualTo(files + 2_000);
     }
 
     @RepeatedTest(4)

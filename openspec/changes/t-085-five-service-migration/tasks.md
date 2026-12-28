@@ -141,20 +141,20 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.7.5 W5.5: MCP over SSE (2 paths outside Appendix D). Closed to everybody until `MCP_APPROVED_USERS` names accounts.
   - [x] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
 - [ ] 14.8 W6, planned in design section 9 as W6.1 to W6.6 and still deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
-  - [ ] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
+  - [x] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
     - [x] 14.8.1.1 W6.1: Write failing split tests for column deletion in `BoardSplitHttpIntegrationTest`: success with positions, audit, one hint and no outbox row; active and archived cards; archived board; missing session, outsider and missing column; Auth down; decision expired behind the board lock.
     - [x] 14.8.1.2 W6.1: Add a PostgreSQL test that runs a Git move and the column deletion concurrently in both orders.
     - [x] 14.8.1.3 W6.1: Open the column route in Appendix D and `AppendixDRouteMatrix` with its counts. Remove `columnDeletion` from `features.ts`, its two UI conditions, `ColumnModal.test.tsx` and `test_edge_config.py`. Mention archived cards in the `COLUMN_NOT_EMPTY` message.
-    - [ ] 14.8.1.4 W6.1: Check two browsers and an Auth stop on the demo stack, then update `docs/SPLIT_STACK_LIMITATIONS.md` and `scripts/split/README.md`.
+    - [x] 14.8.1.4 W6.1: Check two browsers and an Auth stop on the demo stack, then update `docs/SPLIT_STACK_LIMITATIONS.md` and `scripts/split/README.md`.
     - [x] 14.8.1.5 W6.2: Classify `task.references_removed` as distributed (Appendix C, `EventClassification`, the counts in the transport spec). Write failing tests for the payload limits and the atomic Board write and rollback.
     - [x] 14.8.1.6 W6.2: Add the GitCI consumer with its migration, bound queue, tombstones and per-card lock. Test cleanup, repeat, restart, a pending Git event that must not block the relay, and the webhook race on PostgreSQL in both orders.
     - [x] 14.8.1.7 W6.2: Handle the event in the AI consumer. Test order after a pending status change, repeat and restart.
     - [x] 14.8.1.8 W6.2: Register `TaskReferenceLifecycle`, open the task route and show the UI action. Move the closed-route examples in the Board, gateway and `gate_a_smoke.sh` tests to routes that stay closed after W6: a `health` route and the GitCI webhook stubs.
-    - [ ] 14.8.1.9 W6.2: On the demo stack delete a card with a commit, a pull request and a file while GitCI is stopped, restart it, check both databases and the bucket, and update the limitations.
+    - [x] 14.8.1.9 W6.2: On the demo stack delete a card with a commit, a pull request and a file while GitCI is stopped, restart it, check both databases and the bucket, and update the limitations.
     - [x] 14.8.1.10 W6.3: Write failing tests for the batch limits, archived boards and cards, rollback and a late status change. Add the AI tombstones with their migration.
     - [x] 14.8.1.11 W6.3: Measure a board with 2,000 cards and attachments. Record the time and give the route a longer budget only if it needs one.
     - [x] 14.8.1.12 W6.3: Open the board route and show the UI action. Test the workspace and repository pages when their board is gone.
-    - [ ] 14.8.1.13 W6.3: Check two browsers and the cleanup in GitCI, AI and the bucket on the demo stack, then update the limitations.
+    - [x] 14.8.1.13 W6.3: Check two browsers and the cleanup in GitCI, AI and the bucket on the demo stack, then update the limitations.
   - [ ] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
     - [ ] 14.8.2.1 W6.5: Write failing tests for the private erase call of each participant: caller, signature, repeat, other workspaces untouched, and a row count of zero over every table with a workspace. Then add the calls.
     - [ ] 14.8.2.2 W6.5: Add the tombstones of AI and Notification with migrations, and remove the pending deliveries in GitCI. Test late events and that the relay goes on.
