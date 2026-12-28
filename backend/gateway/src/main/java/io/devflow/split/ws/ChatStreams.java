@@ -58,28 +58,52 @@ final class ChatStreams {
         return streams.size();
     }
 
-    /** {@code asker} must read the chat queue, because the stream ends when it stops doing so. */
+    /** Whether this question may cost calls to other services. If not, its reader has been told. */
+    boolean admits(UUID user, String body) {
+        UUID conversation = conversation(read(body));
+        if (conversation == null) {
+            sessions.refused(); // As in the monolith: without a conversation there is nothing to answer to.
+            return false;
+        }
+        if (sessions.maySubscribe(user, System.nanoTime())) return true;
+        refuse(user, conversation, error(conversation, "AI_RATE_LIMITED",
+                "Too many AI requests. Please wait before trying again."));
+        return false;
+    }
+
+    /** Whether the user has an answer in progress in this conversation. */
+    synchronized boolean answers(UUID user, String body) {
+        return !select(user, conversation(read(body))).isEmpty();
+    }
+
+    /** Auth did not say whether the session that asked is still valid. */
+    void unverified(UUID user, String body) {
+        UUID conversation = conversation(read(body));
+        refuse(user, conversation, UNVERIFIED.in(conversation));
+    }
+
+    /** An answer in progress goes on, so its conversation gets no ERROR: that would look like the end of the answer. */
+    private void refuse(UUID user, UUID conversation, String error) {
+        sessions.refused();
+        synchronized (this) {
+            if (!select(user, conversation).isEmpty()) return;
+        }
+        sessions.say(RealtimeTarget.chat(user), error);
+    }
+
+    /** For an admitted question of a live session. {@code asker} must read the chat queue, because
+     * the stream ends when it stops doing so. */
     void start(StompConnection asker, UUID user, String authorization, RealtimeAccess access, String body) {
         JsonNode question = read(body);
         UUID conversation = conversation(question);
-        if (conversation == null) {
-            sessions.refused(); // As in the monolith: without a conversation there is nothing to answer to.
-            return;
-        }
         var target = RealtimeTarget.chat(user);
-        if (!sessions.maySubscribe(user, System.nanoTime())) {
-            sessions.refused();
-            sessions.say(target, error(conversation, "AI_RATE_LIMITED",
-                    "Too many AI requests. Please wait before trying again."));
-            return;
-        }
         var stream = new Stream(asker, target, conversation);
         String refusal = null;
         Runnable replaced = () -> {};
         synchronized (this) {
             if (stopped) return;
             // A new question in a conversation silently replaces the answer in progress.
-            for (var previous : select(other -> other.target.equals(target) && other.conversation.equals(conversation))) {
+            for (var previous : select(user, conversation)) {
                 replaced = finish(previous, null);
             }
             if (select(other -> other.target.equals(target)).size() >= STREAMS_PER_USER) {
@@ -121,10 +145,9 @@ final class ChatStreams {
     /** Only the user's own stream. Nothing tells whether somebody else has one with this ID. */
     void cancel(UUID user, String body) {
         UUID conversation = conversation(read(body));
-        var target = RealtimeTarget.chat(user);
         List<Runnable> work;
         synchronized (this) {
-            work = select(stream -> stream.target.equals(target) && stream.conversation.equals(conversation)).stream()
+            work = select(user, conversation).stream()
                     .map(stream -> finish(stream, frame(conversation, "END", "", null))).toList();
         }
         work.forEach(Runnable::run);
@@ -253,6 +276,11 @@ final class ChatStreams {
 
     private List<Stream> select(Predicate<Stream> wanted) {
         return streams.values().stream().filter(wanted).toList();
+    }
+
+    private List<Stream> select(UUID user, UUID conversation) {
+        var target = RealtimeTarget.chat(user);
+        return select(stream -> stream.target.equals(target) && stream.conversation.equals(conversation));
     }
 
     private static JsonNode read(String json) {

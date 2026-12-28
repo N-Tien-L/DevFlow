@@ -285,10 +285,51 @@ class GatewayChatIntegrationTest {
     @Test
     void questionsShareTheUsersRequestBudget() throws Exception {
         var probe = chatting(user);
+        UUID another = UUID.randomUUID();
         for (int i = 0; i < 70; i++) probe.send("/app/chat", question(conversation));
-        JsonNode frame = probe.next();
-        assertError(frame, conversation, "AI_RATE_LIMITED");
+        for (int i = 0; i < 5; i++) probe.send("/app/chat", question(another));
+        // The answer of the first conversation still runs, so an ERROR there would look like its end.
+        assertError(probe.next(), another, "AI_RATE_LIMITED");
         assertThat(CALL_COUNT.get()).isLessThan(70);
+        assertThat(streams(gateway)).isPositive();
+    }
+
+    @Test
+    void aSessionThatEndedNeitherAsksNorStopsAnAnswer() throws Exception {
+        var probe = chatting(user);
+        probe.send("/app/chat", question(conversation));
+        var call = CALLS.poll(5, TimeUnit.SECONDS);
+        for (boolean cancel : List.of(true, false)) {
+            var endedSession = chatting(user);
+            ACTORS.remove("Bearer " + endedSession.token);
+            if (cancel) endedSession.send("/app/chat/cancel", "{\"conversationId\":\"" + conversation + "\"}");
+            else endedSession.send("/app/chat", question(conversation));
+            assertThat(endedSession.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+        }
+
+        assertThat(relay(call, 1, user, frame(conversation, 0, "CHUNK", "still here"))).isEqualTo(204);
+        assertThat(probe.next().path("content").asText()).isEqualTo("still here");
+        assertThat(CALL_COUNT).hasValue(1);
+    }
+
+    @Test
+    void whileAuthDoesNotAnswerNoQuestionIsAskedAndNoAnswerIsReplaced() throws Exception {
+        var probe = chatting(user);
+        probe.send("/app/chat", question(conversation));
+        var call = CALLS.poll(5, TimeUnit.SECONDS);
+        UUID another = UUID.randomUUID();
+
+        AUTH_STATUS.set(503);
+        probe.send("/app/chat", question(conversation));
+        probe.send("/app/chat/cancel", "{\"conversationId\":\"" + conversation + "\"}");
+        probe.send("/app/chat", question(another));
+        assertError(probe.next(), another, "MEMBERSHIP_CHECK_UNAVAILABLE");
+        AUTH_STATUS.set(200);
+
+        assertThat(relay(call, 1, user, frame(conversation, 0, "CHUNK", "still here"))).isEqualTo(204);
+        assertThat(probe.next().path("content").asText()).isEqualTo("still here");
+        assertThat(CALL_COUNT).hasValue(1);
+        assertThat(probe.closed).isNotDone();
     }
 
     @Test
@@ -535,6 +576,7 @@ class GatewayChatIntegrationTest {
                 .encodeToString(claims.getBytes(StandardCharsets.US_ASCII)) + ".test";
         ACTORS.put("Bearer " + token, actor);
         var probe = new Probe();
+        probe.token = token;
         probe.socket = HTTP.newWebSocketBuilder().subprotocols("v12.stomp").buildAsync(
                 URI.create("ws://127.0.0.1:" + app.getWebServer().getPort() + "/ws"), probe).get(5, TimeUnit.SECONDS);
         sockets.add(probe);
@@ -549,6 +591,7 @@ class GatewayChatIntegrationTest {
         private final CompletableFuture<Integer> closed = new CompletableFuture<>();
         private final StringBuilder incoming = new StringBuilder();
         private volatile boolean reading = true;
+        private String token;
         private WebSocket socket;
 
         void raw(String frame) throws Exception {

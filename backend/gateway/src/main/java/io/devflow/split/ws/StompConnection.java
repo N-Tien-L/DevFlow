@@ -318,11 +318,24 @@ public final class StompConnection extends Endpoint {
                 return;
             }
             actor = actor();
+        }
+        var chats = sessions.chats();
+        if (question ? chats.admits(actor.user(), frame.body()) : chats.answers(actor.user(), frame.body())) {
+            // As in the monolith, a session that ended may neither ask nor stop the answer of another session. AI checks
+            // the session and the membership itself before it does anything.
+            var decision = verify(actor.authorization(), deadline(actor.expiry(), null));
+            if (!allowed(decision, actor.user())) {
+                if (decision.status() == 401 || decision.status() == 403) closeNow(EXPIRED);
+                else if (question) chats.unverified(actor.user(), frame.body());
+                return;
+            }
+            if (question) chats.start(this, actor.user(), actor.authorization(), access, frame.body());
+            else chats.cancel(actor.user(), frame.body());
+        }
+        synchronized (this) {
+            if (ending || closed) return;
             acknowledge(frame.headers().get("receipt"));
         }
-        // AI checks the session and the membership itself before it does anything.
-        if (question) sessions.chats().start(this, actor.user(), actor.authorization(), access, frame.body());
-        else sessions.chats().cancel(actor.user(), frame.body());
     }
 
     synchronized List<Subscription> select(RealtimeTarget target) {

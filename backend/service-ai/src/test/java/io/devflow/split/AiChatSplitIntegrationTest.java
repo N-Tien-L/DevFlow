@@ -236,6 +236,19 @@ class AiChatSplitIntegrationTest {
     }
 
     @Test
+    void anAnswerMayTakeLongerThanTheGatewayWaitsForASignOfLife() throws Exception {
+        var tab = chatting(stack("provider.key"), alice);
+        duringCall = () -> pause(6500);
+
+        tab.ask(conversation, WORKSPACE, BREAKDOWN);
+
+        var frames = tab.answer();
+        assertThat(frames).as(frames.toString()).hasSize(2);
+        assertThat(frames.getFirst().path("type").asText()).isEqualTo("TASK_PROPOSAL");
+        assertThat(PROVIDER_CALLS).hasValue(1);
+    }
+
+    @Test
     void aRemovedMemberAndAnEndedSessionGetNoFurtherChunk() throws Exception {
         var stack = stack("absent.key", "--devflow.ai.chat.stream-delay-ms=500");
         record Loss(Runnable event, Runnable undo, String code) {}
