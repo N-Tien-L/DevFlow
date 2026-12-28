@@ -16,6 +16,8 @@ printf 'Lab: %s\nRevision: %s\n' "$root" "$sha"
 mkdir "$root/src"
 git archive "$sha" | tar -x -C "$root/src"
 cd "$root/src"
+# These two bind mounts are read by non-owner container users. The lab root stays private.
+chmod a+r scripts/split/provision.sh deploy/split/nginx-tls.conf
 [[ -f scripts/split/auth_secrets.sh && ! -e .env && ! -e state ]] || exit 2
 for f in api.py suite.py bulk.py gitflow.py probe.py mailtest.py ov.yml; do
   sed "s/qa-p1-replace-me/$project/g" "$here/history/p1/$f.txt" >"$f"

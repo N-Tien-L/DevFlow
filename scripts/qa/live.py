@@ -149,6 +149,7 @@ def expo(args, shell):
     if "package:host.exp.exponent" not in shell("shell", "pm", "list", "packages").splitlines():
         raise Blocked("provide trusted --expo-apk")
     with socket.socket() as test:
+        test.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         test.bind(("127.0.0.1", 18091))
     env = dict(SAFE, CI="1", EXPO_OFFLINE="1", EXPO_NO_DOTENV="1", EXPO_NO_TELEMETRY="1",
                EXPO_PUBLIC_API_URL="http://127.0.0.1:38656")

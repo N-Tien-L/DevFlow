@@ -65,6 +65,11 @@ def verify(lab, summary):
             cards = [n for n in nodes if n.get("resource-id", "").startswith("triage-ci-card-")]
             if cards:
                 lab.record("android-ci-cards", len(cards))
+                count = next((n.get("text") for n in nodes
+                              if n.get("resource-id") == "triage-kpi-ci-count"), None)
+                if count and count.isdigit():
+                    lab.record("android-ci-count", int(count))
+                    require(int(count) == 1, "wrong mobile CI count")
                 require(any(summary in n.get("text", "") for n in nodes), "mobile content")
                 require(len(cards) == 1, "duplicate mobile cards")
                 return
