@@ -1,0 +1,11 @@
+Chào {{fullName}},
+
+Cảm ơn bạn đã đăng ký DevFlow. Hãy xác nhận địa chỉ email để kích hoạt tài khoản:
+
+{{verifyUrl}}
+
+Liên kết này hết hạn sau {{expiresInHours}} giờ và chỉ dùng được một lần.
+
+Nếu bạn không tạo tài khoản DevFlow, bạn có thể bỏ qua email này.
+
+-- DevFlow

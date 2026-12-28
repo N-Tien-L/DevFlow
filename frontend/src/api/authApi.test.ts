@@ -80,6 +80,19 @@ describe('public auth API', () => {
     expect(sentRequest(fetchMock)).toMatchObject({ path: '/api/v1/auth/login', body: { email: 'x@y.dev', password: 'pw' } });
   });
 
+  it('names the language of the page in every request that sends an email', async () => {
+    vi.stubGlobal('document', { documentElement: { lang: 'en' } });
+    for (const send of [
+      () => register({ email: 'a@b.dev', password: 'Secret123' }),
+      () => resendVerification('a@b.dev'),
+      () => forgotPassword('a@b.dev', null),
+    ]) {
+      const fetchMock = mockFetch(jsonResponse(202, { message: 'ok' }));
+      await send();
+      expect(sentRequest(fetchMock).body.language).toBe('en');
+    }
+  });
+
   it('sends forgot-password with a normalised email and reset-password with the password as typed', async () => {
     let fetchMock = mockFetch(jsonResponse(202, { message: 'If an account exists...' }));
     await forgotPassword('  An@DevFlow.dev ', 'tt');

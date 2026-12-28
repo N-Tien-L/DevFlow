@@ -30,7 +30,10 @@ public record RegisterRequest(
 
         // Cloudflare Turnstile response token from the registration form; required when bot protection is on.
         @Size(max = 2048, message = "Security check token is too long")
-        String turnstileToken
+        String turnstileToken,
+
+        // Language of the page that sent this, for the email. Anything but "en" means Vietnamese.
+        String language
 ) {
 
     public RegisterRequest(String email, String password) {
@@ -39,6 +42,10 @@ public record RegisterRequest(
 
     public RegisterRequest(String email, String password, String fullName) {
         this(email, password, fullName, null);
+    }
+
+    public RegisterRequest(String email, String password, String fullName, String turnstileToken) {
+        this(email, password, fullName, turnstileToken, null);
     }
 
     @Override

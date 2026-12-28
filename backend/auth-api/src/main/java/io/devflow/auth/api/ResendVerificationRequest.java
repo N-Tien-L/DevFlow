@@ -11,5 +11,13 @@ public record ResendVerificationRequest(
         @NotBlank(message = "Email is required")
         @Email(message = "Invalid email format")
         @Size(max = 254, message = "Email must not exceed 254 characters")
-        String email
-) {}
+        String email,
+
+        // Language of the page that sent this, for the email. Anything but "en" means Vietnamese.
+        String language
+) {
+
+    public ResendVerificationRequest(String email) {
+        this(email, null);
+    }
+}

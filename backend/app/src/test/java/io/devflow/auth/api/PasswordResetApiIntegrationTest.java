@@ -21,6 +21,7 @@ import io.devflow.auth.internal.passwordreset.PasswordResetEmailRequestedEvent;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.testsupport.SharedPostgresDatabase;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
@@ -155,6 +156,24 @@ class PasswordResetApiIntegrationTest extends SharedPostgresDatabase {
                 .singleElement()
                 .satisfies(event -> assertThat(event.userId()).isEqualTo(active.id()));
         verify(mailSender, timeout(5000)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void forgotPasswordUsesTheLanguageOfThePageOnlyInTheEmail() throws Exception {
+        TestUser active = user("english", "ACTIVE");
+
+        String known = forgotIn("en", active.email());
+        assertThat(applicationEvents.stream(PasswordResetEmailRequestedEvent.class))
+                .singleElement().satisfies(event -> assertThat(event.language()).isEqualTo(EmailLanguage.EN));
+        assertThat(known).isEqualTo(forgotIn("en", "nobody-" + UUID.randomUUID() + "@example.test"))
+                .isEqualTo(forgotIn("vi", active.email()))
+                .isEqualTo(forgotIn("xx", "nobody-" + UUID.randomUUID() + "@example.test"));
+    }
+
+    private String forgotIn(String language, String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", email, "language", language))))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
     }
 
     @Test

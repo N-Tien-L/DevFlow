@@ -1,6 +1,7 @@
 package io.devflow.auth.internal.passwordreset;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -42,7 +43,9 @@ public class PasswordResetEmailSender {
     static final String KIND_PASSWORD_CHANGED = "password_changed";
 
     private static final Logger log = LoggerFactory.getLogger(PasswordResetEmailSender.class);
-    private static final String RESET_SUBJECT = "Reset your DevFlow password";
+    private static final Map<EmailLanguage, String> RESET_SUBJECTS = Map.of(
+            EmailLanguage.EN, "Reset your DevFlow password",
+            EmailLanguage.VI, "Đặt lại mật khẩu DevFlow");
     private static final String CHANGED_SUBJECT = "Your DevFlow password was changed";
     private static final DateTimeFormatter CHANGED_AT_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
@@ -63,8 +66,10 @@ public class PasswordResetEmailSender {
         this.metrics = metrics;
         this.clock = clock;
         this.templates = Map.of(
-                "reset.html", loadTemplate("templates/email/reset-password.html"),
-                "reset.txt", loadTemplate("templates/email/reset-password.txt"),
+                "reset.EN.html", loadTemplate(EmailLanguage.EN.template("reset-password", "html")),
+                "reset.EN.txt", loadTemplate(EmailLanguage.EN.template("reset-password", "txt")),
+                "reset.VI.html", loadTemplate(EmailLanguage.VI.template("reset-password", "html")),
+                "reset.VI.txt", loadTemplate(EmailLanguage.VI.template("reset-password", "txt")),
                 "changed.html", loadTemplate("templates/email/password-changed.html"),
                 "changed.txt", loadTemplate("templates/email/password-changed.txt"));
     }
@@ -77,7 +82,8 @@ public class PasswordResetEmailSender {
                 "fullName", event.fullName(),
                 "resetUrl", buildResetUrl(event.rawToken()),
                 "expiresInMinutes", String.valueOf(minutes));
-        send(KIND_RESET_LINK, event.userId(), event.email(), RESET_SUBJECT, "reset", values);
+        send(KIND_RESET_LINK, event.userId(), event.email(), RESET_SUBJECTS.get(event.language()),
+                "reset." + event.language(), values);
     }
 
     @Retry(name = RESILIENCE_NAME, fallbackMethod = "sendPasswordChangedFallback")

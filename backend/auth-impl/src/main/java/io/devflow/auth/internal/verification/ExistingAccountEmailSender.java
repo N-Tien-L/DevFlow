@@ -1,6 +1,7 @@
 package io.devflow.auth.internal.verification;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.LogMasking;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,13 +32,13 @@ public class ExistingAccountEmailSender {
     static final String RESILIENCE_NAME = VerificationEmailSender.RESILIENCE_NAME;
 
     private static final Logger log = LoggerFactory.getLogger(ExistingAccountEmailSender.class);
-    private static final String SUBJECT = "Someone tried to register with your DevFlow email";
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final VerificationProperties properties;
     private final AuthMetrics metrics;
-    private final String htmlTemplate;
-    private final String textTemplate;
+    private final Map<EmailLanguage, Template> templates;
+
+    private record Template(String subject, String html, String text) {}
 
     public ExistingAccountEmailSender(
             ObjectProvider<JavaMailSender> mailSenderProvider,
@@ -45,8 +47,9 @@ public class ExistingAccountEmailSender {
         this.mailSenderProvider = mailSenderProvider;
         this.properties = properties;
         this.metrics = metrics;
-        this.htmlTemplate = loadTemplate("templates/email/account-exists.html");
-        this.textTemplate = loadTemplate("templates/email/account-exists.txt");
+        this.templates = Map.of(
+                EmailLanguage.EN, load(EmailLanguage.EN, "Someone tried to register with your DevFlow email"),
+                EmailLanguage.VI, load(EmailLanguage.VI, "Có người vừa đăng ký DevFlow bằng email của bạn"));
     }
 
     @Retry(name = RESILIENCE_NAME, fallbackMethod = "sendFallback")
@@ -60,13 +63,14 @@ public class ExistingAccountEmailSender {
             return;
         }
 
+        Template template = templates.get(event.language());
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(properties.getMailFrom());
             helper.setTo(event.email());
-            helper.setSubject(SUBJECT);
-            helper.setText(render(textTemplate, event, false), render(htmlTemplate, event, true));
+            helper.setSubject(template.subject());
+            helper.setText(render(template.text(), event, false), render(template.html(), event, true));
             mailSender.send(message);
         } catch (MessagingException e) {
             metrics.existingAccountEmail("failed");
@@ -108,6 +112,11 @@ public class ExistingAccountEmailSender {
                 .replace("{{fullName}}", html ? HtmlUtils.htmlEscape(name) : name)
                 .replace("{{loginUrl}}", html ? HtmlUtils.htmlEscape(loginUrl) : loginUrl)
                 .replace("{{forgotPasswordUrl}}", html ? HtmlUtils.htmlEscape(forgotPasswordUrl) : forgotPasswordUrl);
+    }
+
+    private static Template load(EmailLanguage language, String subject) {
+        return new Template(subject, loadTemplate(language.template("account-exists", "html")),
+                loadTemplate(language.template("account-exists", "txt")));
     }
 
     private static String loadTemplate(String path) {

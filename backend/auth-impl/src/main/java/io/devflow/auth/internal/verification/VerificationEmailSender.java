@@ -1,6 +1,7 @@
 package io.devflow.auth.internal.verification;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.LogMasking;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
@@ -12,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,14 +37,14 @@ public class VerificationEmailSender {
     static final String RESILIENCE_NAME = "verificationEmail";
 
     private static final Logger log = LoggerFactory.getLogger(VerificationEmailSender.class);
-    private static final String SUBJECT = "Verify your DevFlow account";
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final VerificationProperties properties;
     private final AuthMetrics metrics;
     private final Clock clock;
-    private final String htmlTemplate;
-    private final String textTemplate;
+    private final Map<EmailLanguage, Template> templates;
+
+    private record Template(String subject, String html, String text) {}
 
     public VerificationEmailSender(
             ObjectProvider<JavaMailSender> mailSenderProvider,
@@ -53,8 +55,9 @@ public class VerificationEmailSender {
         this.properties = properties;
         this.metrics = metrics;
         this.clock = clock;
-        this.htmlTemplate = loadTemplate("templates/email/verify-email.html");
-        this.textTemplate = loadTemplate("templates/email/verify-email.txt");
+        this.templates = Map.of(
+                EmailLanguage.EN, load(EmailLanguage.EN, "Verify your DevFlow account"),
+                EmailLanguage.VI, load(EmailLanguage.VI, "Xác minh tài khoản DevFlow của bạn"));
     }
 
     @Retry(name = RESILIENCE_NAME, fallbackMethod = "sendFallback")
@@ -68,13 +71,14 @@ public class VerificationEmailSender {
             return;
         }
 
+        Template template = templates.get(event.language());
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(properties.getMailFrom());
             helper.setTo(event.email());
-            helper.setSubject(SUBJECT);
-            helper.setText(render(textTemplate, event, false), render(htmlTemplate, event, true));
+            helper.setSubject(template.subject());
+            helper.setText(render(template.text(), event, false), render(template.html(), event, true));
             mailSender.send(message);
         } catch (MessagingException e) {
             // Malformed message (e.g. bad sender address config): not transient, so do not retry.
@@ -111,6 +115,11 @@ public class VerificationEmailSender {
                 .replace("{{fullName}}", html ? HtmlUtils.htmlEscape(name) : name)
                 .replace("{{verifyUrl}}", html ? HtmlUtils.htmlEscape(url) : url)
                 .replace("{{expiresInHours}}", String.valueOf(hours));
+    }
+
+    private static Template load(EmailLanguage language, String subject) {
+        return new Template(subject, loadTemplate(language.template("verify-email", "html")),
+                loadTemplate(language.template("verify-email", "txt")));
     }
 
     private static String loadTemplate(String path) {
