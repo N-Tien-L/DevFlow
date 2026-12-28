@@ -19,7 +19,6 @@ import { Panel } from '../components/common/Panel';
 import { Avatar, Badge, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceMember, WorkspaceMemberPage } from '../types/board';
 import type { WorkspaceInvitationSummary } from '../types/auth';
-import { isFeatureAvailable } from '../config/features';
 import { translate } from '../i18n/translate';
 import { useI18n, type MessageKey } from '../i18n/I18nProvider';
 
@@ -221,7 +220,7 @@ export default function WorkspaceManagementPage() {
               {t('workspaceSettings.title')}
             </Link>
           )}
-          {canManage && isFeatureAvailable('auditLog') && (
+          {canManage && (
             <Link className={linkClass} to={`/workspaces/${workspaceId}/audit-logs`}>
               {t('workspaceSettings.navAudit')}
             </Link>

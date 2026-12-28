@@ -29,7 +29,7 @@ grep -qi '^content-security-policy: default-src' <<<"$headers"
 storage_origin="http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
 [[ "$headers" == *"connect-src 'self' $storage_origin;"* && "$headers" == *"avatars.githubusercontent.com $storage_origin;"* ]]
 # An API path never falls back to the web page.
-for path in /api/v1/unknown /api/v1/audit-logs /api/unknown; do
+for path in /api/v1/unknown /api/v1/boards/health /api/unknown; do
     edge_expect '404 application/problem+json*' "$origin$path"
 done
 for path in /actuator/health /sse/x /mcp/other; do

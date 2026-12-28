@@ -91,6 +91,11 @@ function utcTitle(iso: string): string {
   return date.toISOString().replace('T', ' ').replace('Z', ' UTC');
 }
 
+/** Only Board's part of the merged log failed, so the workspace administration events can still be read. */
+function isBoardUnavailable(reason: unknown): boolean {
+  return hasProblemCode(reason, 'AUDIT_SOURCE_UNAVAILABLE');
+}
+
 function exportErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): string {
   const wait = retryAfterSeconds(reason) ?? 5;
   if (reason instanceof ApiError && reason.status === 403) {
@@ -101,6 +106,9 @@ function exportErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t'])
   }
   if (hasProblemCode(reason, 'AUDIT_EXPORT_BUSY') && reason instanceof ApiError && reason.status === 503) {
     return t('audit.exportErrorUnavailable', { seconds: wait });
+  }
+  if (isBoardUnavailable(reason)) {
+    return t('audit.boardUnavailable');
   }
   if (hasProblemCode(reason, 'RATE_LIMIT_EXCEEDED')) {
     return t('audit.exportErrorRateLimited', { seconds: wait });
@@ -132,6 +140,9 @@ function listErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): 
   ) {
     return t('audit.invalidFilter');
   }
+  if (isBoardUnavailable(reason)) {
+    return t('audit.boardUnavailable');
+  }
   if (reason instanceof ApiError && reason.status === 429) {
     return t('workspaceSettings.deleteErrorRateLimited', { seconds: retryAfterSeconds(reason) ?? 5 });
   }
@@ -160,7 +171,7 @@ export default function WorkspaceAuditLogPage() {
   const [state, setState] = useState<
     | { kind: 'loading' }
     | { kind: 'forbidden'; message?: string }
-    | { kind: 'error'; message: string }
+    | { kind: 'error'; message: string; boardUnavailable?: boolean }
     | { kind: 'ready'; data: AuditLogPageResponse; filterKey: string }
   >({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
@@ -337,7 +348,7 @@ export default function WorkspaceAuditLogPage() {
         revokeAccess();
         return;
       }
-      setState({ kind: 'error', message: listErrorMessage(reason, t) });
+      setState({ kind: 'error', message: listErrorMessage(reason, t), boardUnavailable: isBoardUnavailable(reason) });
     }).finally(() => {
       if (listControllerRef.current === controller) listControllerRef.current = null;
       if (active && !controller.signal.aborted && currentScope.current === requestScope && listRequestSeqRef.current === seq) {
@@ -358,6 +369,15 @@ export default function WorkspaceAuditLogPage() {
       mutate(next);
       next.delete('page');
       next.delete('cutoff');
+    });
+  }
+
+  function selectSource(nextSource: AuditEventSource | '') {
+    changeFilter((next) => {
+      if (nextSource) next.set('source', nextSource);
+      else next.delete('source');
+      const currentAction = next.get('action');
+      if (currentAction && !actionBelongsToSource(currentAction, nextSource)) next.delete('action');
     });
   }
 
@@ -517,12 +537,7 @@ export default function WorkspaceAuditLogPage() {
                 key={option.value || 'all'}
                 type="button"
                 aria-pressed={source === option.value}
-                onClick={() => changeFilter((next) => {
-                  if (option.value) next.set('source', option.value);
-                  else next.delete('source');
-                  const currentAction = next.get('action');
-                  if (currentAction && !actionBelongsToSource(currentAction, option.value)) next.delete('action');
-                })}
+                onClick={() => selectSource(option.value)}
                 className={
                   source === option.value
                     ? 'min-h-9 rounded-lg bg-[var(--df-tint)] px-3 text-xs font-semibold text-[var(--df-on-tint)]'
@@ -658,6 +673,15 @@ export default function WorkspaceAuditLogPage() {
                 className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
                 {t('common.retry')}
+              </button>
+            )}
+            {state.boardUnavailable && (
+              <button
+                type="button"
+                onClick={() => selectSource('AUTH')}
+                className="ml-2 min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+              >
+                {t('audit.showAuthOnly')}
               </button>
             )}
           </div>

@@ -452,6 +452,8 @@ export const messagesVi = {
   'audit.forbiddenTitle': 'Không có quyền truy cập',
   'audit.forbiddenDescription': 'Chỉ chủ sở hữu hoặc quản trị viên của workspace mới có thể xem nhật ký kiểm toán.',
   'audit.loadError': 'Không tải được nhật ký kiểm toán.',
+  'audit.boardUnavailable': 'Chưa đọc được hoạt động trên board nên nhật ký chưa đầy đủ để hiển thị hoặc xuất. Bạn vẫn xem được sự kiện quản trị workspace.',
+  'audit.showAuthOnly': 'Xem sự kiện quản trị workspace',
   'audit.invalidFilter': 'Bộ lọc nhật ký không hợp lệ. Vui lòng điều chỉnh lại bộ lọc.',
   'audit.filtersTitle': 'Bộ lọc',
   'audit.sourceLabel': 'Nhóm sự kiện',
