@@ -107,7 +107,7 @@ class PasswordResetEmailSenderTest {
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
 
         sender(mailSender).sendPasswordChanged(
-                new PasswordChangedEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", "Alex", NOW));
+                new PasswordChangedEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", "Alex", NOW, EmailLanguage.EN));
 
         MimeMessage message = sentMessage();
         String text = part((Multipart) message.getContent(), "text/plain");
@@ -115,6 +115,22 @@ class PasswordResetEmailSenderTest {
         assertThat(text).contains("2026-10-24 10:00 UTC").contains("https://app.devflow.io/forgot-password")
                 .contains("signed out on every device");
         verify(metrics).passwordResetEmail("password_changed", "sent");
+    }
+
+    @Test
+    @DisplayName("Sends the password changed notice in Vietnamese")
+    void sendsPasswordChangedNoticeInVietnamese() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+
+        sender(mailSender).sendPasswordChanged(new PasswordChangedEmailRequestedEvent(
+                UUID.randomUUID(), "user@devflow.io", "<b>Alex", NOW, EmailLanguage.VI));
+
+        MimeMessage message = sentMessage();
+        Multipart content = (Multipart) message.getContent();
+        assertThat(message.getSubject()).isEqualTo("Mật khẩu DevFlow của bạn đã được thay đổi");
+        assertThat(part(content, "text/plain")).contains("2026-10-24 10:00 UTC", "đăng xuất trên mọi thiết bị",
+                "https://app.devflow.io/forgot-password").doesNotContain("{{");
+        assertThat(part(content, "text/html")).contains("lang=\"vi\"", "Chào &lt;b&gt;Alex").doesNotContain("{{", "<b>Alex");
     }
 
     @Test
@@ -148,7 +164,7 @@ class PasswordResetEmailSenderTest {
     @DisplayName("Event toString never exposes the token or the email")
     void eventsHideSecrets() {
         assertThat(resetEvent("Alex").toString()).doesNotContain("rst_tok-123").doesNotContain("user@");
-        assertThat(new PasswordChangedEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", "Alex", NOW)
+        assertThat(new PasswordChangedEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", "Alex", NOW, EmailLanguage.EN)
                 .toString()).doesNotContain("user@");
     }
 

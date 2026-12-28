@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
 import io.devflow.auth.internal.workspace.InvitationEmailRequestedEvent;
 import io.devflow.testsupport.SharedPostgresDatabase;
@@ -218,6 +219,7 @@ class WorkspaceInvitationApiIntegrationTest extends SharedPostgresDatabase {
                 .andExpect(jsonPath("$.token").doesNotExist());
 
         InvitationEmailRequestedEvent event = lastInvitationEmail();
+        assertThat(event.language()).isEqualTo(EmailLanguage.VI);
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT token_hash, expires_at FROM workspace_invitations WHERE id = ?", event.invitationId());
         assertThat((String) row.get("token_hash")).matches("[0-9a-f]{64}").doesNotContain(event.rawToken());
@@ -225,6 +227,10 @@ class WorkspaceInvitationApiIntegrationTest extends SharedPostgresDatabase {
         assertThat(Duration.between(Instant.now(), expiresAt)).isBetween(Duration.ofDays(7).minusMinutes(5),
                 Duration.ofDays(7));
         verify(mailSender, timeout(5000).atLeastOnce()).send(any(MimeMessage.class));
+
+        invite(owner, workspaceId, Map.of("email", "english@example.test", "language", "en"))
+                .andExpect(status().isCreated());
+        assertThat(lastInvitationEmail().language()).isEqualTo(EmailLanguage.EN);
     }
 
     @Test

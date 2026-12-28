@@ -1,5 +1,6 @@
 package io.devflow.auth.internal.workspace;
 
+import io.devflow.auth.internal.support.EmailLanguage;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -16,7 +17,8 @@ public record InvitationEmailRequestedEvent(
         String workspaceName,
         String role,
         String rawToken,
-        Instant expiresAt
+        Instant expiresAt,
+        EmailLanguage language
 ) {
 
     @Override
