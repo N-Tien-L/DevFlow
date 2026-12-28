@@ -121,6 +121,12 @@ final class AiCiSummaryJobStore {
                 """, job.attemptKey(), reconciled, job.claimToken());
     }
 
+    /** For the gauge, which asks every few seconds and needs no job. */
+    int countUncertain() {
+        return jdbc.queryForObject("SELECT count(*) FROM split_ai_ci_summary_jobs WHERE state = 'UNCERTAIN'",
+                Integer.class);
+    }
+
     List<Job> uncertainJobs() {
         return jdbc.query("SELECT * FROM split_ai_ci_summary_jobs WHERE state = 'UNCERTAIN' ORDER BY next_attempt_at",
                 (row, number) -> job(row));
