@@ -512,6 +512,15 @@ accounts. All but `email` answer for every requested ID, and Notification treats
 as a failed read. The reads of one email, one digest or one cleanup page end before its transaction opens and together
 take at most 10 seconds. After a failed read nothing is sent or removed, and an email keeps its number of tries.
 
+W4.2 adds seven private reads for AI only. Board answers `task-home`, `ai-task`, `ai-thread` and `ai-tasks`. GitCI
+answers `task-git`, `task-attempt` and `linked-attempt`. All but `task-home` name one workspace, and AI refuses every
+workspace except the one whose membership it has just checked. `task-home` finds that workspace from a task ID, because
+the task routes carry none, and returns identifiers only. A thread holds the 200 newest comments, and texts come at the
+full length that Board accepts, because AI removes markup before it cuts. A project with more than 2,000 active tasks
+answers 503. AI is also a caller of the member names in Auth: at most 100 IDs of one workspace in the user's own
+session, active members only, and no name with an `@`. When an earlier try used up the provider calls of a project
+question, its grounding check cannot run, and the user gets the "no information" answer.
+
 ## Appendix B. Owned catalog
 
 PostgreSQL 17 rehearsal from V1–V49, counting constraint-backed indexes too.

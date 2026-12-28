@@ -65,7 +65,7 @@ class AiTaskReadsTest {
                 new ArrayList<>()).resourceId();
         jdbc.update("UPDATE tasks SET is_archived=true, archived_at=now() WHERE id=?", archived);
         jdbc.update("UPDATE tasks SET description=?, due_date='2026-12-31T23:30:00Z', assignee_id=? WHERE id=?",
-                "d".repeat(9000), SECOND_ASSIGNEE, plain);
+                "d".repeat(12_000), SECOND_ASSIGNEE, plain);
         jdbc.update("UPDATE tasks SET description='Steps to reproduce' WHERE id=?", task);
         jdbc.update("INSERT INTO task_assignees (task_id, user_id, position) VALUES (?,?,1), (?,?,0)",
                 task, SECOND_ASSIGNEE, task, FIRST_ASSIGNEE);
@@ -118,11 +118,11 @@ class AiTaskReadsTest {
         assertTrue(thread.path("active").asBoolean());
         assertEquals(206, thread.path("total").asInt());
         assertEquals(200, thread.path("comments").size());
-        assertEquals(2000, thread.path("comments").get(0).path("content").asText().length());
+        assertEquals(5000, thread.path("comments").get(0).path("content").asText().length());
         assertEquals("comment 204", thread.path("comments").get(1).path("content").asText());
         assertEquals(AUTHOR.toString(), thread.path("comments").get(1).path("authorId").asText());
         assertFalse(body.contains("Foreign"));
-        assertEquals(4000, JSON.readTree(read("ai-thread/" + WORKSPACE + "/" + plain)).path("description").asText()
+        assertEquals(10_000, JSON.readTree(read("ai-thread/" + WORKSPACE + "/" + plain)).path("description").asText()
                 .length());
 
         JsonNode old = JSON.readTree(read("ai-thread/" + WORKSPACE + "/" + archived));

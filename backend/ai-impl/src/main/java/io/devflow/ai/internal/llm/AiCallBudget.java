@@ -41,13 +41,19 @@ public final class AiCallBudget implements AutoCloseable {
         CURRENT.remove();
     }
 
+    /** Whether the request on this thread has a budget and may not call the provider any more. */
+    public static boolean spent() {
+        AiCallBudget budget = CURRENT.get();
+        return budget != null && (budget.calls <= 0 || Instant.now().isAfter(budget.latestStart));
+    }
+
     /** Takes one call, or refuses it. */
     static void acquire() {
         AiCallBudget budget = CURRENT.get();
         if (budget == null) {
             return;
         }
-        if (budget.calls <= 0 || Instant.now().isAfter(budget.latestStart)) {
+        if (spent()) {
             throw new Exhausted(budget.answered);
         }
         budget.calls--;

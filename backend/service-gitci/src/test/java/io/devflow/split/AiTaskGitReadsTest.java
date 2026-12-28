@@ -63,6 +63,14 @@ class AiTaskGitReadsTest {
                 VALUES (?, ?, 'workflow-run', 'build', 'test', 'FAILED', 'NOT_FOUND')
                 """, FAILURE, NEWER);
 
+        UUID commit = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO git_commits (id, repository_id, sha, message, committed_at)
+                VALUES (?, ?, ?, 'T-1 fix the acme cart', '2026-12-01T09:00:00Z')
+                """, commit, repository, "a".repeat(40));
+        jdbc.update("INSERT INTO git_commit_task_links (commit_id, task_id, source_kind) VALUES (?, ?, 'MESSAGE')",
+                commit, TASK);
+
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
         ScopedReads.registerHandler(server, "gitci", KEY, GitCiRuntime.privateReads(data));
         server.start();
@@ -104,16 +112,18 @@ class AiTaskGitReadsTest {
         var summaries = JSON.readTree(read("task-git/" + WORKSPACE + "/" + TASK));
 
         assertEquals(WORKSPACE.toString(), summaries.path("workspaceId").asText());
-        for (var item : summaries.path("items")) {
-            assertEquals(TASK.toString(), item.path("taskId").asText());
-        }
+        assertEquals(1, summaries.path("items").size());
+        assertEquals(TASK.toString(), summaries.path("items").get(0).path("taskId").asText());
+        assertEquals(1, summaries.path("items").get(0).path("commitCount").asInt());
     }
 
     @Test
     void anotherWorkspaceLearnsNothingAboutTheTask() throws Exception {
         assertEquals("null", read("task-attempt/" + FOREIGN_WORKSPACE + "/" + TASK));
         assertEquals("null", read("linked-attempt/" + FOREIGN_WORKSPACE + "/" + TASK + "/" + encoded("900")));
-        assertFalse(read("task-git/" + FOREIGN_WORKSPACE + "/" + TASK).contains("acme"));
+        String foreign = read("task-git/" + FOREIGN_WORKSPACE + "/" + TASK);
+        assertFalse(foreign.contains("acme"));
+        assertEquals(0, JSON.readTree(foreign).path("items").size());
     }
 
     @Test
