@@ -180,7 +180,7 @@ function Navigation({
 }
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const { workspaceId } = useParams();
   const { pathname, search } = useLocation();
   const { user, sessionGeneration, request } = useAuth();
