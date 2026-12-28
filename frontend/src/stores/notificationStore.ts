@@ -215,19 +215,26 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       if (session !== generation) return;
       const knownBefore = new Set(before.map((n) => n.id));
       knownBefore.forEach((id) => confirmedReads.add(id));
+      // The socket can miss a notification that a reload then brings. Only what was not created after
+      // the newest one shown at the click is known to be covered by this request.
+      const newest = Math.max(...before.map((n) => Date.parse(n.createdAt)));
+      const maybeNewer = (n: NotificationResponse) => !n.isRead && !knownBefore.has(n.id) && !(Date.parse(n.createdAt) < newest);
+      const reloadList = before.length === 0 && get().notifications.some((n) => !arrivals.has(n.id) && maybeNewer(n));
       countChanges += 1;
       set((state) => {
         // A single read that failed meanwhile was turned back; this request covers it as well.
         const turnedBack = state.notifications.filter((n) => !n.isRead && knownBefore.has(n.id)).length;
         return {
           notifications: state.notifications.map((n) => {
-            if (arrivals.has(n.id)) return n;
+            if (arrivals.has(n.id) || maybeNewer(n)) return n;
             confirmedReads.add(n.id);
             return asRead(n, nowIso);
           }),
           unreadCount: Math.max(0, state.unreadCount - (countBefore === appliedCount ? turnedBack : 0)),
         };
       });
+      // Nothing to compare with, so ask which of these rows the request covered.
+      if (reloadList) void get().fetchNotifications(request);
     } catch (err) {
       if (session !== generation) return;
       const confirmed = [...changed].filter((id) => confirmedReads.has(id));

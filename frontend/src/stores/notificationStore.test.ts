@@ -273,6 +273,27 @@ describe('notificationStore', () => {
       expect(store().unreadCount).toBe(4);
     });
 
+    it.each(['an open list', 'a list that was not loaded yet'] as const)('a read of everything leaves a newer row unread that a reload brought meanwhile, with %s', async (start) => {
+      const newer = { ...sampleItem2, id: 'n-new', eventId: 'e-new', createdAt: '2026-11-11T00:01:00.5Z' };
+      const older = { ...sampleItem1, id: 'n-0', eventId: 'e-0', createdAt: '2026-11-10T00:00:00Z' };
+      const all = deferred<never>();
+      vi.mocked(api.markAllAsRead).mockReturnValueOnce(all.promise);
+      vi.mocked(api.getUnreadCount).mockResolvedValue({ count: 1 });
+      const server = page(newer, { ...sampleItem2, isRead: true }, start === 'an open list' ? older : { ...older, isRead: true });
+      vi.mocked(api.listNotifications).mockResolvedValue(server);
+      useNotificationStore.setState({ notifications: start === 'an open list' ? [sampleItem2] : [], unreadCount: 2, hasLoaded: true });
+      const pending = store().markAllAsRead(dummyRequest);
+      await store().fetchUnreadCount(dummyRequest);
+      await store().fetchNotifications(dummyRequest);
+      all.resolve(undefined as never);
+      await pending;
+      await vi.waitFor(() => expect(store().isLoading).toBe(false));
+      expect(store().notifications.map((item) => [item.id, item.isRead])).toEqual([['n-new', false], ['n-2', true], ['n-0', true]]);
+      expect(store().unreadCount).toBe(1);
+      await store().fetchNotifications(dummyRequest);
+      expect(store().notifications[0].isRead).toBe(false);
+    });
+
     it('a failed read does not undo a later successful read of everything', async () => {
       const one = deferred<never>();
       vi.mocked(api.markAsRead).mockReturnValueOnce(one.promise);

@@ -339,7 +339,9 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
   const [confirming, setConfirming] = useState<{ id: string; action: 'rotate' | 'disconnect' } | null>(null);
   const [check, setCheck] = useState<GitHubRepositoryCheck | null>(null);
   const [cardError, setCardError] = useState<{ id: string; message: string } | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; text: string; canReload?: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
+  /** A disconnect may have been applied and the list was not read since. Stays until it has been. */
+  const [unverified, setUnverified] = useState(false);
   const wait = useCountdown();
   const [limitedAt, setLimitedAt] = useState<string | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -379,6 +381,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     setCheck(null);
     setCardError(null);
     setNotice(null);
+    setUnverified(false);
     setSubmitting(false);
     setAccessDenied(true);
     setLoadError(message);
@@ -393,6 +396,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     if (signal.aborted) return;
     setBoards(boardList.items.filter((board) => !board.archived));
     setConnections(connectionList);
+    setUnverified(false);
   }, [request, workspaceId]);
 
   const translate = useRef(t);
@@ -430,9 +434,6 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     return () => controller.abort();
   }, [listWorkspaces, ready, request, load, reloadKey, clearProtectedState, workspaceId]);
 
-  /** An unverified disconnect stays on the page until the list has been read again. */
-  const dropNotice = () => setNotice((current) => (current?.canReload ? current : null));
-
   const startWait = (error: unknown, place: string) => {
     wait.start(retryAfterSeconds(error) ?? 30);
     setLimitedAt(place);
@@ -454,7 +455,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     const controller = new AbortController();
     mutation.current = controller;
     setFormOpen(true);
-    dropNotice();
+    setNotice(null);
     setSubmitting(true);
     try {
       const created = await registerGitHubRepository(request, workspaceId, { repository: repository.trim(), boardId }, controller.signal);
@@ -497,7 +498,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     setRunning({ id, action });
     setCheck(null);
     setCardError(null);
-    dropNotice();
+    setNotice(null);
     try {
       await work(controller.signal);
     } catch (error) {
@@ -554,11 +555,8 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       if (isForbidden(error)) throw error;
       if (isRateLimited(error)) startWait(error, 'list');
     }
-    setNotice({
-      tone: 'warning',
-      text: t(reloaded ? 'repository.disconnectUnknown' : 'repository.disconnectUnverified'),
-      canReload: !reloaded,
-    });
+    setUnverified(!reloaded);
+    setNotice(reloaded ? { tone: 'warning', text: t('repository.disconnectUnknown') } : null);
     listHeading.current?.focus();
   };
 
@@ -710,10 +708,13 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
           <section aria-labelledby="repository-list-heading" className="space-y-3">
             <h2 id="repository-list-heading" ref={listHeading} tabIndex={-1} className="scroll-mt-32 text-base font-bold outline-none sm:scroll-mt-24">{t('repository.list')}</h2>
             {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
-            {notice?.canReload && (
-              <button type="button" disabled={locked} onClick={() => void runOn('list', 'reload', reloadUncertain)} className={cardButtonClass}>
-                {t('repository.retry')}
-              </button>
+            {unverified && (
+              <>
+                <FormAlert tone="warning">{t('repository.disconnectUnverified')}</FormAlert>
+                <button type="button" disabled={locked} onClick={() => void runOn('list', 'reload', reloadUncertain)} className={cardButtonClass}>
+                  {t('repository.retry')}
+                </button>
+              </>
             )}
             {wait.active && limitedAt === 'list' && <RateLimitNotice remaining={wait.remaining} />}
             {connections.length === 0 ? (
