@@ -12,8 +12,8 @@ import {
   setTaskCustomFields, updateCustomField,
 } from "../src/product/board-review/customFields.ts";
 import {
-  buildTaskFromTemplate, createRecurring, createRule, createTemplate,
-  deleteTemplate, nextRunAfter, runSimulatedRuleEvent, seedAutomation,
+  buildTaskFromTemplate, checkRecurrence, createRecurring, createRule, createTemplate,
+  deleteTemplate, firstRun, nextRunAfter, runSimulatedRuleEvent, seedAutomation,
   triggerRecurringOnce, updateRule,
 } from "../src/product/board-review/automation.ts";
 import { computeBoardReport } from "../src/product/board-review/reports.ts";
@@ -150,11 +150,11 @@ test("GAP-026: automation rules, idempotent replay, templates, recurring cadence
     id: "r-m", name: "No", triggerType: "TASK_CREATED", triggerValue: "", actionType: "SET_PRIORITY", actionValue: "low", enabled: true,
   }), /FORBIDDEN/);
   assert.throws(() => createTemplate(memberState, auto, "platform", {
-    id: "t-m", name: "No", titlePrefix: "", description: "", defaultPriority: "low", defaultType: "TASK", defaultTag: "x", checklist: [],
+    id: "t-m", name: "No", description: "", defaultPriority: "low", defaultType: "TASK", defaultPoints: null, checklist: [],
   }), /FORBIDDEN/);
 
   // Built-in template cannot be deleted
-  assert.throws(() => deleteTemplate(base, auto, "platform", "builtin-platform-bug"), /BUILTIN_TEMPLATE_READONLY/);
+  assert.throws(() => deleteTemplate(base, auto, "platform", "builtin-platform-bug"), /BUILT_IN_TEMPLATE_IMMUTABLE/);
 
   // Member CAN create task from template
   const created = buildTaskFromTemplate(memberState, auto, "platform", "builtin-platform-bug", "backlog", "T-999", "Fix crash");
@@ -173,14 +173,33 @@ test("GAP-026: automation rules, idempotent replay, templates, recurring cadence
   auto = updateRule(base, r2.auto, "platform", "rule-review-priority", { enabled: false });
   assert.equal(auto.rules.find(r => r.id === "rule-review-priority").enabled, false);
 
-  // Recurring cadence month-end clamping
-  assert.equal(nextRunAfter("2027-01-31", "MONTHLY"), "2027-02-28");
-  assert.equal(nextRunAfter("2026-12-22", "WEEKLY"), "2026-12-29");
-  assert.equal(nextRunAfter("2026-12-31", "DAILY"), "2027-01-01");
+  // Recurring cadence math
+  assert.equal(nextRunAfter("2027-01-28", { cadence: "MONTHLY", interval: 1, dayOfWeek: null, dayOfMonth: 28 }), "2027-02-28");
+  assert.equal(nextRunAfter("2026-12-22", { cadence: "WEEKLY", interval: 2, dayOfWeek: 2, dayOfMonth: null }), "2027-01-05");
+  assert.equal(nextRunAfter("2026-12-31", { cadence: "DAILY", interval: 1, dayOfWeek: null, dayOfMonth: null }), "2027-01-01");
+
+  // Contract rules: triggers and actions need a value that exists, recurrence stays in range
+  const rule = { id: "r-x", name: "Rule", triggerType: "TASK_ASSIGNED", triggerValue: "", actionType: "ADD_COMMENT", actionValue: "Hi", enabled: true };
+  assert.equal(createRule(base, auto, "platform", rule).rules[0].id, "r-x");
+  assert.throws(() => createRule(base, auto, "platform", { ...rule, triggerType: "TASK_MOVED_TO_COLUMN" }), /INVALID_TRIGGER_CONFIG/);
+  assert.throws(() => createRule(base, auto, "platform", { ...rule, actionType: "MOVE_TO_COLUMN", actionValue: "gone" }), /INVALID_ACTION_CONFIG/);
+  assert.throws(() => createRule(base, auto, "platform", { ...rule, actionValue: "x".repeat(1001) }), /INVALID_ACTION_CONFIG/);
+  assert.throws(() => updateRule(base, auto, "platform", "rule-review-priority", { actionType: "ADD_LABEL", actionValue: "" }), /INVALID_ACTION_CONFIG/);
+  const schedule = { cadence: "MONTHLY", interval: 1, dayOfWeek: null, dayOfMonth: 28 };
+  checkRecurrence(schedule);
+  for (const bad of [{ ...schedule, dayOfMonth: 29 }, { ...schedule, dayOfWeek: 1 }, { ...schedule, interval: 13 },
+    { cadence: "DAILY", interval: 31, dayOfWeek: null, dayOfMonth: null }, { cadence: "WEEKLY", interval: 1, dayOfWeek: null, dayOfMonth: null }])
+    assert.throws(() => checkRecurrence(bad), /INVALID_RECURRENCE_CONFIG/);
+  // An empty date runs on the next matching day, never today (2026-12-22 is a Tuesday)
+  assert.equal(firstRun("2026-12-22", { cadence: "WEEKLY", interval: 1, dayOfWeek: 2, dayOfMonth: null }), "2026-12-29");
+  assert.equal(firstRun("2026-12-22", { cadence: "MONTHLY", interval: 1, dayOfWeek: null, dayOfMonth: 5 }), "2027-01-05");
+  const template = { id: "t-x", name: "Bug report", description: "", defaultPriority: "low", defaultType: "TASK", defaultPoints: 3, checklist: [] };
+  assert.throws(() => createTemplate(base, auto, "platform", template), /TASK_TEMPLATE_NAME_TAKEN/);
+  assert.throws(() => createTemplate(base, auto, "platform", { ...template, name: "Ops", checklist: Array(21).fill("x") }), /TEMPLATE_CHECKLIST_LIMIT_EXCEEDED/);
 
   // Recurring tick replay is idempotent
   auto = createRecurring(base, auto, "platform", {
-    id: "rec-1", title: "Weekly audit", cadence: "WEEKLY", columnId: "backlog", owner: "TL", priority: "low", nextRunDate: "2026-12-22", enabled: true,
+    id: "rec-1", title: "Weekly audit", cadence: "WEEKLY", interval: 1, dayOfWeek: 2, dayOfMonth: null, type: "TASK", templateId: null, columnId: "backlog", owner: "TL", priority: "low", nextRunDate: "2026-12-22", enabled: true,
   });
   const tick1 = triggerRecurringOnce(base, auto, "platform", "rec-1", "tick-1", "T-998");
   assert.equal(tick1.duplicate, false);
@@ -199,6 +218,10 @@ test("GAP-025: reports distinguish missing source from 0 and compute thresholds 
   const report = computeBoardReport(base, planning, "platform", { maxTasks: 2, maxPoints: 5 });
   assert.equal(report.available, true);
   assert.equal(report.scopeCount, base.tasks.filter(t => t.boardId === "platform" && !t.archived).length);
+  assert.equal(report.cfd.length, 14);
+  assert.equal(report.cfd.at(-1).date, base.date);
+  assert.equal(report.cycleTime.histogram.reduce((sum, bucket) => sum + bucket.count, 0), report.cycleTime.sampleSize);
+  assert.ok(report.cycleTime.p85Days >= report.cycleTime.medianDays);
   const cfdSum = report.cfd[0].TODO + report.cfd[0].IN_PROGRESS + report.cfd[0].IN_REVIEW + report.cfd[0].DONE;
   assert.equal(cfdSum, report.scopeCount);
   assert.ok(report.workload.some(w => w.overloaded));
@@ -207,8 +230,10 @@ test("GAP-025: reports distinguish missing source from 0 and compute thresholds 
   const spReport = computeBoardReport(base, planning, "platform", { sprintId: "sprint-14" });
   assert.equal(spReport.available, true);
   assert.ok(spReport.burndown.length > 0);
-  assert.equal(spReport.burndown[0].idealRemaining, spReport.totalPoints);
-  assert.equal(spReport.burndown.at(-1).idealRemaining, 0);
+  assert.equal(spReport.burndown[0].idealPoints, spReport.totalPoints);
+  assert.equal(spReport.burndown.at(-1).idealPoints, 0);
+  assert.equal(spReport.burndown[0].idealTasks, spReport.scopeCount);
+  assert.equal(spReport.burndown.at(-1).actualTasks, null, "future days have no actual value");
 
   // Invalid threshold rejected
   assert.throws(() => computeBoardReport(base, planning, "platform", { maxTasks: 0 }), /INVALID_THRESHOLD/);

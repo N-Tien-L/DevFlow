@@ -65,6 +65,14 @@ try {
         await audit.getByLabel("Export scenario").selectOption(value);
         await button("CSV").click();
         await audit.getByRole("alert").filter({ hasText: pattern }).waitFor();
+        if (value === "busy") {
+          // A busy exporter answers with Retry-After: both formats stay blocked for 5 seconds.
+          const wait = audit.locator("[data-export-wait]");
+          await wait.waitFor();
+          assert.ok(await button("CSV").isDisabled());
+          assert.ok(await button("JSON").isDisabled());
+          await wait.waitFor({ state: "hidden", timeout: 7000 });
+        }
       }
       await audit.getByLabel("Source", { exact: true }).selectOption("BOARD");
       await audit.getByLabel("Actor", { exact: true }).selectOption("sample-1");

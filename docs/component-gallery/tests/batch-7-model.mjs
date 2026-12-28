@@ -159,9 +159,8 @@ test("GAP-043: task summary handles no-input, Git error fallback, archived, deni
 // 4. GAP-044: Board draft schema/timeout/permission/idempotency/workspace mismatch
 test("GAP-044: board draft enforces role, schema, timeout, idempotency, workspace scope", () => {
   resetDraftBoardStore();
-  const denied = proposeBoardDraft({ workspaceId: "devflow", role: "MEMBER", description: "Create QA board" });
-  assert.equal(denied.ok, false);
-  assert.equal(denied.code, "WORKSPACE_ACCESS_DENIED");
+  // Every workspace member may create a board, as in the API
+  assert.equal(proposeBoardDraft({ workspaceId: "devflow", role: "MEMBER", description: "Create QA board" }).ok, true);
 
   const schemaErr = proposeBoardDraft({
     workspaceId: "devflow",

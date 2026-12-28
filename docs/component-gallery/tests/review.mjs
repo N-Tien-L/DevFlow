@@ -35,8 +35,10 @@ async function review(width, height) {
         (await page.evaluate(() => document.documentElement.classList.contains("dark"))) !==
         (theme === "dark")
       )
-        await page.getByRole("button", { name: "Đổi giao diện" }).click();
-      if (language === "en") await page.getByRole("button", { name: "Đổi sang tiếng Anh" }).click();
+        await page.locator("[data-theme-toggle]").click();
+      // The language persists across reloads, so toggle only when it differs.
+      if ((await page.evaluate(() => document.documentElement.lang)) !== language)
+        await page.locator("[data-language]").click();
       for (const route of "board detail backlog calendar triage notifications settings dashboard compare/board compare/calendar compare/table shadcn flow/board".split(
         " ",
       )) {

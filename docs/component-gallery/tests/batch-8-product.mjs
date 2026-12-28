@@ -19,7 +19,8 @@ try {
     await page.goto(`${BASE}/#product/dashboard`);
     await page.locator("[data-dashboard-scope-note]").waitFor();
     const dashNote = await page.locator("[data-dashboard-scope-note]").innerText();
-    assert.match(dashNote, /GAP-051\/052/);
+    assert.match(dashNote, /Phạm vi|Scope/);
+    assert.doesNotMatch(dashNote, /GAP-/);
     console.log("PASS E2E: Dashboard scope note (GAP-051/052 deferred)");
 
     // 2. Inbox: load more, authoritative unread, reconnect dedupe, mark-read 503 retry, local unread label, cross-workspace fallback

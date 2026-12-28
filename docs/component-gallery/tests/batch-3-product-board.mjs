@@ -22,7 +22,7 @@ try {
   await button(dialog, "Save column").click();
   await button(dialog, "Move up QA").click();
   await button(dialog, "Delete column Backlog").click();
-  await dialog.getByRole("alert").filter({ hasText: "COLUMN_NOT_EMPTY" }).waitFor();
+  await dialog.getByRole("alert").locator('[data-error-code="COLUMN_NOT_EMPTY"]').waitFor();
   await close();
   const qa = board.locator('[data-column]').filter({ hasText: "QA" });
   for (const id of ["T-198", "T-189"]) {

@@ -50,7 +50,7 @@ async function runFullChain(browser) {
   await estInput.fill("not-a-number");
   await cfSection.getByRole("button", { name: "Lưu trường" }).click();
   await cfSection.locator('[role="alert"]').waitFor();
-  assert.ok((await cfSection.locator('[role="alert"]').textContent()).includes("INVALID_FIELD_VALUE"));
+  await cfSection.locator('[role="alert"] [data-error-code="INVALID_FIELD_VALUE"]').waitFor();
 
   await estInput.fill("0");
   await cfSection.getByLabel("Release note").fill("Đạt E2E");
@@ -80,7 +80,7 @@ async function runFullChain(browser) {
   await dlg.getByLabel("Tên sprint").fill("Sprint Conflict Test");
   await dlg.getByRole("button", { name: "Lưu" }).click();
   await page.locator('[data-sprints-page] [role="alert"]').waitFor();
-  assert.ok((await page.locator('[data-sprints-page] [role="alert"]').textContent()).includes("CONFLICT"));
+  await page.locator('[data-sprints-page] [role="alert"] [data-error-code="CONFLICT"]').waitFor();
   await dlg.getByRole("button", { name: "Hủy" }).click();
 
   // 4. GAP-024: Timeline zoom + valid schedule edit across month boundary

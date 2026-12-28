@@ -13,6 +13,7 @@ try {
   const button = name => review.getByRole("button", { name, exact: true });
   const field = name => review.getByLabel(name, { exact: true });
   const alert = text => review.getByRole("alert").filter({ hasText: text }).waitFor();
+  const errorCode = code => review.getByRole("alert").locator(`[data-error-code="${code}"]`).waitFor();
   const confirm = async () => {
     await button("Preview").click();
     await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
@@ -33,7 +34,7 @@ try {
   await button("Move up QA").click();
   assert.deepEqual(await review.locator("details ol strong").allTextContents(), ["Backlog", "In progress", "In review", "QA", "Done"]);
   await button("Delete column Backlog").click();
-  await alert("COLUMN_NOT_EMPTY");
+  await errorCode("COLUMN_NOT_EMPTY");
 
   await button("List").click();
   await field("T-201").check();
@@ -43,7 +44,7 @@ try {
   await confirm();
   await review.getByText("T-198 · WIP_EXCEEDED").waitFor();
   await button("Delete column QA").click();
-  await alert("COLUMN_NOT_EMPTY");
+  await errorCode("COLUMN_NOT_EMPTY");
 
   await field("Find tasks").fill("T-201");
   await field("Sort").selectOption("key");
@@ -68,7 +69,7 @@ try {
   await field("Bulk action").selectOption("priority");
   await field("New priority").selectOption("urgent");
   await confirm();
-  await review.getByText(/Platform Review · urgent/).waitFor();
+  await review.getByText(/Platform Review · (Khẩn cấp|Urgent)/).waitFor();
 
   await button("Archive board").click();
   await page.locator('[data-review-task="T-201"]').click();
@@ -92,7 +93,7 @@ try {
   const modal = page.getByRole("dialog");
   await modal.getByLabel("Simulate permission on submit").selectOption("none");
   await modal.getByRole("button", { name: "Confirm", exact: true }).click();
-  await alert("NOT_FOUND");
+  await errorCode("NOT_FOUND");
   assert.equal(await review.locator("[data-review-task]").count(), 0);
   await link("Design").click();
   assert.equal(await review.getByRole("link", { name: "Mobile", exact: true }).count(), 0);

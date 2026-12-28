@@ -72,6 +72,14 @@ try {
         await page.getByLabel("Export scenario").selectOption(state);
         await page.getByRole("button", { name: "CSV", exact: true }).click();
         await page.getByRole("alert").filter({ hasText: { busy: /already running/, limit: /row limit/, forbidden: /403/ }[state] }).waitFor();
+        if (state === "busy") {
+          // A busy exporter answers with Retry-After: both formats stay blocked for 5 seconds.
+          const wait = page.locator("[data-export-wait]");
+          await wait.waitFor();
+          assert.ok(await page.getByRole("button", { name: "CSV", exact: true }).isDisabled());
+          assert.ok(await page.getByRole("button", { name: "JSON", exact: true }).isDisabled());
+          await wait.waitFor({ state: "hidden", timeout: 7000 });
+        }
       }
       await page.getByLabel("Source", { exact: true }).selectOption("BOARD");
       await page.getByLabel("Action", { exact: true }).selectOption("BOARD_UPDATED");

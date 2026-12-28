@@ -74,12 +74,11 @@ async function run() {
     await page.waitForSelector('[data-testid="b6-ci-clusters"]');
     await checkNoOverflow(page, "triage-clusters-desktop");
     await page.getByTestId("b6-cluster-next").click();
-    await page.getByTestId("b6-cluster-sig-input").fill("e2e-sig: timeout");
-    await page.getByTestId("b6-cluster-log-input").fill("Timeout in board sync");
-    await page.getByTestId("b6-cluster-submit").click();
-    assert.match(await page.getByTestId("b6-cluster-status").innerText(), /EMBEDDING_SIMILARITY|LEXICAL_FALLBACK/);
-    await page.getByTestId("b6-cluster-retry-dup").click();
-    assert.match(await page.getByTestId("b6-cluster-status").innerText(), /trùng|Duplicate/i);
+    // Only a real failed run can be sent; sending it again does not create a second cluster.
+    await page.getByTestId("b6-cluster-submit-fail-880").click();
+    assert.match(await page.getByTestId("b6-cluster-status").innerText(), /Đã phân nhóm CI #880|Grouped CI #880/);
+    await page.getByTestId("b6-cluster-submit-fail-880").click();
+    assert.match(await page.getByTestId("b6-cluster-status").innerText(), /trước đó|already/i);
     await page.getByTestId("b6-cluster-repo-select").selectOption("repo-api");
     await page.waitForSelector('[data-testid="b6-cluster-card-clu-api-flyway"]');
 

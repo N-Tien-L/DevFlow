@@ -203,13 +203,13 @@ function makeState() {
   assert.equal(list(arch.state, { boardId: "platform" }).rows.some(t => t.id === "T-201"), false);
   assert.equal(checkTaskDeepLink(arch.state, arch.ops, "platform", "T-201"), "ARCHIVED");
 
-  // Member cannot permanently delete
-  const memberState = structuredClone(arch.state);
-  memberState.workspaces.find(w => w.id === "devflow").role = "MEMBER";
-  assert.throws(() => deleteTaskPermanently(memberState, arch.ops, "platform", "T-201"), /FORBIDDEN/);
+  // The API deletes only active tasks, so an archived one must be restored first
+  assert.throws(() => deleteTaskPermanently(arch.state, arch.ops, "platform", "T-201"), /TASK_ARCHIVED/);
 
-  // ADMIN/OWNER deletes T-201 permanently
-  const deleted = deleteTaskPermanently(arch.state, arch.ops, "platform", "T-201");
+  // Any member may delete an active task
+  const restored = archiveOrRestoreTasks(arch.state, arch.ops, "platform", ["T-201"], false);
+  restored.state.workspaces.find(w => w.id === "devflow").role = "MEMBER";
+  const deleted = deleteTaskPermanently(restored.state, restored.ops, "platform", "T-201");
   assert.equal(checkTaskDeepLink(deleted.state, deleted.ops, "platform", "T-201"), "DELETED");
   assert.equal(checkTaskDeepLink(deleted.state, deleted.ops, "mobile", "T-201"), "NOT_FOUND");
 
@@ -219,7 +219,7 @@ function makeState() {
   assert.deepEqual(undone.skippedDeletedIds, ["T-201"]);
   assert.equal(undone.state.tasks.some(t => t.id === "T-201"), false);
   assert.equal(undone.state.tasks.find(t => t.id === "T-198").archived, false);
-  console.log("PASS GAP-031: archive, restore, paging, MEMBER forbidden delete, deep-link states, undo never resurrects deleted");
+  console.log("PASS GAP-031: archive, restore, paging, delete only when active, deep-link states, undo never resurrects deleted");
 }
 
 // 5. GAP-032: Multi-labels CRUD, duplicate, 429, idempotent attach/detach, OR/AND filtering
@@ -229,7 +229,7 @@ function makeState() {
   const created = createLabel(s, ld, "platform", "Priority-X", "#dc2626");
   ld = created.ld;
   const lblId = created.label.id;
-  assert.throws(() => createLabel(s, ld, "platform", "priority-x", "#059669"), /LABEL_NAME_CONFLICT/);
+  assert.throws(() => createLabel(s, ld, "platform", "priority-x", "#059669"), /LABEL_NAME_TAKEN/);
 
   // 429 preserves state
   assert.throws(() => createLabel(s, { ...ld, simulate429: true }, "platform", "Other", "#059669"), /RATE_LIMITED/);
@@ -264,12 +264,12 @@ function makeState() {
 
   const s = makeState();
   let ld = seedLabelsDeps(s); // Seeds T-198 -> T-201
-  assert.throws(() => addDependency(s, ld, "platform", "T-201", "T-201"), /SELF_DEPENDENCY/);
+  assert.throws(() => addDependency(s, ld, "platform", "T-201", "T-201"), /TASK_SELF_LINK/);
   // Direct cycle T-201 -> T-198
-  assert.throws(() => addDependency(s, ld, "platform", "T-201", "T-198"), /DEPENDENCY_CYCLE/);
+  assert.throws(() => addDependency(s, ld, "platform", "T-201", "T-198"), /TASK_DEPENDENCY_CYCLE/);
   // Transitive cycle: T-201 -> T-189 -> T-198
   ld = addDependency(s, ld, "platform", "T-201", "T-189");
-  assert.throws(() => addDependency(s, ld, "platform", "T-189", "T-198"), /DEPENDENCY_CYCLE/);
+  assert.throws(() => addDependency(s, ld, "platform", "T-189", "T-198"), /TASK_DEPENDENCY_CYCLE/);
   // Cross-board rejected
   assert.throws(() => addDependency(s, ld, "platform", "T-201", "T-302"), /FORBIDDEN/);
 

@@ -49,7 +49,7 @@ async function runBatch5Flow(browser) {
   // Duplicate rejected
   await labelsDlg.locator('input[placeholder*="bug"]').fill("BATCH5-E2E");
   await labelsDlg.getByRole("button", { name: "Thêm nhãn", exact: true }).click();
-  assert.ok((await labelsDlg.locator('[role="alert"]').textContent()).includes("LABEL_NAME_CONFLICT"));
+  await labelsDlg.locator('[role="alert"] [data-error-code="LABEL_NAME_TAKEN"]').waitFor();
   await page.keyboard.press("Escape");
   await labelsDlg.waitFor({ state: "hidden" });
 

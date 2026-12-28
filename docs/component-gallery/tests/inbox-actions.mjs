@@ -17,7 +17,7 @@ try {
   await btn("Chưa đọc · 3").waitFor();
   await click("Tắt thông báo T-204");
   await click("Nhận lượt nhắc T-204");
-  await root.getByText(/Sự kiện mới được bỏ qua/).waitFor();
+  await root.getByText(/Sự kiện mới bị bỏ qua/).waitFor();
   await click("Bật lại T-204");
   await click("Nhận lượt nhắc T-204");
   await btn("Chưa đọc · 4").waitFor();
@@ -29,8 +29,10 @@ try {
   await click("Xem tất cả");
   await root.getByRole("searchbox").fill("#882");
   await click(/CI #882/);
-  await click("Đánh dấu chưa đọc");
-  await btn("Chưa đọc · 1").waitFor();
+  // Marking unread is local to this device, so the server count does not change.
+  await click("Đánh dấu chưa đọc trên máy này");
+  await btn("Bỏ đánh dấu chưa đọc").waitFor();
+  await btn("Chưa đọc · 0").waitFor();
   await click("Mở phân tích AI");
   await p.locator("[data-ownership]").waitFor();
   await p.goto(inbox);

@@ -33,8 +33,10 @@ try {
     // Member role is read-only (403)
     const member = root.getByLabel("Xem với quyền thành viên");
     await member.check();
-    assert.ok(await root.locator("[data-webhook-test]").isDisabled());
+    // Members get a read-only notice and no webhook controls.
     await root.locator("[data-webhook-readonly]").waitFor();
+    assert.equal(await root.locator("[data-webhook-test]").count(), 0);
+    assert.equal(await root.locator("[data-webhook-add]").count(), 0);
     await section("members");
     assert.equal(await btn("Mời thành viên").count(), 0);
     await member.uncheck();

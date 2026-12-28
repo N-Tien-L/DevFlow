@@ -60,7 +60,7 @@ async function verifyGitHub(page) {
   await link.click();
   await field(page, "password").fill("wrong-demo-value");
   await confirm(page).click();
-  await alert(page, "Incorrect sample password").waitFor();
+  await alert(page, "Incorrect password.").waitFor();
   await focusIs(field(page, "password"));
   await authorize(page, "password");
   await confirm(page).click();
@@ -119,7 +119,7 @@ async function verifyTokens(page) {
   await confirm(page).click();
   await receipt(page, "token").waitFor();
   await noHorizontalOverflow(page);
-  await button(page, "Copy sample token").click();
+  await button(page, "Copy token").click();
   await receipt(page, "token").getByRole("status").filter({ hasText: "Copied" }).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "EXAMPLE_TOKEN_NOT_VALID");
   await button(page, "Copy MCP snippet").click();
@@ -139,7 +139,7 @@ async function verifyTokens(page) {
   await scenario(page, "request-error").check();
   await revoke.click();
   await confirm(page).click();
-  await alert(page, "The sample request failed").waitFor();
+  await alert(page, "The request failed. Try again.").waitFor();
   assert.ok(await row.isVisible());
   await confirm(page).click();
   await row.waitFor({ state: "hidden" });
@@ -150,7 +150,7 @@ async function verifySessions(page) {
   assert.equal(await load.getAttribute("data-account-cursor"), "older");
   await scenario(page, "request-error").check();
   await load.click();
-  await page.getByRole("alert").filter({ hasText: "Couldn’t load sample sessions" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "Couldn’t load your sessions." }).waitFor();
   await load.click();
   await session(page, "safari").waitFor();
   await load.waitFor({ state: "hidden" });

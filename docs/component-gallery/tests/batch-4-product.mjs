@@ -62,7 +62,7 @@ async function runDesktopFlow(browser) {
     await dueInput.fill("2026-12-20");
     await page.locator("[data-sprint] form button[type='submit']").click();
     await page.waitForSelector("[data-sprint] [role='alert']", { timeout: 5000 });
-    assert.ok((await page.locator("[data-sprint] [role='alert']").textContent()).includes("INVALID_DATE_RANGE"));
+    await page.locator('[data-sprint] [role="alert"] [data-error-code="INVALID_DATE_RANGE"]').waitFor();
   }
 
   // 3. GAP-027: Custom fields modal on board

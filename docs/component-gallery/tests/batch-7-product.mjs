@@ -96,6 +96,10 @@ try {
 
   // 8. Journey 2: Chat -> edit proposal -> confirm create -> reject second
   await page.getByTestId("b7-open-chat").click();
+  assert.equal(await page.getByTestId("b7-chat-send").isDisabled(), true, "an empty message cannot be sent");
+  await page.getByTestId("b7-chat-input").fill("x".repeat(2001));
+  assert.equal(await page.getByTestId("b7-chat-send").isDisabled(), true, "over 2,000 characters cannot be sent");
+  await page.getByTestId("b7-chat-input").fill("Chia task kiểm tra lại lỗi CI PR #142");
   await page.getByTestId("b7-chat-send").click();
   await page.getByTestId("b7-proposal-0").waitFor({ timeout: 6000 });
   await page.getByTestId("b7-proposal-title-0").fill("AI Task Verified B7");
