@@ -197,7 +197,7 @@ describe('BoardPage Git & CI integration', () => {
       root?.render(
         <MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
           <Routes>
-            <Route path="/boards/:boardId" element={<TestBoardRoute />} />
+            <Route path="/boards/:boardId?" element={<TestBoardRoute />} />
           </Routes>
         </MemoryRouter>,
       );
@@ -245,6 +245,29 @@ describe('BoardPage Git & CI integration', () => {
     expect(tasks.has(sibling.id)).toBe(type === 'BOARD_DELETED');
     expect(tasks.has(separate.id)).toBe(true);
     if (type === 'BOARD_DELETED') expect(container?.textContent).toContain('Other board');
+  });
+
+  it('keeps saying that the open board was deleted after the next board has loaded', async () => {
+    setupAuthMock({});
+    await renderBoard();
+    await settle();
+    await act(async () => capturedOnStatus?.('connected'));
+    const notice = () => container?.querySelector('[data-testid="board-deleted-notice"]');
+    await act(async () => capturedOnMessage?.({
+      schemaVersion: 1, eventId: 'board-gone', type: 'BOARD_DELETED', boardId: BOARD_ID,
+      occurredAt: '2026-11-27T09:10:00Z', correlationId: 'corr', actorId: null,
+      data: { taskId: null, columnId: null, sourceColumnId: null, destinationColumnId: null, fromPosition: null,
+        toPosition: null, affectedColumnIds: [], changedFields: [], refresh: ['BOARD'] },
+    }));
+    await settle();
+    expect(notice()?.textContent).toMatch(/^Board “.+” đã bị xóa\.$/);
+    await act(async () => Array.from(container!.querySelectorAll('button'))
+      .find((button) => button.textContent === 'Open other board')!.click());
+    await settle();
+    expect(container?.textContent).toContain('Other board');
+    expect(notice()?.textContent).toContain('đã bị xóa');
+    await act(async () => notice()!.querySelector('button')!.click());
+    expect(notice()).toBeNull();
   });
 
   it('refreshes badges on CARD_UPDATED(gitActivity) without refetching columns and preserves badges across filters (RT-07, UI-09)', async () => {

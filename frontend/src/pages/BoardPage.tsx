@@ -261,6 +261,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [notice, setNotice] = useState<string | null>(null);
   // Deep-link rejections are user-initiated and must survive background sync, which owns `notice`.
   const [linkWarning, setLinkWarning] = useState<{ boardId: string; message: string } | null>(null);
+  // Survives the load of the board that replaces the deleted one.
+  const [deletedBoardNotice, setDeletedBoardNotice] = useState<string | null>(null);
   const [activeDragName, setActiveDragName] = useState('');
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -792,12 +794,13 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     if (message.type === 'BOARD_DELETED') {
       eventRevisionRef.current += 1;
       queuedSyncRef.current = emptyBoardSyncScopes();
+      const deletedName = boardRef.current?.id === message.boardId ? boardRef.current.name : undefined;
       setBoard(null);
       setSelectedTaskId(null);
       setSelectedTaskDeleted(false);
       setSyncBlocked(true);
       syncBlockedRef.current = true;
-      setNotice(t('boardPage.theBoardWasDeleted'));
+      setDeletedBoardNotice(deletedName ? t('boardPage.namedBoardWasDeleted', { name: deletedName }) : t('boardPage.theBoardWasDeleted'));
       if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => setBoards(result.items)).catch(() => undefined);
       navigate(workspaceIdRef.current ? `/boards?workspace=${encodeURIComponent(workspaceIdRef.current)}` : '/boards', { replace: true });
       return;
@@ -2217,7 +2220,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         connectionStatus={connectionStatus}
         syncBlocked={syncBlocked}
         onWorkspaceChange={handleWorkspaceChange}
-        onBoardChange={(nextBoardId) => navigate(`/boards/${nextBoardId}`)}
+        onBoardChange={(nextBoardId) => { setDeletedBoardNotice(null); navigate(`/boards/${nextBoardId}`); }}
         onRetrySync={() => scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true })}
         onRetryConnection={realtime.retry}
         onSignOut={signOut}
@@ -2256,6 +2259,27 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             <button
               type="button"
               onClick={() => setActionWarning(null)}
+              aria-label={t('board.dismissWarning')}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            >
+              <XIcon className="size-4" />
+            </button>
+          </div>
+        )}
+
+        {deletedBoardNotice && (
+          <div
+            className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/95 px-4 py-3 text-sm text-amber-950"
+            role="status"
+            data-testid="board-deleted-notice"
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <span className="min-w-0 leading-5 [overflow-wrap:anywhere]">{deletedBoardNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDeletedBoardNotice(null)}
               aria-label={t('board.dismissWarning')}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >

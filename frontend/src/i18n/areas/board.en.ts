@@ -927,6 +927,7 @@ export const boardEn: Record<keyof typeof boardVi, string> = {
   'boardPage.theBoardNoLongerExists': 'The board no longer exists or you do not have access.',
   'boardPage.retryingTheSync': '{value} Retrying the sync.',
   'boardPage.theBoardHasNotLoaded': 'The board has not loaded all tasks (up to {maxPagesPerColumn} pages at a time). Use load more on each column to turn drag and drop back on.',
+  'boardPage.namedBoardWasDeleted': 'The board “{name}” was deleted.',
   'boardPage.theBoardWasDeleted': 'The board was deleted.',
   'boardPage.networkConnectionLostShowingThe': 'Network connection lost · showing the latest data (read-only).',
   'boardPage.couldNotConnectToRealtime': 'Could not connect to realtime sync · showing the last loaded data.',

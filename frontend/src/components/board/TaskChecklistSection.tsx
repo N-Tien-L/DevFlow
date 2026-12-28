@@ -23,6 +23,7 @@ import {
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass } from './taskPanel';
 
 export const MAX_CHECKLIST_ITEMS = 50;
 
@@ -333,7 +334,7 @@ export function TaskChecklistSection({
 
   return (
     <section
-      className="min-w-0 border-t border-slate-200 pt-5"
+      className={taskPanelClass}
       aria-label={t('taskChecklist.subtaskList')}
       data-testid="task-checklist-section"
     >

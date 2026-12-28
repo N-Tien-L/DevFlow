@@ -570,12 +570,16 @@ describe('TaskDetailModal', () => {
     expect(container?.textContent).toContain('Có thay đổi chưa lưu');
 
     // Submit triggers 412 conflict and shows merge CTA
+    const scrolledTo: Element[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolledTo.push(this); };
     await act(async () => {
       container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     });
     await settle();
 
     expect(container?.querySelector('[role="alert"]')?.textContent).toContain('Nạp bản mới và giữ phần đang sửa');
+    expect(scrolledTo.some((element) => element.textContent?.includes('Nạp bản mới và giữ phần đang sửa'))).toBe(true);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 
     // Trying to close with unsaved draft opens discard alertdialog instead of closing directly
     await act(async () => {

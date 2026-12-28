@@ -355,7 +355,7 @@ export function TaskCustomFieldsSection({
   return (
     <section className="space-y-2.5 border-t border-slate-200/80 pt-3.5" aria-label={t('board.customFields')}>
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[var(--df-ink)]">
           <ListIcon className="size-3.5 text-indigo-600" />
           <span>{t('board.customFields')}</span>
         </h4>

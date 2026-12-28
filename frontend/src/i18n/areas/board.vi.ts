@@ -925,6 +925,7 @@ export const boardVi = {
   'boardPage.theBoardNoLongerExists': 'Board không còn tồn tại hoặc bạn không có quyền truy cập.',
   'boardPage.retryingTheSync': '{value} Đang thử đồng bộ lại.',
   'boardPage.theBoardHasNotLoaded': 'Board chưa tải đủ công việc (tối đa {maxPagesPerColumn} trang mỗi lượt). Dùng nút tải tiếp trên từng cột để bật lại kéo thả.',
+  'boardPage.namedBoardWasDeleted': 'Board “{name}” đã bị xóa.',
   'boardPage.theBoardWasDeleted': 'Board đã bị xóa.',
   'boardPage.networkConnectionLostShowingThe': 'Mất kết nối mạng · đang hiển thị dữ liệu gần nhất (chỉ đọc).',
   'boardPage.couldNotConnectToRealtime': 'Không thể kết nối đồng bộ realtime · đang hiển thị dữ liệu đã tải gần nhất.',

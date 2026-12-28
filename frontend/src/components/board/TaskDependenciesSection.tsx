@@ -15,6 +15,7 @@ import {
 } from '../common/UiPrimitives';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass } from './taskPanel';
 
 export interface TaskDependenciesSectionProps {
   taskId: string;
@@ -201,7 +202,7 @@ export function TaskDependenciesSection({
 
   const renderLinkGroup = (label: string, items: TaskLinkItem[], emptyText: string, testId: string) => (
     <div className="space-y-1.5" data-testid={testId}>
-      <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <h4 className="text-xs font-semibold text-[var(--df-ink-secondary)]">
         {label} ({items.length})
       </h4>
       {items.length === 0 ? (
@@ -261,7 +262,7 @@ export function TaskDependenciesSection({
 
   return (
     <section
-      className="min-w-0 border-t border-slate-200 pt-5"
+      className={taskPanelClass}
       data-testid="task-dependencies-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

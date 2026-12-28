@@ -55,6 +55,7 @@ import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardValidation';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
 
 type Draft = {
   title: string;
@@ -357,6 +358,14 @@ export function TaskDetailModal({
   const hasUnsaved = dirty || commentDirty || customFieldsDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
   const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
   const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
+  // The save button sits below a scrolled task, so bring the answer to a failed save into view.
+  const alertStripRef = useRef<HTMLDivElement>(null);
+  const wasSavingRef = useRef(false);
+  useEffect(() => {
+    if (wasSavingRef.current && !saving && error) alertStripRef.current?.scrollIntoView?.({ block: 'nearest' });
+    wasSavingRef.current = saving;
+  }, [error, saving]);
+
   const isArchived = !canEdit || remoteDeleted || remoteUnavailable || Boolean(remoteTask?.archived ?? task?.archived);
   const moderator = workspaceRole === 'ADMIN' || workspaceRole === 'OWNER';
   const timezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
@@ -1390,7 +1399,7 @@ export function TaskDetailModal({
         )}
         {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
           <div role="tabpanel" id={`${tabsId}-pull-request-panel`} aria-labelledby={`${tabsId}-pull-request`}
-            hidden={detailTab !== 'pull-request'} className="devflow-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            hidden={detailTab !== 'pull-request'} className="devflow-scroll min-h-[60dvh] flex-1 overflow-y-auto bg-[var(--df-canvas)] p-3 sm:p-5">
             {detailTab === 'pull-request' && <TaskPullRequestPanel
               key={JSON.stringify([sessionGeneration, user.id, task.workspaceId, taskId])}
               workspaceId={task.workspaceId} taskId={taskId} boardId={task.boardId} />}
@@ -1402,10 +1411,10 @@ export function TaskDetailModal({
             className={clsx('min-h-0 flex-1 flex-col', detailTab === 'pull-request' && user && !remoteDeleted && !remoteUnavailable
               ? 'hidden' : 'flex')}>
           <form onSubmit={(event) => void saveTask(event)} className="flex min-h-0 flex-1 flex-col">
-            <div className="devflow-scroll min-h-0 flex-1 overflow-y-auto">
+            <div className="devflow-scroll min-h-0 flex-1 overflow-y-auto bg-[var(--df-canvas)]">
               {/* Conflict / Error / Success Alert Strip at Top of Scroll Area */}
               {(error || watcherError || notice) && (
-                <div className="space-y-2.5 px-4 pt-4 sm:px-6">
+                <div ref={alertStripRef} className="space-y-2.5 px-3 pt-3 sm:px-5 sm:pt-5">
                   {watcherError && (
                     <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-900" role="alert">
                       <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
@@ -1459,11 +1468,12 @@ export function TaskDetailModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="grid grid-cols-1 gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
                 {/* Left Column: Title, Markdown Description, Comments */}
-                <div className="min-w-0 space-y-5">
+                <div className="min-w-0 space-y-4">
+                  <div className={`space-y-4 ${taskPanelClass}`}>
                   <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                       {t('ai.boardDraft.taskTitlePlaceholder')}
                     </span>
                     <input
@@ -1477,9 +1487,9 @@ export function TaskDetailModal({
                   </label>
 
                   {/* Markdown description */}
-                  <section className="min-w-0 border-t border-slate-200 pt-5">
+                  <section className="min-w-0">
                     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <label htmlFor="task-description" className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <label htmlFor="task-description" className="text-xs font-semibold text-[var(--df-ink-secondary)]">
                         {t('taskDetail.markdownDescription')}
                       </label>
                       <div className="inline-flex rounded-xl bg-slate-100 p-1" role="group" aria-label={t('taskDetail.descriptionViewMode')}>
@@ -1549,52 +1559,10 @@ export function TaskDetailModal({
                       <span className="tabular-nums">{[...draft.description].length.toLocaleString(t('board.numberLocale'))} / {(10000).toLocaleString(t('board.numberLocale'))}</span>
                     </div>
                   </section>
-
-                  {/* Checklist Card (T-065) */}
-                  <TaskChecklistSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
-                    onProgressChange={handleChecklistProgressChange}
-                  />
-
-                  {/* Dependencies Card (T-066) */}
-                  <TaskDependenciesSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    boardTasks={boardTasks}
-                    refreshVersion={linksRefreshVersion}
-                    onSelectTask={onSelectTask ? requestSelectTask : undefined}
-                    onBlockedStateChange={(blockedByCount, blocked) => {
-                      const current = taskRef.current;
-                      if (!current || (current.blockedByCount === blockedByCount && current.blocked === blocked)) {
-                        return;
-                      }
-                      const updated = { ...current, blockedByCount, blocked };
-                      setTask(updated);
-                      onSaved(updated);
-                    }}
-                    onLinksChanged={(relatedColumnId) => {
-                      setLocalLinksRefreshVersion((version) => version + 1);
-                      if (!onLinksChanged) return;
-                      const columns = new Set<string>();
-                      if (taskRef.current?.columnId) columns.add(taskRef.current.columnId);
-                      if (relatedColumnId) columns.add(relatedColumnId);
-                      onLinksChanged([...columns]);
-                    }}
-                  />
-
-                  {/* Attachments Card (T-067) */}
-                  <TaskAttachmentsSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    refreshVersion={attachmentsRefreshVersion}
-                    onCountChanged={(attachmentCount) =>
-                      setTask((current) => current ? { ...current, attachmentCount } : current)}
-                  />
+                  </div>
 
                   {/* Comments */}
-                  <section className="min-w-0 border-t border-slate-200 pt-5">
+                  <section className={taskPanelClass}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <MessageSquareIcon className="size-4 text-indigo-600" />
@@ -1851,12 +1819,61 @@ export function TaskDetailModal({
                       </div>
                     </div>
                   </section>
+
+                  <TaskSummarySection
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
+                  />
+
+                  {/* Checklist Card (T-065) */}
+                  <TaskChecklistSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
+                    onProgressChange={handleChecklistProgressChange}
+                  />
+
+                  {/* Dependencies Card (T-066) */}
+                  <TaskDependenciesSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    boardTasks={boardTasks}
+                    refreshVersion={linksRefreshVersion}
+                    onSelectTask={onSelectTask ? requestSelectTask : undefined}
+                    onBlockedStateChange={(blockedByCount, blocked) => {
+                      const current = taskRef.current;
+                      if (!current || (current.blockedByCount === blockedByCount && current.blocked === blocked)) {
+                        return;
+                      }
+                      const updated = { ...current, blockedByCount, blocked };
+                      setTask(updated);
+                      onSaved(updated);
+                    }}
+                    onLinksChanged={(relatedColumnId) => {
+                      setLocalLinksRefreshVersion((version) => version + 1);
+                      if (!onLinksChanged) return;
+                      const columns = new Set<string>();
+                      if (taskRef.current?.columnId) columns.add(taskRef.current.columnId);
+                      if (relatedColumnId) columns.add(relatedColumnId);
+                      onLinksChanged([...columns]);
+                    }}
+                  />
+
+                  {/* Attachments Card (T-067) */}
+                  <TaskAttachmentsSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    refreshVersion={attachmentsRefreshVersion}
+                    onCountChanged={(attachmentCount) =>
+                      setTask((current) => current ? { ...current, attachmentCount } : current)}
+                  />
+
                 </div>
 
                 {/* Right Column: Structured Properties Panel */}
-                <aside className="min-w-0 space-y-5 border-t border-slate-200 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
-                  <div className="space-y-4">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <aside className="min-w-0 space-y-4">
+                  <div className={`space-y-4 ${taskPanelClass}`}>
+                    <h3 className={taskPanelHeadingClass}>
                       {t('taskDetail.properties')}
                     </h3>
 
@@ -2067,11 +2084,6 @@ export function TaskDetailModal({
                     onFailedCi={reportFailedCi}
                   />
 
-                  <TaskSummarySection
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                  />
-
                   <TaskAiFixSection
                     workspaceId={task.workspaceId}
                     taskId={task.id}
@@ -2119,10 +2131,11 @@ export function TaskDetailModal({
                     <span className="text-slate-600">{t('taskDetail.viewOnlyMode')}</span>
                   </>
                 ) : (
-                  <>
+                  // Nothing to act on, so phones keep the space for the task.
+                  <span className="flex items-center gap-2 max-sm:sr-only">
                     <CheckCircleIcon className="size-3.5 text-emerald-600" />
                     <span className="text-slate-600">{t('taskDetail.synced')}</span>
-                  </>
+                  </span>
                 )}
               </div>
 

@@ -24,6 +24,7 @@ import {
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
 
 export interface TaskSummarySectionProps {
   workspaceId: string;
@@ -237,13 +238,13 @@ function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
 
   return (
     <section
-      className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4"
+      className={`space-y-3 ${taskPanelClass}`}
       aria-label={t('ai.summary.title')}
       data-testid="task-summary-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--df-ink-muted)]">
-          <SparklesIcon className="size-3.5 text-[var(--df-brand)]" />
+        <h3 className={`inline-flex items-center gap-2 ${taskPanelHeadingClass}`}>
+          <SparklesIcon className="size-4 text-[var(--df-brand)]" />
           <span>{t('ai.summary.title')}</span>
         </h3>
 
@@ -491,7 +492,7 @@ function EditableSummaryList({
       </div>
 
       {items.length === 0 ? (
-        <p className="text-[11px] text-slate-400">{t('ai.summary.emptySection')}</p>
+        <p className="text-[11px] text-[var(--df-ink-muted)]">{t('ai.summary.emptySection')}</p>
       ) : (
         <ul className="space-y-1.5">
           {items.map((item, index) => (

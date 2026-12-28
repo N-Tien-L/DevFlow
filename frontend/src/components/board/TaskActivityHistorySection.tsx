@@ -8,6 +8,7 @@ import { GitBranchIcon, HistoryIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useStableT } from '../../utils/useStableT';
+import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
 
 interface TaskActivityHistorySectionProps {
   taskId: string;
@@ -77,12 +78,12 @@ export function TaskActivityHistorySection({
     <section
       data-testid="task-activity-history-section"
       aria-labelledby="task-activity-heading"
-      className="min-w-0 border-t border-slate-200 pt-4"
+      className={taskPanelClass}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <HistoryIcon className="size-3.5 text-slate-600" />
-          <h3 id="task-activity-heading" className="text-xs font-bold uppercase tracking-wide text-slate-700">
+          <h3 id="task-activity-heading" className={taskPanelHeadingClass}>
             {t('taskActivityHistory.activityHistory')}
           </h3>
           {totalElements > 0 && (
@@ -154,7 +155,7 @@ export function TaskActivityHistorySection({
                 <time
                   dateTime={item.createdAt}
                   title={exactTime}
-                  className="mt-0.5 block text-[11px] tabular-nums text-slate-400"
+                  className="mt-0.5 block text-[11px] tabular-nums text-[var(--df-ink-muted)]"
                 >
                   {formatRelativeTime(item.createdAt, undefined, locale)} · {exactTime}
                 </time>

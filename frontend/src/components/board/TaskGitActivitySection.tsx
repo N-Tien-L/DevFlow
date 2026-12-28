@@ -17,6 +17,7 @@ import { LoadingSpinner } from '../common/UiPrimitives';
 import { CiFailureClustersPanel } from './CiFailureClustersPanel';
 import { CI_STATUS_META, PR_STATUS_META } from './TaskGitBadges';
 import { useStableT } from '../../utils/useStableT';
+import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
 
 interface TaskGitActivitySectionProps {
   workspaceId: string;
@@ -115,12 +116,12 @@ function ScopedTaskGitActivity({
 
   return (
     <section
-      className="space-y-3 min-w-0 border-t border-[var(--df-border)] pt-4"
+      className={`space-y-3 ${taskPanelClass}`}
       aria-label={t('taskGitActivity.gitAndCiActivity')}
       data-testid="task-git-activity-section"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--df-ink-muted)]">
+        <h3 className={`inline-flex items-center gap-2 ${taskPanelHeadingClass}`}>
           <GitBranchIcon className="size-3.5 text-[var(--df-ink-muted)]" />
           <span>{t('taskGitActivity.gitCiActivity')}</span>
         </h3>

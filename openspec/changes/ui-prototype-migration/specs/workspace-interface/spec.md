@@ -99,6 +99,14 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **WHEN** a person turns off the preview of the task list on a wide screen
 - **THEN** the table shows its status and other columns, and choosing a task title opens the detail
 
+#### Scenario: Failed task save
+- **WHEN** a save from a scrolled task dialog fails or meets a newer version
+- **THEN** the message scrolls into view and the draft is kept
+
+#### Scenario: Open board is deleted by someone else
+- **WHEN** the board a user is viewing is deleted and another board opens
+- **THEN** a notice names the deleted board and stays until the user dismisses it or chooses another board
+
 ### Requirement: No unsupported prototype features
 The product SHALL NOT show prototype features that have no backend, or demo controls.
 

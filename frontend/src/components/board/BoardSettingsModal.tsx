@@ -227,7 +227,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
               )}
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{t('ai.boardDraft.boardNameLabel')}</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">{t('ai.boardDraft.boardNameLabel')}</span>
                 <input
                   id="board-settings-name"
                   required
@@ -263,7 +263,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{t('boardSettings.description')}</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">{t('boardSettings.description')}</span>
                 <textarea
                   id="board-settings-description"
                   rows={3}
