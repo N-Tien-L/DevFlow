@@ -62,7 +62,22 @@ A task can still be archived and restored.
 - `BOARD_GIT_AUTO_TRANSITION_ENABLED` and the monolith setting that turns the chat webhook host list off have no effect.
 - When a database or another service is busy, Board's 503 and the gateway's own session check carry no `Retry-After`.
 
-## 4. Operations
+## 4. When a service stops
+
+Measured on the demo stack on 28 December 2026. One service at a time was stopped for a few seconds and started again.
+No request took longer than 0.3 s to fail, and none answered 500.
+
+| Stopped | Answers 503 | Still works | Usable again after |
+|---|---|---|---|
+| AI | AI features | Everything else | 1 s |
+| Notification | Inbox. A comment made meanwhile arrived in the inbox after the restart | Everything else | 5 s |
+| GitCI | Git activity of a card | Everything else | 3 s |
+| Board | Boards, cards, AI questions and webhooks that name a task | Account, members, inbox, Git activity | 9 s |
+| Auth | Everything that needs an access decision | A pull request webhook is accepted | 8 s |
+
+Not measured: a longer stop, two services at once, and the message broker, Redis or PostgreSQL.
+
+## 5. Operations
 
 - Attachments live in one bucket that is not part of the backup. All attachment routes answer 503 while storage is down.
 - A download link stays valid for up to 300 s after the reader loses access.
