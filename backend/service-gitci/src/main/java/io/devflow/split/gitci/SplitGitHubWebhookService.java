@@ -381,9 +381,16 @@ public final class SplitGitHubWebhookService {
         JsonNode senderId = payload.path("sender").path("id");
         if (senderId.isIntegralNumber() && senderId.asLong() > 0) {
             long ghId = senderId.asLong();
-            var boundUser = scopedReadGateway.findUserIdByGitHubId(ghId);
-            if (boundUser.isPresent() && scopedReadGateway.isWorkspaceMember(repo.workspaceId(), boundUser.get())) {
-                actorGithubId = ghId;
+            try {
+                var boundUser = scopedReadGateway.findUserIdByGitHubId(ghId);
+                if (boundUser.isPresent()
+                        && scopedReadGateway.isWorkspaceMember(repo.workspaceId(), boundUser.get())) {
+                    actorGithubId = ghId;
+                }
+            } catch (RuntimeException unavailable) {
+                // The name is attribution only. GitHub does not send a refused delivery again by itself.
+                log.warn("Pull request accepted without its actor exceptionType={}",
+                        unavailable.getClass().getSimpleName());
             }
         }
 

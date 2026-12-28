@@ -19,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -194,17 +195,11 @@ class BoardPresenceStompIntegrationTest {
         String presenceTopic = "/topic/boards/" + boardId + "/presence";
 
         // Outsider attempting to subscribe to /presence is rejected with ACCESS_DENIED.
-        ClientHandle mallory = connect(outsider);
-        mallory.subscribe(presenceTopic);
-        await(Duration.ofSeconds(5), "Mallory ACCESS_DENIED error", () -> mallory.errorMessage.get() != null);
-        assertThat(mallory.errorMessage.get()).contains("ACCESS_DENIED");
-        assertThat(mallory.frames).isEmpty();
+        assertRefused(outsider, mallory -> mallory.subscribe(presenceTopic));
 
         // Member attempting to SEND spoofed payload to /presence is rejected with ACCESS_DENIED.
-        ClientHandle spoofer = connect(memberA);
-        spoofer.session.send(presenceTopic, Map.of("activeUserIds", List.of(outsider.toString())));
-        await(Duration.ofSeconds(5), "Spoofer SEND ACCESS_DENIED", () -> spoofer.errorMessage.get() != null);
-        assertThat(spoofer.errorMessage.get()).contains("ACCESS_DENIED");
+        assertRefused(memberA, spoofer -> spoofer.session.send(presenceTopic,
+                Map.of("activeUserIds", List.of(outsider.toString()))));
 
         // Revoked member is evicted cleanly with zero ghost presence.
         ClientHandle alice = connect(memberA);
@@ -225,6 +220,28 @@ class BoardPresenceStompIntegrationTest {
 
         await(Duration.ofSeconds(5), "Alice sees revoked Bob evicted",
                 () -> alice.latestUserIds().equals(List.of(memberA.toString())));
+    }
+
+    /**
+     * The attempt must end the connection with ACCESS_DENIED and deliver nothing.
+     *
+     * <p>Spring closes the session right after it sends the ERROR frame. When another thread is still
+     * writing CONNECTED, the frame is only buffered and the close drops it, so the client sees
+     * "Connection closed" without a reason. Only that case is tried again on a new connection.
+     */
+    private void assertRefused(UUID userId, Consumer<ClientHandle> attempt) throws Exception {
+        String reason = null;
+        for (int tries = 0; tries < 5; tries++) {
+            ClientHandle client = connect(userId);
+            attempt.accept(client);
+            await(Duration.ofSeconds(5), "the refusal", () -> client.errorMessage.get() != null);
+            assertThat(client.frames).isEmpty();
+            reason = client.errorMessage.get();
+            if (!"Connection closed".equals(reason)) {
+                break;
+            }
+        }
+        assertThat(reason).contains("ACCESS_DENIED");
     }
 
     private ClientHandle connect(UUID userId) throws Exception {

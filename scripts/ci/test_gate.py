@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -9,6 +10,14 @@ class GateTests(unittest.TestCase):
     def setUpClass(cls):
         workflow = Path(".github/workflows/ci.yml").read_text()
         cls.query = workflow.split("jq -e '")[1].split("' <<<")[0]
+
+    def test_the_gate_waits_for_every_job(self):
+        workflow = Path(".github/workflows/ci.yml").read_text()
+        jobs = set(re.findall(r"^  ([\w-]+):$", workflow.split("\njobs:\n")[1], re.MULTILINE)) - {"gate"}
+        needs = re.search(r"^    needs: \[(changes, .*)\]$", workflow, re.MULTILINE)[1]
+        self.assertEqual(set(needs.split(", ")), jobs)
+        for job in jobs - {"changes"}:
+            self.assertIn(f'"{job}"', self.query)
 
     def setUp(self):
         self.scopes = ["backend", "frontend", "spec", "tools"]
