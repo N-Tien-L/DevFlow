@@ -38,6 +38,7 @@ public final class OpenAiStubServer {
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
     private final Deque<ScriptedResponse> queuedResponses = new ConcurrentLinkedDeque<>();
+    private volatile String upgradeHeader;
     private volatile int status = 200;
     private volatile String body = SUCCESS_BODY;
     private volatile long delayMs;
@@ -106,6 +107,11 @@ public final class OpenAiStubServer {
         respond(200, SUCCESS_BODY, 0);
     }
 
+    /** The {@code Upgrade} header of the last request, or {@code null}. */
+    String upgradeHeader() {
+        return upgradeHeader;
+    }
+
     public List<RecordedRequest> requests() {
         return requests;
     }
@@ -117,6 +123,7 @@ public final class OpenAiStubServer {
     }
 
     private void handle(HttpExchange exchange) throws IOException {
+        upgradeHeader = exchange.getRequestHeaders().getFirst("Upgrade");
         String requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         requests.add(new RecordedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
                 exchange.getRequestHeaders().getFirst("Authorization"), requestBody));
