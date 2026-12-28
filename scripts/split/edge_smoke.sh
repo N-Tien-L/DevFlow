@@ -32,9 +32,11 @@ storage_origin="http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
 for path in /api/v1/unknown /api/v1/audit-logs /api/unknown; do
     edge_expect '404 application/problem+json*' "$origin$path"
 done
-for path in /actuator/health /sse /mcp/message; do
+for path in /actuator/health /sse/x /mcp /mcp/other; do
     edge_expect '404 *' "$origin$path"
 done
+edge_expect '401 application/problem+json*' "$origin/sse"
+edge_expect '401 application/problem+json*' -X POST -H 'Content-Type: application/json' -d '{}' "$origin/mcp/message?sessionId=x"
 
 edge_login() {
     edge -X POST -H 'Content-Type: application/json' -H "Origin: $origin" -d @- "$@" "$origin/api/v1/auth/login"
@@ -174,6 +176,62 @@ for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspace
     /notifications; do
     [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
 done
+# MCP takes that token and nothing else. The first event must pass Nginx and the gateway while the stream is open.
+mcp_stream="$SPLIT_SECRETS/mcp-stream.log"
+mcp_status() {  # token, path, more curl options
+    edge -o /dev/null -w '%{http_code}' -H "@"<(echo "Authorization: Bearer $1") "${@:3}" "$origin$2"
+}
+mcp_message() {  # JSON-RPC body
+    mcp_status "$access_token" "$mcp_path" -X POST -H 'Content-Type: application/json' -d "$1"
+}
+mcp_wait() {  # text, seconds
+    local i
+    for ((i = 0; i < $2 * 4; i++)); do
+        ! grep -qF -- "$1" "$mcp_stream" || return 0
+        sleep 0.25
+    done
+    echo "FAIL MCP stream: no $1 within $2 seconds" >&2
+    return 1
+}
+mcp_expect() {  # label, expected status, actual
+    [[ "$3" == "$2" ]] || { echo "FAIL MCP, $1: got $3, expected $2" >&2; return 1; }
+}
+mcp_expect 'stream with a session token' 401 "$(mcp_status "$edge_access" /sse)"
+mcp_expect 'stream with a token in the address' 401 "$(edge -o /dev/null -w '%{http_code}' "$origin/sse?access_token=wrong")"
+edge -N --max-time 90 -H "@"<(echo "Authorization: Bearer $access_token") "$origin/sse" > "$mcp_stream" 2>/dev/null &
+mcp_pid=$!
+mcp_wait 'data:/mcp/message?sessionId=' 10
+kill -0 "$mcp_pid"
+mcp_path=$(sed -n 's/^data: *\(\/mcp\/message?sessionId=[^[:space:]]*\).*/\1/p' "$mcp_stream" | head -1)
+mcp_expect 'message with a session token' 401 "$(mcp_status "$edge_access" "$mcp_path" -X POST -d '{}')"
+mcp_expect 'initialize' 200 "$(mcp_message '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"edge-smoke","version":"1"}}}')"
+mcp_wait '"id":1' 10
+mcp_expect 'initialized' 200 "$(mcp_message '{"jsonrpc":"2.0","method":"notifications/initialized"}')"
+mcp_call='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"getMyTasks","arguments":{"workspaceId":"'$shared'"}}}'
+mcp_expect 'tool call' 200 "$(mcp_message "$mcp_call")"
+mcp_wait '"id":2' 15
+grep -F '"id":2' "$mcp_stream" | grep -qF '"isError":false'
+# Another token of the same person cannot use the session, and gets the answer of a session that does not exist.
+other_token=$(edge_as "$edge_access" POST /auth/tokens -d '{"name":"smoke other","expiresInDays":1}' | token token)
+mcp_expect 'stolen session' 404 "$(mcp_status "$other_token" "$mcp_path" -X POST -H 'Content-Type: application/json' -d "$mcp_call")"
+mcp_expect 'unknown session' 404 "$(mcp_status "$other_token" "/mcp/message?sessionId=$user_id" -X POST -H 'Content-Type: application/json' -d "$mcp_call")"
+access_token_id=$(edge_as "$edge_access" GET /auth/tokens | python3 -c '
+import json, sys
+print(next(entry["id"] for entry in json.load(sys.stdin) if entry["name"] == "smoke"))')
+mcp_expect 'revocation' 204 "$(status_as "$edge_access" DELETE "/auth/tokens/$access_token_id")"
+mcp_expect 'tool call after the revocation' 401 "$(mcp_message "$mcp_call")"
+mcp_expect 'stream after the revocation' 401 "$(mcp_status "$access_token" /sse)"
+for i in {1..48}; do  # The gateway asks Auth again every 5 s, so 12 s leaves room for a slow answer.
+    kill -0 "$mcp_pid" 2>/dev/null || break
+    sleep 0.25
+done
+! kill -0 "$mcp_pid" 2>/dev/null || { echo "FAIL the MCP stream outlives its token" >&2; exit 1; }
+mcp_logs=$(stack logs --no-log-prefix web gateway auth ai 2>&1)
+for secret in "$access_token" "$other_token" "${mcp_path#*=}"; do
+    [[ "$mcp_logs" != *"$secret"* ]] || { echo "FAIL a log holds an MCP token or session" >&2; exit 1; }
+done
+rm -f "$mcp_stream"
+echo "One MCP stream, one tool call and the end of both with the token: PASS"
 # The stack has no provider key, so a board draft is the offline answer and says so.
 draft=$(edge_as "$edge_access" POST /ai/board-drafts \
     -d "{\"workspaceId\":\"$shared\",\"description\":\"A small todo app\"}")

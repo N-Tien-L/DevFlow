@@ -64,6 +64,9 @@ scripts/split/demo.sh stop    # keeps all data
   file means no provider, and AI says so once in its log. Never put the key in a variable.
   AI refuses to start with a key while `SPLIT_AI_DETERMINISTIC_FIXTURE=true`; `demo.sh` sets the
   flag only without a key. Failed CI runs that are still waiting are then summarized too.
+- MCP is closed until you say who may use it. Set `MCP_APPROVED_USERS` to user IDs separated by commas, or to `*`
+  for every active account, when you run `demo.sh up`. An account outside the list gets the same 401 as a wrong token.
+  Clients then use `https://devflow.localhost:8443/sse` with a personal access token, see `docs/MCP_CLIENT_SETUP.md`.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
@@ -184,6 +187,7 @@ persistent project.
 | `DEVFLOW_MOBILE_TURNSTILE_HOSTNAME` | Auth only. Hostname accepted in mobile Turnstile answers. Empty by default |
 | `GITHUB_OAUTH_ENABLED`, `GITHUB_OAUTH_CLIENT_ID` | Auth only, off by default. The client secret is in `auth_github_client` |
 | `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
+| `MCP_APPROVED_USERS` | Auth only. Who may use MCP with a personal access token: user IDs separated by commas, or `*` for every active account. Empty by default, which lets nobody in. Auth does not start with a value that it cannot read. A change needs a restart of Auth |
 | `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
 | `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
