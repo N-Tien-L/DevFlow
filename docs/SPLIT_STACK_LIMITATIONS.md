@@ -65,7 +65,7 @@ A task can still be archived and restored.
 ## 4. When a service stops
 
 Measured on the demo stack on 28 December 2026. One service at a time was stopped for a few seconds and started again.
-No request took longer than 0.3 s to fail, and none answered 500.
+No request took longer than 2 s to fail, and none answered 500.
 
 | Stopped | Answers 503 | Still works | Usable again after |
 |---|---|---|---|
@@ -74,8 +74,11 @@ No request took longer than 0.3 s to fail, and none answered 500.
 | GitCI | Git activity of a card | Everything else | 3 s |
 | Board | Boards, cards, AI questions and webhooks that name a task | Account, members, inbox, Git activity | 9 s |
 | Auth | Everything that needs an access decision | A pull request webhook is accepted | 8 s |
+| RabbitMQ | Nothing. A comment made meanwhile reached the inbox after the restart | Everything | At once |
+| Redis | Everything that needs an access decision | Not checked | 1 s |
+| PostgreSQL | Everything that needs an access decision | Not checked | 3 s |
 
-Not measured: a longer stop, two services at once, and the message broker, Redis or PostgreSQL.
+Not measured: a longer stop, two services at once, and object storage.
 
 ## 5. Operations
 
