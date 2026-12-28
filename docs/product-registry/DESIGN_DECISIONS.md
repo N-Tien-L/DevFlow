@@ -421,7 +421,7 @@
 - **Affected screens:** SCR-BOARD-007, SCR-ALT-002
 - **Affected components:** TaskDetail, TaskDetailModal
 - **Drift assessment:** SOURCE_CONFIRMED
-- **Known deviations:** DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already
+- **Known deviations:** 2026-12-28: product prototype aligned to 255/5000 (GAP-060 resolved; browser check pending). The non-product gallery reply demo in TaskDetail.tsx is still capped at 1,500.
 - **Evidence:** develop:frontend/src/board/boardValidation.ts, worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentService.java
 - **Notes:** Owner confirmed keeping production 255/5000 limits; PR-3 production contract is unblocked (GAP-060 prototype alignment remains separate).
 

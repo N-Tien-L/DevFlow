@@ -2,6 +2,13 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2026-12-28: Prototype parity reconciliation
+
+- Recorded the product prototype as brought in line with `origin/develop` 0cb7ff9f, based on source review and [13-DEVELOP_PARITY](../component-gallery/audit/13-DEVELOP_PARITY.md). Updated prototype status on affected capabilities, interactions and screens, including reports, automation, timeline, bulk actions, CI failure clusters, AI chat, AI board draft and chat webhooks.
+- GAP-060 moved from OPEN to RESOLVED: the Batch 5 model test passed (title 255 and comment 5,000 code points) and the detail title edit was reviewed in source. The changed controls were not run in a browser. The non-product gallery reply demo is still capped at 1,500.
+- New baseline at HEAD ff290da9 and origin/develop 0cb7ff9f. All 68 gallery scripts passed on the final source, two of them on a rerun after a local network change aborted page loads. 25 records regained TEST_PASSED from [these results](evidence/parity-2026-12-28/results.json). 12 records stay `STALE_EVIDENCE` because their batch 2 runtime checks were not repeated.
+- No lifecycle, approval or migration readiness was advanced. Owner approval is pending. GAP-059, DEC-017, DEC-019, DEC-021 and the extra prototype features awaiting a decision are unchanged.
+
 ## Batch 4 sign-off and follow-up
 
 - Owner closed the local Prototype batch. [Independent review](evidence/batch-4/FOLLOW_UP.md) confirmed the overdue fix and recorded PDF truncation, Registry drift and an intermittent browser test. [Batch 5 handoff](BATCH_5_PROMPT.md) covers these issues and GAP-029 through GAP-034.

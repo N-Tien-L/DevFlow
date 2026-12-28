@@ -569,33 +569,32 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-AUTH-006",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:34:47+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-identity-e2e"
           ],
           "fingerprints": {
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
-            "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/identity/views.tsx": "377f93cc5c33e8aff7c275959415c8de17ac2c7e5ba45d3e7f01e462808aae15",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-AUTH-006",
@@ -776,34 +775,33 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "PRESERVE",
-      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-AUTH-008",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "Guest invitation, sign-in return, acceptance, replay and failure cases at 390 and 360 px.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:33:49+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-onboarding"
           ],
           "fingerprints": {
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
             "docs/component-gallery/src/product/onboarding/Invitation.tsx": "70585641b6a8e73657fe15f60220bfe44dced39df597e2f68215c59a3450a1fa",
-            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "3d3c0ca85458822a81f471a837c375210236e36770b593c487bb67b908282943",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-WORK-001",
@@ -916,36 +914,35 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-AUTH-009",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:34:47+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-identity-e2e"
           ],
           "fingerprints": {
             "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
             "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
-            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "3d3c0ca85458822a81f471a837c375210236e36770b593c487bb67b908282943",
             "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "228d7751c3e2b0c652049999bb2d46ef0ea90aa8dc5e73381ab5f7cebd487b33",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-IDENT-002",
@@ -1612,34 +1609,33 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "PRESERVE",
-      "lastVerifiedAt": "2026-12-22T11:33:02+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-WORK-001",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "Back and Forward across boards in the same workspace, a different workspace and the sample board.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-history assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:33:02+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "probe-history"
           ],
           "fingerprints": {
             "docs/component-gallery/audit/evidence/batch-1-5/history.mjs": "b95b7e4c2144a59c2af22214956a5f51ab424dc04ba647d1e997d13cb58a5e19",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
             "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
-            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "3d3c0ca85458822a81f471a837c375210236e36770b593c487bb67b908282943",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-WORK-003",
@@ -1756,12 +1752,12 @@
           }
         }
       ],
-      "verificationStatus": "SOURCE_VERIFIED",
+      "verificationStatus": "STALE_EVIDENCE",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
       "id": "INT-WORK-002",
-      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "previousVerificationStatus": "SOURCE_VERIFIED",
       "verificationEvidence": [
         {
           "ref": "runtime",
@@ -1927,12 +1923,12 @@
           }
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "STALE_EVIDENCE",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
       "id": "INT-WORK-003",
-      "previousVerificationStatus": "TEST_VERIFIED",
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
       "verificationEvidence": [
         {
           "ref": "runtime",
@@ -2021,16 +2017,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
-              "note": "Repositories"
+              "path": "docs/component-gallery/src/product/repository-review/RepositoryConnectionsPanel.tsx",
+              "symbol": "RepositoryConnectionsPanel"
             }
           ],
-          "note": "Mock connect/rotate/error; member read-only"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -2052,10 +2048,7 @@
         "error status",
         "member blocked"
       ],
-      "missingStates": [
-        "Secret one-time reveal detail",
-        "Recovery flow"
-      ],
+      "missingStates": [],
       "errorHandling": "Demo feedback; production page tests",
       "keyboardSupport": "Buttons",
       "mobileSupport": "Settings matrix",
@@ -2116,21 +2109,21 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
-              "note": "Channels"
+              "path": "docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx",
+              "symbol": "WebhookSettingsPanel"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/Demo.tsx",
-              "note": "deliveryError"
+              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+              "symbol": "WebhookSettingsPanel"
             }
           ],
-          "note": "Mock toggle/preview/test/retry/failure, member read-only; no create/edit/delete destination"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -2154,9 +2147,7 @@
         "member disabled"
       ],
       "missingStates": [
-        "Create/edit/delete destination",
-        "Event selection",
-        "Circuit breaker status"
+        "Real delivery and circuit breaker status"
       ],
       "errorHandling": "Error log + retry action",
       "keyboardSupport": "Checkbox/buttons",
@@ -2312,12 +2303,12 @@
           }
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "STALE_EVIDENCE",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
       "id": "INT-WORK-006",
-      "previousVerificationStatus": "TEST_VERIFIED",
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
       "verificationEvidence": [
         {
           "ref": "runtime",
@@ -2598,7 +2589,7 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
@@ -2610,7 +2601,7 @@
               "path": "docs/component-gallery/src/theme.tsx"
             }
           ],
-          "note": "Theme persists devflow-gallery-theme; prototype language not persisted on reload"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -2633,7 +2624,6 @@
         "state preserved on toggle"
       ],
       "missingStates": [
-        "Prototype language persistence across reload",
         "Production translation coverage audit"
       ],
       "errorHandling": "Storage errors ignored",
@@ -3354,16 +3344,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/DashboardViews.tsx",
-              "note": "Show more + static activity"
+              "path": "docs/component-gallery/src/product/board-review/Review.tsx",
+              "symbol": "Progress"
             }
           ],
-          "note": "Show more for work rows and static activity sample; no real history pagination"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3385,10 +3375,7 @@
         "static activity",
         "progress numbers"
       ],
-      "missingStates": [
-        "Real activity paging",
-        "Time windows/partial data"
-      ],
+      "missingStates": [],
       "errorHandling": "None in prototype",
       "keyboardSupport": "Buttons",
       "mobileSupport": "Product matrix",
@@ -3500,35 +3487,34 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-BOARD-001",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:34:47+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-identity-e2e"
           ],
           "fingerprints": {
             "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
             "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
-            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "3d3c0ca85458822a81f471a837c375210236e36770b593c487bb67b908282943",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-BOARD-001",
@@ -3685,20 +3671,21 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
-              "note": "add preset column only"
+              "path": "docs/component-gallery/src/product/board-review/Review.tsx",
+              "symbol": "BoardSettings"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls"
             }
           ],
-          "note": "Add column preset only; no edit/reorder/delete/WIP"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3720,11 +3707,7 @@
         "columns count",
         "task column select"
       ],
-      "missingStates": [
-        "Edit/reorder/delete column",
-        "WIP limit",
-        "Status category"
-      ],
+      "missingStates": [],
       "errorHandling": "Duplicate preset silently no-op",
       "keyboardSupport": "Buttons",
       "mobileSupport": "FirstBoard add column dialog tested 390",
@@ -3741,33 +3724,32 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "EXTEND",
-      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-BOARD-003",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "Created a blank board, added Backlog column and task. WIP behavior and full board lifecycle were not tested.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:33:49+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-onboarding"
           ],
           "fingerprints": {
             "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-BOARD-003",
@@ -3908,21 +3890,26 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx",
-              "note": "title only 255 code points"
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "CreateTaskFullDialog"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
-              "note": "title only"
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "TaskPropertiesInspector"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+              "symbol": "data-edit-title"
             }
           ],
-          "note": "Title-only quick create; new task defaults backlog/medium/today/TL; no description/assignee/date fields"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3945,9 +3932,7 @@
         "toast/notice",
         "cancel"
       ],
-      "missingStates": [
-        "Full fields (description/assignee/priority/dates/labels/custom fields)"
-      ],
+      "missingStates": [],
       "errorHandling": "Native validation + custom message",
       "keyboardSupport": "N opens, Enter submits, Escape",
       "mobileSupport": "Dialog tested",
@@ -3965,33 +3950,32 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "EXTEND",
-      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-BOARD-005",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "J01+J07 quick task creation on FirstBoard only.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:34:47+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-identity-e2e"
           ],
           "fingerprints": {
             "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-BOARD-002",
@@ -4101,33 +4085,32 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-22T11:32:49+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-BOARD-006",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "FirstBoard pointer drag at 1440 and move control at 390. No physical device gesture claim.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. probe-board assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:32:49+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "probe-board"
           ],
           "fingerprints": {
             "docs/component-gallery/audit/evidence/batch-1-5/board.mjs": "0341a7c3ea142518320225faec8f69aa528f7ff62b500ecc7df15824ddd865ff",
-            "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "aea039398cd753e073a76b74281659614c49a9d0b30b31c9b203e448713bfc87",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+            "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "5578cd4866ed24b3cd0d628790da5925458b563b77f83c38d0521fb843a8eff6",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-BOARD-004",
@@ -4172,21 +4155,21 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx",
-              "note": "query + presence avatar filter"
+              "path": "docs/component-gallery/src/product/board-review/Review.tsx",
+              "symbol": "FilterFields"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TableSection.tsx",
-              "note": "search"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls"
             }
           ],
-          "note": "Kanban search + assignee avatar filter; separate list search; no shared predicate/presets"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4210,12 +4193,7 @@
         "list search",
         "clear"
       ],
-      "missingStates": [
-        "Unified filter across views",
-        "Saved presets",
-        "Type/story points filters",
-        "Drag lock while filtered"
-      ],
+      "missingStates": [],
       "errorHandling": "Empty results message",
       "keyboardSupport": "/ focuses search",
       "mobileSupport": "Verified mobile views",
@@ -4281,15 +4259,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TableSection.tsx"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BulkControls"
             }
           ],
-          "note": "Selection only; no bulk toolbar/mutation/undo"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4312,9 +4291,7 @@
         "selection kept across pagination"
       ],
       "missingStates": [
-        "Bulk mutation actions",
-        "Preview equivalence",
-        "Partial error/undo"
+        "Server partial errors"
       ],
       "errorHandling": "Not implemented in prototype",
       "keyboardSupport": "Checkbox keyboard",
@@ -4378,59 +4355,16 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/Inbox.tsx",
-              "note": "archived link warning only"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx",
-              "symbol": "Board",
-              "note": "Board toolbar and view dispatch have no archive drawer or bulk mutation entry."
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/gallery.tsx",
-              "symbol": "useSession",
-              "note": "Single-task update and navigation. No archive restore/delete or bulk undo handler."
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "symbol": "Content",
-              "note": "Board and backlog dispatch. Archived notifications only show a warning."
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "ArchivedCardsDrawer"
             }
           ],
-          "note": "No drawer/restore/delete; only archived link notice",
-          "checkedScope": [
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/Inbox.tsx",
-              "note": "archived link warning only"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx",
-              "symbol": "Board",
-              "note": "Board toolbar and view dispatch have no archive drawer or bulk mutation entry."
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/gallery.tsx",
-              "symbol": "useSession",
-              "note": "Single-task update and navigation. No archive restore/delete or bulk undo handler."
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "symbol": "Content",
-              "note": "Board and backlog dispatch. Archived notifications only show a warning."
-            }
-          ]
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4449,9 +4383,7 @@
       "implementedStates": [
         "production drawer load/restore/delete"
       ],
-      "missingStates": [
-        "Prototype drawer and actions"
-      ],
+      "missingStates": [],
       "errorHandling": "Production ProblemDetail",
       "keyboardSupport": "Production drawer",
       "mobileSupport": "Not verified this session",
@@ -4511,20 +4443,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx",
-              "note": "tag filter"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/fixtures.ts"
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "BoardLabelsManager"
             }
           ],
-          "note": "Tag chip filter only; no label CRUD/assign UI"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4543,11 +4471,7 @@
       "implementedStates": [
         "tag filter chip"
       ],
-      "missingStates": [
-        "Label catalog management",
-        "Multi-label assignment",
-        "Color picker"
-      ],
+      "missingStates": [],
       "errorHandling": "None in prototype",
       "keyboardSupport": "Chip buttons",
       "mobileSupport": "Tag filter wraps",
@@ -4608,10 +4532,16 @@
           ]
         },
         "prototype": {
-          "status": "UNKNOWN",
-          "dataBinding": "UNKNOWN",
-          "evidence": [],
-          "priorAssessment": "NOT_IMPLEMENTED"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx",
+              "symbol": "BoardCustomFieldsManager"
+            }
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4631,9 +4561,7 @@
         "production schema CRUD",
         "task values typed"
       ],
-      "missingStates": [
-        "Prototype UI"
-      ],
+      "missingStates": [],
       "errorHandling": "Production ProblemDetail",
       "keyboardSupport": "Production forms",
       "mobileSupport": "Not verified this session",
@@ -4690,26 +4618,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "symbol": "Workspace and Content"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
-              "symbol": "BoardControls, BulkControls and MyTasks"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/board-review/session.ts",
-              "symbol": "useBoardWorkState"
+              "path": "docs/component-gallery/src/product/board-review/ExportMenu.tsx",
+              "symbol": "BoardExportPanel"
             }
           ],
-          "note": "See Batch 3 report for tested mock scenarios and remaining production contract scope."
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4729,7 +4647,7 @@
         "production menu/export"
       ],
       "missingStates": [
-        "Prototype control"
+        "Server generated export"
       ],
       "errorHandling": "Production error states",
       "keyboardSupport": "Production menu",
@@ -4795,19 +4713,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TableSection.tsx"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/SprintReview.tsx"
+              "path": "docs/component-gallery/src/product/board-review/SprintsPage.tsx",
+              "symbol": "SprintsPage"
             }
           ],
-          "note": "Static Sprint 14 list/progress and status filter; no backlog rank/sprint CRUD/lifecycle"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4829,13 +4744,7 @@
         "progress count",
         "Sprint B/A toggle"
       ],
-      "missingStates": [
-        "Rank backlog",
-        "Create/edit sprint",
-        "Assign/remove task",
-        "Start/complete sprint",
-        "Unfinished task move dialog"
-      ],
+      "missingStates": [],
       "errorHandling": "None in prototype",
       "keyboardSupport": "Table/list controls",
       "mobileSupport": "Table responsive; Sprint uses list",
@@ -4997,26 +4906,26 @@
           "note": "Zoom, range, today, schedule edits"
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "symbol": "Workspace and Content"
+              "path": "docs/component-gallery/src/product/board-review/TimelinePlan.tsx",
+              "symbol": "TimelinePlan"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
-              "symbol": "BoardControls, BulkControls and MyTasks"
+              "path": "docs/component-gallery/src/sections/KiboRoadmap.tsx",
+              "symbol": "KiboRoadmap"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/board-review/session.ts",
-              "symbol": "useBoardWorkState"
+              "path": "docs/component-gallery/src/sections/KiboCalendar.tsx",
+              "symbol": "CalendarDemo"
             }
           ],
-          "note": "See Batch 3 report for tested mock scenarios and remaining production contract scope."
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5040,11 +4949,7 @@
         "outside sprint label",
         "empty state"
       ],
-      "missingStates": [
-        "Timeline zoom",
-        "Drag/date editing on timeline",
-        "Week period controls"
-      ],
+      "missingStates": [],
       "errorHandling": "Empty filtered state",
       "keyboardSupport": "Row buttons",
       "mobileSupport": "Sprint B list on narrow",
@@ -5111,25 +5016,16 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
-              "symbol": "Content"
+              "path": "docs/component-gallery/src/product/board-review/ReportsPage.tsx",
+              "symbol": "ReportsPage"
             }
           ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
-              "symbol": "Content"
-            }
-          ]
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5148,9 +5044,7 @@
       "implementedStates": [
         "production report tabs/charts"
       ],
-      "missingStates": [
-        "Prototype screen"
-      ],
+      "missingStates": [],
       "errorHandling": "Production error states",
       "keyboardSupport": "Production tabs",
       "mobileSupport": "Report tests exist; not re-verified",
@@ -5228,25 +5122,16 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
-              "symbol": "Content"
+              "path": "docs/component-gallery/src/product/board-review/AutomationPage.tsx",
+              "symbol": "AutomationPage"
             }
           ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
-              "symbol": "Content"
-            }
-          ]
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -5259,9 +5144,7 @@
       "implementedStates": [
         "production CRUD/toggle/history/templates/recurring"
       ],
-      "missingStates": [
-        "Prototype screen"
-      ],
+      "missingStates": [],
       "errorHandling": "Production error handling",
       "keyboardSupport": "Production forms",
       "mobileSupport": "Not verified",
@@ -5486,33 +5369,32 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-TASK-002",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "J01+J07 created a task, edited its title and checked it after returning. Other fields were not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:34:47+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-identity-e2e"
           ],
           "fingerprints": {
             "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-TASK-001",
@@ -5557,21 +5439,26 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
-              "note": "only due date edit + title"
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "CreateTaskFullDialog"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "TaskPropertiesInspector"
             },
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
-              "note": "read-only assignee/owner rows"
+              "symbol": "data-edit-title"
             }
           ],
-          "note": "Due date popover and title edit only; description/assignee/priority/type/points/start/labels read-only or absent"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5593,9 +5480,7 @@
         "date limits"
       ],
       "missingStates": [
-        "Description editing (draft only in demo)",
-        "Assignee/priority/type/points/start edit",
-        "Server fields mapping/version"
+        "Server version mapping"
       ],
       "errorHandling": "No server failure path in prototype",
       "keyboardSupport": "Popover calendar keyboard",
@@ -5660,16 +5545,16 @@
           "note": "5000 max, edit/delete, mention metadata"
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
-              "note": "reply only max 1500 + sample mention suggestions"
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "TaskDiscussionPanel"
             }
           ],
-          "note": "Reply local list with author You; no edit/delete; mention suggestion insert exists but no mention picker/metadata?"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5692,11 +5577,7 @@
         "mention suggestion insert",
         "empty guard?"
       ],
-      "missingStates": [
-        "Edit/delete own comment",
-        "Full mention metadata picker",
-        "5000 char limit"
-      ],
+      "missingStates": [],
       "errorHandling": "No error path in prototype",
       "keyboardSupport": "Textarea + button",
       "mobileSupport": "Verified detail 390",
@@ -5859,19 +5740,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TaskDetail.tsx"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/suggestions.ts"
+              "path": "docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx",
+              "symbol": "TaskCollaborationPanel"
             }
           ],
-          "note": "Demo acceptance criteria checkboxes + AI checklist accept/skip; local only"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5893,9 +5771,7 @@
         "progress count from accepted"
       ],
       "missingStates": [
-        "Manual create/edit/reorder/delete item",
-        "Watcher toggle",
-        "Full checklist API persistence"
+        "Checklist API persistence"
       ],
       "errorHandling": "None in prototype",
       "keyboardSupport": "Native checkbox/label",
@@ -5958,10 +5834,16 @@
           ]
         },
         "prototype": {
-          "status": "UNKNOWN",
-          "dataBinding": "UNKNOWN",
-          "evidence": [],
-          "priorAssessment": "NOT_IMPLEMENTED"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx",
+              "symbol": "TaskCollaborationPanel"
+            }
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5981,7 +5863,7 @@
         "production presign/upload/list/download/delete"
       ],
       "missingStates": [
-        "Prototype UI"
+        "Real object storage"
       ],
       "errorHandling": "Production quota/error mapping",
       "keyboardSupport": "Production input/buttons",
@@ -6054,10 +5936,21 @@
           ]
         },
         "prototype": {
-          "status": "UNKNOWN",
-          "dataBinding": "UNKNOWN",
-          "evidence": [],
-          "priorAssessment": "NOT_IMPLEMENTED"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "TaskDependenciesPanel"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx",
+              "symbol": "TaskPropertiesInspector"
+            }
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -6076,9 +5969,7 @@
       "implementedStates": [
         "production estimation/links"
       ],
-      "missingStates": [
-        "Prototype UI"
-      ],
+      "missingStates": [],
       "errorHandling": "Production error mapping",
       "keyboardSupport": "Production forms",
       "mobileSupport": "Not verified",
@@ -6146,11 +6037,16 @@
           ]
         },
         "prototype": {
-          "status": "UNKNOWN",
-          "dataBinding": "UNKNOWN",
-          "evidence": [],
-          "note": "CI history rows exist but not task activity feed",
-          "priorAssessment": "NOT_IMPLEMENTED"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx",
+              "symbol": "TaskCollaborationPanel"
+            }
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -6170,7 +6066,7 @@
         "production activity section"
       ],
       "missingStates": [
-        "Prototype task activity feed"
+        "Server activity feed"
       ],
       "errorHandling": "Production loading/error",
       "keyboardSupport": "Production section",
@@ -6742,25 +6638,21 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/workflows/Runs.tsx",
-              "note": "Triage shows recent fixture runs and individual incidents. There is no repository-level cluster workflow in Runs.",
-              "symbol": "Runs"
-            }
-          ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
+              "path": "docs/component-gallery/src/product/repository-review/CiFailureClustersSection.tsx",
+              "symbol": "CiFailureClustersSection"
+            },
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/product/workflows/Runs.tsx",
-              "note": "Triage shows recent fixture runs and individual incidents. There is no repository-level cluster workflow in Runs.",
-              "symbol": "Runs"
+              "symbol": "CiFailureClustersSection"
             }
-          ]
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -6779,9 +6671,7 @@
       "implementedStates": [
         "production cluster list/request"
       ],
-      "missingStates": [
-        "Prototype UI"
-      ],
+      "missingStates": [],
       "errorHandling": "Production error states",
       "keyboardSupport": "Production panel",
       "mobileSupport": "Not verified",
@@ -6855,25 +6745,21 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
-              "symbol": "Product"
-            }
-          ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
+              "path": "docs/component-gallery/src/product/ai-review/AiChatPanel.tsx",
+              "symbol": "AiChatPanel"
+            },
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
-              "symbol": "Product"
+              "symbol": "AiChatPanel"
             }
-          ]
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -6889,7 +6775,6 @@
         "scope remount on workspace change"
       ],
       "missingStates": [
-        "Prototype overlay entry",
         "Real LLM live verification"
       ],
       "errorHandling": "Stream error codes mapped; retry?",
@@ -6982,25 +6867,21 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/workflows/index.tsx",
-              "note": "Prototype dispatches dashboard, triage, notifications and settings. It does not mount chat proposals or their confirmation workflow.",
-              "symbol": "Workflow"
-            }
-          ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
+              "path": "docs/component-gallery/src/product/ai-review/AiChatPanel.tsx",
+              "symbol": "AiChatPanel"
+            },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/workflows/index.tsx",
-              "note": "Prototype dispatches dashboard, triage, notifications and settings. It does not mount chat proposals or their confirmation workflow.",
-              "symbol": "Workflow"
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "AiChatPanel"
             }
-          ]
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -7014,9 +6895,7 @@
         "production proposal accept/create/discard",
         "demo fixture proposal"
       ],
-      "missingStates": [
-        "Prototype UI"
-      ],
+      "missingStates": [],
       "errorHandling": "Production problem error",
       "keyboardSupport": "Production card buttons",
       "mobileSupport": "Not verified",
@@ -7088,16 +6967,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
-              "note": "sample summary block for T-201/triage"
+              "path": "docs/component-gallery/src/product/ai-review/TaskSummaryPanel.tsx",
+              "symbol": "TaskSummaryPanel"
             }
           ],
-          "note": "Static sample summary text; no generate/edit/dismiss interaction"
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -7116,9 +6995,7 @@
       "implementedStates": [
         "display summary sample"
       ],
-      "missingStates": [
-        "Generate/refresh/edit/dismiss"
-      ],
+      "missingStates": [],
       "errorHandling": "None in prototype",
       "keyboardSupport": "Static",
       "mobileSupport": "Detail responsive",
@@ -7179,25 +7056,21 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
-              "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
-              "symbol": "Boards"
-            }
-          ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
+              "path": "docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx",
+              "symbol": "AiBoardDraftDialog"
+            },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
-              "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
-              "symbol": "Boards"
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "AiBoardDraftDialog"
             }
-          ]
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -7216,9 +7089,7 @@
       "implementedStates": [
         "production modal"
       ],
-      "missingStates": [
-        "Prototype representation"
-      ],
+      "missingStates": [],
       "errorHandling": "Production ProblemDetail",
       "keyboardSupport": "Production modal",
       "mobileSupport": "Not verified",
@@ -7286,25 +7157,21 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
-              "symbol": "Product"
-            }
-          ],
-          "priorAssessment": "NOT_IMPLEMENTED",
-          "checkedScope": [
+              "path": "docs/component-gallery/src/product/ai-review/AiChatPanel.tsx",
+              "symbol": "AiChatPanel"
+            },
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/product/index.tsx",
-              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
-              "symbol": "Product"
+              "symbol": "AiChatPanel"
             }
-          ]
+          ],
+          "note": "Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -7324,7 +7191,7 @@
         "production Q&A"
       ],
       "missingStates": [
-        "Prototype chat"
+        "Real LLM grounding"
       ],
       "errorHandling": "Production mapped errors",
       "keyboardSupport": "Chat controls",
@@ -8137,12 +8004,12 @@
           }
         }
       ],
-      "verificationStatus": "SOURCE_VERIFIED",
+      "verificationStatus": "STALE_EVIDENCE",
       "nextAction": "CONNECT",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
       "id": "INT-SEARCH-001",
-      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "previousVerificationStatus": "SOURCE_VERIFIED",
       "verificationEvidence": [
         {
           "ref": "runtime",
@@ -8463,33 +8330,32 @@
       ],
       "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
-      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "lastVerifiedAt": "2026-12-28T14:38:19.353Z",
+      "sourceRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
       "id": "INT-A11Y-003",
       "verificationEvidence": [
         {
           "ref": "runtime",
-          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/results.json",
           "kind": "TEST_RESULT",
           "surface": "prototype",
           "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
           "result": "PASS",
           "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
-          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-          "observedAt": "2026-12-22T11:34:47+00:00",
+          "recordedRevision": "3e905106b3359c687997e8d1f04c486b55f9f443",
+          "observedAt": "2026-12-28T14:38:19.353Z",
           "resultPointer": [
-            "initialExit",
+            "exit",
             "product-identity-e2e"
           ],
           "fingerprints": {
-            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
-            "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
-            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/identity/views.tsx": "377f93cc5c33e8aff7c275959415c8de17ac2c7e5ba45d3e7f01e462808aae15",
+            "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
             "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
           }
         }
-      ],
-      "previousVerificationStatus": "STALE_EVIDENCE"
+      ]
     },
     {
       "capabilityId": "CAP-SHELL-005",

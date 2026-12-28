@@ -1550,7 +1550,7 @@
         "TaskDetailModal"
       ],
       "knownDeviations": [
-        "DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already"
+        "2026-12-28: product prototype aligned to 255/5000 (GAP-060 resolved; browser check pending). The non-product gallery reply demo in TaskDetail.tsx is still capped at 1,500."
       ],
       "status": "APPROVED",
       "supersededBy": null,

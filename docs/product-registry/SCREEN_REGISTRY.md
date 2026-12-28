@@ -19,32 +19,32 @@
 | SCR-ACCT-002 | Account confirmation and secret display dialog | identity | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | ALIGN |
 | SCR-WORK-001 | Workspace selection | workspace | page | /workspaces | #product/workspaces | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | TEST_PASSED | PRESERVE |
 | SCR-WORK-002 | Create workspace | workspace | page | /workspaces/new | #product/workspaces/new | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED | NEEDS_REVIEW | TEST_PASSED | PRESERVE |
-| SCR-WORK-003 | Workspace members | workspace | page | /workspaces/:workspaceId/members | #product/settings<br>#product/mobile/settings<br>#product/studio/settings | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
-| SCR-WORK-004 | Workspace settings | workspace | page | /workspaces/:workspaceId/settings | #product/settings<br>#product/mobile/settings<br>#product/studio/settings<br>#product/settings/general<br>#product/mobile/settings/general<br>#product/studio/settings/general | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED, gallery:IMPLEMENTED | PROPOSED | RUNTIME_VERIFIED | REUSE |
-| SCR-WORK-005 | Workspace audit logs | workspace | page | /workspaces/:workspaceId/audit-logs | #product/settings/audit<br>#product/mobile/settings/audit<br>#product/studio/settings/audit | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED, gallery:IMPLEMENTED | PROPOSED | RUNTIME_VERIFIED | REUSE |
-| SCR-WORK-006 | Repository connections | workspace | page | /workspaces/:workspaceId/repositories | #product/settings<br>#product/mobile/settings<br>#product/studio/settings | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:PARTIAL | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
-| SCR-WORK-007 | Workspace webhook settings | workspace | page | /workspaces/:workspaceId/webhooks | #product/settings<br>#product/mobile/settings<br>#product/studio/settings | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:PARTIAL | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
+| SCR-WORK-003 | Workspace members | workspace | page | /workspaces/:workspaceId/members | #product/settings<br>#product/mobile/settings<br>#product/studio/settings | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | STALE_EVIDENCE | EXTEND |
+| SCR-WORK-004 | Workspace settings | workspace | page | /workspaces/:workspaceId/settings | #product/settings<br>#product/mobile/settings<br>#product/studio/settings<br>#product/settings/general<br>#product/mobile/settings/general<br>#product/studio/settings/general | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED, gallery:IMPLEMENTED | PROPOSED | STALE_EVIDENCE | REUSE |
+| SCR-WORK-005 | Workspace audit logs | workspace | page | /workspaces/:workspaceId/audit-logs | #product/settings/audit<br>#product/mobile/settings/audit<br>#product/studio/settings/audit | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED, gallery:IMPLEMENTED | PROPOSED | STALE_EVIDENCE | REUSE |
+| SCR-WORK-006 | Repository connections | workspace | page | /workspaces/:workspaceId/repositories | #product/settings<br>#product/mobile/settings<br>#product/studio/settings | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
+| SCR-WORK-007 | Workspace webhook settings | workspace | page | /workspaces/:workspaceId/webhooks | #product/settings<br>#product/mobile/settings<br>#product/studio/settings | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
 | SCR-BOARD-001 | Boards index / chooser | board | page | /boards | #product/boards<br>#product/boards?workspace=:workspaceId | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | TEST_PASSED | MERGE |
-| SCR-BOARD-002 | Board workspace (Kanban, List, Timeline, Calendar) | board | page | /boards/:boardId<br>/boards/:boardId?task=:taskRef | #product/first-board<br>#product/board<br>#product/mobile/board<br>#product/studio/board<br>#product/calendar<br>#product/mobile/calendar<br>#product/studio/calendar<br>#product/sprint<br>#product/mobile/sprint<br>#product/studio/sprint<br>#product/:page/task/:taskId<br>#product/timeline<br>#product/boards/:boardId?task=:taskId&workspace=:workspaceId | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:PARTIAL, gallery:VISUAL_ONLY | NEEDS_REVIEW | TEST_PASSED | MERGE |
-| SCR-BOARD-003 | Backlog and Sprint | board | page | /boards/:boardId/backlog | #product/backlog<br>#product/mobile/backlog<br>#product/studio/backlog<br>#product/sprint<br>#product/mobile/sprint<br>#product/studio/sprint<br>#product/sprints<br>#product/mobile/sprints<br>#product/studio/sprints | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:PARTIAL, gallery:VISUAL_ONLY | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
-| SCR-BOARD-004 | Board reports | board | page | /boards/:boardId/reports | #product/reports<br>#product/mobile/reports<br>#product/studio/reports | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: NOT_IMPLEMENTED · NOT_APPLICABLE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, gallery:PARTIAL, prototype:NOT_IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
-| SCR-BOARD-005 | Board automation | board | page | /boards/:boardId/automation | #product/automation<br>#product/mobile/automation<br>#product/studio/automation | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: NOT_IMPLEMENTED · NOT_APPLICABLE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:NOT_IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
+| SCR-BOARD-002 | Board workspace (Kanban, List, Timeline, Calendar) | board | page | /boards/:boardId<br>/boards/:boardId?task=:taskRef | #product/first-board<br>#product/board<br>#product/mobile/board<br>#product/studio/board<br>#product/calendar<br>#product/mobile/calendar<br>#product/studio/calendar<br>#product/sprint<br>#product/mobile/sprint<br>#product/studio/sprint<br>#product/:page/task/:taskId<br>#product/timeline<br>#product/boards/:boardId?task=:taskId&workspace=:workspaceId | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED, gallery:VISUAL_ONLY | NEEDS_REVIEW | TEST_PASSED | MERGE |
+| SCR-BOARD-003 | Backlog and Sprint | board | page | /boards/:boardId/backlog | #product/backlog<br>#product/mobile/backlog<br>#product/studio/backlog<br>#product/sprint<br>#product/mobile/sprint<br>#product/studio/sprint<br>#product/sprints<br>#product/mobile/sprints<br>#product/studio/sprints | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED, gallery:VISUAL_ONLY | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
+| SCR-BOARD-004 | Board reports | board | page | /boards/:boardId/reports | #product/reports<br>#product/mobile/reports<br>#product/studio/reports | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, gallery:PARTIAL, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
+| SCR-BOARD-005 | Board automation | board | page | /boards/:boardId/automation | #product/automation<br>#product/mobile/automation<br>#product/studio/automation | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
 | SCR-BOARD-006 | My tasks | dashboard | page | /my-tasks | #product/my-tasks<br>#product/mobile/my-tasks<br>#product/studio/my-tasks | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
-| SCR-BOARD-007 | Task detail dialog | task | dialog | /boards/:boardId?task=:taskRef | #product/:page/task/:taskId<br>#product/triage/:prId/task/:taskId<br>#product/boards/:boardId?task=:taskId&workspace=:workspaceId<br>#product/my-tasks<br>#product/mobile/my-tasks<br>#product/studio/my-tasks | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:PARTIAL, gallery:VISUAL_ONLY | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
-| SCR-BOARD-008 | Create task dialog | task | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:PARTIAL | NEEDS_REVIEW | TEST_PASSED | EXTEND |
+| SCR-BOARD-007 | Task detail dialog | task | dialog | /boards/:boardId?task=:taskRef | #product/:page/task/:taskId<br>#product/triage/:prId/task/:taskId<br>#product/boards/:boardId?task=:taskId&workspace=:workspaceId<br>#product/my-tasks<br>#product/mobile/my-tasks<br>#product/studio/my-tasks | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED, gallery:VISUAL_ONLY | NEEDS_REVIEW | SOURCE_VERIFIED | EXTEND |
+| SCR-BOARD-008 | Create task dialog | task | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | TEST_PASSED | EXTEND |
 | SCR-BOARD-009 | Create board dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED | NEEDS_REVIEW | TEST_PASSED | PRESERVE |
-| SCR-BOARD-010 | AI board draft dialog | ai | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: NOT_IMPLEMENTED · NOT_APPLICABLE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:NOT_IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
+| SCR-BOARD-010 | AI board draft dialog | ai | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:UNKNOWN, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
 | SCR-BOARD-011 | Board settings dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
 | SCR-BOARD-012 | Column settings dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
-| SCR-BOARD-013 | Archived cards drawer | task | drawer | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: UNKNOWN · UNKNOWN<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:UNKNOWN | PROPOSED | SOURCE_VERIFIED | REUSE |
-| SCR-BOARD-014 | Board labels dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: PARTIAL · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:PARTIAL | PROPOSED | SOURCE_VERIFIED | EXTEND |
-| SCR-BOARD-015 | Board custom fields dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: UNKNOWN · UNKNOWN<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:UNKNOWN | PROPOSED | SOURCE_VERIFIED | REUSE |
-| SCR-BOARD-016 | Keyboard shortcuts help dialog | shell | dialog | — | — | Production FE: IMPLEMENTED · LOCAL_STATE<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: NOT_APPLICABLE · NOT_APPLICABLE | productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | PRESERVE |
+| SCR-BOARD-013 | Archived cards drawer | task | drawer | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
+| SCR-BOARD-014 | Board labels dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | EXTEND |
+| SCR-BOARD-015 | Board custom fields dialog | board | dialog | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
+| SCR-BOARD-016 | Keyboard shortcuts help dialog | shell | dialog | — | — | Production FE: IMPLEMENTED · LOCAL_STATE<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: NOT_APPLICABLE · NOT_APPLICABLE | productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | STALE_EVIDENCE | PRESERVE |
 | SCR-DASH-001 | Workspace dashboard overview | dashboard | page | — | / (URL root, empty hash)<br>#product<br>#product/dashboard<br>#product/mobile/dashboard<br>#product/studio/dashboard | Production FE: NOT_IMPLEMENTED · NOT_APPLICABLE<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: PARTIAL · SERVER_MANAGED | backend:PARTIAL, productionFrontend:NOT_IMPLEMENTED, frontendDemo:UNKNOWN, gallery:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | CONNECT |
 | SCR-GITCI-001 | AI triage / PR & CI runs list | gitci | page | — | #product/triage<br>#product/mobile/triage<br>#product/studio/triage<br>#product/triage/:prId/task/:taskId | Production FE: PARTIAL · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: PARTIAL · SERVER_MANAGED | backend:PARTIAL, productionFrontend:PARTIAL, frontendDemo:PARTIAL, prototype:IMPLEMENTED, gallery:VISUAL_ONLY | NEEDS_REVIEW | SOURCE_VERIFIED | DEFER |
 | SCR-GITCI-002 | Pull request pipeline detail | gitci | page | — | #product/triage<br>#product/mobile/triage<br>#product/studio/triage<br>#product/triage/:prId<br>#product/triage/:prId/task/:taskId | Production FE: PARTIAL · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: PARTIAL · SERVER_MANAGED | backend:PARTIAL, productionFrontend:PARTIAL, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | ALIGN |
-| SCR-GITCI-003 | CI failure clusters panel | gitci | panel | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: UNKNOWN · UNKNOWN<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:UNKNOWN | PROPOSED | SOURCE_VERIFIED | REUSE |
-| SCR-AI-001 | Project chat assistant panel | ai | overlay | — | — | Production FE: IMPLEMENTED · REALTIME_CONNECTED<br>Prototype: NOT_IMPLEMENTED · NOT_APPLICABLE<br>Backend: IMPLEMENTED · REALTIME_CONNECTED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:NOT_IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | REUSE |
+| SCR-GITCI-003 | CI failure clusters panel | gitci | panel | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, prototype:IMPLEMENTED | PROPOSED | SOURCE_VERIFIED | REUSE |
+| SCR-AI-001 | Project chat assistant panel | ai | overlay | — | — | Production FE: IMPLEMENTED · REALTIME_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · REALTIME_CONNECTED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:PARTIAL, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | REUSE |
 | SCR-AI-002 | Command / global search palette | search | overlay | — | — | Production FE: IMPLEMENTED · API_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | CONNECT |
 | SCR-NOTIF-001 | Notification bell dropdown | notification | overlay | — | — | Production FE: IMPLEMENTED · REALTIME_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: IMPLEMENTED · SERVER_MANAGED | backend:IMPLEMENTED, productionFrontend:IMPLEMENTED, frontendDemo:IMPLEMENTED, prototype:IMPLEMENTED | NEEDS_REVIEW | SOURCE_VERIFIED | PRESERVE |
 | SCR-NOTIF-002 | Notifications inbox | notification | page | — | #product/notifications<br>#product/mobile/notifications<br>#product/studio/notifications | Production FE: PARTIAL · REALTIME_CONNECTED<br>Prototype: IMPLEMENTED · LOCAL_STATE<br>Backend: PARTIAL · SERVER_MANAGED | backend:PARTIAL, productionFrontend:PARTIAL, frontendDemo:PARTIAL, prototype:IMPLEMENTED, gallery:VISUAL_ONLY | NEEDS_REVIEW | SOURCE_VERIFIED | ALIGN |
@@ -382,7 +382,7 @@
 - **Capabilities:** CAP-WORK-003, CAP-WORK-008
 - **Interactions:** INT-WORK-002
 - **Decisions:** DEC-011
-- **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** EXTEND · **Confidence:** medium
+- **Verification:** STALE_EVIDENCE · **Design:** NEEDS_REVIEW · **Next action:** EXTEND · **Confidence:** medium
 - **Notes:** Previously drawn as MISSING in wireframes although production page existed.
 
 | Surface | Status · data | Evidence / note |
@@ -408,7 +408,7 @@
 - **Capabilities:** CAP-WORK-002, CAP-WORK-008
 - **Interactions:** INT-WORK-003
 - **Decisions:** DEC-011, DEC-024
-- **Verification:** RUNTIME_VERIFIED · **Design:** PROPOSED · **Next action:** REUSE · **Confidence:** medium
+- **Verification:** STALE_EVIDENCE · **Design:** PROPOSED · **Next action:** REUSE · **Confidence:** medium
 - **Notes:** Shared Gallery UI applied to the Product Prototype. Scoped design approval is recorded in DEC-024.
 
 | Surface | Status · data | Evidence / note |
@@ -434,7 +434,7 @@
 - **Capabilities:** CAP-WORK-007, CAP-WORK-008
 - **Interactions:** INT-WORK-006
 - **Decisions:** DEC-011, DEC-024
-- **Verification:** RUNTIME_VERIFIED · **Design:** PROPOSED · **Next action:** REUSE · **Confidence:** medium
+- **Verification:** STALE_EVIDENCE · **Design:** PROPOSED · **Next action:** REUSE · **Confidence:** medium
 - **Notes:** Shared Gallery UI applied to the Product Prototype. Scoped design approval is recorded in DEC-024.
 
 | Surface | Status · data | Evidence / note |
@@ -468,7 +468,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/pages/RepositoryConnectionsPage.tsx; develop: frontend/src/pages/RepositoryConnectionsPage.test.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs (repositories + masked webhook URL fixture) |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/sections/WorkspaceSettings.tsx (Repositories tab); worktree: docs/component-gallery/src/product/Demo.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/repository-review/RepositoryConnectionsPanel.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/audit/10-BATCH_1_REVIEW.md
@@ -494,7 +494,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java; develop: backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/pages/WorkspaceWebhookSettingsPage.tsx; develop: frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx |
 | frontendDemo | UNKNOWN · UNKNOWN | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/sections/WorkspaceSettings.tsx (Channels tab); worktree: docs/component-gallery/src/product/Demo.tsx (deliveryError simulation) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx; worktree: docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
@@ -546,7 +546,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/pages/BoardPage.tsx; develop: frontend/src/hooks/useBoardSync.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs; develop: frontend/demo/server.mjs |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/Board.tsx; worktree: docs/component-gallery/src/product/identity/FirstBoard.tsx; worktree: docs/component-gallery/src/product/index.tsx; worktree: docs/component-gallery/src/components/kibo-ui/kanban/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/Board.tsx; worktree: docs/component-gallery/src/product/index.tsx |
 | gallery | VISUAL_ONLY · FIXTURE | worktree: docs/component-gallery/src/Board.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/board.jsonl, runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -572,7 +572,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/BacklogController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/SprintController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/pages/BacklogSprintPage.tsx; develop: frontend/src/pages/BacklogSprintPage.test.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs (planning fixture) |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/sections/TableSection.tsx; worktree: docs/component-gallery/src/sections/SprintReview.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/SprintsPage.tsx |
 | gallery | VISUAL_ONLY · FIXTURE | worktree: docs/component-gallery/src/sections/TableSection.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -599,7 +599,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/pages/BoardReportsPage.tsx; develop: frontend/src/pages/BoardReportsPage.test.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs (report aggregation helpers) |
 | gallery | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/sections/DashboardChart.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree: docs/component-gallery/src/sections/DashboardViews.tsx; worktree: docs/component-gallery/src/product/index.tsx (Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/ReportsPage.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/evidence/batch-1-5/baseline.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -624,7 +624,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardTaskTemplateController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardRecurringTaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/pages/BoardAutomationPage.tsx; develop: frontend/src/pages/BoardAutomationPage.test.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs (automation rules/templates/recurring fixtures) |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree: docs/component-gallery/src/product/index.tsx (Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/AutomationPage.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -676,7 +676,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskChecklistController.java; develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentReactionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/TaskDetailModal.tsx; develop: frontend/src/components/board/TaskDetailModal.test.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs (task detail/comments/checklist fixture) |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/sections/TaskDetail.tsx; worktree: docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md (new board only title edit) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/sections/TaskDetail.tsx; worktree: docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree: docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx |
 | gallery | VISUAL_ONLY · FIXTURE | worktree: docs/component-gallery/src/sections/TaskDetail.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, runtime:docs/component-gallery/audit/evidence/batch-1-5/board.jsonl, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
@@ -702,7 +702,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java (POST /columns/{columnId}/tasks) |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/CreateTaskModal.tsx; develop: frontend/src/components/board/CreateTaskModal.test.tsx |
 | frontendDemo | IMPLEMENTED · FIXTURE | develop: frontend/demo/fixtures.mjs (column task create) |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/Board.tsx (quick create title only); worktree: docs/component-gallery/src/product/identity/FirstBoard.tsx (title only) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree: docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree: docs/component-gallery/src/sections/TaskDetail.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
@@ -754,7 +754,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop: openspec/specs/ai-task-summary-and-board-generation/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/AiBoardDraftModal.tsx; develop: frontend/src/components/board/AiBoardDraftModal.test.tsx |
 | frontendDemo | UNKNOWN · UNKNOWN | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree: docs/component-gallery/src/product/onboarding/Boards.tsx (Prototype board chooser and create dialog have a local form without an AI draft branch.) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx; worktree: docs/component-gallery/src/product/index.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -831,7 +831,7 @@
 |---|---|---|
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java (archived/archive restore/delete) |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/ArchivedCardsDrawer.tsx; develop: frontend/src/components/board/ArchivedCardsDrawer.test.tsx |
-| prototype | UNKNOWN · UNKNOWN | Prototype only shows archived-link warning in Inbox; no drawer or lifecycle actions |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/TaskOpsUi.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -858,7 +858,7 @@
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/BoardLabelsModal.tsx; develop: frontend/src/components/board/BoardLabelsModal.test.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/fixtures.mjs (single label fixture + task assign/unassign) |
-| prototype | PARTIAL · LOCAL_STATE | worktree: docs/component-gallery/src/fixtures.ts (tag filter only); worktree: docs/component-gallery/src/Board.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/TaskOpsUi.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -883,7 +883,7 @@
 |---|---|---|
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/board-impl/src/main/java/io/devflow/board/internal/BoardCustomFieldController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/BoardCustomFieldsModal.tsx; develop: frontend/src/components/board/TaskCustomFieldsSection.test.tsx |
-| prototype | UNKNOWN · UNKNOWN | No custom fields schema or values in prototype |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -902,7 +902,7 @@
 - **Capabilities:** CAP-SHELL-004, CAP-A11Y-001
 - **Interactions:** INT-SHELL-005
 - **Decisions:** DEC-001
-- **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** PRESERVE · **Confidence:** medium
+- **Verification:** STALE_EVIDENCE · **Design:** NEEDS_REVIEW · **Next action:** PRESERVE · **Confidence:** medium
 - **Notes:** —
 
 | Surface | Status · data | Evidence / note |
@@ -1013,7 +1013,7 @@
 |---|---|---|
 | backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java; develop: openspec/specs/ci-failure-clustering/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/CiFailureClustersPanel.tsx |
-| prototype | UNKNOWN · UNKNOWN | worktree: docs/component-gallery/src/product/workflows/Runs.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/repository-review/CiFailureClustersSection.tsx; worktree: docs/component-gallery/src/product/workflows/Runs.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1041,7 +1041,7 @@
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop: frontend/src/components/ChatPanel.tsx; develop: frontend/src/components/chat/TaskProposalCard.tsx; develop: frontend/src/hooks/useChatWebSocket.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/server.mjs (local STOMP fixture streams sample progress reply + task proposal) |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | Gallery #ai showcases AI Elements. It does not mount the project chat panel. |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree: docs/component-gallery/src/product/index.tsx (no chat mount); worktree: docs/component-gallery/src/product/index.tsx (The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.) |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree: docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:frontend/src/App.tsx, develop:frontend/src/components/ChatPanel.tsx
 

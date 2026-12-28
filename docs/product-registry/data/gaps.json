@@ -6463,7 +6463,7 @@
       ],
       "originalFinding": "Prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500; production TASK_TITLE_MAX_LENGTH=255 code points and TaskDetailModal comment maxLength=5000 (backend TaskManagementService.MAX_TITLE_CODE_POINTS=255). New task quick-create in prototype already validates 255 code points.",
       "findingScope": "Registry-discovered design/behavior drift (see DEC-023)",
-      "currentStatus": "OPEN",
+      "currentStatus": "RESOLVED",
       "currentEvidence": [
         {
           "ref": "worktree",
@@ -6485,13 +6485,25 @@
           "ref": "worktree",
           "path": "docs/product-registry/OWNER_APPROVALS.md",
           "note": "2026-12-23 owner confirmed DEC-023: keep production 255/5000 limits."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+          "symbol": "titleLength > 255",
+          "note": "2026-12-28 source review: detail title edit counts code points against 255."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/board-review/taskOps.ts",
+          "symbol": "COMMENT_MAX_LENGTH = 5_000",
+          "note": "Product board comments use 5,000. The 1,500 field left in TaskDetail.tsx belongs to the non-product gallery reply demo."
         }
       ],
-      "rootCause": "Prototype detail form limits were not updated to production validation constants.",
+      "rootCause": "Prototype detail form limits had not been updated to production validation constants.",
       "existingReusableImplementation": {
         "production": "boardValidation.ts constants and TaskDetailModal maxLength"
       },
-      "recommendedNextAction": "ALIGN",
+      "recommendedNextAction": "PRESERVE",
       "priorityNote": "Design/behavior drift; owner review before editing UI.",
       "dependencies": [
         "DEC-023"
@@ -6510,8 +6522,31 @@
       ],
       "previousStatus": "OPEN",
       "scope": "PRODUCT_PARITY",
-      "assessment": "Owner confirmed DEC-023 on 2026-12-23: production keeps 255-char title and 5000-char comment limits. Production migration is unblocked; prototype TaskDetail.tsx alignment remains open as prototype-only cleanup.",
-      "blockingCapabilityIds": []
+      "assessment": "Resolved in the product prototype on 2026-12-28. Limits follow DEC-023. Browser boundary check of the changed controls is still pending.",
+      "blockingCapabilityIds": [],
+      "resolutionEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/parity-2026-12-28/gap-060.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "GAP-060 title 255 and comment 5,000 code point limits",
+          "result": "PASS",
+          "scope": "Node model test of the validators with emoji boundaries, plus source review of the detail title edit. No browser run of the changed controls.",
+          "recordedRevision": "5d89bdf2 + uncommitted parity changes",
+          "observedAt": "2026-12-28T14:08:42.233Z",
+          "resultPointer": [
+            "exitCode"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/sections/TaskDetail.tsx": "80a8e800257ba6efddeb4ba72d0e3252758b0cc5842e946772099ee6a7faba86",
+            "docs/component-gallery/src/product/board-review/taskOps.ts": "f1572a0d66ad7dcca21282ae09c6e16bbb279aa02c501d98b8a78eaf9003313d",
+            "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx": "13eeb00c99a961d0ec4528410225f014f60267dd16aa7467b44d81fa8c5853c5",
+            "docs/component-gallery/src/product/board-review/discussion.ts": "0ef062bdd1d6d364ad4680ad406a449f440179d5691921f6d4f378f38400bb83",
+            "docs/component-gallery/tests/batch-5-model.mjs": "990074a5b11eb333d1ea786efcc122e72cfc5728c996fe98cb5a48b93e1325b0"
+          }
+        }
+      ]
     }
   ]
 }

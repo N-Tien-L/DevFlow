@@ -9,9 +9,9 @@
 |---|---|
 | DEFERRED | 6 |
 | NEEDS_REVERIFICATION | 1 |
-| OPEN | 2 |
+| OPEN | 1 |
 | PARTIALLY_RESOLVED | 26 |
-| RESOLVED | 24 |
+| RESOLVED | 25 |
 
 | Priority | Count |
 |---|---|
@@ -82,7 +82,7 @@
 | GAP-056 | P3 | identity | Quyết định đưa API M-003 lên web | DEFERRED | DEFER | SCR-ACCT-001 | — |
 | GAP-057 | P3 | notification | Chọn phạm vi mobile và inbox mở rộng | DEFERRED | DEFER | SCR-NOTIF-002, SCR-NOTIF-003 | — |
 | GAP-059 | P1 | auth | Design drift: prototype auth illustration responsive behavior | OPEN | ALIGN | SCR-AUTH-001, SCR-AUTH-002 | DEC-017 |
-| GAP-060 | P1 | task | Design/behavior drift: prototype task title and comment length limits | OPEN | ALIGN | SCR-BOARD-007 | DEC-023 |
+| GAP-060 | P1 | task | Design/behavior drift: prototype task title and comment length limits | RESOLVED | PRESERVE | SCR-BOARD-007 | DEC-023 |
 
 ## New gaps discovered during registry engineering
 
@@ -1195,22 +1195,22 @@ Assessment — Prototype parity criterion remains open. Production reuse is trac
 
 ### GAP-060 · P1 · Design/behavior drift: prototype task title and comment length limits
 
-- **Module:** task · **Lifecycle:** OPEN · **Disposition/next action:** ALIGN
+- **Module:** task · **Lifecycle:** RESOLVED · **Disposition/next action:** PRESERVE
 - **Finding scope:** Registry-discovered design/behavior drift (see DEC-023)
 - **Related screens:** SCR-BOARD-007
 - **Related capabilities:** CAP-TASK-001, CAP-TASK-003
 - **Blocks migration of:** —
 - **Related interactions:** INT-TASK-002, INT-TASK-004
 - **Original finding:** Prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500; production TASK_TITLE_MAX_LENGTH=255 code points and TaskDetailModal comment maxLength=5000 (backend TaskManagementService.MAX_TITLE_CODE_POINTS=255). New task quick-create in prototype already validates 255 code points.
-- **Root cause / current snapshot:** Prototype detail form limits were not updated to production validation constants.
+- **Root cause / current snapshot:** Prototype detail form limits had not been updated to production validation constants.
 - **Existing reusable implementation:** production: boardValidation.ts constants and TaskDetailModal maxLength
 - **Priority note:** Design/behavior drift; owner review before editing UI.
 - **Dependencies:** DEC-023
 - **Acceptance criteria:** Owner confirms production limits 255 code points/5000 comment; prototype detail aligned (or documented deliberate difference) and tested with Unicode/emoji boundaries.
 
-Assessment — Owner confirmed DEC-023 on 2026-12-23: production keeps 255-char title and 5000-char comment limits. Production migration is unblocked; prototype TaskDetail.tsx alignment remains open as prototype-only cleanup.
+Assessment — Resolved in the product prototype on 2026-12-28. Limits follow DEC-023. Browser boundary check of the changed controls is still pending.
 - **Verification requirement:** Owner review + runtime verification of length validation.
-- **Current evidence:** worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java, worktree:docs/product-registry/OWNER_APPROVALS.md
+- **Current evidence:** worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java, worktree:docs/product-registry/OWNER_APPROVALS.md, worktree:docs/component-gallery/src/sections/TaskDetail.tsx, worktree:docs/component-gallery/src/product/board-review/taskOps.ts
 
 
 ## Restricted demo T-085 (separate gate)

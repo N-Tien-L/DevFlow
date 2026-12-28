@@ -7,13 +7,13 @@
 
 | Field | Value |
 |---|---|
-| Captured at | 2026-12-23T04:24:44.739Z |
+| Captured at | 2026-12-28T14:39:20.354Z |
 | Branch | `feature/devflow-ui-prototype` |
-| HEAD | `bad8a6444de7fd2a3fbe3c18237ab529ee33834a` |
-| origin/develop | `a679d25a1bed6829870f2cbac5c46206bcfbbb50` |
-| Merge base | `e9cb0b396ec20572ac8d09a737fdb4fc4e831821` |
-| Ahead / Behind | 9 / 1 |
-| Working tree | undefined modified, undefined untracked |
+| HEAD | `ff290da9c91b0d9aa452a86106437cb72510c5b7` |
+| origin/develop | `0cb7ff9f585b57d775921cfb668e9b131fad6f75` |
+| Merge base | `0cb7ff9f585b57d775921cfb668e9b131fad6f75` |
+| Ahead / Behind | 22 / 0 |
+| Working tree | no captured product source edits |
 
 ## Totals
 
@@ -29,17 +29,17 @@
 
 | Module | Screens | Production FE implemented | Prototype implemented/partial | Next actions |
 |---|---|---|---|---|
-| ai | 2 | 2 | 0 | REUSE:2 |
+| ai | 2 | 2 | 2 | REUSE:2 |
 | auth | 7 | 7 | 7 | ALIGN:7 |
-| board | 10 | 10 | 7 | MERGE:2 EXTEND:2 REUSE:5 PRESERVE:1 |
+| board | 10 | 10 | 10 | MERGE:2 EXTEND:2 REUSE:5 PRESERVE:1 |
 | dashboard | 2 | 1 | 2 | EXTEND:1 CONNECT:1 |
 | design | 2 | 0 | 0 | PRESERVE:2 |
-| gitci | 3 | 1 | 2 | DEFER:1 ALIGN:1 REUSE:1 |
+| gitci | 3 | 1 | 3 | DEFER:1 ALIGN:1 REUSE:1 |
 | identity | 2 | 2 | 2 | ALIGN:2 |
 | notification | 3 | 2 | 3 | PRESERVE:1 ALIGN:2 |
 | search | 1 | 1 | 1 | CONNECT:1 |
 | shell | 4 | 4 | 4 | PRESERVE:2 ALIGN:1 EXTEND:1 |
-| task | 3 | 3 | 2 | EXTEND:2 REUSE:1 |
+| task | 3 | 3 | 3 | EXTEND:2 REUSE:1 |
 | workspace | 8 | 8 | 8 | PRESERVE:3 EXTEND:3 REUSE:2 |
 
 ## Status distribution
@@ -57,18 +57,16 @@
 
 | Status | Count |
 |---|---|
-| IMPLEMENTED | 30 |
+| IMPLEMENTED | 44 |
 | NOT_APPLICABLE | 2 |
-| NOT_IMPLEMENTED | 4 |
-| PARTIAL | 8 |
-| UNKNOWN | 3 |
+| PARTIAL | 1 |
 
 ### Screens — design / verification / next action
 
 | Dimension | Distribution |
 |---|---|
 | Design | NEEDS_REVIEW: 32, PROPOSED: 14, SUPERSEDED: 1 |
-| Verification | RUNTIME_VERIFIED: 2, SOURCE_VERIFIED: 36, TEST_PASSED: 9 |
+| Verification | SOURCE_VERIFIED: 34, STALE_EVIDENCE: 4, TEST_PASSED: 9 |
 | Next action | ALIGN: 13, CONNECT: 2, DEFER: 1, EXTEND: 9, MERGE: 2, PRESERVE: 9, REUSE: 11 |
 
 ### Capabilities — production frontend
@@ -85,16 +83,14 @@
 
 | Status | Count |
 |---|---|
-| IMPLEMENTED | 52 |
-| NOT_IMPLEMENTED | 8 |
-| PARTIAL | 17 |
-| UNKNOWN | 4 |
+| IMPLEMENTED | 80 |
+| PARTIAL | 1 |
 
 ### Gaps — lifecycle and priority
 
 | Dimension | Distribution |
 |---|---|
-| Lifecycle | DEFERRED: 7, NEEDS_REVERIFICATION: 1, OPEN: 2, PARTIALLY_RESOLVED: 26, RESOLVED: 24 |
+| Lifecycle | DEFERRED: 7, NEEDS_REVERIFICATION: 1, OPEN: 1, PARTIALLY_RESOLVED: 26, RESOLVED: 25 |
 | Priority | P0: 16, P1: 39, P2: 3, P3: 2 |
 
 ## Surface legend
@@ -122,12 +118,12 @@
 | Measure | Complete | Inventory denominator |
 |---|---|---|
 | Gallery asset readiness | 28 | 29 |
-| Prototype screen implementation | 30 | 47 |
-| Prototype capability implementation | 28 | 73 |
-| Prototype interaction implementation | 52 | 81 |
+| Prototype screen implementation | 44 | 47 |
+| Prototype capability implementation | 60 | 73 |
+| Prototype interaction implementation | 80 | 81 |
 | Business parity verified | 0 | 73 |
 | Migration ready | 0 | 73 |
-| Recorded runtime or test pass at record scope | 31 | 201 |
+| Recorded runtime or test pass at record scope | 25 | 201 |
 
 Counts describe the current inventory. Partials, unknowns and unverified records remain in the denominators.
 
@@ -135,9 +131,9 @@ Counts describe the current inventory. Partials, unknowns and unverified records
 - Linked component design approved: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-006, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-WORK-002, UI-WORK-003
 - Gallery assets pending application: UI-BOARD-005, UI-AI-001, UI-TEAM-001, UI-SHOWCASE-001
 - Reuse candidates: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-005, UI-BOARD-006, UI-BOARD-007, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-AI-001, UI-LIB-006, UI-TEAM-001, UI-PRIMITIVE-001, UI-PRIMITIVE-002, UI-PRIMITIVE-003, UI-PRIMITIVE-004, UI-WORK-002, UI-WORK-003
-- Explicit prototype interaction gaps: INT-WORK-004, INT-WORK-005, INT-SHELL-003, INT-DASH-005, INT-BOARD-003, INT-BOARD-005, INT-BOARD-007, INT-BOARD-008, INT-BOARD-009, INT-BOARD-010, INT-BOARD-012, INT-BOARD-013, INT-BOARD-015, INT-BOARD-016, INT-BOARD-017, INT-TASK-003, INT-TASK-004, INT-TASK-006, INT-GITCI-006, INT-AI-001, INT-AI-002, INT-AI-003, INT-AI-004, INT-AI-005, INT-A11Y-004
-- Business mismatch: CAP-TASK-001, CAP-TASK-003
+- Explicit prototype interaction gaps: INT-A11Y-004
+- Business mismatch: —
 - Owner review: DEC-017, DEC-019, DEC-021
 - Migration blocked: CAP-AUTH-001, CAP-GITCI-003, CAP-AI-001, CAP-AI-002, CAP-AI-004, CAP-RT-004
-- Historical evidence with source drift: —
-- Without a recorded scoped runtime or test pass: 170
+- Historical evidence with source drift: SCR-WORK-003, SCR-WORK-004, SCR-WORK-005, SCR-BOARD-016, CAP-WORK-002, CAP-WORK-003, CAP-WORK-007, CAP-SEARCH-001, INT-WORK-002, INT-WORK-003, INT-WORK-006, INT-SEARCH-001
+- Without a recorded scoped runtime or test pass: 176

@@ -20,12 +20,12 @@
 | CAP-IDENT-005 | identity | Personal access tokens | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | PRESERVE | SOURCE_VERIFIED |
 | CAP-IDENT-006 | identity | Account deletion | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
 | CAP-WORK-001 | workspace | Workspace selection and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | PRESERVE | TEST_PASSED |
-| CAP-WORK-002 | workspace | Workspace settings lifecycle | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | 1 | 1 | REUSE | RUNTIME_VERIFIED |
-| CAP-WORK-003 | workspace | Membership and invitations management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-002 | workspace | Workspace settings lifecycle | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | 1 | 1 | REUSE | STALE_EVIDENCE |
+| CAP-WORK-003 | workspace | Membership and invitations management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | STALE_EVIDENCE |
 | CAP-WORK-004 | workspace | Invitation acceptance | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | PRESERVE | TEST_PASSED |
-| CAP-WORK-005 | workspace | GitHub repository onboarding | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-WORK-006 | workspace | Workspace chat webhook destinations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 0 | EXTEND | SOURCE_VERIFIED |
-| CAP-WORK-007 | workspace | Workspace audit log and export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | 1 | 1 | REUSE | RUNTIME_VERIFIED |
+| CAP-WORK-005 | workspace | GitHub repository onboarding | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-006 | workspace | Workspace chat webhook destinations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 0 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-007 | workspace | Workspace audit log and export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | 1 | 1 | REUSE | STALE_EVIDENCE |
 | CAP-WORK-008 | workspace | Role-based access control | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 6 | 0 | EXTEND | SOURCE_VERIFIED |
 | CAP-WORK-009 | workspace | Workspace and board navigation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | PRESERVE | SOURCE_VERIFIED |
 | CAP-SHELL-001 | shell | Application shell and responsive navigation | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
@@ -34,49 +34,49 @@
 | CAP-SHELL-004 | shell | Keyboard shortcuts | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
 | CAP-SHELL-005 | shell | Error handling and resilience | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
 | CAP-DASH-001 | dashboard | Workspace dashboard overview | PARTIAL | NOT_IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 2 | 4 | DEFER | SOURCE_VERIFIED |
-| CAP-DASH-002 | dashboard | My tasks | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-DASH-003 | dashboard | Board progress and insights | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | CONNECT | SOURCE_VERIFIED |
+| CAP-DASH-002 | dashboard | My tasks | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-DASH-003 | dashboard | Board progress and insights | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | CONNECT | SOURCE_VERIFIED |
 | CAP-DASH-004 | realtime | Board presence and activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 0 | EXTEND | SOURCE_VERIFIED |
-| CAP-BOARD-001 | board | Board lifecycle and column management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 5 | 3 | REUSE | TEST_PASSED |
-| CAP-BOARD-002 | board | Kanban board and drag/move | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 1 | 1 | MERGE | TEST_PASSED |
-| CAP-BOARD-003 | board | List view | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 2 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-BOARD-004 | board | Board filters and saved presets | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-BOARD-005 | board | Bulk actions and undo | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 2 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-BOARD-006 | board | Backlog and sprint operations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-BOARD-007 | board | Timeline and calendar scheduling | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 2 | EXTEND | SOURCE_VERIFIED |
-| CAP-BOARD-008 | board | Board analytics reports | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 2 | 1 | REUSE | TEST_EXISTS |
-| CAP-BOARD-009 | board | Board automation, templates and recurring tasks | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-BOARD-010 | board | Labels | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | TEST_EXISTS |
-| CAP-BOARD-011 | board | Custom fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 2 | 1 | REUSE | TEST_EXISTS |
-| CAP-BOARD-012 | board | Board export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-TASK-001 | task | Task create and edit fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 3 | 3 | EXTEND | TEST_PASSED |
-| CAP-TASK-002 | task | Task detail modal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | SOURCE_VERIFIED |
-| CAP-TASK-003 | task | Comments, mentions and reactions | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 1 | 2 | EXTEND | SOURCE_VERIFIED |
-| CAP-TASK-004 | task | Checklist and watchers | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | TEST_EXISTS |
-| CAP-TASK-005 | task | Task attachments | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-TASK-006 | task | Dependencies and estimation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-TASK-007 | task | Task archive, restore and delete | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | REUSE | TEST_EXISTS |
-| CAP-TASK-008 | task | Task activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-GITCI-001 | gitci | Task Git/PR/CI read model | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-001 | board | Board lifecycle and column management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 5 | 3 | REUSE | TEST_PASSED |
+| CAP-BOARD-002 | board | Kanban board and drag/move | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 1 | 1 | MERGE | TEST_PASSED |
+| CAP-BOARD-003 | board | List view | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-004 | board | Board filters and saved presets | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-005 | board | Bulk actions and undo | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-006 | board | Backlog and sprint operations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-007 | board | Timeline and calendar scheduling | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-008 | board | Board analytics reports | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | REUSE | TEST_EXISTS |
+| CAP-BOARD-009 | board | Board automation, templates and recurring tasks | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-BOARD-010 | board | Labels | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | EXTEND | TEST_EXISTS |
+| CAP-BOARD-011 | board | Custom fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | REUSE | TEST_EXISTS |
+| CAP-BOARD-012 | board | Board export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-001 | task | Task create and edit fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 3 | 3 | EXTEND | TEST_PASSED |
+| CAP-TASK-002 | task | Task detail modal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-TASK-003 | task | Comments, mentions and reactions | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 1 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-TASK-004 | task | Checklist and watchers | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | TEST_EXISTS |
+| CAP-TASK-005 | task | Task attachments | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-006 | task | Dependencies and estimation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-007 | task | Task archive, restore and delete | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-008 | task | Task activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-GITCI-001 | gitci | Task Git/PR/CI read model | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | EXTEND | SOURCE_VERIFIED |
 | CAP-GITCI-002 | gitci | Pipeline evidence and PR checks | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
-| CAP-GITCI-003 | gitci | CI failure clustering | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 3 | 1 | REUSE | SOURCE_VERIFIED |
+| CAP-GITCI-003 | gitci | CI failure clustering | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | REUSE | SOURCE_VERIFIED |
 | CAP-GITCI-004 | gitci | GitHub webhook ingestion | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
 | CAP-FAIL-001 | gitci | CI failure ownership and handoff | PARTIAL | UNKNOWN | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | DEFER | SOURCE_VERIFIED |
-| CAP-AI-001 | ai | AI chat and project Q&A | IMPLEMENTED | IMPLEMENTED | PARTIAL | PARTIAL | NOT_IMPLEMENTED | 1 | 2 | REUSE | TEST_EXISTS |
-| CAP-AI-002 | ai | AI task breakdown and proposal creation | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-AI-003 | ai | AI task summary | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-AI-004 | ai | AI board draft and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
-| CAP-AI-005 | ai | AI suggested fix and checklist proposal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-AI-001 | ai | AI chat and project Q&A | IMPLEMENTED | IMPLEMENTED | PARTIAL | PARTIAL | IMPLEMENTED | 1 | 2 | REUSE | TEST_EXISTS |
+| CAP-AI-002 | ai | AI task breakdown and proposal creation | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-AI-003 | ai | AI task summary | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-AI-004 | ai | AI board draft and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-AI-005 | ai | AI suggested fix and checklist proposal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 2 | EXTEND | SOURCE_VERIFIED |
 | CAP-MCP-001 | mcp | MCP server and PAT tools | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | PRESERVE | TEST_EXISTS |
 | CAP-NOTIF-001 | notification | In-app notifications | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 2 | 5 | EXTEND | SOURCE_VERIFIED |
 | CAP-NOTIF-002 | notification | Notification preferences and mute | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 3 | 3 | EXTEND | SOURCE_VERIFIED |
 | CAP-NOTIF-003 | notification | Email notification delivery | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
-| CAP-NOTIF-004 | notification | Chat webhook alerts | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 2 | EXTEND | SOURCE_VERIFIED |
-| CAP-SEARCH-001 | search | Workspace task search | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | CONNECT | SOURCE_VERIFIED |
+| CAP-NOTIF-004 | notification | Chat webhook alerts | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-SEARCH-001 | search | Workspace task search | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | CONNECT | STALE_EVIDENCE |
 | CAP-RT-001 | realtime | Board realtime synchronization | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 0 | PRESERVE | TEST_EXISTS |
 | CAP-RT-002 | realtime | Board presence | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 0 | EXTEND | TEST_EXISTS |
 | CAP-RT-003 | realtime | Notification realtime sync | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | PRESERVE | SOURCE_VERIFIED |
-| CAP-RT-004 | realtime | Chat streaming realtime | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
+| CAP-RT-004 | realtime | Chat streaming realtime | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | PARTIAL | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
 | CAP-A11Y-001 | accessibility | Accessibility baseline | NOT_APPLICABLE | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 5 | 1 | EXTEND | SOURCE_VERIFIED |
 | CAP-I18N-001 | internationalization | Internationalization (VI/EN) | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | ALIGN | SOURCE_VERIFIED |
 | CAP-PLAT-001 | platform | Five-service restricted release profile (T-085) | SPEC_ONLY | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 0 | 0 | INVESTIGATE | NOT_VERIFIED |
@@ -435,7 +435,7 @@
 - **Specs:** openspec/specs/workspace-settings-and-audit-log/spec.md
 - **Tests:** frontend/src/pages/WorkspaceSettingsPage.test.tsx
 - **Known limitations:** Prototype uses local workspace fixtures, including export and deletion error scenarios.
-- **Next action:** REUSE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** REUSE · **Verification:** STALE_EVIDENCE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -461,7 +461,7 @@
 - **Specs:** openspec/specs/workspace-member-management/spec.md
 - **Tests:** frontend/src/pages/WorkspaceManagementPage.test.tsx; backend/app/src/test/java/io/devflow/auth/api/WorkspaceInvitationAndTransferAuditIntegrationTest.java
 - **Known limitations:** Fixture-only member and invitation mutations. No outbound delivery, backend connection or changes to the Batch 1.5 acceptance protocol.
-- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
+- **Next action:** EXTEND · **Verification:** STALE_EVIDENCE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -512,7 +512,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/github-repository-onboarding/spec.md
 - **Tests:** frontend/src/pages/RepositoryConnectionsPage.test.tsx
-- **Known limitations:** Prototype secret panel does not enforce one-time retrieval
+- **Known limitations:** No GitHub calls. Backend-only test/disconnect APIs have no web UI in production either.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -521,7 +521,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/RepositoryConnectionsPage.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/repository-review/RepositoryConnectionsPanel.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md, worktree:docs/product-registry/evidence/pr-1/REVIEW.md
 
@@ -538,7 +538,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/chat-webhook-alerts/spec.md
 - **Tests:** frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx
-- **Known limitations:** Prototype does not send HTTP requests; delivery history is local
+- **Known limitations:** No HTTP delivery; history is local.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -547,7 +547,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx; worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md, worktree:docs/product-registry/evidence/pr-1/REVIEW.md
 
@@ -565,7 +565,7 @@
 - **Specs:** openspec/specs/workspace-settings-and-audit-log/spec.md
 - **Tests:** frontend/src/pages/WorkspaceAuditLogPage.test.tsx
 - **Known limitations:** Prototype uses local workspace fixtures, including export and deletion error scenarios.
-- **Next action:** REUSE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** REUSE · **Verification:** STALE_EVIDENCE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -694,7 +694,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/i18n/I18nProvider.test.tsx; frontend/src/components/common/ThemeToggle.test.tsx
-- **Known limitations:** Prototype language does not persist across reload (GAP-016)
+- **Known limitations:** Theme and language persist in local storage; translation coverage across production pages was not audited.
 - **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -720,7 +720,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/hooks/useBoardShortcuts.test.tsx
-- **Known limitations:** Prototype 3 maps to Sprint not Timeline while production 3 maps Timeline (GAP-016)
+- **Known limitations:** Shortcut behaviour was compared by source on 2026-12-28; 3 opens Timeline. Browser verification pending.
 - **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -798,7 +798,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-task-discovery/spec.md
 - **Tests:** frontend/src/pages/MyTasksPage.test.tsx
-- **Known limitations:** Prototype widget is not the full MyTasksPage
+- **Known limitations:** Label and assignee filters are beyond the production API (owner decision pending).
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -807,7 +807,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/MyTasksPage.tsx |
 | frontendDemo | IMPLEMENTED · FIXTURE | develop:frontend/demo/fixtures.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -824,7 +824,7 @@
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** frontend/src/components/board/BoardInsightsPanel.test.tsx
-- **Known limitations:** Fixture progress only; production API has pagination
+- **Known limitations:** Fixture metrics.
 - **Next action:** CONNECT · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -833,7 +833,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/layout/BoardProgress.tsx; develop:frontend/src/components/board/BoardInsightsPanel.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/Review.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -876,7 +876,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-crud-ui/spec.md; openspec/specs/board-timeline-calendar-and-wip/spec.md
 - **Tests:** frontend/src/components/board/CreateBoardModal.test.tsx; frontend/src/pages/BoardPage.crud.test.tsx
-- **Known limitations:** Prototype board settings/column CRUD/WIP not designed yet
+- **Known limitations:** Local state only; the split build hides board and column deletion.
 - **Next action:** REUSE · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
@@ -885,7 +885,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardPage.tsx; develop:frontend/src/components/board/CreateBoardModal.tsx; develop:frontend/src/components/board/BoardSettingsModal.tsx; develop:frontend/src/components/board/ColumnModal.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Boards.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/Review.tsx; worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
 
@@ -902,7 +902,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-crud-ui/spec.md; openspec/specs/backend-concurrency/spec.md
 - **Tests:** frontend/src/pages/BoardPage.crud.test.tsx; frontend/src/pages/BoardPage.timelineCalendarWip.test.tsx
-- **Known limitations:** Prototype drag uses different dnd-kit package than production; prototype allows drag while filtered? (prototype does not lock drag under filters)
+- **Known limitations:** No server sync; drag library differs from production.
 - **Next action:** MERGE · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
@@ -911,7 +911,7 @@
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/pages/BoardPage.tsx; develop:frontend/src/components/board/BoardColumnView.tsx; develop:frontend/src/components/board/TaskCard.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/Board.tsx |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/components/kibo-ui/kanban/index.tsx; worktree:docs/component-gallery/src/Board.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/board.jsonl, runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
 
@@ -928,7 +928,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-list-view-and-bulk-operations/spec.md
 - **Tests:** frontend/src/pages/BoardPage.listBulkUndo.test.tsx; frontend/src/components/board/BoardListView.test.tsx
-- **Known limitations:** Prototype selection exists without bulk actions; production List has full bulk/preview/undo
+- **Known limitations:** Local state only.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -937,7 +937,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardListView.tsx; develop:frontend/src/components/board/BoardTaskPreview.tsx; develop:frontend/src/components/board/BulkActionToolbar.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/TableSection.tsx |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TableSection.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx; worktree:docs/component-gallery/src/product/board-review/Review.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
 
@@ -954,7 +954,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-labels-and-filters/spec.md
 - **Tests:** frontend/src/board/boardFilters.test.ts
-- **Known limitations:** —
+- **Known limitations:** Presets are local fixtures.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -963,7 +963,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/FilterPresetsBar.tsx; develop:frontend/src/board/boardFilters.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/sections/TableSection.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/Review.tsx; worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -980,7 +980,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-list-view-and-bulk-operations/spec.md
 - **Tests:** frontend/src/pages/BoardPage.listBulkUndo.test.tsx
-- **Known limitations:** Prototype selection without operations
+- **Known limitations:** Local state only; server partial failures are not exercised.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -989,7 +989,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BulkActionToolbar.tsx; develop:frontend/src/components/board/UndoToast.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/TableSection.tsx; worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/gallery.tsx; worktree:docs/component-gallery/src/product/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1006,7 +1006,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/backlog-sprints-and-reports/spec.md
 - **Tests:** frontend/src/pages/BacklogSprintPage.test.tsx
-- **Known limitations:** Prototype does not model sprint lifecycle
+- **Known limitations:** Local state only.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1015,7 +1015,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BacklogSprintPage.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TableSection.tsx; worktree:docs/component-gallery/src/sections/SprintReview.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/SprintsPage.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1032,7 +1032,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-timeline-calendar-and-wip/spec.md
 - **Tests:** frontend/src/components/board/BoardCalendarView.test.tsx; frontend/src/components/board/BoardTimelineView.test.tsx
-- **Known limitations:** Prototype calendar schedule edits inside task detail only; timeline lacks zoom/drag
+- **Known limitations:** Local state only.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1041,7 +1041,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardCalendarView.tsx; develop:frontend/src/components/board/BoardTimelineView.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/KiboCalendar.tsx; worktree:docs/component-gallery/src/sections/KiboRoadmap.tsx; worktree:docs/component-gallery/src/sections/SprintReview.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/TimelinePlan.tsx; worktree:docs/component-gallery/src/sections/KiboRoadmap.tsx; worktree:docs/component-gallery/src/sections/KiboCalendar.tsx |
 
 **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
 
@@ -1058,7 +1058,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/backlog-sprints-and-reports/spec.md
 - **Tests:** frontend/src/pages/BoardReportsPage.test.tsx
-- **Known limitations:** No prototype screen; must not confuse with dashboard chart
+- **Known limitations:** Report series are fixtures or derived from local state.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1067,7 +1067,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardReportsPage.tsx; develop:frontend/src/components/board/ReportCharts.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx; worktree:docs/component-gallery/src/product/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/ReportsPage.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1084,7 +1084,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-automation-and-templates/spec.md
 - **Tests:** frontend/src/pages/BoardAutomationPage.test.tsx
-- **Known limitations:** No prototype screen yet; production page is reusable
+- **Known limitations:** Rule simulation and tick replay are demo-only tools with no production API.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1093,7 +1093,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardAutomationPage.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/fixtures.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/AutomationPage.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1110,7 +1110,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-labels-and-filters/spec.md
 - **Tests:** frontend/src/components/board/BoardLabelsModal.test.tsx; frontend/src/pages/BoardPage.labels.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Local state only.
 - **Next action:** EXTEND · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1119,7 +1119,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardLabelsModal.tsx; develop:frontend/src/components/board/TaskLabelPicker.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/fixtures.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/fixtures.ts; worktree:docs/component-gallery/src/Board.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1136,7 +1136,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-custom-fields-and-export/spec.md
 - **Tests:** frontend/src/components/board/BoardCustomFieldsModal.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Local state only.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1145,7 +1145,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardCustomFieldsModal.tsx; develop:frontend/src/components/board/TaskCustomFieldsSection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | UNKNOWN · UNKNOWN | No custom field schema/UI in prototype |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1162,7 +1162,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-custom-fields-and-export/spec.md
 - **Tests:** frontend/src/components/board/BoardExportMenu.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Production export is server generated.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1171,7 +1171,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardExportMenu.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | UNKNOWN · UNKNOWN | No export control in prototype |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/ExportMenu.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1188,7 +1188,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-crud-ui/spec.md; openspec/specs/task-dependencies-and-estimation/spec.md
 - **Tests:** frontend/src/components/board/CreateTaskModal.test.tsx; frontend/src/pages/BoardPage.crud.test.tsx
-- **Known limitations:** Prototype title limit 160 vs production 255 (GAP-060 DESIGN_DRIFT)
+- **Known limitations:** Local state only.
 - **Next action:** EXTEND · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
@@ -1197,7 +1197,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CreateTaskModal.tsx; develop:frontend/src/components/board/TaskDetailModal.tsx; develop:frontend/src/board/boardValidation.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1214,7 +1214,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-crud-ui/spec.md
 - **Tests:** frontend/src/components/board/TaskDetailModal.test.tsx
-- **Known limitations:** Prototype new-board detail is intentionally narrow
+- **Known limitations:** Local state only; no reconnect or socket sync.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1223,7 +1223,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/workflows/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree:docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
 
@@ -1240,7 +1240,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/card-archive-and-comments/spec.md; openspec/specs/task-comment-notifications/spec.md
 - **Tests:** frontend/src/components/board/CommentReactionsBar.test.tsx; frontend/src/board/commentMentions.test.ts
-- **Known limitations:** Prototype lacks edit/delete/mention picker/full length
+- **Known limitations:** Nested replies exist only as a gallery demo without a backend parent ID (owner decision pending). That demo field is still capped at 1,500.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1249,7 +1249,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx; develop:frontend/src/components/board/CommentReactionsBar.tsx; develop:frontend/src/board/commentMentions.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/CommentReactions.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1266,7 +1266,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/task-checklists-and-watchers/spec.md
 - **Tests:** frontend/src/components/board/TaskChecklistSection.test.tsx; frontend/src/pages/BoardPage.checklist.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Session storage only.
 - **Next action:** EXTEND · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1275,7 +1275,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskChecklistSection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/suggestions.ts |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1292,7 +1292,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/task-file-attachments/spec.md
 - **Tests:** frontend/src/components/board/TaskAttachmentsSection.test.tsx
-- **Known limitations:** —
+- **Known limitations:** No real object storage.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1301,7 +1301,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskAttachmentsSection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | UNKNOWN · UNKNOWN | No attachment UI in prototype |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1318,7 +1318,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/task-dependencies-and-estimation/spec.md
 - **Tests:** frontend/src/components/board/TaskDependenciesSection.test.tsx; frontend/src/pages/BoardPage.dependencies.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Local state only.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1327,7 +1327,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDependenciesSection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | UNKNOWN · UNKNOWN | No dependency/estimation UI in prototype |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx; worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1344,7 +1344,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/card-archive-and-comments/spec.md
 - **Tests:** frontend/src/components/board/ArchivedCardsDrawer.test.tsx; frontend/src/pages/BoardPage.crud.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Local state only; the split build hides task deletion.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1353,7 +1353,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/ArchivedCardsDrawer.tsx; develop:frontend/src/components/board/TaskDetailModal.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/board-review/TaskOpsUi.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1370,7 +1370,7 @@
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** frontend/src/components/board/TaskActivityHistorySection.test.tsx
-- **Known limitations:** CI history is not task activity
+- **Known limitations:** Session storage fixture, not a server audit feed.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1379,7 +1379,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskActivityHistorySection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1396,7 +1396,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/task-pull-request-details/spec.md; openspec/specs/git-actor-attribution/spec.md
 - **Tests:** frontend/src/pages/BoardPage.gitci.test.tsx; frontend/src/components/board/TaskGitActivitySection.test.tsx
-- **Known limitations:** Prototype git evidence is a controlled demo fixture, not provider data
+- **Known limitations:** Provider data is fixture only.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1405,7 +1405,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskGitBadges.tsx; develop:frontend/src/components/board/TaskGitActivitySection.tsx; develop:frontend/src/components/board/TaskPullRequestPanel.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/PipelineEvidence.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/repository-review/TaskGitEvidencePanel.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1448,7 +1448,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/ci-failure-clustering/spec.md; openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-clustering/spec.md
 - **Tests:** —
-- **Known limitations:** —
+- **Known limitations:** Fixture clusters; no real clustering service.
 - **Next action:** REUSE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1457,7 +1457,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CiFailureClustersPanel.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/workflows/Runs.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/repository-review/CiFailureClustersSection.tsx; worktree:docs/component-gallery/src/product/workflows/Runs.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1526,7 +1526,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md
 - **Tests:** frontend/src/components/ChatPanel.test.tsx
-- **Known limitations:** Prototype lacks chat entry; do not treat AI triage button as chat
+- **Known limitations:** Scripted replies; no LLM or SSE.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1535,7 +1535,7 @@
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/AiSection.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1552,7 +1552,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md
 - **Tests:** frontend/src/components/chat/TaskProposalCard.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Scripted proposals.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1561,7 +1561,7 @@
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/workflows/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1578,7 +1578,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
 - **Tests:** frontend/src/components/board/TaskSummarySection.test.tsx
-- **Known limitations:** —
+- **Known limitations:** Scripted output.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1587,7 +1587,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskSummarySection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/TaskSummaryPanel.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1604,7 +1604,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
 - **Tests:** frontend/src/components/board/AiBoardDraftModal.test.tsx
-- **Known limitations:** Prototype does not represent AI board draft
+- **Known limitations:** Scripted draft.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1613,7 +1613,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/AiBoardDraftModal.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/onboarding/Boards.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1630,7 +1630,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/ai-suggested-fix-and-checklist/spec.md; openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md
 - **Tests:** frontend/src/components/board/TaskAiFixSection.test.tsx; frontend/src/components/board/aiFixCommand.test.ts
-- **Known limitations:** Prototype AI response is scripted; copy action only reads clipboard on click
+- **Known limitations:** Scripted AI response.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1639,7 +1639,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskAiFixSection.tsx; develop:frontend/src/components/board/aiFixCommand.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Triage.tsx; worktree:docs/component-gallery/src/sections/suggestions.ts; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/TaskAiFixPanel.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
 
@@ -1760,7 +1760,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/chat-webhook-alerts/spec.md
 - **Tests:** frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx
-- **Known limitations:** Prototype delivery history is fixture only
+- **Known limitations:** No HTTP delivery or circuit breaker behaviour.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1769,7 +1769,7 @@
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx; worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1787,7 +1787,7 @@
 - **Specs:** openspec/specs/workspace-task-discovery/spec.md
 - **Tests:** frontend/src/components/search/GlobalSearch.test.tsx
 - **Known limitations:** Prototype does not enforce workspace scoping or stale permission on result
-- **Next action:** CONNECT · **Verification:** SOURCE_VERIFIED
+- **Next action:** CONNECT · **Verification:** STALE_EVIDENCE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -1838,7 +1838,7 @@
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** frontend/src/components/board/BoardPresenceBar.test.tsx
-- **Known limitations:** Prototype online indicator is static
+- **Known limitations:** Presence is simulated; no socket snapshot or join/leave events.
 - **Next action:** EXTEND · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
@@ -1847,7 +1847,7 @@
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/board/BoardPresenceBar.tsx; develop:frontend/src/realtime/boardPresence.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx |
+| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/task-collaboration/BoardPresenceStrip.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
 
@@ -1890,7 +1890,7 @@
 - **Event contracts:** Chat STOMP /app/chat, /app/chat/cancel, /user/queue/chat
 - **Specs:** openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md
 - **Tests:** —
-- **Known limitations:** Prototype no chat; demo fixture only
+- **Known limitations:** No real streaming transport.
 - **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
@@ -1899,7 +1899,7 @@
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/hooks/useChatWebSocket.ts; develop:frontend/src/components/chat/chatStream.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
+| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1942,7 +1942,7 @@
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/i18n/I18nProvider.test.tsx
-- **Known limitations:** Prototype locale not persisted (GAP-016); translation coverage not audited across production pages
+- **Known limitations:** Prototype locale persists in local storage; translation coverage across production pages was not audited.
 - **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
