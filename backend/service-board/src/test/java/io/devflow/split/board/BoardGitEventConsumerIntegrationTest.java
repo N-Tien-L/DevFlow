@@ -128,6 +128,8 @@ class BoardGitEventConsumerIntegrationTest {
 
                 // 4. Manual status override (last_manual_status_changed_at = BASE+60s > occurredAt = BASE+30s) -> STALE_MANUAL!
                 UUID manualBlockedId = UUID.randomUUID();
+                // Closing the gap that task1 left has already renumbered this card once, as in the monolith.
+                assertEquals(1L, taskVersion(ds, taskManual));
                 SplitEventEnvelope olderGitEvent = new SplitEventEnvelope(
                         manualBlockedId, "git.commit_linked", 1, BASE.plusSeconds(30),
                         UUID.randomUUID(), UUID.randomUUID(), wsA, taskManual,
@@ -137,7 +139,7 @@ class BoardGitEventConsumerIntegrationTest {
                 assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED,
                         broker.consumeOne("board", env -> consumeUnchecked(consumer, env, BASE.plusSeconds(61))));
                 assertEquals(todoCol, taskColumn(ds, taskManual), "Manual override must not be regressed by older git event");
-                assertEquals(0L, taskVersion(ds, taskManual));
+                assertEquals(1L, taskVersion(ds, taskManual));
                 assertEquals("STALE_MANUAL", receiptOutcome(ds, manualBlockedId));
 
                 // A tie belongs to the manual edit, even for an otherwise valid forward transition.
@@ -150,7 +152,7 @@ class BoardGitEventConsumerIntegrationTest {
                         broker.consumeOne("board", env -> consumeUnchecked(consumer, env, BASE.plusSeconds(62))));
                 assertEquals("STALE_MANUAL", receiptOutcome(ds, tiedId));
                 assertEquals(todoCol, taskColumn(ds, taskManual));
-                assertEquals(0L, taskVersion(ds, taskManual));
+                assertEquals(1L, taskVersion(ds, taskManual));
 
                 // 5. Cross-workspace event targeting taskManual with wrong workspaceId -> zero mutation
                 SplitEventEnvelope wrongWs = new SplitEventEnvelope(

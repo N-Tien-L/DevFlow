@@ -29,6 +29,7 @@ function getNotificationIcon(type: string) {
         ),
       };
     case 'task.created':
+    case 'TASK_ASSIGNED': // the split stack's name for a new assignment
       return {
         bg: 'bg-sky-100/90 text-sky-700 ring-sky-200/80',
         icon: (

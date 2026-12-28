@@ -282,15 +282,31 @@ public final class BoardGitEventConsumer {
                     List.of("gitActivity"), REFRESH));
         }
 
-        // Apply task move + increment optimistic lock version
+        // Apply task move + increment optimistic lock version. As in the monolith, the card goes to the end.
         try (PreparedStatement ps = conn.prepareStatement("""
                 UPDATE tasks
-                SET column_id = ?, version = version + 1, updated_at = ?
+                SET column_id = ?, version = version + 1, updated_at = ?, "position" = (
+                    SELECT COALESCE(MAX(d."position") + 1, 0) FROM tasks d WHERE d.column_id = ? AND NOT d.is_archived)
                 WHERE id = ?
                 """)) {
             ps.setObject(1, destinationColumnId);
             ps.setTimestamp(2, Timestamp.from(now));
-            ps.setObject(3, payload.taskId());
+            ps.setObject(3, destinationColumnId);
+            ps.setObject(4, payload.taskId());
+            ps.executeUpdate();
+        }
+        int newPosition = closeGaps(conn, currentColumnId, destinationColumnId, payload.taskId(), now);
+
+        // Reports read cycle time, lead time, flow and burndown from this table only.
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO task_status_transitions (board_id, task_id, from_category, to_category, occurred_at)
+                VALUES (?, ?, ?, ?, ?)
+                """)) {
+            ps.setObject(1, boardId);
+            ps.setObject(2, payload.taskId());
+            ps.setString(3, currentCategory);
+            ps.setString(4, targetCategory);
+            ps.setTimestamp(5, Timestamp.from(now));
             ps.executeUpdate();
         }
 
@@ -329,10 +345,34 @@ public final class BoardGitEventConsumer {
         if ("DONE".equals(targetCategory)) {
             affected.addAll(activeDependentColumns(conn, payload.taskId()));
         }
-        // A Git move keeps the stored position.
         return hint(env, boardId, now, BoardMutationType.CARD_MOVED, new BoardMutationData(
-                payload.taskId(), null, currentColumnId, destinationColumnId, position, position,
+                payload.taskId(), null, currentColumnId, destinationColumnId, position, newPosition,
                 List.copyOf(affected), List.of("columnId", "position"), REFRESH));
+    }
+
+    /** Numbers the active cards of both columns from 0, under the board lock. Answers the place of the moved card. */
+    private static int closeGaps(Connection conn, UUID source, UUID destination, UUID taskId, Instant now)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                UPDATE tasks t SET "position" = o.place, updated_at = ?,
+                    version = t.version + CASE WHEN t.id = ? THEN 0 ELSE 1 END
+                FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY column_id ORDER BY "position", id) - 1 AS place
+                      FROM tasks WHERE column_id IN (?, ?) AND NOT is_archived) o
+                WHERE t.id = o.id AND t."position" <> o.place
+                """)) {
+            ps.setTimestamp(1, Timestamp.from(now));
+            ps.setObject(2, taskId); // its version has already gone up
+            ps.setObject(3, source);
+            ps.setObject(4, destination);
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = conn.prepareStatement("SELECT \"position\" FROM tasks WHERE id = ?")) {
+            ps.setObject(1, taskId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 
     private static BoardMutationMessage hint(
