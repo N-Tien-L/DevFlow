@@ -107,13 +107,17 @@ class NotificationOwnerReadContractTest {
         });
     }
 
-    /** AI asks before it flags a deadline, and may ask Auth nothing else. */
+    /**
+     * AI asks whether a workspace exists before it flags a deadline, and who is a member before an MCP tool runs.
+     * The two reads that name an MCP token have their own tests. Everything else stays refused.
+     */
     @Test
-    void aiMayOnlyAskAuthWhetherAWorkspaceExists() throws Exception {
+    void aiMayAskAuthOnlyAboutAWorkspaceAndOneMember() throws Exception {
         UUID user = UUID.randomUUID();
         withAuth(path -> path[4], port -> {
             assertThat(reads("ai", port).get("auth", "workspace/" + WORKSPACE)).isEqualTo("workspace");
-            for (String resource : List.of("member/" + WORKSPACE + "/" + user, members(List.of(user)), "email/" + user,
+            assertThat(reads("ai", port).get("auth", "member/" + WORKSPACE + "/" + user)).isEqualTo("member");
+            for (String resource : List.of(members(List.of(user)), "email/" + user,
                     "known-members/" + WORKSPACE + "/" + user, "actor/4711", "workspace/" + WORKSPACE + "/" + user)) {
                 assertThatThrownBy(() -> reads("ai", port).get("auth", resource)).as(resource)
                         .isInstanceOf(IllegalStateException.class);
