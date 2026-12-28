@@ -73,10 +73,8 @@ class AiOwnerConfiguration {
     AiOwnerReads aiOwnerReads(SplitRuntimeEndpoints endpoints, Environment env) {
         byte[] key = SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
                 System.getenv("SPLIT_INTERNAL_SECRET_FILE")));
-        String board = env.getProperty("devflow.split.board-reads-url", "http://board:8083");
-        String gitci = env.getProperty("devflow.split.gitci-reads-url", "http://gitci:8083");
-        return new AiOwnerReads(endpoints, key == null ? null
-                : new ScopedReads("ai", key, owner -> "gitci".equals(owner) ? gitci : board));
+        return new AiOwnerReads(endpoints, key == null ? null : new ScopedReads("ai", key, owner ->
+                env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083")));
     }
 
     @Bean

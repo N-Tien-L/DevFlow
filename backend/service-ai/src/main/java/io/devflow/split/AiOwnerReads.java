@@ -8,6 +8,7 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
+import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
@@ -17,11 +18,13 @@ import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,6 +43,8 @@ final class AiOwnerReads implements BoardApi, AuthApi {
     static final String SESSION = AiOwnerReads.class.getName() + ".session";
     private static final String WORKSPACE = AiOwnerReads.class.getName() + ".workspace";
     private static final String NAMES = AiOwnerReads.class.getName() + ".names";
+    /** Board ends its query after the same time. */
+    private static final Duration DUE_TASKS_TIMEOUT = Duration.ofSeconds(5);
     private static final String UNNAMED_MEMBER = "Th\u00e0nh vi\u00ean";
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
@@ -172,9 +177,38 @@ final class AiOwnerReads implements BoardApi, AuthApi {
 
     @Override public Optional<BoardSummary> findBoard(UUID boardId) { throw new UnsupportedOperationException(); }
 
+    /**
+     * For the deadline-risk scan, which has no request and no user: the due tasks of all workspaces. An answer that
+     * breaks any promise of the read is refused as a whole, because a guess would alert the wrong people.
+     */
     @Override
     public List<TaskDeadlineCandidate> findOpenAssignedTasksDueBetween(Instant from, Instant to, int limit) {
-        throw new UnsupportedOperationException();
+        long first = from.toEpochMilli();
+        long last = to.toEpochMilli();
+        var page = parse(reads.get("board", "due-tasks/" + first + "/" + last + "/" + limit, DUE_TASKS_TIMEOUT),
+                TaskDeadlineCandidate[].class);
+        if (page == null || page.length > limit) throw new IllegalStateException("Owner read unavailable");
+        var seen = new HashSet<UUID>();
+        Instant previous = Instant.ofEpochMilli(first);
+        for (var task : page) {
+            if (task == null || task.taskId() == null || task.workspaceId() == null || task.assigneeId() == null
+                    || task.dueDate() == null || task.statusCategory() == null
+                    || task.statusCategory() == ColumnStatusCategory.DONE || !seen.add(task.taskId())
+                    || task.dueDate().isBefore(previous) || task.dueDate().isAfter(Instant.ofEpochMilli(last))) {
+                throw new IllegalStateException("Owner read unavailable");
+            }
+            previous = task.dueDate();
+        }
+        return List.of(page);
+    }
+
+    /** Also without a request. Throws unless Auth gave one of its two answers. */
+    boolean workspaceExists(UUID workspaceId) {
+        return switch (reads.get("auth", "workspace/" + workspaceId)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw new IllegalStateException("Owner read unavailable");
+        };
     }
 
     @Override public List<UUID> findTaskWatcherIds(UUID taskId) { throw new UnsupportedOperationException(); }

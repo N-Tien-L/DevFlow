@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * outbox is used.
  */
 @Component
-public class DeadlineRiskFlagger {
+public class DeadlineRiskFlagger implements RiskData.Flags {
 
     // PostgreSQL: on conflict the row is updated only to a strictly higher severity; otherwise 0 rows are affected.
     private static final String UPSERT = """
@@ -67,18 +67,17 @@ public class DeadlineRiskFlagger {
      * @return {@code true} when the flag was new or an escalation and the event was published; {@code false} when
      *         the same or a higher severity was already flagged for this task, due date and assignee
      */
+    @Override
     public boolean flag(TaskDeadlineCandidate candidate, DeadlineRiskRules.Assessment assessment) {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(assessment, "assessment");
         Instant now = clock.instant();
-        Integer affected = flagTransaction.execute(status -> {
+        Boolean stored = flagTransaction.execute(status -> {
             // Take the shared workspace lifecycle lease inside the flag transaction before writing the row.
             writeFence.require(candidate.workspaceId());
-            return jdbc.update(UPSERT, candidate.taskId(), Timestamp.from(candidate.dueDate()),
-                    candidate.assigneeId(), candidate.workspaceId(), assessment.severity().name(),
-                    rank(assessment.severity()), Timestamp.from(now));
+            return store(jdbc, candidate, assessment, now);
         });
-        if (affected == null || affected != 1) {
+        if (!Boolean.TRUE.equals(stored)) {
             return false;
         }
         events.publishEvent(new RiskDeadlineFlaggedEvent(
@@ -86,8 +85,16 @@ public class DeadlineRiskFlagger {
         return true;
     }
 
+    /** Writes the row in the caller's transaction; {@code true} when it is new or an escalation. */
+    public static boolean store(JdbcTemplate jdbc, TaskDeadlineCandidate candidate,
+            DeadlineRiskRules.Assessment assessment, Instant now) {
+        return jdbc.update(UPSERT, candidate.taskId(), Timestamp.from(candidate.dueDate()), candidate.assigneeId(),
+                candidate.workspaceId(), assessment.severity().name(), rank(assessment.severity()),
+                Timestamp.from(now)) == 1;
+    }
+
     /** LOW = 1, MEDIUM = 2, HIGH = 3, matching {@code ck_ai_deadline_risk_flags_severity}. */
-    static short rank(RiskDeadlineFlaggedEvent.Severity severity) {
+    public static short rank(RiskDeadlineFlaggedEvent.Severity severity) {
         return switch (severity) {
             case LOW -> 1;
             case MEDIUM -> 2;
