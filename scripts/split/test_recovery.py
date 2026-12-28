@@ -398,6 +398,49 @@ class PublicHostTests(unittest.TestCase):
         self.assertEqual((list((self.folder / 'tmp').iterdir()), (self.folder / 'tmp').stat().st_mode & 0o777), ([], 0o700))
 
 
+    def test_main_uses_the_private_directory_on_a_public_host_only(self):
+        for hosted in (True, False):
+            with self.subTest(hosted=hosted), mock.patch.object(recovery, 'Stack') as stack, \
+                    mock.patch.object(recovery, 'project_lock') as lock, mock.patch.object(recovery, 'handle_signals'), \
+                    mock.patch.object(recovery, 'private_temp') as private, mock.patch.object(recovery, 'run', return_value=0) as run:
+                stack.return_value.hosted = hosted
+                calls = mock.Mock()
+                for name, one in (('lock', lock.return_value.__enter__), ('private', private), ('run', run)):
+                    calls.attach_mock(one, name)
+                recovery.main(['reopen'])
+                self.assertEqual([call[0] for call in calls.mock_calls], ['lock', *(['private'] if hosted else []), 'run'])
+
+    def test_a_set_names_its_commit_before_it_is_complete(self):
+        def seal(*_, **__):
+            self.assertTrue((self.folder / 'set/commit').exists())
+            raise recovery.Refused('sealed')
+        with mock.patch.object(recovery, 'seal', seal), self.assertRaisesRegex(recovery.Refused, 'sealed'):
+            self.backup()
+
+    def test_reopening_lets_only_locked_out_services_in(self):
+        stack = self.stack()
+        stack.answers['NOT rolcanlogin'] = 'board_runtime\nai_migration'
+        recovery.reopen(stack)
+        self.assertEqual(stack.statements[-1], ('postgres', 'ALTER ROLE board_runtime LOGIN; ALTER ROLE ai_migration LOGIN;'))
+        stack = self.stack()
+        recovery.reopen(stack)
+        self.assertNotIn('ALTER', str(stack.statements))
+        for state, refused in (('pending', True), ('verified', True), ('reconciled', True), ('started', False)):
+            stack = self.stack()
+            stack.comment = f'devflow-split-restore:{state}:1:2:3'
+            with self.subTest(state=state):
+                if refused:
+                    self.assertRaisesRegex(recovery.Refused, 'not complete', recovery.reopen, stack)
+                else:
+                    recovery.reopen(stack)
+
+    def test_the_stage_is_noted_for_a_public_host(self):
+        stack = self.stack()
+        stack.secrets = self.folder / 'secrets'
+        recovery.save_record(stack, 'verified', '1', '2', '3')
+        self.assertEqual((self.folder / 'restoring-stage').read_text(), 'verified\n')
+
+
 class ResumeTests(unittest.TestCase):
     """The record is single use and bound to the restored data and the GitCI key."""
 

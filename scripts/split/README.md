@@ -77,11 +77,22 @@ scripts/split/demo.sh stop    # keeps all data
   into a new project, `up` with the overlays adds the web UI. Attachments and the inbox are in neither.
   Only a [public host](#public-host) backs up attachments.
 
-### Actions this stack does not offer
+### Deleting a workspace or an account
 
-Two actions stay closed: deleting an account and deleting a workspace. The web image hides these buttons
-(`VITE_SPLIT_STACK` in `frontend/Dockerfile.split`, list in `frontend/src/config/features.ts`), and the
-gateway refuses the routes. The history of a board or a task is not affected.
+Auth ends all access at once, answers 202 and then lets every other service erase its data, twice and at least
+3 minutes apart. A service that is down is tried again without end, at least every 5 minutes. The web UI says that the
+rest follows later (`VITE_SPLIT_STACK` in `frontend/Dockerfile.split`). This lists what is still open:
+
+```sh
+docker compose -f compose.split.yml exec -T postgres psql -U postgres -d devflow_auth -c "
+  SELECT j.kind, j.created_at, s.participant, s.passes, s.attempts, s.next_attempt_at
+    FROM split_erasure_jobs j JOIN split_erasure_steps s ON s.job_id = j.id
+    WHERE s.passes < 2 ORDER BY j.created_at, s.participant"
+```
+
+Before going back to a version without these deletions, stop the gateway, because nothing else keeps users from deleting
+more, and wait until the query returns no row. The other services must keep running until then. If one of them is broken
+and you cannot wait, its open erasures stay stored but do not run, and go on once the newer version is back.
 
 ### Deleting a task or a board
 
@@ -104,8 +115,8 @@ docker compose -f compose.split.yml exec -T postgres psql -U postgres -d devflow
   ORDER BY workspace_id, aggregate_id, sequence_number"
 ```
 
-Before going back to an older GitCI or AI, close the two routes and wait until all of this holds. An older
-version does not know the event: it quarantines it or leaves it in the queue.
+Before going back to an older GitCI or AI, stop the gateway, because no switch closes only these two actions, and wait
+until all of this holds. An older version does not know the event: it quarantines it or leaves it in the queue.
 
 1. Board has no `PENDING` row in `split_transport_deliveries`. This only means that the broker has the events.
 2. The queues `devflow.split.q.gitci` and `devflow.split.q.ai` are empty, unacknowledged messages included
@@ -135,8 +146,8 @@ version does not know the event: it quarantines it or leaves it in the queue.
 - `upgrade` starts consumers of a new event before its producer: Auth, Notification, GitCI, AI, Board, gateway, web. `rollback` stops
   web, waits until it has seen twice that no event is unsent, queued, parked or quarantined, then starts Board before the others. No
   answer from PostgreSQL or RabbitMQ counts as a refusal.
-- A command that fails half-way says what is true now and names one next command. `state/current`, `upgrade`, `drained` and `restoring`
-  hold what it needs for that.
+- A command that fails half-way says what is true now and names one next command. Notes in the private directory hold what it needs for that, see
+  `noted` in `hosted.sh`. `test_hosted_kill.py` kills each command before every change it makes and follows `status` from there.
 - After a rollback the databases keep the migrations of the newer release. Flyway ignores versions above its own, so the older services
   start. On a public host `recovery.py` lists such migrations and accepts them in a backup and a restore. It still refuses a missing, changed,
   failed or older unknown one, and the demo stack accepts none.

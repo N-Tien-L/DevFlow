@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -133,10 +134,19 @@ final class ErasureCalls {
                 } catch (Exception failed) {
                     if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
                     LoggerFactory.getLogger(ErasureCalls.class).warn("Erasure of a {} failed: {}", subject.get().path(),
-                            failed.getClass().getSimpleName());
+                            reason(failed));
                     ScopedReads.writeProblem(exchange, 503, "Service Unavailable");
                 }
             }
         });
+    }
+
+    /** The kind of a failure and the SQLState below it. Never the message: that of PostgreSQL quotes values. */
+    static String reason(Throwable failure) {
+        String kind = failure.getClass().getSimpleName();
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql) return kind + " (SQLState " + sql.getSQLState() + ")";
+        }
+        return kind;
     }
 }

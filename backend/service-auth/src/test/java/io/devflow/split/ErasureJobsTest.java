@@ -149,6 +149,21 @@ class ErasureJobsTest {
         assertThat(count("workspace_erasure_receipts")).isEqualTo(1);
     }
 
+    @Test
+    void aFailureOfItsOwnDatabaseIsLoggedWithTheSqlStateOnly(CapturedOutput output) throws Exception {
+        var missing = new DriverManagerDataSource(POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(),
+                "/no_such_database"), POSTGRES.getUsername(), POSTGRES.getPassword());
+        var broken = new ErasureJobs(missing, (participant, kind, id, timeout) -> Answer.ERASED, clock, DELAY, meters);
+        try (broken) {
+            broken.start();
+            for (int i = 0; i < 100 && !output.getOut().contains("Erasure jobs for ai are unavailable"); i++) {
+                Thread.sleep(100);
+            }
+        }
+        assertThat(output).contains("Erasure jobs for ai are unavailable: PSQLException (SQLState 3D000)")
+                .doesNotContain("no_such_database");
+    }
+
     /** Auth dies before the call leaves it, or after the service has already erased everything. */
     @ParameterizedTest
     @CsvSource({"board,1,true", "board,1,false", "board,2,true", "board,2,false", "gitci,1,false", "gitci,2,true",

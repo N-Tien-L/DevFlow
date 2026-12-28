@@ -668,8 +668,8 @@ Auth coordinates. A committed deletion is final; there is no cancel.
   open jobs and the age of the oldest, and log a warning with the participant, never the
   workspace name.
 
-Deploy the participants first, then Auth, then the gateway. To roll back, close the route and keep
-Auth and the participants until no job is open.
+Deploy the participants first, then Auth, then the gateway. To roll back, stop the gateway, because no
+switch closes only this route, and keep Auth and the participants until no job is open.
 
 #### W6.6 Account deletion
 

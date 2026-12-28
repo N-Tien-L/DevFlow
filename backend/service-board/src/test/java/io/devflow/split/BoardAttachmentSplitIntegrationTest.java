@@ -58,7 +58,7 @@ import org.testcontainers.images.builder.ImageFromDockerfile;
 
 /**
  * Task attachments and their two jobs in the split Board (W2B.4), against the MinIO image of the split stack.
- * Ports the monolith's H2 and MinIO attachment tests. Task deletion stays closed in the split until W6.
+ * Ports the monolith's H2 and MinIO attachment tests.
  */
 class BoardAttachmentSplitIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();

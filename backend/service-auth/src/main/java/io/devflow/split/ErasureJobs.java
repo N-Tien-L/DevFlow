@@ -125,7 +125,7 @@ final class ErasureJobs implements DeferredErasure, AutoCloseable {
                     measured = System.nanoTime();
                 }
             } catch (SQLException | RuntimeException failure) {
-                log.warn("Erasure jobs for {} are unavailable: {}", participant, failure.getClass().getSimpleName());
+                log.warn("Erasure jobs for {} are unavailable: {}", participant, ErasureCalls.reason(failure));
             }
             try {
                 if (!busy) Thread.sleep(IDLE_MILLIS);
