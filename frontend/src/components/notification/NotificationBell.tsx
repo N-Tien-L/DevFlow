@@ -57,7 +57,7 @@ export function NotificationBell() {
             ? t('notification.bellUnread', { count: unreadCount })
             : t('notification.title')
         }
-        className="relative grid size-10 place-items-center rounded-lg text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+        className="df-icon-button relative"
       >
         <svg
           className="size-5"
@@ -76,7 +76,7 @@ export function NotificationBell() {
 
         {unreadCount > 0 && (
           <span
-            className="tabular-nums absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs ring-2 ring-white"
+            className="tabular-nums absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs ring-2 ring-[var(--df-surface)]"
             aria-hidden="true"
           >
             {badgeText}

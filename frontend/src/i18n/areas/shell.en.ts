@@ -2,6 +2,13 @@ import type { shellVi } from './shell.vi';
 
 export const shellEn: Record<keyof typeof shellVi, string> = {
   'shell.mobileNav': 'Mobile navigation',
+  'shell.groupWork': 'Work',
+  'shell.groupWorkspace': 'Workspace',
+  'shell.webhooks': 'Webhooks',
+  'shell.breadcrumb': 'Breadcrumb',
+  'shell.skipToContent': 'Skip to main content',
+  'shell.switchWorkspace': 'Switch workspace',
+  'shell.currentWorkspace': '(current)',
   'search.tooFastSeconds': 'You are searching too fast. Try again in {count} seconds.',
   'search.tooFast': 'You are searching too fast. Try again in a few seconds.',
   'search.signedOut': 'Your session has ended. Sign in again.',

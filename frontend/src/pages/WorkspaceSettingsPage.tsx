@@ -207,7 +207,7 @@ export default function WorkspaceSettingsPage() {
     // Shell links live outside the form, including the portalled mobile drawer.
     const guardShell = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.df-navigation a, .df-utilities a') : null;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.df-navigation a, .df-utilities a, .df-utilities [data-leaves-page]') : null;
       if (!link || link.href === window.location.href || link.target === '_blank') return;
       if (!window.confirm(t('workspaceSettings.leavePrompt'))) {
         event.preventDefault();

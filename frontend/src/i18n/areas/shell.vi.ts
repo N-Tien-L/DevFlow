@@ -1,5 +1,12 @@
 export const shellVi = {
   'shell.mobileNav': 'Điều hướng di động',
+  'shell.groupWork': 'Công việc',
+  'shell.groupWorkspace': 'Quản lý workspace',
+  'shell.webhooks': 'Webhook',
+  'shell.breadcrumb': 'Đường dẫn',
+  'shell.skipToContent': 'Đến nội dung chính',
+  'shell.switchWorkspace': 'Chuyển workspace',
+  'shell.currentWorkspace': '(đang mở)',
   'search.tooFastSeconds': 'Bạn tìm kiếm quá nhanh. Thử lại sau {count} giây.',
   'search.tooFast': 'Bạn tìm kiếm quá nhanh. Thử lại sau ít giây.',
   'search.signedOut': 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.',

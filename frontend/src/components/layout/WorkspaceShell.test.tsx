@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { ApiError, type WorkspaceSummary } from '../../types/board';
+import { BoardTopBar } from './BoardTopBar';
 import { WorkspaceShell } from './WorkspaceShell';
 
 const stomp = vi.hoisted(() => ({ active: 0, started: 0 }));
@@ -575,5 +576,77 @@ describe('WorkspaceShell', () => {
     await renderShell('/account');
     expect(req).not.toHaveBeenCalled();
     expect(linkByHref(container as HTMLElement, '/account')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows where the page sits and replaces it with the board pickers while a board is open', async () => {
+    mockAuth(async () => [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
+    await renderShell(`/workspaces/${WS_1}/repositories`, { locale: 'en' });
+    const crumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(Array.from(crumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Workspace', 'Alpha Team', 'Repositories']);
+    expect(crumbs?.querySelector('[aria-current="page"]')?.textContent).toBe('Repositories');
+
+    await act(async () => {
+      root?.render(
+        <I18nProvider initialLocale="en">
+          <MemoryRouter initialEntries={['/boards']}>
+            <WorkspaceShell>
+              <BoardTopBar
+                user={{ id: 'u-1', email: 'user@devflow.test', fullName: 'Dev User', avatarUrl: null }}
+                workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]}
+                workspaceId={WS_1}
+                boards={[]}
+                connectionStatus="connected"
+                syncBlocked={false}
+                onWorkspaceChange={vi.fn()}
+                onBoardChange={vi.fn()}
+                onRetrySync={vi.fn()}
+                onRetryConnection={vi.fn()}
+                onSignOut={vi.fn()}
+              />
+            </WorkspaceShell>
+          </MemoryRouter>
+        </I18nProvider>,
+      );
+    });
+    await flush();
+    expect(container?.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
+    expect(container?.querySelector('.df-crumbs #workspace-picker-desktop')).not.toBeNull();
+    expect(container?.querySelectorAll('.df-utilities button[aria-haspopup="menu"]')).toHaveLength(1);
+    expect(container?.querySelectorAll('[data-testid^="locale-btn"]')).toHaveLength(1);
+  });
+
+  it('moves through the account menu with the arrow keys and signs out', async () => {
+    mockAuth(async () => []);
+    await renderShell('/my-tasks', { locale: 'en' });
+    const signOut = vi.mocked(authModule.useAuth).mock.results[0].value.signOut;
+    const trigger = container?.querySelector<HTMLButtonElement>('.df-actions button[aria-haspopup="menu"]');
+    await act(async () => trigger?.click());
+    const items = Array.from(container?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    expect(document.activeElement).toBe(items[0]);
+    await act(async () => { items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    await act(async () => items[items.length - 1].click());
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(container?.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('switches workspace from the drawer, and Escape closes only the open menu', async () => {
+    mockAuth(async () => [makeWorkspace(WS_1, 'Alpha Team', 'OWNER'), makeWorkspace(WS_2, 'Beta Team', 'MEMBER')]);
+    await renderShell(`/workspaces/${WS_1}/members`);
+    await act(async () => menuTrigger().click());
+    const picker = () => drawerNav().querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    await act(async () => picker()?.click());
+    await act(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(drawerNav().querySelector('[role="menu"]')).toBeNull();
+    expect(drawerDialog().hasAttribute('open')).toBe(true);
+    expect(document.activeElement).toBe(picker());
+
+    await act(async () => picker()?.click());
+    await act(async () => linkByHref(drawerNav().querySelector('[role="menu"]')!, `/boards?workspace=${WS_2}`)?.click());
+    await flush();
+    expect(currentUrl).toBe(`/boards?workspace=${WS_2}`);
+    expect(drawerDialog().hasAttribute('open')).toBe(false);
   });
 });
