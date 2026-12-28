@@ -5,9 +5,19 @@ import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.ServiceOwner;
 import io.devflow.split.route.DefaultRestrictedRoutePolicy;
+import io.devflow.split.route.RequestTimings;
 import io.devflow.split.route.RestrictedRouteEnforcementFilter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
+import io.micrometer.core.instrument.binder.jvm.ClassLoaderMetrics;
+import io.micrometer.core.instrument.binder.jvm.JvmGcMetrics;
+import io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics;
+import io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics;
+import io.micrometer.core.instrument.binder.system.ProcessorMetrics;
+import io.micrometer.core.instrument.binder.system.UptimeMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -24,6 +34,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.actuate.metrics.export.prometheus.PrometheusScrapeEndpoint;
 import org.springframework.boot.actuate.autoconfigure.availability.AvailabilityProbesAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointAutoConfiguration;
@@ -35,6 +46,7 @@ import org.springframework.boot.actuate.autoconfigure.web.servlet.ServletManagem
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.availability.ApplicationAvailabilityAutoConfiguration;
@@ -78,6 +90,11 @@ public class Management {
     }
 
     static void start(String owner, BooleanSupplier ready, Runnable close, Consumer<SingletonBeanRegistry> configure) {
+        application(owner, ready, close, configure).run(arguments(8080, 8081));
+    }
+
+    static SpringApplication application(String owner, BooleanSupplier ready, Runnable close,
+            Consumer<SingletonBeanRegistry> configure) {
         var app = new SpringApplication(Management.class);
         String resolvedOwner = owner == null ? "" : owner.trim();
         app.setDefaultProperties(defaults(resolvedOwner));
@@ -85,11 +102,18 @@ public class Management {
             ctx.getBeanFactory().registerSingleton("ready", ready);
             ctx.getBeanFactory().registerSingleton("onShutdown", close);
             var registry = ctx.getBeanFactory();
-            registry.registerSingleton("splitMeters", new SimpleMeterRegistry());
+            var meters = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+            registry.registerSingleton("splitMeters", meters);
+            var collections = new JvmGcMetrics();
+            registry.registerSingleton("jvmCollections", collections);
+            for (MeterBinder binder : java.util.List.of(collections, new JvmMemoryMetrics(), new JvmThreadMetrics(),
+                    new ClassLoaderMetrics(), new ProcessorMetrics(), new UptimeMetrics())) {
+                binder.bindTo(meters);
+            }
             configure.accept(registry);
             var resources = java.util.List.of("signedWebhook", "gitJobs", "gitRelay", "gitEvents",
                     "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads", "gitCiExcerptReads",
-                    "aiCiEvents", "aiSummaryJobs", "aiSummaryRelay", "realtimeRelay", "splitMeters");
+                    "aiCiEvents", "aiSummaryJobs", "aiSummaryRelay", "realtimeRelay", "jvmCollections", "splitMeters");
             // registerSingleton does not infer destruction callbacks for prebuilt resources.
             ctx.addApplicationListener(event -> {
                 if (event instanceof org.springframework.context.event.ContextClosedEvent closed
@@ -106,12 +130,16 @@ public class Management {
                 }
             });
         });
-        app.run("--server.port=8080", "--management.server.port=8081",
+        return app;
+    }
+
+    static String[] arguments(int port, int managementPort) {
+        return new String[] {"--server.port=" + port, "--management.server.port=" + managementPort,
                 "--server.shutdown=graceful", "--spring.lifecycle.timeout-per-shutdown-phase=15s",
                 "--spring.threads.virtual.enabled=true", "--spring.main.banner-mode=off",
-                "--management.endpoints.web.exposure.include=health,metrics",
+                "--management.endpoints.web.exposure.include=health,metrics,prometheus",
                 "--management.endpoint.health.probes.enabled=true",
-                "--management.endpoint.health.group.readiness.include=readinessState,owner");
+                "--management.endpoint.health.group.readiness.include=readinessState,owner"};
     }
 
     static Map<String, Object> defaults(String owner) {
@@ -137,16 +165,17 @@ public class Management {
             Environment env,
             SplitRuntimeEndpoints endpoints,
             ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime,
-            ObjectProvider<GatewayMcp> mcp) {
+            ObjectProvider<GatewayMcp> mcp,
+            ObjectProvider<MeterRegistry> meters) {
         int managementPort = env.getProperty("management.server.port", Integer.class, 8081);
         String ownerWireName = env.getProperty(OWNER_PROPERTY, "");
         boolean directOwnerCall = ownerWireName != null && !ownerWireName.isBlank();
         ServiceOwner targetOwner = directOwnerCall ? ServiceOwner.fromWireName(ownerWireName) : null;
         var gatewayRealtime = realtime.getIfAvailable();
-        var registration = new FilterRegistrationBean<>(
-                new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort,
-                        endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin,
-                        mcp.getIfAvailable()));
+        var filter = new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort,
+                endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin, mcp.getIfAvailable());
+        meters.ifAvailable(registry -> filter.timedBy(new RequestTimings(registry)));
+        var registration = new FilterRegistrationBean<>(filter);
         registration.setName("restrictedRouteEnforcementFilter");
         registration.addUrlPatterns("/*");
         registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST));
@@ -194,6 +223,13 @@ public class Management {
                 factory.addEngineValves(forwarded);
             }
         };
+    }
+
+    /** Only with the registry that {@link #application} creates. */
+    @Bean
+    @ConditionalOnBean(PrometheusMeterRegistry.class)
+    PrometheusScrapeEndpoint prometheusScrapeEndpoint(PrometheusMeterRegistry meters) {
+        return new PrometheusScrapeEndpoint(meters.getPrometheusRegistry(), new java.util.Properties());
     }
 
     @Bean

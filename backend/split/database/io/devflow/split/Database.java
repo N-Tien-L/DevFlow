@@ -2,10 +2,12 @@ package io.devflow.split;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.callback.BaseCallback;
@@ -74,6 +76,7 @@ final class Database {
         config.setUsername(role);
         config.setPassword(Files.readString(Path.of(setting("DB_PASSWORD_FILE", "/run/secrets/db_password"))).strip());
         config.setMaximumPoolSize(maxPool);
+        config.setPoolName(owner);
         config.setMinimumIdle(1);
         config.setConnectionTimeout(4000);
         var data = new HikariDataSource(config);
@@ -89,14 +92,22 @@ final class Database {
             flyway.validate();
             if (flyway.info().current() == null) throw new IllegalStateException("Missing owned history");
             org.slf4j.LoggerFactory.getLogger(Database.class).info("Runtime pool limit {}", data.getMaximumPoolSize());
-            Management.start(owner, () -> ready(data, owner, role), data::close,
-                    beans -> configure.accept(data, beans));
+            Management.start(owner, () -> ready(data, owner, role), data::close, runtime(data, configure));
         } catch (RuntimeException failure) {
             data.close();
             throw failure;
         } finally {
             if (migrate) data.close();
         }
+    }
+
+    /** What a running service adds to the shared wiring for its pool. */
+    static Consumer<SingletonBeanRegistry> runtime(HikariDataSource data,
+            BiConsumer<DataSource, SingletonBeanRegistry> configure) {
+        return beans -> {
+            data.setMetricsTrackerFactory(new MicrometerMetricsTrackerFactory(Management.meters(beans)));
+            configure.accept(data, beans);
+        };
     }
 
     private static String setting(String name, String fallback) {

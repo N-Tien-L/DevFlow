@@ -75,6 +75,7 @@ configure(deployables) {
         "implementation"(platform("org.springframework.boot:spring-boot-dependencies:3.4.5"))
         "implementation"("org.springframework.boot:spring-boot-starter-web")
         "implementation"("org.springframework.boot:spring-boot-starter-actuator")
+        "implementation"("io.micrometer:micrometer-registry-prometheus")
         "testImplementation"("org.springframework.boot:spring-boot-starter-test")
         if (project.name != "gateway") {
             val owner = project.name.removePrefix("service-")
@@ -87,6 +88,18 @@ configure(deployables) {
             "implementation"("com.rabbitmq:amqp-client")
             "runtimeOnly"("org.postgresql:postgresql")
         }
+    }
+    // The same metrics tests run on the classpath of every deployable.
+    extensions.configure<SourceSetContainer> {
+        named("test") {
+            java.srcDir(rootProject.file("split/metrics-test"))
+            if (project.name != "gateway") {
+                java.srcDir(rootProject.file("split/metrics-test-database"))
+            }
+        }
+    }
+    tasks.withType<Test> {
+        systemProperty("devflow.test.owner", project.name.removePrefix("service-").replace("gateway", ""))
     }
     tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
         archiveFileName.set("boot.jar")
