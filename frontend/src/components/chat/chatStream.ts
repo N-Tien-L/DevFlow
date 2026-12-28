@@ -9,6 +9,8 @@ export interface PendingStream {
   buffered: Map<number, string>;
   /** Chunk count announced by END, once it arrived (END may overtake the last chunks). */
   endSeq: number | null;
+  /** END said that no AI provider was used. */
+  offline: boolean;
 }
 
 export type StreamUpdate =
@@ -21,7 +23,7 @@ export type StreamUpdate =
 const FRAME_TYPES: ReadonlySet<string> = new Set<ChatFrameType>(['CHUNK', 'TASK_PROPOSAL', 'END', 'ERROR']);
 
 export function createPendingStream(conversationId: string, messageId: string, question: string): PendingStream {
-  return { conversationId, messageId, question, nextSeq: 0, buffered: new Map(), endSeq: null };
+  return { conversationId, messageId, question, nextSeq: 0, buffered: new Map(), endSeq: null, offline: false };
 }
 
 /** Parses a `/user/queue/chat` frame body; anything malformed yields null. */
@@ -101,6 +103,7 @@ export function applyFrame(stream: PendingStream | null, frame: ChatFrame): Stre
     case 'END':
       if (frame.seq < 0) return { kind: 'cancelled' };
       stream.endSeq = frame.seq;
+      stream.offline = frame.metadata?.offline === true;
       return stream.nextSeq >= frame.seq ? { kind: 'text', text: '', done: true } : { kind: 'ignore' };
     case 'ERROR':
       return { kind: 'error', code: frame.metadata?.code, message: frame.content };
