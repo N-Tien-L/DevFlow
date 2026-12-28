@@ -1,8 +1,9 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from backend_shards import app_plan, module_reports, read_results, verify_app
+from backend_shards import SERVICE_SHARDS, app_plan, module_reports, read_results, verify_app
 
 
 class BackendShardTests(unittest.TestCase):
@@ -88,3 +89,23 @@ class BackendShardTests(unittest.TestCase):
         (tests / "FutureTest.java").touch()
         with self.assertRaisesRegex(ValueError, "No test reports"):
             list(module_reports(self.root))
+
+    def test_every_project_belongs_to_one_shard(self):
+        for name in ("common", "service-new", "service-auth", "service-board", "app"):
+            path = self.root / name / "build/test-results/test/TEST-SomeTest.xml"
+            path.parent.mkdir(parents=True)
+            path.write_text('<testsuite tests="1" skipped="0" failures="0" errors="0">'
+                            '<testcase classname="SomeTest" name="test"/></testsuite>', encoding="utf-8")
+        self.assertEqual([name for name, _ in module_reports(self.root)], ["common", "service-new"])
+        self.assertEqual([name for name, _ in module_reports(self.root, "services-a")], ["service-auth", "service-board"])
+        with self.assertRaisesRegex(ValueError, "No test reports"):
+            list(module_reports(self.root, "services-b"))
+
+    def test_gradle_and_the_workflows_use_the_same_shards(self):
+        repo = Path(__file__).resolve().parents[2]
+        gradle = (repo / "backend/build.gradle.kts").read_text(encoding="utf-8")
+        declared = {shard: set(re.findall(r'"([\w-]+)"', names))
+                    for shard, names in re.findall(r'"(services-\w)" to setOf\((.*?)\)', gradle)}
+        self.assertEqual(declared, SERVICE_SHARDS)
+        for shard in SERVICE_SHARDS:
+            self.assertIn(f"shard: {shard}\n", (repo / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
