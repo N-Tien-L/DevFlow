@@ -1,3 +1,4 @@
+import { isFeatureAvailable } from '../config/features';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { ApiError, type ColumnStatusCategory } from '../types/board';
 
@@ -186,7 +187,9 @@ export function boardCrudErrorMessage(
       case 'BOARD_BUSY':
         return 'Board đang được cập nhật bởi thao tác khác. Vui lòng thử lại sau giây lát.';
       case 'COLUMN_NOT_EMPTY':
-        return 'Cột vẫn còn công việc nên chưa thể xóa hoặc đổi nhóm trạng thái. Hãy chuyển hoặc xóa công việc trước.';
+        return isFeatureAvailable('taskDeletion')
+          ? 'Cột vẫn còn công việc nên chưa thể xóa hoặc đổi nhóm trạng thái. Hãy chuyển hoặc xóa công việc trước.'
+          : 'Cột vẫn còn công việc nên chưa thể đổi nhóm trạng thái. Hãy chuyển công việc sang cột khác trước.';
       case 'COLUMN_LIMIT_REACHED':
         return 'Board đã đạt giới hạn tối đa 100 cột.';
       case 'TASK_LIMIT_REACHED':

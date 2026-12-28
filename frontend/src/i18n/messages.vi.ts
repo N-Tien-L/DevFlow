@@ -397,6 +397,7 @@ export const messagesVi = {
   'repository.rotate': "Xoay secret",
   'workspaceSettings.title': 'Cài đặt workspace',
   'workspaceSettings.description': 'Đổi tên workspace, chọn board mặc định và quản lý vùng nguy hiểm.',
+  'workspaceSettings.descriptionNoDeletion': 'Đổi tên workspace và chọn board mặc định.',
   'workspaceSettings.back': 'Quay lại workspace',
   'workspaceSettings.loading': 'Đang tải cài đặt workspace…',
   'workspaceSettings.forbiddenTitle': 'Không có quyền truy cập',

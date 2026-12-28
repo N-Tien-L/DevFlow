@@ -21,6 +21,7 @@ import {
 } from '../common/Icons';
 import { Avatar, Badge, LoadingSpinner, RoleBadge } from '../common/UiPrimitives';
 import { NotificationBell } from '../notification/NotificationBell';
+import { isFeatureAvailable } from '../../config/features';
 
 interface BoardTopBarProps {
   user: UserSummary | null;
@@ -464,7 +465,7 @@ export function BoardTopBar({
                         <span>Cài đặt workspace</span>
                       </Link>
                     )}
-                    {workspaceId && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
+                    {workspaceId && isFeatureAvailable('auditLog') && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
                       <Link
                         to={`/workspaces/${workspaceId}/audit-logs`}
                         role="menuitem"
