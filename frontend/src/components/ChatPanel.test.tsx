@@ -244,6 +244,19 @@ describe('ChatPanel', () => {
     expect(mocks.request).toHaveBeenCalledWith('/api/v1/columns/col-todo/tasks', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('labels an answer that was made without an AI provider', async () => {
+    await render();
+    await openPanel();
+    const label = 'Trả lời ngoại tuyến, không dùng mô hình AI.';
+    const conversationId = await askSample();
+    // END may overtake the text it closes.
+    await deliver({ conversationId, seq: 1, type: 'END', content: '', metadata: { offline: true } });
+    expect(container.textContent).not.toContain(label);
+    await deliver({ conversationId, seq: 0, type: 'CHUNK', content: 'Còn 3 việc.', metadata: null });
+    expect(container.textContent).toContain('Còn 3 việc.');
+    expect(container.textContent).toContain(label);
+  });
+
   it('finishes the answer when END overtakes the task proposals', async () => {
     await render();
     await openPanel();
@@ -260,6 +273,7 @@ describe('ChatPanel', () => {
     );
 
     expect(container.textContent).toContain('Gợi ý 1 công việc');
+    expect(container.textContent).not.toContain('Trả lời ngoại tuyến');
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
     expect(container.querySelector('button[aria-label="Gửi tin nhắn"]')).not.toBeNull();
   });

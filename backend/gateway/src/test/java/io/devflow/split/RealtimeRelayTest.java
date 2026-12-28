@@ -94,6 +94,42 @@ class RealtimeRelayTest {
         }
     }
 
+    @Test
+    void sendsAStreamFrameOnceAndSaysWhetherTheGatewayTookIt() throws Exception {
+        byte[] key = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
+        var observed = new LinkedBlockingQueue<RealtimeRelayBatch>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
+        server.createContext("/relay", exchange -> {
+            try (exchange) {
+                var batch = verify(exchange, key, "ai");
+                observed.add(batch);
+                exchange.sendResponseHeaders(batch.sequence() == 1 ? 204 : 410, -1);
+            }
+        });
+        server.start();
+        var meters = new SimpleMeterRegistry();
+        UUID stream = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        try (var relay = new RealtimeRelay("ai", uri(server), key, meters);
+                var foreign = new RealtimeRelay("notification", uri(server), key, meters)) {
+            assertThat(relay.send(stream, 1, RealtimeTarget.CHAT, recipient, Map.of("seq", 0))).isTrue();
+            assertThat(relay.send(stream, 2, RealtimeTarget.CHAT, recipient, Map.of("seq", 1))).isFalse();
+            assertThat(observed).hasSize(2).allSatisfy(batch -> {
+                assertThat(batch.producerId()).isEqualTo(stream);
+                assertThat(batch.target()).isEqualTo(RealtimeTarget.chat(recipient));
+            });
+            // Only AI writes to chat, and only to one named user.
+            assertThat(foreign.send(stream, 1, RealtimeTarget.CHAT, recipient, Map.of("seq", 0))).isFalse();
+            assertThat(relay.send(stream, 3, RealtimeTarget.CHAT, null, Map.of("seq", 0))).isFalse();
+            assertThat(relay.send(stream, 3, RealtimeTarget.CHAT, recipient, "x".repeat(70_000))).isFalse();
+            assertThat(observed).hasSize(2);
+            assertThat(meters.get(DROPPED).counter().count()).isEqualTo(4);
+        } finally {
+            server.stop(0);
+            meters.close();
+        }
+    }
+
     /** The recipient was checked when the message was offered, so a late one may be for somebody who has left. */
     @Test
     void neverSendsAPersonalMessageThatWaitedTooLong() throws Exception {
