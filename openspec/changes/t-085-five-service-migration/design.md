@@ -542,15 +542,17 @@ quarantined events; no alert rule fires.
   cleanup transaction, and every writer of a task link skips the IDs it finds there. Two kinds of
   transaction-scoped locks order them (`RemovedTasks`):
   - A fence per workspace. Writers share it, the cleanup holds it alone. Everyone takes it before
-    any card, commit, pull request or link row. One transaction can apply all parked batches of a
-    board, so locks per card in the cleanup would be taken in rounds and could deadlock with a push,
-    which GitHub does not send again. The fence is also a single lock however large the board is.
+    any card, commit, pull request or link row, also for a push that names no card. One transaction
+    can apply all parked batches of a board, so locks per card in the cleanup would be taken in
+    rounds and could deadlock with a push, which GitHub does not send again. The fence is also a
+    single lock however large the board is.
     A completion event in AI takes it alone too, because the parked removal of the same card can
     follow in its transaction.
   - Behind the fence, writers lock their cards in key order. Two repositories that name the same
     cards also share the event sequence row of each card.
-  A webhook waits at most 2 s for the fence. Twenty batches (2,000 cards, each with a commit link)
-  were applied in about 0.2 s, and other workspaces do not wait.
+  A webhook waits at most 2 s for the fence, and other workspaces do not wait. One drain of twenty
+  batches (2,000 cards, each with a commit link) took 0.2 to 0.3 s with 20,000 stored commits, 0.8 s
+  with 200,000 and 3.4 s with a million. In the last case a webhook of that workspace answers 503.
 - **Inbox.** Existing notifications about the card stay, as in the monolith.
 
 Deploy the GitCI and AI consumers first, then Board, then the gateway. Roll back in reverse: close

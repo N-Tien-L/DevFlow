@@ -53,6 +53,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   answer 503, with nothing deleted.
 - At most four pages of the audit log beyond the ninth are read at once in the whole Auth service. Another one can
   answer 503; try again.
+- While GitCI removes the links of a large deleted board, the webhooks of that workspace wait for it, at most 2 s. With
+  about a million stored commits this can take longer. Those webhooks then answer 503; use "Redeliver".
 - A Git event does not move a card into a column that already has 1,000 cards. The monolith tries again for a while; the
   split records `SKIPPED_TARGET_FULL` at once, so the next event of the card is not held up.
 - A GitHub sign-in that takes more than 10 s ends with an error in JSON instead of the sign-in page.
