@@ -33,20 +33,16 @@ scripts/split/demo.sh stop    # keeps all data
 - The certificate is self-signed for `devflow.localhost`. Accept it once in the
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
-  Neither can open connections to the internet. Only `auth` joins the `egress` network, and `gitci` when you turn on
-  the log download below. Only `ai` joins `ai-egress` and only `notification` joins `chat-egress`, which are internal
+  Neither can open connections to the internet. Only `auth` joins the `egress` network, `gitci` when you turn on
+  the log download or the GitHub App below, and `notification` when you turn on real email. Only `ai` joins `ai-egress` and only `notification` joins `chat-egress`, which are internal
   by default. `verify_stack.py --web` refuses anything else, and refuses the base stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
 - Verification and password emails stay in the inbox at `http://127.0.0.1:8026`, in
-  memory only. Everybody who can open that page can use the links in them. For real
-  delivery set `DEVFLOW_MAIL_HOST`, `DEVFLOW_MAIL_PORT` and `DEVFLOW_MAIL_STARTTLS=true`;
-  a server that needs a login also needs a reviewed secret for `MAIL_PASSWORD_FILE`.
-- Alert emails and digests always go to the same inbox, also when Auth uses a real mail
-  server: `notification` joins the `mail` network but not `egress`. See
-  [Chat webhooks](#chat-webhooks) for its other way out. Set
-  `DEVFLOW_ALERT_MAIL_HOST=` (empty) to send none. They then stay queued.
+  memory only. Everybody who can open that page can use the links in them. Alert emails and digests go there too.
+  See [Real email](#real-email) to send them. Without real email, set `DEVFLOW_ALERT_MAIL_HOST=` (empty) to
+  send no alerts. They then stay queued. With real email, alerts go out as well.
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
@@ -62,7 +58,11 @@ scripts/split/demo.sh stop    # keeps all data
   ```
 
   `DEVFLOW_AI_PROVIDER` names the owner of the key: `gemini` (default) or `openai`. An empty
-  file means no provider, and AI says so once in its log. Never put the key in a variable.
+  file means no provider, and AI says so once in its log. The models and the server have the names of
+  `docker-compose.yml`: `GEMINI_MODEL`, `OPENAI_MODEL`, `OPENAI_BASE_URL` (without `/v1`), `AI_CHAT_MODEL`,
+  `AI_QA_MODEL`, `AI_BREAKDOWN_MODEL`, `AI_CI_SUMMARY_MODEL` and `DEVFLOW_AI_{SUGGESTEDFIX,AICHECKLIST,TASKSUMMARY,BOARDDRAFT}_MODEL`.
+  Compose also reads them from `.env` in the repository root, so models that you set there for the monolith apply here too. `verify_stack.py` accepts plain HTTP only for an address
+  in 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16, because the key travels with every request. Never put the key in a variable.
   AI refuses to start with a key while `SPLIT_AI_DETERMINISTIC_FIXTURE=true`; `demo.sh` sets the
   flag only without a key. Failed CI runs that are still waiting are then summarized too.
 - MCP is closed until you say who may use it. Set `MCP_APPROVED_USERS` to user IDs separated by commas, or to `*`
@@ -72,8 +72,9 @@ scripts/split/demo.sh stop    # keeps all data
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
-- The recovery commands below refuse this overlay, because they check the stack
-  without `--web`. They work on the private stack only.
+- The recovery commands below check the stack without `--web` and refuse this overlay in `COMPOSE_FILE`. Leave
+  `COMPOSE_FILE` unset: a backup then covers the five databases and starts the same containers again. After a restore
+  into a new project, `up` with the overlays adds the web UI. Attachments and the inbox are in neither.
 
 ### Actions this stack does not offer
 
@@ -143,7 +144,42 @@ makes every stored address unreadable, and the admins have to enter them again.
 - A message whose outcome is unknown, for example after a crash while posting, is not sent
   again.
 
-Not tried against the real services yet.
+Tried against the real Discord. Slack and Teams have not been tried yet.
+
+## Real email
+
+Off by default. To let Auth and Notification send through an SMTP server that needs a sign-in, for example Brevo:
+
+```sh
+install -m 0444 <file-with-the-smtp-key> ~/.local/state/devflow-demo/secrets/smtp_password
+export DEVFLOW_SMTP=true DEVFLOW_MAIL_HOST=smtp-relay.brevo.com DEVFLOW_MAIL_USERNAME=<login> \
+    DEVFLOW_MAIL_FROM='DevFlow <no-reply@your-domain>'    # keep the variables for the other commands
+scripts/split/demo.sh up
+```
+
+`compose.split.smtp.yml` gives both services the password file and always uses STARTTLS. The port is 587 unless
+`DEVFLOW_MAIL_PORT` says otherwise. Notification joins `egress` for this. Registration then also checks that the domain
+of an address has a mail server; `DEVFLOW_MAIL_DOMAIN_CHECK=false` turns that off on `.localhost` only. The server may
+limit who can sign in by IP address, so allow the address of the host there.
+
+## Pull request details from GitHub
+
+Off by default, and the pull request tab then answers "not configured". It needs a GitHub App with read access to
+*Checks* and *Pull requests*, installed on the repository:
+
+1. Connect the repository in the web app and let GitHub send its ping.
+2. Convert the private key of the App and store it:
+   `openssl pkcs8 -topk8 -nocrypt -in app.pem -out $SPLIT_SECRETS/gitci_github_app_key`.
+3. Write the App ID and two lines per repository to `$SPLIT_SECRETS/gitci_github_app`:
+
+   ```properties
+   devflow.gitci.pull-request-app.app-id=12345
+   devflow.gitci.pull-request-app.bindings[<repository ID in DevFlow>].repository-id=<repository ID at GitHub>
+   devflow.gitci.pull-request-app.bindings[<repository ID in DevFlow>].installation-id=<installation ID>
+   ```
+
+4. Give both files mode 0444 like their neighbours, run `DEVFLOW_GITHUB_APP=true scripts/split/demo.sh up`, and keep the
+   variable for the other commands. GitCI reads them at startup, so a new repository needs a restart.
 
 ## CI logs from GitHub
 
@@ -162,7 +198,7 @@ The token goes to `api.github.com` only. The archive comes from
 `results-receiver.actions.githubusercontent.com`, over HTTPS and without the token. Any
 other host, a private address, an archive over 8 MiB, 200 files or 32 MiB unpacked, and
 one that grows more than 100 times are refused. A download may take 20 seconds.
-Repositories without a line keep the local folder. Not tried against the real GitHub yet.
+Repositories without a line keep the local folder. Tried with a real failed GitHub Actions run.
 
 ## Signed GitCI smoke
 

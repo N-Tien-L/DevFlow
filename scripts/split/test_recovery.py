@@ -219,6 +219,41 @@ class TargetTests(unittest.TestCase):
         recovery.require_no_owner_databases(FakeStack())
 
 
+class BackupTests(unittest.TestCase):
+    def test_the_stopped_containers_start_again_without_compose(self):
+        stack = FakeStack(running=['postgres', 'web', 'gateway', 'auth'])
+        stack.check_mounted_key = stack.settle = lambda *_: None
+        stack.containers = lambda services: [name + '-id' for name in services]
+        stack.start_again = lambda containers: stack.composed.append(('start_again', *sorted(containers)))
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(recovery, 'load_key', return_value=b'k'), \
+                mock.patch.object(recovery, 'read_gitci_key', return_value=b'g'), \
+                mock.patch.object(recovery, '_require_no_sessions', side_effect=recovery.Refused('busy')), \
+                mock.patch('sys.stdout'), self.assertRaisesRegex(recovery.Refused, 'busy'):
+            recovery.backup(stack, Path(temp) / 'set', None)
+        self.assertEqual([args[0] for args in stack.composed], ['stop', 'login', 'login', 'start_again'])
+        self.assertEqual(stack.composed[-1][1:], ('auth-id', 'gateway-id'))
+
+    def test_starting_again_waits_for_health_and_names_what_is_not(self):
+        answers = iter(['/p-auth-1 starting\n/p-gateway-1 healthy\n', '/p-auth-1 healthy\n/p-gateway-1 healthy\n'])
+        with mock.patch.dict(os.environ, COMPOSE_PROJECT_NAME='p', SPLIT_SECRETS='/nowhere'), \
+                mock.patch.object(recovery.subprocess, 'run', return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(recovery.time, 'sleep'), \
+                mock.patch.object(recovery.subprocess, 'check_output', side_effect=lambda *_, **__: next(answers)):
+            recovery.Stack().start_again(['a', 'b'])
+            self.assertEqual(run.call_args.args[0], ['docker', 'start', 'a', 'b'])
+            self.assertTrue(run.call_args.kwargs['start_new_session'])
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(recovery.Refused, 'could not start'):
+                recovery.Stack().start_again(['a'])
+        with mock.patch.dict(os.environ, COMPOSE_PROJECT_NAME='p', SPLIT_SECRETS='/nowhere'), \
+                mock.patch.object(recovery.subprocess, 'run', return_value=mock.Mock(returncode=0)), \
+                mock.patch.object(recovery.time, 'monotonic', side_effect=[0, 161]), \
+                mock.patch.object(recovery.subprocess, 'check_output', return_value='/p-auth-1 unhealthy\n'), \
+                self.assertRaisesRegex(recovery.Refused, 'p-auth-1'):
+            recovery.Stack().start_again(['a'])
+
+
 class ResumeTests(unittest.TestCase):
     """The record is single use and bound to the restored data and the GitCI key."""
 

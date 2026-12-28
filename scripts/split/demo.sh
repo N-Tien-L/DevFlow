@@ -37,6 +37,10 @@ fi
 overlays=(-f compose.split.yml -f compose.split.web.yml)
 # Real CI logs need a token file that you create first. See "CI logs from GitHub" in README.md.
 [[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
+# Reviewers and checks of pull requests need a GitHub App. See "Pull request details from GitHub" in README.md.
+[[ "${DEVFLOW_GITHUB_APP:-false}" != true ]] || overlays+=(-f compose.split.github-app.yml)
+# Sends all email through a real server. See "Real email" in README.md.
+[[ "${DEVFLOW_SMTP:-false}" != true ]] || overlays+=(-f compose.split.smtp.yml)
 # Prometheus and Grafana are optional. recovery.py never needs them, so they stay out of the overlays it receives.
 monitoring=(-f compose.split.metrics.yml)
 metrics=()
@@ -74,6 +78,11 @@ create_credentials() {
     mv "$new" "$SPLIT_SECRETS"
 }
 
+# Docker would answer a missing file with an error that does not say where it comes from.
+need_secret() {
+    [[ -s "$SPLIT_SECRETS/$1" ]] || { echo "$SPLIT_SECRETS/$1 is missing or empty. See scripts/split/README.md" >&2; exit 1; }
+}
+
 up() {
     local module
     for module in gateway service-{auth,board,gitci,ai,notification}; do
@@ -90,6 +99,11 @@ up() {
     if [[ ! -e "$SPLIT_SECRETS/replay_token" ]]; then
         openssl rand -hex 32 > "$SPLIT_SECRETS/replay_token"
         chmod 0444 "$SPLIT_SECRETS/replay_token"
+    fi
+    [[ "${DEVFLOW_SMTP:-false}" != true ]] || need_secret smtp_password
+    if [[ "${DEVFLOW_GITHUB_APP:-false}" == true ]]; then
+        need_secret gitci_github_app
+        need_secret gitci_github_app_key
     fi
     # AI refuses to start with a usable key and the fixture. With a key, CI summaries come from the provider.
     local summaries='labelled test values'
@@ -118,7 +132,11 @@ up() {
     echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
     echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
     echo "Attachments are stored locally; the browser reaches them at http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
-    echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
+    if [[ "${DEVFLOW_SMTP:-false}" == true ]]; then
+        echo "Emails are really sent, through $DEVFLOW_MAIL_HOST"
+    else
+        echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
+    fi
     echo "The bot check uses published test values. CI summaries come from: $summaries."
     if [[ ${#metrics[@]} != 0 ]]; then
         echo "Grafana: http://127.0.0.1:${DEVFLOW_GRAFANA_PORT:-3001} (admin, password in $SPLIT_SECRETS/grafana_admin_password)"

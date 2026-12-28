@@ -104,6 +104,15 @@ class OpenAiProviderIntegrationTest {
     }
 
     @Test
+    void doesNotOfferHttp2OnAPlainConnection() {
+        // Some servers with the OpenAI API lose the body of a request that offers the upgrade and answer 400.
+        gateway.complete(AiFeature.CI_SUMMARY, "Summarize the failure.", PROMPT_CANARY);
+
+        assertThat(PROVIDER.requests()).hasSize(1);
+        assertThat(PROVIDER.upgradeHeader()).isNull();
+    }
+
+    @Test
     void callsOpenAiWithModelFromConfiguration() throws Exception {
         assertThat(chatModel).isInstanceOf(OpenAiChatModel.class);
 

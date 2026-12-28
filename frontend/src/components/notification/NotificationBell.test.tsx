@@ -360,6 +360,19 @@ describe('NotificationBell Component', () => {
     expect(container?.textContent).toContain('Nhắc tên trong T-012');
   });
 
+  it('lists a failed CI run of a task under the CI/PR tab', async () => {
+    useNotificationStore.setState({
+      notifications: [{ ...sampleNotification, type: 'ci.task_failed', title: 'CI pipeline failed' }],
+      hasLoaded: true,
+      unreadCount: 1,
+      isDropdownOpen: true,
+    });
+    await act(async () => { root?.render(<NotificationBell />); });
+
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-ci"]')?.click());
+    expect(container?.textContent).toContain('CI pipeline failed');
+  });
+
   it('deduplicates replayed realtime notifications by eventId without inflating unreadCount (PR-4)', () => {
     const store = useNotificationStore.getState();
     store.addRealtimeNotification({ ...sampleNotification, id: 'notif-a', eventId: 'evt-shared', isRead: false });

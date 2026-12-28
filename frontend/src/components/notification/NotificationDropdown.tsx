@@ -12,7 +12,8 @@ function matchesFilter(notification: NotificationResponse, filter: InboxFilter):
   if (filter === 'unread') return !notification.isRead;
   if (filter === 'mention') return notification.type === 'task.comment_mentioned';
   return (
-    notification.type === 'ci.failure_summarized'
+    notification.type === 'ci.task_failed'
+    || notification.type === 'ci.failure_summarized'
     || notification.type === 'git.pr_opened'
     || notification.type === 'git.pr_merged'
   );

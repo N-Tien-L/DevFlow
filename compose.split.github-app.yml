@@ -1,0 +1,18 @@
+# GitCI reads reviewers and checks of pull requests through a GitHub App. Use it on top of compose.split.yml and
+# compose.split.web.yml. Without this file the pull request tab answers "not configured".
+services:
+  gitci:
+    networks: [apps, data, egress]
+    environment:
+      DEVFLOW_GITCI_PULLREQUESTAPP_ENABLED: "true"
+      DEVFLOW_GITCI_PULLREQUESTAPP_PRIVATEKEYFILE: /run/secrets/gitci_github_app_key
+      # The App ID and one binding per repository. Their keys hold UUIDs, which a variable name cannot.
+      SPRING_CONFIG_IMPORT: file:/run/secrets/gitci_github_app.properties
+    secrets:
+      - {source: gitci_github_app, target: gitci_github_app.properties}
+      - gitci_github_app_key
+
+secrets:
+  # See "Pull request details from GitHub" in scripts/split/README.md.
+  gitci_github_app: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/gitci_github_app"}
+  gitci_github_app_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/gitci_github_app_key"}

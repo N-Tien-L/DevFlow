@@ -131,6 +131,21 @@ describe('useBoardShortcuts and KeyboardShortcutsHelpModal', () => {
     expect(container?.querySelector('[data-testid="keyboard-shortcuts-modal"]')).toBeNull();
   });
 
+  it.each([[true, 1], [false, 0]])('treats a mounted dialog with inert=%s as closed or open', async (inert, calls) => {
+    const onNewTask = vi.fn();
+    await act(async () => {
+      root?.render(<ShortcutsHarness onNewTask={onNewTask} onFocusSearch={vi.fn()} onSwitchView={vi.fn()} />);
+    });
+    const panel = document.createElement('section');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.toggleAttribute('inert', inert);
+    container?.appendChild(panel);
+
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true })); });
+    expect(onNewTask).toHaveBeenCalledTimes(calls);
+  });
+
   it('strictly ignores shortcuts inside input, textarea, select, contenteditable, combobox, modifiers, IME composition, or open modals', async () => {
     const onNewTask = vi.fn();
     const onFocusSearch = vi.fn();
