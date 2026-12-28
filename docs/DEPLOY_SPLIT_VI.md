@@ -148,7 +148,10 @@ cũng chạy được sau `down`.
 ### Khi một lệnh dừng giữa chừng
 
 Mọi lệnh thất bại giữa chừng đều kết thúc bằng một dòng: `STOPPED: <việc gì>. The app is open|closed. Next: <lệnh>` (*open*: ứng dụng đang mở,
-*closed*: đang đóng). Hãy chạy đúng lệnh sau `Next:`. Xem lại dòng này sau đó bằng `scripts/split/hosted.sh status`.
+*closed*: đang đóng). Hãy chạy đúng lệnh sau `Next:`. Sau đó, kể cả khi mất điện hoặc lệnh bị kill,
+`scripts/split/hosted.sh status` cho biết lệnh tiếp theo: hãy chạy lệnh đó, và lặp lại đến khi `status` không còn hiện `Next`. Nếu dòng đó nêu một
+`COMPOSE_PROJECT_NAME` khác, hãy sửa mục này trong `hosted.env` trước. Mỗi lúc chỉ một lệnh được chạy, nên bản sao lưu ban đêm sẽ từ chối chạy khi
+đang nâng cấp, và ngược lại.
 
 - **`rollback` bị từ chối.** Bản mới vẫn được triển khai phía sau ứng dụng đã đóng, dữ liệu chưa bị thay đổi. `up` mở lại bản mới.
   - *does not answer* (không trả lời): xem `docker ps`, rồi chạy lại lệnh.
@@ -172,7 +175,7 @@ Sự kiện bị `board` cách ly thì không gửi lại được. Khi đó ch�
 
 `scripts/split/hosted.sh backup` đóng ứng dụng khoảng một phút, rồi ghi các cơ sở dữ liệu và tệp đính kèm, đã mã hóa, vào *state*`/backups`.
 Trong lúc chạy, lệnh cần dung lượng đĩa trống khoảng gấp ba lần dữ liệu. Nếu thiếu, lệnh từ chối trước khi dừng bất cứ thứ gì. Bản chưa mã hóa
-chỉ nằm trong *state*`/tmp` khi lệnh đang chạy.
+chỉ nằm trong *state*`/tmp` khi lệnh đang chạy. Nếu lệnh bị kill, lần `up`, `backup` hoặc `restore` kế tiếp sẽ xóa chúng.
 
 - [ ] Chạy mỗi đêm, ví dụ bằng cron, và đặt `SPLIT_BACKUP_OFFHOST_HOOK` là đường dẫn đầy đủ của script chép bản sao lưu sang máy khác. Tự xóa
       các bản cũ.
@@ -182,19 +185,22 @@ commit **cũ**.
 
 Để khôi phục:
 
-1. Chỉ khi dùng **máy chủ mới**: làm mục 1 và clone repo, nhưng **không** chạy `init`. Giải nén bản sao *state* bằng
+1. Chỉ khi dùng **máy chủ mới**: làm mục 1 **trừ các bản ghi DNS** và clone repo, nhưng **không** chạy `init`. Giải nén bản sao *state* bằng
    `mkdir -p ~/.local/state/devflow-hosted/backups && tar -C ~/.local/state -xzf devflow-state.tar.gz`, và đặt bản sao lưu vào *state*`/backups/<tên>`.
 2. Chuyển sang đúng commit: `git checkout --detach $(cat ~/.local/state/devflow-hosted/backups/<tên>/commit)`.
 3. Nạp image của commit này bằng `load`, hoặc build lại (mục 4). Trên máy chủ cũ thì image vẫn còn.
-4. Chỉ khi dùng **máy chủ mới**: nếu chứng chỉ đã chép hết hạn, lấy chứng chỉ mới (mục 3). Làm được trước khi DNS trỏ về máy này.
+4. Chỉ khi dùng **máy chủ mới**: làm mục 3 trên máy này, kể cả khi chứng chỉ đã chép còn hạn. Nếu không thì không có gì tự gia hạn nó. Làm được
+   trước khi DNS trỏ về máy này.
 5. Chỉ khi dùng **máy chủ cũ**: `scripts/split/hosted.sh down`. Sau đó đặt `COMPOSE_PROJECT_NAME` khác trong `hosted.env`, ví dụ
    `devflow-hosted-2`. Các volume hỏng được giữ nguyên.
 6. `scripts/split/hosted.sh restore <tên>`.
-7. Đăng nhập và mở một thẻ có tệp. Với máy chủ mới, đến lúc này mới trỏ DNS về nó.
+7. Đăng nhập và mở một thẻ có tệp. Với máy chủ mới, đến lúc này mới tạo hoặc sửa các bản ghi DNS ở mục 1 để trỏ về nó.
 
 Không dịch vụ nào chạy cho đến khi số dòng, tệp và quyền khớp với bản sao lưu. Các sự kiện đang chờ được gửi lại từ cơ sở dữ liệu. Nếu lệnh dừng:
 
-- *is not empty* (không trống): lần thử hỏng đã để lại volume. Đặt `COMPOSE_PROJECT_NAME` tiếp theo chưa dùng và làm lại bước 6. Khi đã khôi phục
+- *is not empty* (không trống): lần thử hỏng đã để lại volume. Đặt `COMPOSE_PROJECT_NAME` theo thông báo và làm lại bước 6. Khi
+  chưa khôi phục xong, `up` sẽ từ chối, vì nếu chạy thì sẽ mở một ứng dụng trống. Nếu muốn thôi khôi phục và dùng lại volume cũ, đặt lại
+  `COMPOSE_PROJECT_NAME` cũ rồi chạy `up`. Khi đã khôi phục
   xong, xóa volume của lần hỏng theo tên: `docker volume ls`, rồi `docker volume rm <tên>`.
 - *cannot be recovered: their source row was deleted*: dịch vụ nhận đã mất các sự kiện này. Chấp nhận điều đó bằng
   `scripts/split/hosted.sh restore --resume --accept-source-loss`.

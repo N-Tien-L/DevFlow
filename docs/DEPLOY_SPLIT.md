@@ -148,7 +148,9 @@ version. It also works after `down`.
 ### If a command stops
 
 Every command that fails half-way ends with one line: `STOPPED: <what>. The app is open|closed. Next: <command>`. Run that command.
-`scripts/split/hosted.sh status` shows the same later.
+`scripts/split/hosted.sh status` shows the next command later, also after a power cut or a killed command: run it, and repeat until
+`status` shows no `Next` any more. A command that names another `COMPOSE_PROJECT_NAME` wants that line in `hosted.env` changed first. One
+command runs at a time, so a nightly backup refuses to start during an upgrade, and the other way round.
 
 - **`rollback` was refused.** The new version is still deployed behind the closed app, and no data was changed. `up` opens it again.
   - *does not answer*: look at `docker ps`, then repeat the command.
@@ -172,7 +174,7 @@ An event quarantined by `board` cannot be sent again. Then only the restore is l
 
 `scripts/split/hosted.sh backup` closes the app for about a minute and writes the databases and the files, encrypted, to *state*`/backups`.
 Meanwhile it needs free disk space of about three times the data, and refuses before it stops anything when that is missing. The plain
-copies are in *state*`/tmp` only while it runs.
+copies are in *state*`/tmp` only while it runs. If it is killed, the next `up`, `backup` or `restore` removes them.
 
 - [ ] Run it every night, for example with cron, and set `SPLIT_BACKUP_OFFHOST_HOOK` to the full path of a script that copies the set to
       another machine. Delete old sets yourself.
@@ -182,19 +184,22 @@ belongs to the **old** commit.
 
 To restore:
 
-1. **On a new server** only: do section 1 and clone the repository, but do **not** run `init`. Unpack your copy of *state* with
+1. **On a new server** only: do section 1 **without the DNS records** and clone the repository, but do **not** run `init`. Unpack your copy of *state* with
    `mkdir -p ~/.local/state/devflow-hosted/backups && tar -C ~/.local/state -xzf devflow-state.tar.gz`, and put the set at *state*`/backups/<name>`.
 2. Check the commit out: `git checkout --detach $(cat ~/.local/state/devflow-hosted/backups/<name>/commit)`.
 3. Load the images of this commit, or build them (section 4). On the old server they are still there.
-4. **On a new server** only: if the copied certificate has ended, get a new one (section 3). This works before DNS points here.
+4. **On a new server** only: do section 3 here, also when the copied certificate is still good. Otherwise nobody renews it. This works
+   before the DNS records point here.
 5. **On the old server** only: `scripts/split/hosted.sh down`. Then set another `COMPOSE_PROJECT_NAME` in `hosted.env`, for example
    `devflow-hosted-2`. The damaged volumes stay as they are.
 6. `scripts/split/hosted.sh restore <name>`.
-7. Sign in and look at a card with a file. For a new server, point the DNS records to it only now.
+7. Sign in and look at a card with a file. For a new server, point the DNS records of section 1 to it only now.
 
 It starts nothing until rows, files and privileges match the set. Queued events are sent again from the databases. If it stops:
 
-- *is not empty*: a failed attempt left volumes. Set the next free `COMPOSE_PROJECT_NAME` and repeat step 6. When a restore has
+- *is not empty*: a failed attempt left volumes. Set the `COMPOSE_PROJECT_NAME` that the message names and repeat step 6. Until a
+  restore is complete, `up` refuses, because it would open an empty app. To give up and use the old volumes again, set the old
+  `COMPOSE_PROJECT_NAME` and run `up`. When a restore has
   worked, remove the volumes of a failed attempt by name: `docker volume ls`, then `docker volume rm <name>`.
 - *cannot be recovered: their source row was deleted*: these events are lost for the receiving service. Accept that with
   `scripts/split/hosted.sh restore --resume --accept-source-loss`.
