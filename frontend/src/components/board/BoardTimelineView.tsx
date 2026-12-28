@@ -5,7 +5,8 @@ import { getBoardSchedule, patchTaskSchedule } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { activeFilterCount, addLocalDays, startOfLocalDay, type BoardFilterState } from '../../board/boardFilters';
-import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
+import { boardCrudErrorMessage, resolveTaskAssigneeIds, validateScheduleRange } from '../../board/boardValidation';
+import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import {
   diffCalendarDays,
   formatIsoDate,
@@ -41,7 +42,7 @@ import {
   RefreshIcon,
   XIcon,
 } from '../common/Icons';
-import { Avatar, EmptyStatePanel, LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
+import { EmptyStatePanel, LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 
 export interface BoardTimelineViewProps {
   boardId: string;
@@ -790,7 +791,7 @@ export function BoardTimelineView({
                 const continuesLeft = rawStartOffset < 0;
                 const continuesRight = rawEndOffset >= totalDays;
                 const overdue = isScheduleTaskOverdue(task, now);
-                const member = task.assigneeId ? membersById.get(task.assigneeId) : undefined;
+                const assigneeIds = resolveTaskAssigneeIds(task);
                 const blockerKeys = task.blockedByTaskIds
                   .map((id) => tasksById.get(id)?.taskKey)
                   .filter((key): key is string => Boolean(key));
@@ -841,14 +842,12 @@ export function BoardTimelineView({
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
-                        {member && (
-                          <Avatar
-                            seed={member.userId}
-                            name={member.fullName}
-                            avatarUrl={member.avatarUrl}
-                            size="xs"
-                          />
-                        )}
+                        <AssigneeAvatarStack
+                          assigneeIds={assigneeIds}
+                          membersById={membersById}
+                          compact
+                          hideEmpty
+                        />
                         {canEdit && !boardArchived && (
                           <button
                             type="button"

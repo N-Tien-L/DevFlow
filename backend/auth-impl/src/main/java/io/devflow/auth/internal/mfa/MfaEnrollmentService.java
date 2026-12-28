@@ -48,8 +48,8 @@ public class MfaEnrollmentService {
 
     private final BrowserSessionService sessions;
     private final RefreshTokenRepository refreshTokens;
-    private final SessionRevocationService revocations;
-    private final StompSessionCloser sockets;
+    private final ObjectProvider<SessionRevocationService> revocations;
+    private final ObjectProvider<StompSessionCloser> sockets;
     private final PasswordEncoder passwords;
     private final UserRepository users;
     private final TransactionOperations transactions;
@@ -65,7 +65,7 @@ public class MfaEnrollmentService {
     private final Clock clock;
 
     MfaEnrollmentService(BrowserSessionService sessions, RefreshTokenRepository refreshTokens,
-                         SessionRevocationService revocations, StompSessionCloser sockets, PasswordEncoder passwords,
+                         ObjectProvider<SessionRevocationService> revocations, ObjectProvider<StompSessionCloser> sockets, PasswordEncoder passwords,
                          UserRepository users, TransactionOperations transactions,
                          OAuthFlowService oauthFlows, OAuthGrantService oauthGrants, UserIdentityRepository identities,
                          MfaFactors factors, MfaRecoveryCodes recoveryCodes, MfaSeedProtection seeds, MfaEntropy entropy,
@@ -195,8 +195,8 @@ public class MfaEnrollmentService {
         owner.revokeSessions();
         refreshTokens.revokeAllForUser(ownerId, now);
         auditAfterCommit("activated", ownerId);
-        afterCommit("activation_cache_eviction", () -> revocations.evict(ownerId));
-        afterCommit("activation_socket_cleanup", () -> sockets.closeSessions(ownerId, "MFA activation"));
+        afterCommit("activation_cache_eviction", () -> revocations.ifAvailable(cache -> cache.evict(ownerId)));
+        afterCommit("activation_socket_cleanup", () -> sockets.ifAvailable(closer -> closer.closeSessions(ownerId, "MFA activation")));
         return result;
     }
 

@@ -35,7 +35,7 @@ import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.JwtProperties;
-import io.devflow.auth.internal.security.JwtTokenProvider;
+import io.devflow.auth.internal.security.SessionTokenCodec;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.AuthMetrics;
@@ -87,7 +87,7 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtTokenProvider jwtTokenProvider;
+    private final SessionTokenCodec sessionTokens;
     private final JwtProperties jwtProperties;
     private final AuthMetrics metrics;
     private final UserIdentityRepository identityRepository;
@@ -110,7 +110,7 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
             WorkspaceRepository workspaceRepository,
             WorkspaceMemberRepository workspaceMemberRepository,
             PasswordEncoder passwordEncoder,
-            JwtTokenProvider jwtTokenProvider,
+            SessionTokenCodec sessionTokens,
             JwtProperties jwtProperties,
             AuthMetrics metrics,
             UserIdentityRepository identityRepository,
@@ -126,7 +126,7 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtTokenProvider = jwtTokenProvider;
+        this.sessionTokens = sessionTokens;
         this.jwtProperties = jwtProperties;
         this.metrics = metrics;
         this.identityRepository = identityRepository;
@@ -262,7 +262,7 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AuthResponse refreshToken(RefreshTokenRequest request) {
-        var claims = jwtTokenProvider.parseRefresh(request.refreshToken());
+        var claims = sessionTokens.parseRefresh(request.refreshToken());
         if (claims == null) {
             metrics.refresh("rejected");
             throw new InvalidTokenException(INVALID_REFRESH_DETAIL);
@@ -484,8 +484,8 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
         Instant createdAt = now.isBefore(startedAt) ? startedAt : now;
         refreshTokenRepository.save(new RefreshTokenEntity(jti, familyId, ownerRef, refreshExpiresAt, createdAt,
                 tokenVersion, startedAt, deviceLabel));
-        String accessToken = jwtTokenProvider.generateAccessToken(userId, email, tokenVersion, familyId);
-        String refreshToken = jwtTokenProvider.generateRefreshToken(userId, email, tokenVersion, jti, now, refreshExpiresAt);
+        String accessToken = sessionTokens.generateAccessToken(userId, email, tokenVersion, familyId);
+        String refreshToken = sessionTokens.generateRefreshToken(userId, email, tokenVersion, jti, now, refreshExpiresAt);
         long expiresIn = jwtProperties.getAccessTokenExpirationMs() / 1000;
         return AuthResponse.of(accessToken, refreshToken, expiresIn, toUserSummary(user));
     }
@@ -494,11 +494,13 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
         return new UserSummary(user.getId(), user.getEmail(), user.getFullName(), user.getAvatarUrl());
     }
 
+    // Without this the class-level read-only transaction makes the row lock fail on PostgreSQL.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void logout(LogoutRequest request) {
         if (request == null || !StringUtils.hasText(request.refreshToken())) {
             return;
         }
-        var claims = jwtTokenProvider.parseRefresh(request.refreshToken());
+        var claims = sessionTokens.parseRefresh(request.refreshToken());
         if (claims == null) {
             return;
         }

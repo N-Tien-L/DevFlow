@@ -48,16 +48,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 /** Task lifecycle and ordering rules; all writes use the Board lock protocol from T-012. */
 @Service
@@ -111,7 +109,7 @@ public class TaskManagementService {
             TaskEventPublisher taskEventPublisher,
             BoardRealtimePublisher realtimePublisher,
             BoardTaskMutationMetrics mutationMetrics,
-            TaskReferenceLifecycle taskReferences,
+            @Nullable TaskReferenceLifecycle taskReferences,
             TaskMoveExecutor moveExecutor,
             TaskLabelReader labelReader,
             TaskAssigneeReader assigneeReader,
@@ -124,12 +122,12 @@ public class TaskManagementService {
             TaskCustomFieldValueRepository customFieldValueRepository,
             TaskWatcherRepository watcherRepository,
             TaskAttachmentReader attachmentReader,
-            AttachmentDeletionWorker attachmentDeletionWorker,
+            @Nullable AttachmentDeletionWorker attachmentDeletionWorker,
             TaskStatusTransitionRepository transitionRepository,
             SprintRepository sprintRepository,
             BoardAutomationExecutionRepository automationExecutionRepository,
             BoardRecurringTaskRunRepository recurringTaskRunRepository,
-            BoardAutomationEngine automationEngine,
+            @Nullable BoardAutomationEngine automationEngine,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -249,10 +247,13 @@ public class TaskManagementService {
         auditService.record(actorId, "CREATE", "TASK", task.getId(), board.getWorkspaceId(), changedFields);
         taskEventPublisher.publishCreated(
                 task.getId(), board.getId(), board.getWorkspaceId(), column.getId(), task.getDescription(), actorId);
+        taskEventPublisher.publishInitialAssignments(task.getId(), board.getId(), board.getWorkspaceId(), assigneeIds, actorId);
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_CREATED,
                 new BoardMutationData(task.getId(), column.getId(), null, null, null, task.getPosition(),
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)), actorId);
-        automationEngine.onTaskCreated(board, task, actorId);
+        if (automationEngine != null) {
+            automationEngine.onTaskCreated(board, task, actorId);
+        }
         return toResponse(task, board, labelReader.labelsForTask(task.getId()), 0,
                 checklistReader.progressForTask(task.getId()), 0, assigneeIds);
     }
@@ -479,18 +480,7 @@ public class TaskManagementService {
                     new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
-            UUID updatedPrimaryAssigneeId = task.getAssigneeId();
-            BoardAutomationEngine.AutomationChainContext automationContext = automationEngine.newChainContext();
-            if (changedFields.contains("priority")) {
-                automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId, automationContext);
-            }
-            if (assigneeSync.changed()
-                    && updatedPrimaryAssigneeId != null
-                    && Objects.equals(task.getAssigneeId(), updatedPrimaryAssigneeId)) {
-                for (UUID addedAssigneeId : assigneeSync.newlyAddedAssigneeIds()) {
-                    automationEngine.onTaskAssigned(board, task, addedAssigneeId, actorId, automationContext);
-                }
-            }
+            runUpdateAutomation(board, task, actorId, changedFields, assigneeSync);
             for (UUID addedAssigneeId : assigneeSync.newlyAddedAssigneeIds()) {
                 taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(), addedAssigneeId, actorId);
             }
@@ -506,6 +496,23 @@ public class TaskManagementService {
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
                 attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
+    }
+
+    private void runUpdateAutomation(BoardEntity board, TaskEntity task, UUID actorId, List<String> changedFields,
+            TaskAssigneeReader.SyncResult assigneeSync) {
+        if (automationEngine == null) return;
+        UUID updatedPrimaryAssigneeId = task.getAssigneeId();
+        BoardAutomationEngine.AutomationChainContext automationContext = automationEngine.newChainContext();
+        if (changedFields.contains("priority")) {
+            automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId, automationContext);
+        }
+        if (assigneeSync.changed()
+                && updatedPrimaryAssigneeId != null
+                && Objects.equals(task.getAssigneeId(), updatedPrimaryAssigneeId)) {
+            for (UUID addedAssigneeId : assigneeSync.newlyAddedAssigneeIds()) {
+                automationEngine.onTaskAssigned(board, task, addedAssigneeId, actorId, automationContext);
+            }
+        }
     }
 
     @Transactional(timeout = 6)
@@ -628,6 +635,7 @@ public class TaskManagementService {
 
     @Transactional
     public void deleteTask(UUID taskId) {
+        if (attachmentDeletionWorker == null || taskReferences == null) throw BoardApiException.notFound();
         UUID actorId = actorProvider.requireUserId();
         UUID boardId = taskRepository.findBoardIdByTaskId(taskId).orElseThrow(BoardApiException::notFound);
         BoardEntity board = lockAccessibleBoard(boardId, actorId);
@@ -739,8 +747,8 @@ public class TaskManagementService {
         if (value == null) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", field + " is required.");
         }
-        String cleaned = Jsoup.clean(value, Safelist.none()).strip();
-        if (!StringUtils.hasText(cleaned)) {
+        String cleaned = PlainText.singleLine(value);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", field + " must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > maxCodePoints) {

@@ -348,17 +348,17 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
 
       {/* Primary copy control (D6): a handoff convenience, never required and never shown without a failed run. */}
       {hasFailedRun && !error && (
-        <div className="space-y-1.5 border-t border-slate-200/80 pt-2.5">
+        <div className="space-y-1.5 border-t border-[var(--df-border)] pt-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void copyMcpCommand()}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-xs font-semibold text-[var(--df-brand)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)]"
             >
               Sao chép lệnh MCP
             </button>
             {mcpCopyState === 'copied' && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700" role="status">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)]" role="status">
                 <CheckCircleIcon className="size-3.5" />
                 Đã sao chép lệnh MCP
               </span>
@@ -393,17 +393,17 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
       )}
 
       {fix && (
-        <div className="space-y-1.5 border-t border-slate-200/80 pt-2.5">
+        <div className="space-y-1.5 border-t border-[var(--df-border)] pt-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => void copyMarkdown()}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-xs font-semibold text-[var(--df-brand)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)]"
             >
               Sao chép gợi ý (Markdown)
             </button>
             {markdownState === 'copied' && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700" role="status">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)]" role="status">
                 <CheckCircleIcon className="size-3.5" />
                 Đã sao chép gợi ý
               </span>

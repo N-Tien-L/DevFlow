@@ -83,6 +83,41 @@ class McpSessionOwnershipFilterTest {
     }
 
     @Test
+    void whereTokensAreKnownTheSessionBelongsToTheOneThatOpenedIt() throws Exception {
+        UUID token = UUID.randomUUID();
+        registry.register(SESSION, alice, token);
+
+        authenticate(caller(alice, token));
+        assertThat(post(SESSION).getHeader("X-Reached-Sdk")).isEqualTo("yes");
+        for (AuthenticatedActor other : List.<AuthenticatedActor>of(caller(alice, UUID.randomUUID()), () -> alice,
+                caller(bob, token))) {
+            authenticate(other);
+            MockHttpServletResponse refused = post(SESSION);
+            assertThat(refused.getStatus()).isEqualTo(404);
+            assertThat(refused.getHeader("X-Reached-Sdk")).isNull();
+        }
+    }
+
+    @Test
+    void anOpenedStreamNamesItsSessionAndItsToken() throws Exception {
+        UUID token = UUID.randomUUID();
+        authenticate(caller(alice, token));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/sse");
+        request.setAsyncSupported(true);
+
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+            req.startAsync();
+            res.getOutputStream().write(("data:/mcp/message?sessionId=" + SESSION + "\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+        });
+
+        assertThat(request.getAttribute(McpSessionOwnershipFilter.SESSION_ID)).isEqualTo(SESSION);
+        assertThat(registry.isBound(SESSION)).isTrue();
+        assertThat(registry.isOwnedBy(SESSION, alice, token)).isTrue();
+        assertThat(registry.isOwnedBy(SESSION, alice, null)).isFalse();
+    }
+
+    @Test
     void percentEncodedPathsCannotSkipTheOwnerCheck() throws Exception {
         registry.register(SESSION, alice);
         authenticate(bob);
@@ -126,8 +161,18 @@ class McpSessionOwnershipFilterTest {
         return response;
     }
 
+    private static McpCaller caller(UUID userId, UUID tokenId) {
+        return new McpCaller() {
+            @Override public UUID userId() { return userId; }
+            @Override public UUID tokenId() { return tokenId; }
+        };
+    }
+
     private static void authenticate(UUID userId) {
-        AuthenticatedActor actor = () -> userId;
+        authenticate(() -> userId);
+    }
+
+    private static void authenticate(AuthenticatedActor actor) {
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of()));
     }

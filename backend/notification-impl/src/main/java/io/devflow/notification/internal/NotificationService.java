@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-public class NotificationService implements NotificationApi {
+public class NotificationService implements NotificationApi, NotificationInbox {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private final NotificationRepository repository;
     private final SimpMessagingTemplate messaging;
@@ -42,6 +42,9 @@ public class NotificationService implements NotificationApi {
                 UUID correlation, Instant occurredAt, String type, String title, String content) {
             this(recipient, event, workspace, task, category, correlation, occurredAt, type, title, content, null);
         }
+    }
+
+    private record Delivered(NotificationResponse notification, UUID board) {
     }
 
     enum DeliveryRoute { CONFIGURED_CHANNELS, LEGACY_INBOX, LINKED_CI_SUMMARY }
@@ -82,7 +85,7 @@ public class NotificationService implements NotificationApi {
 
     /** Commits the receipt and both independent channel decisions before publishing any realtime alert. */
     void deliver(TaskAlert alert, DeliveryRoute route) {
-        NotificationResponse inserted = deliveryTransaction.execute(status -> {
+        var delivered = deliveryTransaction.execute(status -> {
             if (alert.workspace() != null) {
                 writeFence.require(alert.workspace());
             }
@@ -120,12 +123,12 @@ public class NotificationService implements NotificationApi {
             }
             var notification = new NotificationResponse(UUID.randomUUID(), alert.event(), alert.workspace(), alert.type(),
                     plainText(alert.title(), 255), plainText(alert.content(), 4000), alert.task(), false, now, null);
-            return repository.insert(alert.recipient(), notification) ? notification : null;
+            return repository.insert(alert.recipient(), notification) ? new Delivered(notification, board) : null;
         });
-        if (inserted != null) {
-            push(alert.recipient(), inserted);
-            pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(
-                    alert.recipient(), inserted, alert.category(), alert.severity()));
+        if (delivered != null) {
+            push(alert.recipient(), delivered.notification());
+            pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(alert.recipient(), delivered.notification(),
+                    delivered.board(), alert.category(), alert.severity()));
         }
     }
 
@@ -194,12 +197,25 @@ public class NotificationService implements NotificationApi {
         }
     }
 
+    /** Stored as typed: every channel treats it as text (React, push) or escapes it on output (e-mail). */
     private static String plainText(String value, int maxLength) {
-        String cleaned = Objects.requireNonNull(value).replaceAll("<[^>]*>", "").trim();
-        if (cleaned.isBlank() || cleaned.length() > maxLength) {
+        String lineFeeds = Objects.requireNonNull(value).replace("\r\n", "\n").replace('\r', '\n');
+        StringBuilder text = new StringBuilder(lineFeeds.length());
+        lineFeeds.codePoints()
+                .filter(point -> (!Character.isISOControl(point) || point == '\n' || point == '\t')
+                        && Character.getType(point) != Character.FORMAT)
+                .forEach(text::appendCodePoint);
+        String cleaned = text.toString().strip();
+        if (!hasVisibleText(cleaned) || cleaned.length() > maxLength) {
             throw new IllegalArgumentException("Invalid notification text");
         }
         return cleaned;
+    }
+
+    private static boolean hasVisibleText(String text) {
+        return text.codePoints()
+                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
+                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
     }
 
     private void recordMetric(String name, String type) {

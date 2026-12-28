@@ -137,7 +137,7 @@ async function fillRepository(value: string) {
   const input = container.querySelector<HTMLInputElement>('input[placeholder="devflow/app"]');
   if (!input) throw new Error('No repository input');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await act(async () => { input.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();
 }
 
@@ -145,7 +145,7 @@ async function selectBoard() {
   const select = container.querySelector<HTMLSelectElement>('select');
   if (!select) throw new Error('No board select');
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, '22222222-2222-4222-8222-222222222222');
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })); });
   await settle();
 }
 
@@ -245,6 +245,27 @@ describe('RepositoryConnectionsPage', () => {
     expect(container.querySelector<HTMLInputElement>('input[placeholder="devflow/app"]')?.value).toBe('');
   });
 
+  it('removes a displayed one-time secret when a new membership lookup omits the workspace', async () => {
+    stubServer();
+    await mountPage();
+    await fillRepository('devflow/app');
+    await selectBoard();
+    await act(async () => buttonNamed('Kết nối').click());
+    await settle();
+    expect(container.textContent).toContain(OLD_SECRET);
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === '/api/v1/auth/workspaces') return json(200, [OTHER_WORKSPACE]);
+      throw new Error('No further privileged calls expected');
+    });
+    await act(async () => {
+      window.history.pushState(null, '', window.location.pathname + '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+    expect(container.textContent).not.toContain(OLD_SECRET);
+    expect(container.querySelector('main a[href="/workspaces"]')).not.toBeNull();
+  });
+
   it('blocks members from registering or rotating secrets', async () => {
     stubServer({ role: 'MEMBER', connections: [{ ...BASE_CONNECTION, managedSecret: false, status: 'VERIFIED_LEGACY' }] });
     await mountPage();
@@ -288,5 +309,137 @@ describe('RepositoryConnectionsPage', () => {
 
     expect(container.textContent).toContain('This GitHub repository is already connected.');
     expect(container.textContent).not.toContain(OLD_SECRET);
+  });
+
+  it('guards against duplicate register and rotate submissions while a request is pending', async () => {
+    let resolveCreate: ((value: Response) => void) | null = null;
+    let resolveRotate: ((value: Response) => void) | null = null;
+    let createCalls = 0;
+    let rotateCalls = 0;
+    fetchMock = vi.fn(async (input, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const url = String(input);
+      if (url === '/api/v1/auth/me') return json(200, USER);
+      if (url === '/api/v1/auth/workspaces') return json(200, [WORKSPACE, OTHER_WORKSPACE]);
+      if (url === '/api/v1/workspaces/11111111-1111-4111-8111-111111111111/boards?page=0&size=100&includeArchived=true') {
+        return json(200, { items: [BOARD], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+      }
+      if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories' && method === 'GET') {
+        return json(200, { repositories: [{ ...BASE_CONNECTION, status: 'VERIFIED', verified: true }] });
+      }
+      if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories' && method === 'POST') {
+        createCalls += 1;
+        return new Promise<Response>((resolve) => { resolveCreate = resolve; });
+      }
+      if (url.endsWith('/rotate-secret') && method === 'POST') {
+        rotateCalls += 1;
+        return new Promise<Response>((resolve) => { resolveRotate = resolve; });
+      }
+      throw new Error(`Unexpected request ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await mountPage();
+
+    await fillRepository('devflow/new-repo');
+    await selectBoard();
+    const form = container.querySelector('form')!;
+    const submitBtn = buttonNamed('Kết nối');
+    await act(async () => {
+      submitBtn.click();
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(createCalls).toBe(1);
+    await act(async () => {
+      resolveCreate?.(json(201, { repository: { ...BASE_CONNECTION, id: '55555555-5555-4555-8555-555555555555', repository: 'devflow/new-repo' }, webhookSecret: OLD_SECRET }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => buttonNamed('Đã lưu, ẩn secret').click());
+
+    const rotateBtn = buttonNamed('Xoay secret');
+    await act(async () => {
+      rotateBtn.click();
+      rotateBtn.click();
+    });
+    expect(rotateCalls).toBe(1);
+    await act(async () => {
+      resolveRotate?.(json(200, {
+        repository: { ...BASE_CONNECTION, status: 'VERIFIED', verified: true },
+        webhookSecret: NEW_SECRET,
+        previousSecretValidUntil: '2026-12-13T00:00:00Z',
+      }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.textContent).toContain(NEW_SECRET);
+  });
+
+  it('aborts and ignores a stale rotation secret after switching workspaces', async () => {
+    let rotateSignal: AbortSignal | null | undefined;
+    let resolveRotate: ((value: Response) => void) | null = null;
+    fetchMock = vi.fn(async (input, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const url = String(input);
+      if (url === '/api/v1/auth/me') return json(200, USER);
+      if (url === '/api/v1/auth/workspaces') return json(200, [WORKSPACE, OTHER_WORKSPACE]);
+      if (url.includes('/11111111-1111-4111-8111-111111111111/boards')) {
+        return json(200, { items: [BOARD], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+      }
+      if (url.includes('/44444444-4444-4444-8444-444444444444/boards')) {
+        return json(200, { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+      }
+      if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories' && method === 'GET') {
+        return json(200, { repositories: [{ ...BASE_CONNECTION, status: 'VERIFIED', verified: true }] });
+      }
+      if (url === '/api/v1/gitci/workspaces/44444444-4444-4444-8444-444444444444/repositories' && method === 'GET') {
+        return json(200, { repositories: [] });
+      }
+      if (url.endsWith('/rotate-secret') && method === 'POST') {
+        rotateSignal = init?.signal;
+        return new Promise<Response>((resolve) => { resolveRotate = resolve; });
+      }
+      throw new Error(`Unexpected request ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await mountPage();
+
+    await act(async () => buttonNamed('Xoay secret').click());
+    expect(rotateSignal?.aborted).toBe(false);
+
+    await act(async () => {
+      window.history.pushState(null, '', '/workspaces/44444444-4444-4444-8444-444444444444/repositories');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+    expect(rotateSignal?.aborted).toBe(true);
+
+    await act(async () => {
+      resolveRotate?.(json(200, {
+        repository: { ...BASE_CONNECTION, status: 'VERIFIED', verified: true },
+        webhookSecret: NEW_SECRET,
+        previousSecretValidUntil: '2026-12-13T00:00:00Z',
+      }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.textContent).toContain('Beta');
+    expect(container.textContent).not.toContain(NEW_SECRET);
+  });
+
+  it.each([[403, "WORKSPACE_ADMIN_REQUIRED"], [404, "WORKSPACE_NOT_FOUND"]] as const)('clears connections and hides management forms when rotate returns %i', async (status, code) => {
+    const detail = 'Workspace OWNER or ADMIN role is required for Git outbox operations.';
+    stubServer({
+      connections: [{ ...BASE_CONNECTION, status: 'VERIFIED', verified: true }],
+      rotateResult: () => json(status, { code, detail }),
+    });
+    await mountPage();
+
+    await fillRepository('devflow/draft');
+    await act(async () => buttonNamed('Xoay secret').click());
+    await settle();
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý kết nối GitHub.');
+    expect(container.textContent).not.toContain(detail);
+    expect(container.textContent).not.toContain('devflow/app');
+    expect(container.querySelector('input[placeholder="devflow/app"]')).toBeNull();
+    expect(() => buttonNamed('Xoay secret')).toThrow();
   });
 });

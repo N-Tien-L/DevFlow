@@ -5,26 +5,23 @@ import io.devflow.auth.api.WorkspaceSettingsResponse;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.exception.InvalidFieldException;
-import io.devflow.auth.internal.exception.WorkspacePermissionDeniedException;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.WorkspaceNameSanitizer;
-import io.devflow.board.api.BoardApi;
-import io.devflow.board.api.BoardSummary;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * Workspace administrative settings (T-064): live OWNER/ADMIN reads and atomic name/default-board updates.
+ * Workspace administrative settings (T-064): atomic name and default-board updates. Board is asked before the write
+ * transaction starts, so a slow or missing Board never holds a row lock.
  */
 @Service
 public class WorkspaceSettingsService {
@@ -34,52 +31,64 @@ public class WorkspaceSettingsService {
 
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository workspaceMemberRepository;
+    private final WorkspaceAccessService workspaceAccess;
     private final WorkspaceLifecycleLock workspaceLifecycleLock;
     private final RateLimiterService rateLimiterService;
-    private final BoardApi boardApi;
+    private final DefaultBoardCheck defaultBoard;
     private final WorkspaceAuditWriter auditWriter;
+    private final TransactionOperations transactions;
 
     public WorkspaceSettingsService(
             WorkspaceRepository workspaceRepository,
             WorkspaceMemberRepository workspaceMemberRepository,
+            WorkspaceAccessService workspaceAccess,
             WorkspaceLifecycleLock workspaceLifecycleLock,
             RateLimiterService rateLimiterService,
-            BoardApi boardApi,
-            WorkspaceAuditWriter auditWriter) {
+            DefaultBoardCheck defaultBoard,
+            WorkspaceAuditWriter auditWriter,
+            TransactionOperations transactions) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
+        this.workspaceAccess = workspaceAccess;
         this.workspaceLifecycleLock = workspaceLifecycleLock;
         this.rateLimiterService = rateLimiterService;
-        this.boardApi = boardApi;
+        this.defaultBoard = defaultBoard;
         this.auditWriter = auditWriter;
+        this.transactions = transactions;
     }
 
-    @Transactional(readOnly = true)
-    public WorkspaceSettingsResponse getSettings(UUID actorId, UUID workspaceId) {
-        rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_SETTINGS_READ, actorId.toString());
-        WorkspaceEntity workspace = workspaceRepository.findById(workspaceId)
-                .orElseThrow(WorkspaceAccessService::denied);
-        UUID ownerId = workspaceRepository.findOwnerIdById(workspaceId)
-                .orElseThrow(WorkspaceAccessService::denied);
-        WorkspaceMemberEntity membership = workspaceMemberRepository
-                .findByWorkspaceIdAndUserId(workspaceId, actorId)
-                .orElseThrow(WorkspaceAccessService::denied);
-        if (!WorkspaceAccessService.isAdminOrOwner(actorId, ownerId, membership)) {
-            throw WorkspaceAccessService.denied();
-        }
-        UUID effective = effectiveDefaultBoardId(workspaceId, workspace.getDefaultBoardId(), null);
-        return new WorkspaceSettingsResponse(
-                workspace.getId(), workspace.getName(), workspace.getSlug(), effective);
-    }
-
-    @Transactional
+    /**
+     * Updates the name, the default board or both.
+     *
+     * @throws DefaultBoardCheck.BoardUnavailableException a default board was sent and Board cannot confirm it;
+     *                                                     nothing is saved
+     */
     public WorkspaceSettingsResponse patchSettings(
             UUID actorId, UUID workspaceId, PatchWorkspaceSettingsRequest request) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_SETTINGS_WRITE, actorId.toString());
         if (!request.hasName() && !request.hasDefaultBoardId()) {
             throw new InvalidFieldException("body", "At least one of name or defaultBoardId is required.");
         }
+        UUID newDefault = request.hasDefaultBoardId() ? request.getDefaultBoardId() : null;
+        if (newDefault != null) {
+            // Someone who may not change this workspace learns nothing about its boards. Checked again under lock.
+            workspaceAccess.requireAdminAccess(actorId, workspaceId);
+            normalizedName(request);
+            if (!defaultBoard.isActiveBoard(workspaceId, newDefault)) {
+                throw new InvalidFieldException("defaultBoardId", INVALID_BOARD);
+            }
+        }
 
+        WorkspaceEntity workspace = transactions.execute(status -> update(actorId, workspaceId, request));
+        UUID effective = newDefault != null
+                ? newDefault
+                : defaultBoard.visibleDefault(workspaceId, workspace.getDefaultBoardId());
+        log.debug("Workspace settings read/updated for workspace {}", workspaceId);
+        return new WorkspaceSettingsResponse(
+                workspace.getId(), workspace.getName(), workspace.getSlug(), effective);
+    }
+
+    private WorkspaceEntity update(UUID actorId, UUID workspaceId, PatchWorkspaceSettingsRequest request) {
         // Lock order: shared lifecycle lock (level 2) -> workspaces row -> workspace_members row (level 3).
         workspaceLifecycleLock.lockShared(workspaceId);
         WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId)
@@ -91,75 +100,34 @@ public class WorkspaceSettingsService {
             throw WorkspaceAccessService.denied();
         }
 
-        String normalizedName = null;
-        boolean nameChanged = false;
-        if (request.hasName()) {
-            normalizedName = WorkspaceNameSanitizer.normalize(request.getName());
-            if (normalizedName == null) {
-                throw new InvalidFieldException("name", "Workspace name must contain 1-100 visible characters.");
-            }
-            nameChanged = !normalizedName.equals(workspace.getName());
-        }
-
-        UUID requestedDefault = workspace.getDefaultBoardId();
-        boolean boardChanged = false;
-        BoardSummary validatedBoard = null;
-        if (request.hasDefaultBoardId()) {
-            UUID candidate = request.getDefaultBoardId();
-            if (candidate == null) {
-                boardChanged = workspace.getDefaultBoardId() != null;
-                requestedDefault = null;
-            } else {
-                validatedBoard = validateBoard(workspaceId, candidate);
-                boardChanged = !candidate.equals(workspace.getDefaultBoardId());
-                requestedDefault = candidate;
-            }
-        }
-
+        String name = normalizedName(request);
+        // In alphabetical order, as the audit row stores them.
         List<String> changedFields = new ArrayList<>();
-        if (nameChanged) {
-            changedFields.add("name");
-        }
-        if (boardChanged) {
+        if (request.hasDefaultBoardId()
+                && !Objects.equals(request.getDefaultBoardId(), workspace.getDefaultBoardId())) {
+            workspace.setDefaultBoardId(request.getDefaultBoardId());
             changedFields.add("defaultBoardId");
         }
+        if (name != null && !name.equals(workspace.getName())) {
+            workspace.setName(name);
+            changedFields.add("name");
+        }
         if (!changedFields.isEmpty()) {
-            if (nameChanged) {
-                workspace.setName(normalizedName);
-            }
-            if (boardChanged) {
-                workspace.setDefaultBoardId(requestedDefault);
-            }
-            Collections.sort(changedFields);
             auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_SETTINGS_UPDATED,
                     "WORKSPACE", workspaceId, actorId, null, changedFields);
         }
-
-        UUID effective = effectiveDefaultBoardId(workspaceId, workspace.getDefaultBoardId(), validatedBoard);
-        log.debug("Workspace settings read/updated for workspace {}", workspaceId);
-        return new WorkspaceSettingsResponse(
-                workspace.getId(), workspace.getName(), workspace.getSlug(), effective);
+        return workspace;
     }
 
-    private BoardSummary validateBoard(UUID workspaceId, UUID candidate) {
-        Optional<BoardSummary> found = boardApi.findBoard(candidate);
-        BoardSummary board = found.orElse(null);
-        if (board == null || !workspaceId.equals(board.workspaceId()) || board.archived()) {
-            throw new InvalidFieldException("defaultBoardId", INVALID_BOARD);
-        }
-        return board;
-    }
-
-    private UUID effectiveDefaultBoardId(UUID workspaceId, UUID storedDefaultBoardId, BoardSummary prevalidated) {
-        if (storedDefaultBoardId == null) {
+    /** The name to save, or {@code null} when the request has none. */
+    private static String normalizedName(PatchWorkspaceSettingsRequest request) {
+        if (!request.hasName()) {
             return null;
         }
-        if (prevalidated != null && storedDefaultBoardId.equals(prevalidated.id())) {
-            return prevalidated.id();
+        String name = WorkspaceNameSanitizer.normalize(request.getName());
+        if (name == null) {
+            throw new InvalidFieldException("name", "Workspace name must contain 1-100 visible characters.");
         }
-        return boardApi.findBoard(storedDefaultBoardId)
-                .filter(board -> workspaceId.equals(board.workspaceId()) && !board.archived())
-                .map(BoardSummary::id)
-                .orElse(null);
+        return name;
     }
 }

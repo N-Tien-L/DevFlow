@@ -36,22 +36,23 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Bounded Butler-lite automation execution engine (T-075).
@@ -85,6 +86,7 @@ public class BoardAutomationEngine {
     private final TaskLabelRepository labelRepository;
     private final TaskLabelMappingRepository labelMappingRepository;
     private final TaskMoveExecutor moveExecutor;
+    private final TaskEventPublisher taskEventPublisher;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
@@ -103,6 +105,7 @@ public class BoardAutomationEngine {
             TaskLabelRepository labelRepository,
             TaskLabelMappingRepository labelMappingRepository,
             TaskMoveExecutor moveExecutor,
+            TaskEventPublisher taskEventPublisher,
             WorkspaceMembershipPermissionService permissionService,
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
@@ -119,6 +122,7 @@ public class BoardAutomationEngine {
         this.labelRepository = labelRepository;
         this.labelMappingRepository = labelMappingRepository;
         this.moveExecutor = moveExecutor;
+        this.taskEventPublisher = taskEventPublisher;
         this.permissionService = permissionService;
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
@@ -151,6 +155,24 @@ public class BoardAutomationEngine {
             UUID actorId) {
         evaluateMoveTriggers(board, task, sourceColumn.getStatusCategory(), destinationColumn, actorId,
                 AutomationChainContext.root());
+    }
+
+    /**
+     * A Git event moved the task by SQL in the current transaction, so anything loaded before is stale.
+     * No user caused the move: each rule acts for the person who wrote it.
+     */
+    public void onTaskMovedByGit(UUID taskId, UUID sourceColumnId, UUID destinationColumnId) {
+        entityManager.flush();
+        entityManager.clear();
+        TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElse(null);
+        ColumnEntity source = columnRepository.findById(sourceColumnId).orElse(null);
+        if (task == null || source == null || !task.getColumn().getId().equals(destinationColumnId)) {
+            return;
+        }
+        onTaskMoved(task.getColumn().getBoard(), task, source, task.getColumn(), null);
+        entityManager.flush();
+        // The next event of this transaction may move the task by SQL again.
+        entityManager.clear();
     }
 
     public void onTaskPriorityChanged(BoardEntity board, TaskEntity task, TaskPriority newPriority, UUID actorId) {
@@ -217,17 +239,7 @@ public class BoardAutomationEngine {
         if (board == null || board.isArchived() || task == null || task.isArchived()) {
             return;
         }
-        // Flush any pending outer changes before querying/running rules so every rule sees consistent
-        // database state and any savepoint rollback leaves the originating user mutation intact.
-        entityManager.flush();
-
-        List<BoardAutomationRuleEntity> rules =
-                ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(
-                        board.getId(), triggerType);
-        if (rules.isEmpty()) {
-            return;
-        }
-        for (BoardAutomationRuleEntity rule : rules) {
+        for (BoardAutomationRuleEntity rule : enabledRules(board.getId(), triggerType)) {
             if (task.isArchived()) {
                 return;
             }
@@ -236,6 +248,9 @@ public class BoardAutomationEngine {
                     newAssigneeId)) {
                 continue;
             }
+            // Flush any pending outer changes before running a rule so it sees consistent database state and
+            // any savepoint rollback leaves the originating user mutation intact.
+            entityManager.flush();
             RuleTaskKey key = new RuleTaskKey(rule.getId(), task.getId());
             if (context.depth() >= maxDepth
                     || context.visited().contains(key)
@@ -247,12 +262,48 @@ public class BoardAutomationEngine {
             }
 
             context.totalExecutions().incrementAndGet();
-            AutomationChainContext nextContext = context.next(key);
+            AutomationChainContext nextContext = context.next(key, actorId == null);
             UUID effectiveActorId = actorId != null
                     ? actorId
                     : (rule.getCreatedBy() != null ? rule.getCreatedBy() : DeletedUser.ID);
             executeRuleAction(board, task, rule, effectiveActorId, context.depth(), nextContext);
         }
+    }
+
+    /**
+     * Users change rules only under the Board lock, which this transaction holds, so one read per trigger serves all its
+     * events: a bulk edit of 50 cards asked 200 times. The cleanup of a deleted account takes no Board lock. A rule that
+     * assigns that account may still be tried here, and its action checks the membership itself.
+     */
+    @SuppressWarnings("unchecked")
+    private List<BoardAutomationRuleEntity> enabledRules(UUID boardId, AutomationTriggerType triggerType) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(boardId, triggerType);
+        }
+        var known = (Map<RuleListKey, List<BoardAutomationRuleEntity>>) TransactionSynchronizationManager.getResource(this);
+        if (known == null) {
+            var created = new HashMap<RuleListKey, List<BoardAutomationRuleEntity>>();
+            TransactionSynchronizationManager.bindResource(this, created);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void suspend() {
+                    TransactionSynchronizationManager.unbindResource(BoardAutomationEngine.this);
+                }
+
+                @Override
+                public void resume() {
+                    TransactionSynchronizationManager.bindResource(BoardAutomationEngine.this, created);
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    TransactionSynchronizationManager.unbindResourceIfPossible(BoardAutomationEngine.this);
+                }
+            });
+            known = created;
+        }
+        return known.computeIfAbsent(new RuleListKey(boardId, triggerType), key ->
+                ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(boardId, triggerType));
     }
 
     private void executeRuleAction(
@@ -509,6 +560,10 @@ public class BoardAutomationEngine {
                         List.of(columnId), List.of("assigneeId"),
                         List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)),
                 actorId);
+        taskEventPublisher.publishAutomatedAssignment(
+                task.getId(), board.getId(), board.getWorkspaceId(), targetAssigneeId,
+                // The author of a rule that a Git event started did nothing now, so they are told as well.
+                nextContext.withoutUser() ? DeletedUser.ID : actorId);
         recordExecution(board.getId(), rule, task.getId(), currentDepth,
                 AutomationExecutionStatus.SUCCEEDED, null, "succeeded");
         evaluate(board, task, AutomationTriggerType.TASK_ASSIGNED, null, null, null, targetAssigneeId, actorId,
@@ -678,7 +733,7 @@ public class BoardAutomationEngine {
             String reason,
             String metricOutcome) {
         Instant executedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        executionRepository.saveAndFlush(new BoardAutomationExecutionEntity(
+        executionRepository.save(new BoardAutomationExecutionEntity(
                 boardId, rule.getId(), taskId, depth, status, safeReason(reason), executedAt));
         metrics.recordAutomationExecutionAfterCommit(
                 rule.getTriggerType().name(), rule.getActionType().name(), metricOutcome);
@@ -736,10 +791,8 @@ public class BoardAutomationEngine {
         if (raw == null) {
             return null;
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        boolean hasVisible = Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
+        String cleaned = PlainText.multiLine(raw);
+        boolean hasVisible = PlainText.hasVisibleText(cleaned);
         if (!hasVisible || cleaned.codePointCount(0, cleaned.length()) > MAX_COMMENT_CODE_POINTS) {
             return null;
         }
@@ -758,19 +811,25 @@ public class BoardAutomationEngine {
         void execute(Connection connection) throws SQLException;
     }
 
+    private record RuleListKey(UUID boardId, AutomationTriggerType triggerType) {
+    }
+
     record RuleTaskKey(UUID ruleId, UUID taskId) {
     }
 
-    record AutomationChainContext(int depth, Set<RuleTaskKey> visited, AtomicInteger totalExecutions) {
+    /** @param withoutUser no user caused the chain, although its changes are attributed to one */
+    record AutomationChainContext(
+            int depth, Set<RuleTaskKey> visited, AtomicInteger totalExecutions, boolean withoutUser) {
 
         static AutomationChainContext root() {
-            return new AutomationChainContext(0, Set.of(), new AtomicInteger(0));
+            return new AutomationChainContext(0, Set.of(), new AtomicInteger(0), false);
         }
 
-        AutomationChainContext next(RuleTaskKey key) {
+        AutomationChainContext next(RuleTaskKey key, boolean startedWithoutUser) {
             Set<RuleTaskKey> updated = new LinkedHashSet<>(visited);
             updated.add(key);
-            return new AutomationChainContext(depth + 1, Collections.unmodifiableSet(updated), totalExecutions);
+            return new AutomationChainContext(depth + 1, Collections.unmodifiableSet(updated), totalExecutions,
+                    withoutUser || startedWithoutUser);
         }
     }
 }

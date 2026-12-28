@@ -44,14 +44,14 @@ public class RiskDataPurgeJob {
     /** Extra age a flag needs beyond the overdue look-back before it is purged. */
     static final Duration FLAG_PURGE_MARGIN = Duration.ofDays(1);
 
-    private final TaskCompletionTracker tracker;
-    private final RiskDataEraser eraser;
+    private final RiskData.Pace tracker;
+    private final RiskData.ExpiredFlags eraser;
     private final AiProperties.Risk properties;
     private final ObjectProvider<MeterRegistry> meterRegistry;
     private final Clock clock;
     private final ThreadPoolExecutor purgeExecutor;
 
-    public RiskDataPurgeJob(TaskCompletionTracker tracker, RiskDataEraser eraser, AiProperties aiProperties,
+    public RiskDataPurgeJob(RiskData.Pace tracker, RiskData.ExpiredFlags eraser, AiProperties aiProperties,
             ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<Clock> clock) {
         this.tracker = tracker;
         this.eraser = eraser;

@@ -59,4 +59,16 @@ describe('formatRelativeTime', () => {
     const tPrevYear = new Date('2025-10-10T10:00:00.000Z').toISOString();
     expect(formatRelativeTime(tPrevYear, base)).toBe('10/10/2025');
   });
+
+  it('formats relative times in English when locale is en', () => {
+    expect(formatRelativeTime(new Date(base.getTime() - 10_000).toISOString(), base, 'en')).toBe('Just now');
+    expect(formatRelativeTime(new Date(base.getTime() - 60_000).toISOString(), base, 'en')).toBe('1 minute ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 5 * 60_000).toISOString(), base, 'en')).toBe('5 minutes ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 3600_000).toISOString(), base, 'en')).toBe('1 hour ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 2 * 3600_000).toISOString(), base, 'en')).toBe('2 hours ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 24 * 3600_000).toISOString(), base, 'en')).toBe('1 day ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 3 * 24 * 3600_000).toISOString(), base, 'en')).toBe('3 days ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 7 * 24 * 3600_000).toISOString(), base, 'en')).toBe('1 week ago');
+    expect(formatRelativeTime(new Date(base.getTime() - 14 * 24 * 3600_000).toISOString(), base, 'en')).toBe('2 weeks ago');
+  });
 });

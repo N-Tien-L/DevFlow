@@ -5,7 +5,7 @@ plugins {
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:3.4.5"))
 
-    // The ONLY project allowed to depend on -impl modules: it wires the modular
+    // The only project assembling all implementations: it wires the modular
     // monolith into one deployable (ARCHITECTURE.md Sections 1 and 7).
     implementation(project(":common"))
     implementation(project(":auth-impl"))
@@ -50,6 +50,12 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 val ciAppShard = providers.gradleProperty("ciAppShard")
 val ciAppPlan = providers.gradleProperty("ciAppPlan")
 
+// Compile the split policy in the comparison harness tests without loading any split deployable.
+tasks.named<JavaCompile>("compileTestJava") {
+    source(rootProject.fileTree("split/contract") { include("io/devflow/split/contract/route/*.java") })
+    source(rootProject.fileTree("split/web") { include("io/devflow/split/route/*.java") })
+}
+
 tasks.named<Test>("test") {
     // :app:test caches up to 32 Spring Boot integration contexts; Gradle's 512m default heap OOMs on CI.
     maxHeapSize = "1536m"
@@ -58,7 +64,7 @@ tasks.named<Test>("test") {
     jvmArgs("-XX:FlightRecorderOptions:stackdepth=256")
 
     ciAppShard.orNull?.let { shard ->
-        val pgShards = listOf("app-pg-a", "app-pg-b")
+        val pgShards = listOf("app-pg-a", "app-pg-b", "app-pg-c")
         require(shard == "app-h2" || shard in pgShards) { "Unknown app CI shard" }
         val planDirectory = file(ciAppPlan.get())
         val selectedParts = if (shard == "app-h2") pgShards else listOf(shard)

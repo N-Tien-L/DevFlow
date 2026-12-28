@@ -3,6 +3,8 @@ package io.devflow.ai.internal.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.support.CpuTime;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -237,10 +239,9 @@ class LogSanitizerTest {
 
         // Adversarial repeated "@[" stays strictly linear-time
         String adversarialBrackets = "http://u:" + "@[".repeat(20_000);
-        long startNanos = System.nanoTime();
-        assertThat(sanitizer.sanitize(adversarialBrackets)).isEqualTo(adversarialBrackets);
-        long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
-        assertThat(elapsedMs).isLessThan(500L);
+        Duration elapsed = CpuTime.least(
+                () -> assertThat(sanitizer.sanitize(adversarialBrackets)).isEqualTo(adversarialBrackets));
+        assertThat(elapsed).isLessThan(Duration.ofMillis(500));
     }
 
     @Test

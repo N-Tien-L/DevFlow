@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import { I18nProvider, useI18n } from '../../i18n/I18nProvider';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseProblemDetail } from '../../api/problemDetail';
@@ -81,6 +82,22 @@ describe('notification settings', () => {
     container.remove();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('keeps unsaved preferences and avoids a reload on locale change', async () => {
+    function Toggle() {
+      const { toggleLocale } = useI18n();
+      return <button onClick={toggleLocale}>EN</button>;
+    }
+    auth.request.mockResolvedValue(preferences);
+    await act(async () => root.render(
+      <I18nProvider initialLocale="vi"><Toggle /><NotificationSettingsSection /></I18nProvider>,
+    ));
+    await changeZone('Asia/Ho_Chi_Minh');
+    await act(async () => button('EN').click());
+    expect(input('Time zone').value).toBe('Asia/Ho_Chi_Minh');
+    expect(auth.request).toHaveBeenCalledTimes(1);
+    localStorage.removeItem('devflow.locale');
   });
 
   it.each([[], { ...preferences, channels: { ASSIGNMENT: channel } }])(
@@ -242,5 +259,65 @@ describe('notification settings', () => {
     expect(input('Múi giờ').value).toBe('Asia/Ho_Chi_Minh');
     expect(select('Nhắc tên email').value).toBe('OFF');
     expect(container.textContent).not.toContain('Chưa có hoạt động nào');
+  });
+
+  it('identifies settings as personal and distinguishes preview from persisted state', async () => {
+    auth.request.mockResolvedValueOnce(preferences);
+    await render();
+
+    expect(container.textContent).toContain('cá nhân');
+    expect(container.textContent).toContain('workspace');
+    expect(container.textContent).toContain('đã lưu');
+  });
+
+  it('displays server-side 400 field errors on zoneId and digestTime while keeping edits', async () => {
+    auth.request.mockResolvedValueOnce(preferences)
+      .mockRejectedValueOnce(new ApiError('Bad request', 400, {
+        status: 400,
+        errors: { zoneId: 'Unsupported zone', digestTime: 'Invalid time' },
+      }));
+    await render();
+
+    await changeZone('Mars/Olympus');
+    // Server validation path uses valid client-side zoneId; send valid client values to exercise 400 mapping.
+    await changeZone('Asia/Tokyo');
+    await act(async () => button('Lưu tùy chọn').click());
+
+    expect(input('Múi giờ').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Giờ gửi hằng ngày').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Múi giờ').value).toBe('Asia/Tokyo');
+    expect(container.textContent).toContain('Chọn múi giờ được DevFlow hỗ trợ.');
+    expect(container.textContent).toContain('Nhập giờ và phút.');
+  });
+
+  it('blocks further saves and asks to reload after an uncertain save failure', async () => {
+    auth.request.mockResolvedValueOnce(preferences)
+      .mockRejectedValueOnce(new ApiError('Timeout', 504, undefined, true));
+    await render();
+
+    await chooseEmail('Nhắc tên email', 'DAILY');
+    await act(async () => button('Lưu tùy chọn').click());
+
+    expect(select('Nhắc tên email').value).toBe('DAILY');
+    expect(button('Lưu tùy chọn').disabled).toBe(true);
+    expect(button('Bỏ thay đổi và tải lại').disabled).toBe(false);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận được thay đổi');
+  });
+
+  it('does not submit duplicate save requests while a save is already pending', async () => {
+    let resolveSave: ((value: typeof preferences) => void) | null = null;
+    auth.request.mockResolvedValueOnce(preferences)
+      .mockReturnValueOnce(new Promise((resolve) => { resolveSave = resolve; }));
+    await render();
+
+    const saveBtn = button('Lưu tùy chọn');
+    const form = container.querySelector('form')!;
+    await act(async () => {
+      saveBtn.click();
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(auth.request).toHaveBeenCalledTimes(2);
+    await act(async () => resolveSave?.({ ...preferences, version: 1 }));
+    expect(container.textContent).toContain('Đã lưu tùy chọn thông báo.');
   });
 });

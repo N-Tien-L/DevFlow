@@ -94,7 +94,7 @@ Generation SHALL be read-only. Nothing SHALL be created until the user submits a
 
 #### Scenario: Save requires an explicit reviewed payload and preserves Board invariants
 - **WHEN** a member submits a reviewed draft payload with `name`, 2–6 columns (`name`, `statusCategory`), and 1–12 tasks (`columnIndex`, `title`, `description`)
-- **THEN** Board checks `BoardRateLimiter` and workspace membership, sanitizes fields, validates column uniqueness and `columnIndex` bounds, and creates the board, ordered columns, ordered tasks, initial `TaskStatusTransitionEntity` records, `backlogRank` values, and Board audit entries atomically in one transaction (`201 Created`).
+- **THEN** Board checks `BoardRateLimiter` and workspace membership, normalizes plain-text fields without altering visible characters, validates column uniqueness and `columnIndex` bounds, and creates the board, ordered columns, ordered tasks, initial `TaskStatusTransitionEntity` records, `backlogRank` values, and Board audit entries atomically in one transaction (`201 Created`).
 
 #### Scenario: A failed save leaves no partial board
 - **WHEN** any validation check or persistence step fails mid-transaction

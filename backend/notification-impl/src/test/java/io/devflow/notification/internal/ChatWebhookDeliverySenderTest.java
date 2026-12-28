@@ -52,7 +52,7 @@ class ChatWebhookDeliverySenderTest {
     void setUp() {
         when(cipher.available()).thenReturn(true);
         when(cipher.decrypt(any(), any(), any())).thenReturn(URL);
-        when(store.destination(DESTINATION)).thenReturn(Optional.of(enabled));
+        when(store.destination(claim)).thenReturn(Optional.of(enabled));
     }
 
     private static ChatWebhookHttpClient.Outcome outcome(int status, String label) {
@@ -83,7 +83,7 @@ class ChatWebhookDeliverySenderTest {
 
     @Test
     void aDeletedDestinationCancelsWithNoUpstreamCall() {
-        when(store.destination(DESTINATION)).thenReturn(Optional.empty());
+        when(store.destination(claim)).thenReturn(Optional.empty());
 
         var result = sender.deliver(claim);
 

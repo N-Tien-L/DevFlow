@@ -268,19 +268,24 @@ HTTP/WS only.
   the platform requires JSON, verify the logging encoder in that environment.)
 - `infra/prometheus/alerts.yml` alerts are `inactive` at rest.
 
-### G15 — Production post-deploy
+### G15 — Production post-deploy (T-085 11.1: GET-only, pre-issued token)
 
 ```bash
-SMOKE_LOGIN_EMAIL=smoke@your-domain \
-SMOKE_LOGIN_PASSWORD='...' \
+SMOKE_ACCESS_TOKEN='<short-lived pre-issued JWT>' \
+SMOKE_EXPECT_GITHUB_OAUTH=1 \
 scripts/smoke/postdeploy-check.sh \
   --api-url https://app.example.com \
   --frontend-url https://app.example.com \
   --prometheus-url https://prometheus.internal.example.com
 ```
 
-Read-only: health, edge, actuator isolation, login, `/me`, workspace/board list, notification
-count, providers. No writes; login does not use Turnstile.
+Read-only: every probe is a GET. It never calls the login, refresh, register or
+mutation routes and fails on any `Set-Cookie` response. Health, edge, actuator
+isolation, `/me`, workspace/board list, notification count and providers are read
+using a pre-issued short-lived token from `SMOKE_ACCESS_TOKEN` (or
+`SMOKE_ACCESS_TOKEN_FILE`, mode 600). Legacy `SMOKE_LOGIN_EMAIL`/`SMOKE_LOGIN_PASSWORD`
+are rejected on purpose. Writable smoke checks stay on isolated staging
+(`scripts/smoke/smoke-test.sh`).
 
 ---
 
@@ -299,8 +304,8 @@ count, providers. No writes; login does not use Turnstile.
 # No Node.js / WebSocket blocked
 ./scripts/smoke/smoke-test.sh --skip-realtime --skip-mcp
 
-# Production: read-only
-SMOKE_LOGIN_EMAIL=... SMOKE_LOGIN_PASSWORD=... \
+# Production: read-only (T-085 11.1 — GET-only, pre-issued token)
+SMOKE_ACCESS_TOKEN='<short-lived pre-issued JWT>' \
   ./scripts/smoke/postdeploy-check.sh --api-url https://app.example.com --frontend-url https://app.example.com
 ```
 

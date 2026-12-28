@@ -234,13 +234,12 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
           type="button"
           onClick={openSearch}
           aria-keyshortcuts="Control+K Meta+K"
-          aria-label={t('shell.searchWorkspace')}
           title={`${t('shell.searchWorkspace')} (Ctrl K)`}
           className={floating ? 'fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-xl bg-[var(--df-surface)] p-3 shadow-md' : 'df-search'}
         >
           <SearchIcon className="size-4" />
-          <span className="sr-only sm:not-sr-only">{t('shell.search')}</span>
-          <kbd aria-hidden="true" className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
+          <span className="sr-only sm:not-sr-only">{t('shell.search')}</span>{" "}
+          <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
             Ctrl K
           </kbd>
         </button>

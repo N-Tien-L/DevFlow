@@ -58,7 +58,7 @@ interface StubOptions {
   createResult?: () => Response;
   updateResult?: () => Response;
   deleteResult?: () => Response;
-  testResults?: Array<() => Response>;
+  testResults?: Array<() => Response | Promise<Response>>;
 }
 
 function stubServer(options: StubOptions = {}) {
@@ -253,6 +253,8 @@ describe('WorkspaceWebhookSettingsPage', () => {
     await mountPage();
 
     const card = cardFor('Kênh CI');
+    await click(buttonIn(card, 'Gửi thử'));
+    expect(card.textContent).toContain('Gửi thử thành công');
     await click(buttonIn(card, 'Sửa'));
     await setInput(card.querySelector<HTMLInputElement>('input[aria-label="URL thay thế"]')!, REPLACEMENT);
     await click(buttonIn(card, 'Lưu thay đổi'));
@@ -261,6 +263,23 @@ describe('WorkspaceWebhookSettingsPage', () => {
     expect(updates).toHaveLength(1);
     expect(bodyOfCall(updates[0])).toMatchObject({ url: REPLACEMENT, label: 'Kênh CI', enabled: true });
     expect(container.textContent).not.toContain(REPLACEMENT);
+    expect(card.textContent).not.toContain('Gửi thử thành công');
+  });
+
+  it('ignores a test completed after the webhook URL changes', async () => {
+    let finish!: (response: Response) => void;
+    stubServer({ testResults: [() => new Promise((resolve) => { finish = resolve; })] });
+    await mountPage();
+    const card = cardFor('Kênh CI');
+    await click(buttonIn(card, 'Sửa'));
+    await setInput(card.querySelector<HTMLInputElement>('input[aria-label="URL thay thế"]')!, REPLACEMENT);
+    await click(buttonIn(card, 'Gửi thử'));
+    await click(buttonIn(card, 'Lưu thay đổi'));
+    await act(async () => {
+      finish(json(200, { success: true, outcome: 'sent', httpStatus: 200, circuitBreakerState: 'CLOSED' }));
+    });
+    await settle();
+    expect(container.textContent).not.toContain('Gửi thử thành công');
   });
 
   it('toggles a destination with a metadata-only PUT', async () => {
@@ -438,5 +457,141 @@ describe('WorkspaceWebhookSettingsPage', () => {
     expect(container.querySelector('input[aria-label="URL thay thế"]')).toBeNull();
     expect(container.textContent).not.toContain(MASKED);
     expect(callsMatching('GET', `/workspaces/${OTHER_WS}/webhooks`)).not.toHaveLength(0);
+  });
+
+  it.each([[403, "WORKSPACE_ADMIN_REQUIRED"], [404, "WORKSPACE_NOT_FOUND"]] as const)('clears protected destinations, drafts, and test results when a mutation returns %i', async (status, code) => {
+    const detail = 'Only workspace owners and administrators can manage chat webhooks.';
+    stubServer({
+      testResults: [
+        () => json(200, { success: true, outcome: 'sent', httpStatus: 200, circuitBreakerState: 'CLOSED' }),
+        () => json(status, { code, detail }),
+      ],
+    });
+    await mountPage();
+
+    const card = cardFor('Kênh CI');
+    await click(buttonIn(card, 'Gửi thử'));
+    expect(card.textContent).toContain('Gửi thử thành công');
+    await setInput(createSection().querySelector<HTMLInputElement>('input[aria-label="Webhook URL"]')!, RAW);
+    await click(buttonIn(card, 'Sửa'));
+    await click(buttonIn(card, 'Gửi thử'));
+
+    expect(container.textContent).toContain('Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý webhook thông báo chat.');
+    expect(container.textContent).not.toContain(detail);
+    expect(container.textContent).not.toContain(MASKED);
+    expect(container.textContent).not.toContain(RAW);
+    expect(container.querySelector('section[aria-label="Thêm đích thông báo"]')).toBeNull();
+    expect(container.querySelector(`article[aria-label="Đích ${DESTINATION.label}"]`)).toBeNull();
+  });
+
+  it('guards against duplicate create and test submissions while a request is pending', async () => {
+    let resolveCreate: ((value: Response) => void) | null = null;
+    let resolveTest: ((value: Response) => void) | null = null;
+    fetchMock = vi.fn(async (input, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const url = String(input);
+      if (url === '/api/v1/auth/me') return json(200, USER);
+      if (url === '/api/v1/auth/workspaces') return json(200, [WORKSPACE, OTHER_WORKSPACE]);
+      const base = `/api/v1/workspaces/${WS}/webhooks`;
+      if (url === base && method === 'GET') return json(200, [DESTINATION]);
+      if (url === base && method === 'POST') {
+        return new Promise<Response>((resolve) => { resolveCreate = resolve; });
+      }
+      if (url.endsWith('/test') && method === 'POST') {
+        return new Promise<Response>((resolve) => { resolveTest = resolve; });
+      }
+      throw new Error(`Unexpected request ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await mountPage();
+
+    const section = createSection();
+    await setInput(section.querySelector<HTMLInputElement>('input[aria-label="Tên gợi nhớ"]')!, 'Kênh mới');
+    await setInput(section.querySelector<HTMLInputElement>('input[aria-label="Webhook URL"]')!, RAW);
+    const submitBtn = buttonIn(section, 'Thêm đích');
+    const form = section.querySelector('form')!;
+    await act(async () => {
+      submitBtn.click();
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(callsMatching('POST', `/workspaces/${WS}/webhooks`)).toHaveLength(1);
+    await act(async () => {
+      resolveCreate?.(json(201, { ...DESTINATION, id: SECOND_ID, label: 'Kênh mới' }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+
+    const card = cardFor('Kênh CI');
+    const testBtn = buttonIn(card, 'Gửi thử');
+    await act(async () => {
+      testBtn.click();
+      testBtn.click();
+    });
+    expect(callsMatching('POST', `/workspaces/${WS}/webhooks/${WEBHOOK_ID}/test`)).toHaveLength(1);
+    await act(async () => {
+      resolveTest?.(json(200, { success: true, outcome: 'sent', httpStatus: 200, circuitBreakerState: 'CLOSED' }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(card.textContent).toContain('Gửi thử thành công');
+  });
+
+  it('aborts and ignores a stale test result after switching workspaces', async () => {
+    let testSignal: AbortSignal | null | undefined;
+    let resolveTest: ((value: Response) => void) | null = null;
+    fetchMock = vi.fn(async (input, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const url = String(input);
+      if (url === '/api/v1/auth/me') return json(200, USER);
+      if (url === '/api/v1/auth/workspaces') return json(200, [WORKSPACE, OTHER_WORKSPACE]);
+      if (url === `/api/v1/workspaces/${WS}/webhooks` && method === 'GET') return json(200, [DESTINATION]);
+      if (url === `/api/v1/workspaces/${OTHER_WS}/webhooks` && method === 'GET') return json(200, []);
+      if (url.endsWith('/test') && method === 'POST') {
+        testSignal = init?.signal;
+        return new Promise<Response>((resolve) => { resolveTest = resolve; });
+      }
+      throw new Error(`Unexpected request ${method} ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await mountPage();
+
+    await click(buttonIn(cardFor('Kênh CI'), 'Gửi thử'));
+    expect(testSignal?.aborted).toBe(false);
+
+    await act(async () => {
+      window.history.pushState(null, '', `/workspaces/${OTHER_WS}/webhooks`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+    await settle();
+    expect(testSignal?.aborted).toBe(true);
+
+    await act(async () => {
+      resolveTest?.(json(200, { success: false, outcome: 'breaker_open', httpStatus: 0, circuitBreakerState: 'OPEN' }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.textContent).toContain('Beta');
+    expect(container.textContent).not.toContain('breaker_open');
+    expect(container.textContent).not.toContain('Gửi thử thất bại');
+    expect(container.textContent).not.toContain(MASKED);
+  });
+
+  it('identifies the affected destination on a safe test failure without echoing provider payloads or retrying', async () => {
+    const providerLeak = 'provider-secret-payload-xyz';
+    stubServer({
+      testResults: [
+        () => json(502, {
+          code: 'WEBHOOK_DELIVERY_FAILED',
+          detail: providerLeak,
+        }),
+      ],
+    });
+    await mountPage();
+
+    const card = cardFor('Kênh CI');
+    await click(buttonIn(card, 'Gửi thử'));
+    expect(callsMatching('POST', `/workspaces/${WS}/webhooks/${WEBHOOK_ID}/test`)).toHaveLength(1);
+    expect(card.textContent).toContain('Kênh CI');
+    expect(card.textContent).toContain('Gửi thử thất bại');
+    expect(card.textContent).not.toContain(providerLeak);
+    expect(card.textContent).not.toContain(RAW);
   });
 });

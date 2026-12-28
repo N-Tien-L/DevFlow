@@ -5,6 +5,7 @@ import io.devflow.auth.internal.entity.OAuthClientType;
 import io.devflow.auth.internal.entity.OAuthFlowEntity;
 import io.devflow.auth.internal.entity.OAuthIntent;
 import io.devflow.auth.internal.entity.UserEntity;
+import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
 import io.devflow.auth.internal.verification.VerificationProperties;
@@ -36,6 +37,9 @@ public class OAuthFlowService {
     static final String SCOPES = "read:user user:email";
     /** 32 random bytes, base64url without padding. */
     private static final Pattern STATE = Pattern.compile("^[A-Za-z0-9_-]{43}$");
+    /** Binding of a web LINK or REAUTH: the nonce, then the session that started it. */
+    private static final Pattern SESSION_BINDING =
+            Pattern.compile("^[A-Za-z0-9_-]{43}\\.([0-9a-f-]{36})\\.([0-9]{1,9})$");
     /** RFC 7636 S256 code challenge: SHA-256 digest encoded as base64url without padding. */
     private static final Pattern PKCE_CHALLENGE = Pattern.compile("^[A-Za-z0-9_-]{43}$");
     /** RFC 7636 code verifier: 43..128 unreserved URI characters. */
@@ -86,7 +90,7 @@ public class OAuthFlowService {
     /** A consumed flow: what the callback may do and the PKCE verifier GitHub needs for the code exchange. */
     public record ConsumedFlow(OAuthIntent intent, UUID userId, String codeVerifier, OAuthClientType clientType,
                                String pkceCodeChallenge, String mobileRedirectUri, String clientState,
-                               UUID familyId, Integer sessionTokenVersion) {
+                               UUID familyId, Integer sessionTokenVersion, String bindingHash) {
         public boolean isMobile() {
             return clientType == OAuthClientType.MOBILE;
         }
@@ -99,9 +103,9 @@ public class OAuthFlowService {
     }
 
     /**
-     * Starts a cookie-bound web flow.
+     * Starts a cookie-bound web flow that belongs to no session.
      *
-     * @param user null for {@link OAuthIntent#LOGIN}, the signed-in user for LINK and REAUTH
+     * @param user null for {@link OAuthIntent#LOGIN}
      */
     @Transactional
     public StartedFlow start(OAuthIntent intent, UserEntity user) {
@@ -110,9 +114,22 @@ public class OAuthFlowService {
 
     @Transactional
     public StartedFlow start(OAuthIntent intent, UserEntity user, UUID family) {
+        return start(intent, user, family, generator.generateRawToken());
+    }
+
+    /**
+     * Starts a web LINK or REAUTH. The callback carries no access token, so the cookie names the session that must
+     * still be live then. Only the hash of the whole value is stored, so the browser cannot name another one.
+     */
+    @Transactional
+    public StartedFlow startForSession(OAuthIntent intent, UserEntity user, UserPrincipal session) {
+        return start(intent, user, null, generator.generateRawToken() + "." + session.getSessionId() + "."
+                + session.getTokenVersion());
+    }
+
+    private StartedFlow start(OAuthIntent intent, UserEntity user, UUID family, String binding) {
         String state = generator.generateRawToken();
         String verifier = generator.generateRawToken();
-        String binding = generator.generateRawToken();
         Instant expiresAt = clock.instant().plus(properties.getFlowTtl());
         flowRepository.save(new OAuthFlowEntity(generator.hash(state), generator.hash(binding), intent, user,
                 verifier, expiresAt, family));
@@ -121,12 +138,16 @@ public class OAuthFlowService {
     }
 
     /**
-     * Starts a cookie-less native mobile LOGIN flow bound to client PKCE {@code S256}.
+     * Starts a cookie-less native mobile flow bound to client PKCE {@code S256}.
      * Rejects non-{@code S256} methods, malformed challenge/state, or non-allowlisted redirect URIs with
      * {@code 400 OAUTH_PKCE_INVALID} before persisting any row.
+     *
+     * @param user    null for {@link OAuthIntent#LOGIN}, the signed-in user for LINK and REAUTH
+     * @param session null for LOGIN, the session that may confirm a LINK or REAUTH
      */
     @Transactional
-    public StartedFlow startMobile(MobileOAuthAuthorizeRequest request) {
+    public StartedFlow startMobile(MobileOAuthAuthorizeRequest request, OAuthIntent intent, UserEntity user,
+                                   UserPrincipal session) {
         if (!"S256".equals(request.codeChallengeMethod())) {
             throw pkceInvalid("Only S256 PKCE code challenge method is supported.");
         }
@@ -145,14 +166,17 @@ public class OAuthFlowService {
         Instant expiresAt = clock.instant().plus(properties.getFlowTtl());
         flowRepository.save(OAuthFlowEntity.mobile(
                 generator.hash(state),
-                generator.hash(request.codeChallenge()),
+                session == null ? generator.hash(request.codeChallenge())
+                        : sessionBinding(request.codeChallenge(), session),
+                intent,
+                user,
                 verifier,
                 expiresAt,
                 request.codeChallenge(),
                 request.redirectUri(),
                 request.state()));
 
-        return new StartedFlow(buildAuthorizeUrl(state, verifier, OAuthIntent.LOGIN), null);
+        return new StartedFlow(buildAuthorizeUrl(state, verifier, intent), null);
     }
 
     /**
@@ -182,25 +206,39 @@ public class OAuthFlowService {
             throw OAuthFailure.stateInvalid();
         }
         if (clientType == OAuthClientType.MOBILE) {
-            if (intent != OAuthIntent.LOGIN
+            if (intent == OAuthIntent.MFA_ENROLLMENT
                     || pkceCodeChallenge == null
                     || clientState == null
                     || !mobileProperties.isAllowedRedirectUri(mobileRedirectUri)
-                    || !MessageDigest.isEqual(
+                    // The callback has no session. The app that confirms a LINK or REAUTH proves that binding.
+                    || intent == OAuthIntent.LOGIN && !MessageDigest.isEqual(
                             generator.hash(pkceCodeChallenge).getBytes(StandardCharsets.US_ASCII),
                             bindingHash.getBytes(StandardCharsets.US_ASCII))) {
                 throw OAuthFailure.stateInvalid();
             }
-            return new ConsumedFlow(intent, null, verifier, OAuthClientType.MOBILE,
-                    pkceCodeChallenge, mobileRedirectUri, clientState, null, null);
+            return new ConsumedFlow(intent, userId, verifier, OAuthClientType.MOBILE,
+                    pkceCodeChallenge, mobileRedirectUri, clientState, null, null, bindingHash);
         }
         if (bindingNonce == null || bindingNonce.length() > 128 || !MessageDigest.isEqual(
                 generator.hash(bindingNonce).getBytes(StandardCharsets.US_ASCII),
                 bindingHash.getBytes(StandardCharsets.US_ASCII))) {
             throw OAuthFailure.stateInvalid();
         }
+        if (intent == OAuthIntent.LINK || intent == OAuthIntent.REAUTH) {
+            var session = SESSION_BINDING.matcher(bindingNonce);
+            if (!session.matches()) {
+                throw OAuthFailure.stateInvalid();
+            }
+            return new ConsumedFlow(intent, userId, verifier, OAuthClientType.WEB, null, null, null,
+                    UUID.fromString(session.group(1)), Integer.valueOf(session.group(2)), bindingHash);
+        }
         return new ConsumedFlow(intent, userId, verifier, OAuthClientType.WEB, null, null, null,
-                flow.getFamilyId(), flow.getSessionTokenVersion());
+                flow.getFamilyId(), flow.getSessionTokenVersion(), bindingHash);
+    }
+
+    /** Ties a mobile LINK or REAUTH to its PKCE challenge and to the one session that started it. */
+    String sessionBinding(String codeChallenge, UserPrincipal session) {
+        return generator.hash(codeChallenge + "." + session.getSessionId() + "." + session.getTokenVersion());
     }
 
     /**

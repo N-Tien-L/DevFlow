@@ -17,7 +17,7 @@ import type {
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' });
 const similarityFormat = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
-const actionStyle = 'min-h-9 rounded-lg border border-slate-200 bg-white px-2.5 font-semibold text-indigo-700 hover:border-indigo-300 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-45';
+const actionStyle = 'min-h-9 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 font-semibold text-[var(--df-brand)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-45';
 
 interface CiFailureClustersPanelProps {
   id: string;
@@ -141,26 +141,26 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
   const hasNext = list.state === 'ready' && list.data.hasNext && page < CI_FAILURE_CLUSTER_MAX_PAGE;
 
   return (
-    <section id={id} aria-label={'Nhóm lỗi CI của ' + repositoryName} className="min-w-0 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
+    <section id={id} aria-label={'Nhóm lỗi CI của ' + repositoryName} className="min-w-0 space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="min-w-0 break-all font-semibold text-slate-900">Nhóm lỗi CI · {repositoryName}</h4>
+        <h4 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">Nhóm lỗi CI · {repositoryName}</h4>
         <button type="button" className={actionStyle} onClick={() => void load(page)} disabled={loading || listWait.active}>
           Tải lại nhóm lỗi
         </button>
       </div>
 
       {eligible.size > 0 && (
-        <div className="space-y-1.5 border-b border-indigo-100 pb-2">
-          <h5 className="font-semibold text-slate-700">Lỗi CI liên kết với công việc</h5>
+        <div className="space-y-1.5 border-b border-[var(--df-border)] pb-2">
+          <h5 className="font-semibold text-[var(--df-ink-secondary)]">Lỗi CI liên kết với công việc</h5>
           <ul className="space-y-1.5">
             {Array.from(eligible, ([failureId, run]) => {
               const { result, error } = submissions[failureId] ?? {};
               const runLabel = 'Run #' + run.runId + ' (lần ' + run.runAttempt + ')';
               const action = result?.status === 'PENDING' ? 'Kiểm tra trạng thái' : 'Gửi phân nhóm';
               return (
-                <li key={failureId} className="space-y-1 rounded-lg bg-white px-2.5 py-1.5">
+                <li key={failureId} className="space-y-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="break-all font-medium text-slate-700">{runLabel}</span>
+                    <span className="break-all font-medium text-[var(--df-ink-secondary)]">{runLabel}</span>
                     {result?.status !== 'ASSIGNED' && (
                       <button
                         type="button"
@@ -173,10 +173,10 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
                       </button>
                     )}
                   </div>
-                  {result && <p role="status" className="text-indigo-700">
+                  {result && <p role="status" className="text-[var(--df-brand)]">
                     {result.status === 'PENDING' ? 'Đang chờ phân nhóm' : 'Đã phân nhóm · ' + matchLabel(result)}
                   </p>}
-                  {error && <p role="alert" className="text-rose-700">
+                  {error && <p role="alert" className="text-[var(--destructive)]">
                     {error.throttled ? retryMessage(error.message, submitWait.remaining) : error.message}
                   </p>}
                 </li>
@@ -186,29 +186,29 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
         </div>
       )}
 
-      {loading && <p role="status" className="text-slate-600">Đang tải nhóm lỗi CI…</p>}
+      {loading && <p role="status" className="text-[var(--df-ink-muted)]">Đang tải nhóm lỗi CI…</p>}
       {list.state === 'error' && (
-        <p role="alert" className="text-rose-700">
+        <p role="alert" className="text-[var(--destructive)]">
           {list.throttled ? retryMessage(list.message, listWait.remaining) : list.message}
         </p>
       )}
       {list.state === 'ready' && (list.data.items.length === 0
-        ? <p className="text-slate-600">{page === 0 ? 'Chưa có nhóm lỗi CI trong kho mã này.' : 'Trang này không còn nhóm lỗi CI.'}</p>
+        ? <p className="text-[var(--df-ink-muted)]">{page === 0 ? 'Chưa có nhóm lỗi CI trong kho mã này.' : 'Trang này không còn nhóm lỗi CI.'}</p>
         : <ul className="space-y-2">
             {list.data.items.map((item) => (
-              <li key={item.clusterId} className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5">
+              <li key={item.clusterId} className="space-y-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <h5 className="min-w-0 break-all font-semibold text-slate-900">{item.label}</h5>
-                  <span className="font-semibold text-indigo-700">{item.count.toLocaleString('vi-VN')} lần lỗi</span>
+                  <h5 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{item.label}</h5>
+                  <span className="font-semibold text-[var(--df-brand)]">{item.count.toLocaleString('vi-VN')} lần lỗi</span>
                 </div>
-                <p className="text-slate-600">Gần nhất <FailureTime value={item.latestAt} /> · {matchLabel(item)}</p>
+                <p className="text-[var(--df-ink-secondary)]">Gần nhất <FailureTime value={item.latestAt} /> · {matchLabel(item)}</p>
                 {item.attempts.length > 0 && (
-                  <div className="border-t border-slate-100 pt-1.5">
-                    <p className="font-medium text-slate-700">Các lần chạy liên quan</p>
+                  <div className="border-t border-[var(--df-border)] pt-1.5">
+                    <p className="font-medium text-[var(--df-ink-secondary)]">Các lần chạy liên quan</p>
                     <ul className="mt-1 space-y-1">
                       {item.attempts.map((attempt) => (
-                        <li key={attempt.failureId} className="flex flex-wrap gap-x-2 text-slate-600">
-                          <span className="break-all font-medium text-slate-700">Run #{attempt.runId} (lần {attempt.runAttempt})</span>
+                        <li key={attempt.failureId} className="flex flex-wrap gap-x-2 text-[var(--df-ink-muted)]">
+                          <span className="break-all font-medium text-[var(--df-ink-secondary)]">Run #{attempt.runId} (lần {attempt.runAttempt})</span>
                           <span><FailureTime value={attempt.occurredAt} /> · {matchLabel(attempt)}</span>
                         </li>
                       ))}

@@ -347,7 +347,7 @@ Các yêu cầu ủy quyền GitHub đang diễn ra. Dùng một lần và sốn
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
 | `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 của `state` ngẫu nhiên (`uq_oauth_flows_state_hash`) |
-| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 của nonce trong cookie HttpOnly; callback phải gửi đúng cookie này (chống login CSRF) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 của giá trị cookie HttpOnly; callback phải gửi đúng cookie này (chống login CSRF). Với `LINK` hoặc `REAUTH` trên web, giá trị này còn chứa phiên và phiên bản token phải còn hiệu lực |
 | `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
 | `user_id` | `UUID` | FK, NULL | NULL đúng khi `LOGIN` (`ck_oauth_flows_user`); tham chiếu `users(id)` ON DELETE CASCADE |
 | `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub cần khi đổi code; bị ghi đè khi flow được dùng |
@@ -531,7 +531,7 @@ Sổ receipt chống trùng lặp cho cơ chế tự động chuyển trạng th
 | `workspace_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Auth) |
 | `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
 | `fingerprint` | `VARCHAR(64)` | NOT NULL | Digest chuẩn hóa của payload để phát hiện xung đột |
-| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS` |
+| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS`, `SKIPPED_TARGET_FULL` (chỉ ở split stack) |
 | `received_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm phát sinh/nhận sự kiện |
 | `processed_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm commit xử lý |
 

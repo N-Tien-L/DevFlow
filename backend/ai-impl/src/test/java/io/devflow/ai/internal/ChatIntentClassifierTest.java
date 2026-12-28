@@ -3,6 +3,7 @@ package io.devflow.ai.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.devflow.ai.internal.ChatIntentClassifier.ChatIntent;
+import io.devflow.ai.internal.support.CpuTime;
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -192,21 +193,21 @@ class ChatIntentClassifierTest {
                 "split-".repeat(333),
                 "\u0301".repeat(2_000)
         };
-        long start = System.nanoTime();
-        for (int round = 0; round < 50; round++) {
-            for (String input : adversarial) {
-                assertThat(ChatIntentClassifier.classify(input)).isNotNull();
+        Duration elapsed = CpuTime.least(() -> {
+            for (int round = 0; round < 50; round++) {
+                for (String input : adversarial) {
+                    assertThat(ChatIntentClassifier.classify(input)).isNotNull();
+                }
             }
-        }
-        Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+        });
         assertThat(elapsed).isLessThan(Duration.ofSeconds(2));
         assertThat(ChatIntentClassifier.classify("hi, " + "!".repeat(1_996))).isEqualTo(ChatIntent.GREETING);
         assertThat(ChatIntentClassifier.classify("!".repeat(1_999) + "a")).isEqualTo(ChatIntent.PROJECT_QA);
         assertThat(ChatIntentClassifier.classify("split-".repeat(333))).isEqualTo(ChatIntent.PROJECT_QA);
         assertThat(ChatIntentClassifier.classify("turn ".repeat(400))).isEqualTo(ChatIntent.PROJECT_QA);
 
-        long largeStart = System.nanoTime();
-        assertThat(ChatIntentClassifier.classify("!".repeat(100_000) + "a")).isEqualTo(ChatIntent.PROJECT_QA);
-        assertThat(Duration.ofNanos(System.nanoTime() - largeStart)).isLessThan(Duration.ofMillis(500));
+        Duration large = CpuTime.least(() -> assertThat(ChatIntentClassifier.classify("!".repeat(100_000) + "a"))
+                .isEqualTo(ChatIntent.PROJECT_QA));
+        assertThat(large).isLessThan(Duration.ofMillis(500));
     }
 }

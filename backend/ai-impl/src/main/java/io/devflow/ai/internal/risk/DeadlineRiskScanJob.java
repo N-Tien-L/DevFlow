@@ -73,8 +73,8 @@ public class DeadlineRiskScanJob {
 
     private final BoardApi boardApi;
     private final DeadlineRiskRules rules;
-    private final DeadlineRiskFlagger flagger;
-    private final TaskCompletionTracker completions;
+    private final RiskData.Flags flagger;
+    private final RiskData.Pace completions;
     private final AiProperties.Risk properties;
     private final ObjectProvider<MeterRegistry> meterRegistry;
     private final Clock clock;
@@ -83,15 +83,15 @@ public class DeadlineRiskScanJob {
     private volatile boolean stopping;
 
     @Autowired
-    public DeadlineRiskScanJob(BoardApi boardApi, DeadlineRiskRules rules, DeadlineRiskFlagger flagger,
-            TaskCompletionTracker completions, AiProperties aiProperties, ObjectProvider<MeterRegistry> meterRegistry,
+    public DeadlineRiskScanJob(BoardApi boardApi, DeadlineRiskRules rules, RiskData.Flags flagger,
+            RiskData.Pace completions, AiProperties aiProperties, ObjectProvider<MeterRegistry> meterRegistry,
             ObjectProvider<Clock> clock) {
         this(boardApi, rules, flagger, completions, aiProperties.getRisk(), meterRegistry,
                 clock.getIfAvailable(Clock::systemUTC));
     }
 
-    DeadlineRiskScanJob(BoardApi boardApi, DeadlineRiskRules rules, DeadlineRiskFlagger flagger,
-            TaskCompletionTracker completions, AiProperties.Risk properties,
+    DeadlineRiskScanJob(BoardApi boardApi, DeadlineRiskRules rules, RiskData.Flags flagger,
+            RiskData.Pace completions, AiProperties.Risk properties,
             ObjectProvider<MeterRegistry> meterRegistry, Clock clock) {
         this.boardApi = boardApi;
         this.rules = rules;
@@ -196,6 +196,7 @@ public class DeadlineRiskScanJob {
         boolean capped = fetched.size() > cap;
         List<TaskDeadlineCandidate> candidates = capped ? fetched.subList(0, cap) : fetched;
         recordCandidates(candidates.size());
+        flagger.startRun();
 
         Map<UUID, Long> openDueInWindow = openDueInWindow(candidates, now);
         Map<UUID, Long> paceByWorkspace = new HashMap<>();

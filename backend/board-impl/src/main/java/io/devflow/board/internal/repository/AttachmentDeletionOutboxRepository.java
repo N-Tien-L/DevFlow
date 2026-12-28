@@ -36,4 +36,8 @@ public interface AttachmentDeletionOutboxRepository extends JpaRepository<Attach
     @Modifying(flushAutomatically = true)
     @Query("delete from AttachmentDeletionOutboxEntity o where o.id = :id")
     int deleteByOutboxId(@Param("id") UUID id);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from AttachmentDeletionOutboxEntity o where o.id = :id and o.nextAttemptAt = :dueAt")
+    int deleteUnclaimed(@Param("id") UUID id, @Param("dueAt") Instant dueAt);
 }

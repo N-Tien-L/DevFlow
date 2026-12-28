@@ -1,8 +1,9 @@
 # DevFlow - Claude Code entry point
 
-AGENTS.md is already loaded automatically; this file only adds the rules every session must follow.
+Claude Code does not load AGENTS.md by itself, so it is imported below with the rules every session must follow.
 Keep shared guidance in AGENTS.md and `.agents/` so Codex, Cursor and Antigravity see the same rules.
 
+@AGENTS.md
 @.agents/rules/module-boundaries.md
 @.agents/rules/git-workflow.md
 @.agents/rules/coding-conventions.md

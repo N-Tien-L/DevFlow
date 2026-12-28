@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Purges revoked mobile push device tokens past {@code devflow.notification.push.revoked-retention-days}. */
 @Component
-class NotificationDeviceCleanup {
+public class NotificationDeviceCleanup {
     private static final Logger log = LoggerFactory.getLogger(NotificationDeviceCleanup.class);
 
     private final JdbcTemplate jdbc;

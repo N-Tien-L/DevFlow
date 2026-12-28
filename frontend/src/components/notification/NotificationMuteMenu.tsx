@@ -127,12 +127,12 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
           }
         }}
         className={clsx(
-          'inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-500',
-          open && 'border-indigo-300 bg-indigo-50/70 text-indigo-700',
+          'inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] shadow-2xs transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]',
+          open && 'border-[var(--df-brand)] bg-[var(--df-tint)] text-[var(--df-brand)]',
         )}
       >
         {title}
-        <ChevronDownIcon className="size-3 text-slate-500" aria-hidden="true" />
+        <ChevronDownIcon className="size-3 text-[var(--df-ink-muted)]" aria-hidden="true" />
       </button>
       {open && (
         <div
@@ -140,12 +140,12 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
           role="region"
           aria-labelledby={triggerId}
           className={clsx(
-            'absolute top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-3 leading-5 rounded-2xl border border-slate-200/90 bg-white p-3 text-left text-xs text-slate-700 shadow-xl shadow-slate-900/10',
+            'absolute top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-3 leading-5 rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-3 text-left text-xs text-[var(--df-ink-secondary)] shadow-xl shadow-slate-900/15',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
           {busy && <p role="status">{state ? 'Đang cập nhật…' : 'Đang tải trạng thái…'}</p>}
-          {error && <p role="alert" className="font-medium text-rose-800">{error}</p>}
+          {error && <p role="alert" className="font-medium text-[var(--destructive)]">{error}</p>}
           {wait.active && <p>Thử lại sau {wait.remaining} giây.</p>}
           {state && (
             <>
@@ -161,7 +161,7 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
               type="button"
               disabled={busy || wait.active}
               onClick={() => void syncMute(state ? !state.muted : undefined)}
-              className="min-h-9 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60"
+              className="min-h-9 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1.5 font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-60"
             >
               {state ? (state.muted ? `Bật thông báo ${noun}` : inherited ? 'Tắt riêng cho công việc này' : `Tắt thông báo ${noun}`) : 'Tải lại trạng thái'}
             </button>

@@ -58,7 +58,7 @@ class GitHubActionsReadClientTest {
         var uris = new ArrayList<String>();
         stubHttp(http, responses, requests, uris);
         try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), http))) {
-            var result = client.value().fetch(TARGET, deadline());
+            var result = client.value().fetch(TARGET, deadline(), () -> true);
             assertThat(result.bytes()).containsExactly(archive);
             assertThat(result.jobs()).containsExactly(new GitHubActionsReadClient.Job(99, "build", true, List.of("tests")));
             assertThat(result.truncated()).isFalse();
@@ -74,6 +74,28 @@ class GitHubActionsReadClientTest {
         assertThat(requests.get(3).getFirstHeader("Authorization")).isNull();
         assertThat(requests.get(3).getFirstHeader("Cookie")).isNull();
         assertThat(requests.get(3).getFirstHeader("X-GitHub-Api-Version")).isNull();
+    }
+
+    @Test
+    void aDisconnectBetweenRequestsStopsTheDownload() throws Exception {
+        for (int allowed = 1; allowed <= 3; allowed++) {
+            int limit = allowed;
+            var http = mock(CloseableHttpClient.class);
+            var uris = new ArrayList<String>();
+            stubHttp(http, new ArrayDeque<>(List.of(
+                    runJson(77, 2, 123, SHA, "completed", "failure"),
+                    jobsJson(1, List.of(jobEntry(99, 77, 2, SHA, "build", "failure", "tests"))),
+                    redirect("https://" + STORAGE + "/signed?test=example"),
+                    archiveReply(new byte[] {1}))), new ArrayList<>(), uris);
+            try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), http))) {
+                assertThatThrownBy(() -> client.value().fetch(TARGET, deadline(), () -> uris.size() < limit))
+                        .isInstanceOfSatisfying(FetchFailure.class, failure -> {
+                            assertThat(failure.kind).isEqualTo(Kind.UNAVAILABLE);
+                            assertThat(failure.code).isEqualTo("REPOSITORY_BINDING_CHANGED");
+                        });
+            }
+            assertThat(uris).hasSize(limit);
+        }
     }
 
     @Test
@@ -100,7 +122,7 @@ class GitHubActionsReadClientTest {
         var uris = new ArrayList<String>();
         stubHttp(http, responses, new ArrayList<>(), uris);
         try (var client = new ManagedClient(new GitHubActionsReadClient(props, http))) {
-            var result = client.value().fetch(TARGET, deadline());
+            var result = client.value().fetch(TARGET, deadline(), () -> true);
             assertThat(result.jobs()).hasSize(200);
             assertThat(result.truncated()).isTrue();
         }
@@ -149,7 +171,7 @@ class GitHubActionsReadClientTest {
         // Missing credential never invokes HTTP client
         var unusedHttp = mock(CloseableHttpClient.class);
         try (var client = new ManagedClient(new GitHubActionsReadClient(new GitHubActionsProperties(), unusedHttp))) {
-            assertThatThrownBy(() -> client.value().fetch(TARGET, deadline()))
+            assertThatThrownBy(() -> client.value().fetch(TARGET, deadline(), () -> true))
                     .isInstanceOf(FetchFailure.class)
                     .satisfies(ex -> {
                         var failure = (FetchFailure) ex;
@@ -222,7 +244,7 @@ class GitHubActionsReadClientTest {
                 redirect("https://" + STORAGE_2 + "/hop2"),
                 archiveReply(new byte[] {4, 5}))), new ArrayList<>(), uris);
         try (var client = new ManagedClient(new GitHubActionsReadClient(props, http))) {
-            assertThat(client.value().fetch(TARGET, deadline()).bytes()).containsExactly(4, 5);
+            assertThat(client.value().fetch(TARGET, deadline(), () -> true).bytes()).containsExactly(4, 5);
         }
 
         // Redirect loop (A -> B -> A) rejected
@@ -257,7 +279,7 @@ class GitHubActionsReadClientTest {
         // Expired deadline before request -> CLAIM_TIMEOUT without HTTP call
         var noCallHttp = mock(CloseableHttpClient.class);
         try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), noCallHttp))) {
-            assertThatThrownBy(() -> client.value().fetch(TARGET, System.nanoTime() - 1))
+            assertThatThrownBy(() -> client.value().fetch(TARGET, System.nanoTime() - 1, () -> true))
                     .isInstanceOf(FetchFailure.class)
                     .hasMessage("CLAIM_TIMEOUT");
             verifyNoInteractions(noCallHttp);
@@ -271,12 +293,12 @@ class GitHubActionsReadClientTest {
                 .thenThrow(new IOException("connection reset"));
         try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), http))) {
             for (int i = 0; i < 5; i++) {
-                assertThatThrownBy(() -> client.value().fetch(TARGET, deadline()))
+                assertThatThrownBy(() -> client.value().fetch(TARGET, deadline(), () -> true))
                         .isInstanceOf(FetchFailure.class)
                         .satisfies(ex -> assertThat(((FetchFailure) ex).kind).isEqualTo(Kind.TRANSIENT));
             }
             // 6th call must hit open circuit without calling HTTP
-            assertThatThrownBy(() -> client.value().fetch(TARGET, deadline()))
+            assertThatThrownBy(() -> client.value().fetch(TARGET, deadline(), () -> true))
                     .isInstanceOf(FetchFailure.class)
                     .satisfies(ex -> {
                         var failure = (FetchFailure) ex;
@@ -295,7 +317,7 @@ class GitHubActionsReadClientTest {
                         .handleResponse(statusResponse(401)));
         try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), authHttp))) {
             for (int i = 0; i < 6; i++) {
-                assertThatThrownBy(() -> client.value().fetch(TARGET, deadline()))
+                assertThatThrownBy(() -> client.value().fetch(TARGET, deadline(), () -> true))
                         .isInstanceOf(FetchFailure.class)
                         .hasMessage("ACTIONS_READ_DENIED");
             }
@@ -308,7 +330,7 @@ class GitHubActionsReadClientTest {
         when(dnsHttp.execute(any(ClassicHttpRequest.class), org.mockito.ArgumentMatchers.<HttpClientResponseHandler<Object>>any()))
                 .thenThrow(new UnknownHostException("api.github.com"));
         try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), dnsHttp))) {
-            assertThatThrownBy(() -> client.value().fetch(TARGET, deadline()))
+            assertThatThrownBy(() -> client.value().fetch(TARGET, deadline(), () -> true))
                     .isInstanceOf(FetchFailure.class)
                     .hasMessage("GITHUB_DNS");
         }
@@ -373,6 +395,10 @@ class GitHubActionsReadClientTest {
         String httpDate = DateTimeFormatter.RFC_1123_DATE_TIME.format(now.plusSeconds(75).atOffset(ZoneOffset.UTC));
         assertThat(GitHubActionsReadClient.retryDelay(httpDate, "", now)).isEqualTo(75);
         assertThat(GitHubActionsReadClient.retryDelay("broken", "broken", now)).isZero();
+        // Part of a second has passed already. The wait still reaches the time that GitHub named.
+        assertThat(GitHubActionsReadClient.retryDelay(httpDate, "", now.plusMillis(400))).isEqualTo(75);
+        assertThat(GitHubActionsReadClient.retryDelay("", Long.toString(now.getEpochSecond() + 30), now.plusMillis(1)))
+                .isEqualTo(30);
     }
 
     private FetchFailure assertFetchFailure(
@@ -386,7 +412,7 @@ class GitHubActionsReadClientTest {
         var http = mock(CloseableHttpClient.class);
         stubHttp(http, new ArrayDeque<>(replies), new ArrayList<>(), new ArrayList<>());
         try (var client = new ManagedClient(new GitHubActionsReadClient(properties, http))) {
-            var thrown = org.assertj.core.api.Assertions.catchThrowable(() -> client.value().fetch(TARGET, deadline()));
+            var thrown = org.assertj.core.api.Assertions.catchThrowable(() -> client.value().fetch(TARGET, deadline(), () -> true));
             assertThat(thrown).isInstanceOf(FetchFailure.class);
             var failure = (FetchFailure) thrown;
             assertThat(failure.kind).isEqualTo(expectedKind);

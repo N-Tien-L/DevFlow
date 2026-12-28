@@ -9,6 +9,7 @@
 **DevFlow** is an intelligent developer coordination platform designed for software teams. It integrates Kanban board management, Git commit/PR tracking, CI pipeline failure triage, automated AI risk assessment, and smart developer notifications into a single cohesive workspace.
 
 - **Backend:** Modular Monolith in Java 21, Spring Boot 3.4.5, Gradle multi-project build, PostgreSQL 17, Spring Event Bus.
+- **Service split (T-085, in progress):** five `backend/service-*` runners and `backend/gateway` reuse the `*-impl` modules, with one database per service and RabbitMQ for events. `backend/app` stays as the monolith for comparison. Shared runtime code is in `backend/split/`, the stack is `compose.split.yml` and the local check is `scripts/split/check.sh`. Read the relevant sections of `openspec/changes/t-085-five-service-migration/design.md` before changing any of these.
 - **Frontend:** Single Page Application (SPA) in React 19, TypeScript 5.8, Vite 6, TailwindCSS 4, React Router 7.
 - **Infrastructure:** Docker Compose with PostgreSQL, Prometheus, and Grafana.
 
@@ -32,7 +33,7 @@ Before designing new features, modifying architecture, or adding integrations, y
 1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (EN) / [docs/ARCHITECTURE_VI.md](docs/ARCHITECTURE_VI.md) (VI) — The authoritative system architecture:
    - Section 2: Modular Monolith architecture & dependency layout
    - Section 4: Domain Event Catalog (`DevFlowEvent` contract & matrix)
-   - Section 5: Database schema & module table ownership
+   - Section 6: Database schema & module table ownership
    - Section 9.2: Cross-cutting concerns & NFR technical implementation
    - Section 10: Module boundary enforcement rules
 2. [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) (EN) / [docs/PRODUCT_SPEC_VI.md](docs/PRODUCT_SPEC_VI.md) (VI) — Functional specifications, user personas, use cases, and Section 8 Quality Standards & NFRs.
@@ -79,6 +80,7 @@ Skills follow the open Agent Skills format. `.agents/skills/` is the source of t
 | [`backend-dev`](.agents/skills/backend-dev/SKILL.md) | DevFlow backend rules: module layout, the three event patterns, migrations, H2 vs Testcontainers tests | `./gradlew` |
 | [`frontend-dev`](.agents/skills/frontend-dev/SKILL.md) | DevFlow frontend rules: layout, ProblemDetail handling, auth/Turnstile, STOMP realtime | `npm` in `frontend/` |
 | [`trello-management`](.agents/skills/trello-management/SKILL.md) | Trello boards, sprint lists, cards, checklists | `node .agents/skills/trello-management/scripts/trello.js` |
+| [`devflow-qa`](.agents/skills/devflow-qa/SKILL.md) | Live E2E, test accounts, browser and Android workflows, T-085 regression replay | `scripts/qa/live.py`, `scripts/qa/run-all.sh` |
 | [`docker-local`](.agents/skills/docker-local/SKILL.md) | Containers, logs, PostgreSQL CLI, Prometheus/Grafana | `docker compose` |
 | [`devflow-apply`](.agents/skills/devflow-apply/SKILL.md) | Implement an OpenSpec change: apply loop + `./gradlew check`/npm gates, optional coders for disjoint slices, fresh `devflow-reviewer` | `openspec`, `./gradlew`, `npm` |
 | `openspec-*` (generated) | Spec-driven change workflow: explore, propose, apply, archive (see Section 8) | `openspec` CLI 2.2.0 |
@@ -233,7 +235,7 @@ DevFlow uses **OpenSpec** (spec-driven development) for every ticket that change
 
 ### Flyway migration numbering (parallel branches)
 - Never edit a migration that already exists on `origin/develop` (a hook blocks it).
-- New migration: `V<max on origin/develop + 1>__<snake_case>.sql`. When two open branches pick the same number, whoever merges second renumbers before merging. Do not reference the number anywhere else.
+- New migration: `V<max on origin/develop + 1>__<snake_case>.sql`. Take the max over `backend/app` and every `backend/service-*` location, because they share one number sequence. When two open branches pick the same number, whoever merges second renumbers before merging. Do not reference the number anywhere else.
 
 ### Parallel agents and worktrees
 - One worktree per lane, each ticket branched from `origin/develop`. Keep worktree paths short on Windows (`Filename too long`).

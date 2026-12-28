@@ -30,6 +30,11 @@ public class InMemoryObjectStorageClient implements ObjectStorageClient {
     }
 
     @Override
+    public void requireAvailable() {
+        checkAvailable();
+    }
+
+    @Override
     public PresignedUpload presignPut(String objectKey, String contentType, long byteSize, Duration ttl) {
         S3ObjectStorageClient.assertNotInTransaction();
         checkAvailable();

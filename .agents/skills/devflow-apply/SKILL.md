@@ -63,7 +63,7 @@ Before any code, list from `design.md` and the specs: endpoints and status codes
 | frontend | `cd frontend && npm run lint && npm test && npm run build` |
 | openspec | `openspec validate <name>` and `openspec instructions apply --change <name> --json` showing `all_done` |
 
-A failure is a stop: use `superpowers:systematic-debugging`; do not tick a task whose behaviour is red. Only output you have seen counts as evidence. A coder's "tests pass" is a claim.
+A failure is a stop: use `superpowers:systematic-debugging` if installed, otherwise reproduce the failure and find the root cause before editing; do not tick a task whose behaviour is red. Only output you have seen counts as evidence. A coder's "tests pass" is a claim.
 
 ## 5. Review (fresh context)
 
@@ -71,11 +71,11 @@ After approval for this round, spawn a **new** `devflow-reviewer`. Give it only:
 
 Triage every finding yourself: accept it, or reject it with a concrete reason. Fix accepted BLOCKER/WARNING findings (or send them to the coder that owns the file) and re-run the gates in step 4. If any finding was a BLOCKER, obtain approval for a second **new** reviewer before running it on the new diff. Do at most two rounds and list anything left open.
 
-For auth, tokens, OAuth or webhooks, also run `differential-review` on the diff.
+For auth, tokens, OAuth or webhooks, also run `differential-review` on the diff. If that plugin is missing, run `/security-review` in Claude Code or do a manual security pass, and name the method you used in the report.
 
 ## 6. Hand-off
 
-Do not commit, push or archive until the user asks. Then follow `.agents/rules/git-workflow.md`: Conventional Commits, PR title `[T-XXX] ...`, `gh pr create --base develop`, no AI attribution. Archive with `openspec-archive-change` only after merge, or when the user says so.
+Do not commit, push or archive until the user asks. Then follow `.agents/rules/git-workflow.md`: Conventional Commits, PR title `[T-XXX] ...`, `gh pr create --base develop`. Archive with `openspec-archive-change` only after merge, or when the user says so.
 
 Final report:
 - tasks done (N/M), the mode used (inline/split) and the coders spawned with their fix rounds

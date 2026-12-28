@@ -105,6 +105,15 @@ public class TaskAttachmentService {
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
     }
 
+    /** Split Board calls this before an attachment route: a storage that is off or down answers 503. */
+    public void requireStorage() {
+        try {
+            objectStorageClient.requireAvailable();
+        } catch (ObjectStorageException exception) {
+            throw storageUnavailable();
+        }
+    }
+
     public PresignTaskAttachmentResponse presignUpload(UUID taskId, PresignTaskAttachmentRequest request) {
         UUID actorId = actorProvider.requireUserId();
         try {
@@ -278,10 +287,16 @@ public class TaskAttachmentService {
                 throw validationError;
             }
 
+            // Every confirm copies to a key of its own. With a shared key, a confirm that is refused below could still
+            // replace the file that another one has already confirmed.
+            String copyKey = snapshot.objectKey() + "/" + UUID.randomUUID();
+            // Stored before the copy starts, so that whatever happens next the copy is deleted unless it wins.
+            AttachmentDeletionWorker.CopyReservation reservation = writeTx.execute(
+                    status -> deletionWorker.reserveCopy(copyKey, snapshot.workspaceId()));
             try {
-                // Promote validated bytes to immutable permanent key with CopySourceIfMatch (strictly outside DB TX).
+                // Promote the validated bytes with CopySourceIfMatch (strictly outside DB TX).
                 objectStorageClient.copyObject(
-                        stagingKey, snapshot.objectKey(), headerRead.eTag(), snapshot.contentType());
+                        stagingKey, copyKey, headerRead.eTag(), snapshot.contentType());
             } catch (ObjectPreconditionFailedException exception) {
                 throw BoardApiException.conflict("UPLOAD_CONFLICT",
                         "The uploaded file changed during verification. Upload again and retry.");
@@ -305,25 +320,30 @@ public class TaskAttachmentService {
                             .findByIdAndTaskIdForUpdate(attachmentId, taskId)
                             .orElse(null);
                     if (attachment == null) {
-                        deletionWorker.enqueueObject(snapshot.objectKey(), snapshot.workspaceId());
                         return ConfirmOutcome.notFound();
                     }
                     if (attachment.getStatus() == TaskAttachmentStatus.READY) {
-                        // Never touch the permanent key of an already-committed READY attachment.
                         return ConfirmOutcome.alreadyConfirmed();
                     }
                     Instant now = clock.instant();
                     if (attachment.getExpiresAt() == null || !attachment.getExpiresAt().isAfter(now)) {
                         if (attachmentRepository.deleteIfPending(attachment.getId()) == 1) {
                             deletionWorker.enqueueObject(stagingKey, attachment.getWorkspaceId(), now);
-                            deletionWorker.enqueueObject(attachment.getObjectKey(), attachment.getWorkspaceId(), now);
+                            // A confirm of an older version that gave up may still be copying.
+                            deletionWorker.enqueueObject(attachment.getObjectKey(), attachment.getWorkspaceId(),
+                                    now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                         }
                         return ConfirmOutcome.expired();
                     }
 
+                    if (!deletionWorker.keepCopy(reservation)) {
+                        // This confirm took so long that its copy may already be gone. The upload can be confirmed again.
+                        metrics.recordAttachment("confirm", "unavailable");
+                        throw storageUnavailable();
+                    }
                     Instant delayedStagingCleanup = attachment.getExpiresAt()
                             .plus(AttachmentDeletionWorker.STAGING_CLEANUP_GRACE);
-                    attachment.markReady();
+                    attachment.markReady(copyKey);
                     attachmentRepository.saveAndFlush(attachment);
                     // Clean up staging key after presign TTL expires so even a late post-confirm PUT is swept.
                     deletionWorker.enqueueObject(stagingKey, attachment.getWorkspaceId(), delayedStagingCleanup);
@@ -337,10 +357,10 @@ public class TaskAttachmentService {
                     return ConfirmOutcome.confirmed(toResponse(attachment));
                 });
             } catch (RuntimeException exception) {
-                // If DB commit failed (e.g. board/task concurrently archived), clean up copied permanent object
-                // ONLY if the attachment row is not READY.
-                compensateCopiedPermanentObjectIfNotReady(
-                        snapshot.attachmentId(), taskId, snapshot.objectKey(), snapshot.workspaceId());
+                // The copy goes with its reservation. A task or board that was archived meanwhile also gives up its upload.
+                if (!(exception instanceof BoardApiException refused && "STORAGE_UNAVAILABLE".equals(refused.code()))) {
+                    discardUploadOfFailedConfirm(snapshot.attachmentId(), taskId);
+                }
                 throw exception;
             }
 
@@ -498,7 +518,8 @@ public class TaskAttachmentService {
     /**
      * Guards against deleting a concurrently confirmed {@code READY} attachment: acquires a row write lock,
      * re-verifies {@code status == PENDING}, deletes conditionally via {@code deleteIfPending}, and ONLY then
-     * enqueues {@code staging/<objectKey>} for deletion.
+     * enqueues {@code staging/<objectKey>} for deletion. The copies of confirms have their own reservations. The row's
+     * own key follows later, because a confirm of an older version may have copied the file there.
      */
     void discardPendingAndQueueObjectDeletion(UUID attachmentId, UUID taskId, boolean scheduleDelayedSweep) {
         writeTx.executeWithoutResult(status -> attachmentRepository
@@ -510,6 +531,8 @@ public class TaskAttachmentService {
                     Instant expiresAt = row.getExpiresAt();
                     if (attachmentRepository.deleteIfPending(row.getId()) == 1) {
                         deletionWorker.enqueueObject(stagingKey, row.getWorkspaceId(), now);
+                        deletionWorker.enqueueObject(row.getObjectKey(), row.getWorkspaceId(),
+                                now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                         if (scheduleDelayedSweep && expiresAt != null && expiresAt.isAfter(now)) {
                             deletionWorker.enqueueObject(
                                     stagingKey,
@@ -520,33 +543,11 @@ public class TaskAttachmentService {
                 }));
     }
 
-    void compensateCopiedPermanentObjectIfNotReady(
-            UUID attachmentId, UUID taskId, String permanentObjectKey, UUID workspaceId) {
+    private void discardUploadOfFailedConfirm(UUID attachmentId, UUID taskId) {
         try {
-            writeTx.executeWithoutResult(status -> {
-                var row = attachmentRepository.findByIdAndTaskIdForUpdate(attachmentId, taskId);
-                if (row.isEmpty()) {
-                    deletionWorker.enqueueObject(permanentObjectKey, workspaceId);
-                    return;
-                }
-                TaskAttachmentEntity entity = row.get();
-                if (entity.getStatus() == TaskAttachmentStatus.READY) {
-                    return;
-                }
-                if (entity.getStatus() == TaskAttachmentStatus.PENDING
-                        && attachmentRepository.deleteIfPending(entity.getId()) == 1) {
-                    Instant now = clock.instant();
-                    deletionWorker.enqueueObject(permanentObjectKey, workspaceId, now);
-                    String stagingKey = stagingObjectKey(entity.getObjectKey());
-                    Instant expiresAt = entity.getExpiresAt();
-                    Instant stagingNextAttempt = expiresAt != null && expiresAt.isAfter(now)
-                            ? expiresAt.plus(AttachmentDeletionWorker.STAGING_CLEANUP_GRACE)
-                            : now;
-                    deletionWorker.enqueueObject(stagingKey, entity.getWorkspaceId(), stagingNextAttempt);
-                }
-            });
+            discardPendingAndQueueObjectDeletion(attachmentId, taskId, true);
         } catch (RuntimeException exception) {
-            log.warn("Could not schedule compensation cleanup for copied object attachmentId={} exceptionType={}",
+            log.warn("Could not discard the upload of a failed confirm attachmentId={} exceptionType={}",
                     attachmentId, exception.getClass().getSimpleName());
         }
     }

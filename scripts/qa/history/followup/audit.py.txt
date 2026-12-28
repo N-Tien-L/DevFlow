@@ -1,0 +1,16 @@
+from pathlib import Path
+import csv,xml.etree.ElementTree as E,collections
+tot=collections.Counter()
+with open('followup-junit.csv','w') as fp:
+ w=csv.writer(fp,lineterminator='\n')
+ w.writerow('module suite tests passed failed errors skipped'.split())
+ for p in sorted(Path('backend').glob('*/build/test-results/test/TEST-*.xml')):
+  x=E.parse(p).getroot()
+  n,f,e,s=[int(x.attrib[k]) for k in ('tests','failures','errors','skipped')]
+  a=len(x.findall('testcase'))
+  assert (a,len(x.findall('testcase/failure')),len(x.findall('testcase/error')),len(x.findall('testcase/skipped')))==(n,f,e,s)
+  mod=p.parts[1]
+  w.writerow([mod,p.stem[5:],n,n-f-e-s,f,e,s])
+  tot[mod]+=a
+  if f+e+s:print('CHECK',mod,p.name,f,e,s)
+print(dict(tot),sum(tot.values()))

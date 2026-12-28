@@ -1,0 +1,4 @@
+**
+!gateway/build/libs/boot.jar
+!service-*/build/libs/boot.jar
+!split-dns.security

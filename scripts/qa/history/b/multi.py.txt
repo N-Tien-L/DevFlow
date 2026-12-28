@@ -1,0 +1,39 @@
+from api import *
+import time
+w=sql("select id from workspaces where slug like 'fixture-ws-a-%'")
+col=sql("select id from public.columns where status_category='TODO'",'board')
+a={};uid={}
+for role in ['owner','member','outsider']:
+ em=sql("select email from users where email like '"+role+"+%@fixture.devflow.local'")
+ a[role]=call('/auth/login',dict(email=em,password=P('stack/state/secrets/logins/'+role).read_text().strip()))['accessToken']
+ uid[role]=sql("select id from users where email='"+em+"'")
+def ask(role,path,status,method='GET',data=None):
+ r=s.request(method,orig+'/api/v1'+path,headers={'Authorization':'Bearer '+a[role]},json=data,timeout=20)
+ print(role,method,path.split('/')[1],r.status_code,flush=True)
+ assert r.status_code in status
+ return r.json() if r.content else {}
+path='/workspaces/'+w+'/boards'
+ask('outsider',path,[403,404])
+print(sql("insert into workspace_members(workspace_id,user_id,role) values ('"+w+"','"+uid['outsider']+"','MEMBER')"))
+ask('outsider',path,[200])
+task=ask('owner','/columns/'+col+'/tasks',[201],'POST',dict(title='QA two recipients',assigneeIds=[uid['member'],uid['outsider']]))['id']
+q="select count(*) from notifications where reference_id='"+task+"' and type='TASK_ASSIGNED'"
+for _ in range(30):
+ if sql(q,'notification')=='2':break
+ time.sleep(1)
+print('assigned',sql(q,'notification'))
+note=sql("select id from notifications where reference_id='"+task+"' and recipient_id='"+uid['outsider']+"'","notification")
+def inbox(role):
+ j=ask(role,'/notifications?size=100',[200])
+ print('inbox',role,task in json.dumps(j),note in json.dumps(j))
+for role in a:inbox(role)
+assert note
+ask('member','/notifications/'+note+'/read',[404],'PATCH')
+ask('owner','/auth/workspaces/'+w+'/members/'+uid['outsider'],[204],'DELETE')
+ask('outsider',path,[403,404])
+ask('outsider','/tasks/'+task,[403,404])
+ask('outsider','/auth/me',[200])
+inbox('outsider')
+ask('outsider','/notifications/'+note+'/read',[404],'PATCH')
+ask('member','/tasks/'+task,[200])
+inbox('member')

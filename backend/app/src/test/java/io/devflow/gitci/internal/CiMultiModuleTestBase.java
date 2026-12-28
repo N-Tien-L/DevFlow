@@ -44,11 +44,11 @@ public abstract class CiMultiModuleTestBase extends MultiModulePostgresSupport {
     }
 
     protected void stubGithubActionsLog(String logContent) throws Exception {
-        when(githubActionsReadClient.fetch(any(), anyLong())).thenReturn(zipArchive(logContent));
+        when(githubActionsReadClient.fetch(any(), anyLong(), any())).thenReturn(zipArchive(logContent));
     }
 
     protected void stubGithubActionsLogs(String firstLog, String secondLog) throws Exception {
-        when(githubActionsReadClient.fetch(any(), anyLong()))
+        when(githubActionsReadClient.fetch(any(), anyLong(), any()))
                 .thenReturn(zipArchive(firstLog))
                 .thenReturn(zipArchive(secondLog));
     }

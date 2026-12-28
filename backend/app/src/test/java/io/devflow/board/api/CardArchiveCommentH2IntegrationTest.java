@@ -138,7 +138,7 @@ class CardArchiveCommentH2IntegrationTest {
         String tag = original.getHeader("ETag");
         jdbc.update("UPDATE tasks SET version=15 WHERE id=?", card);
         mvc.perform(patch(path).header("Authorization", bearer(member)).header("If-Match", tag)
-                        .contentType("application/json").content("{\"content\":\" <b>Original</b> \"}"))
+                        .contentType("application/json").content("{\"content\":\"  Original  \"}"))
                 .andExpect(status().isOk()).andExpect(header().string("ETag", tag))
                 .andExpect(jsonPath("$.editedAt").isEmpty());
         mvc.perform(patch(path).header("Authorization", bearer(member))
@@ -179,7 +179,7 @@ class CardArchiveCommentH2IntegrationTest {
         mvc.perform(delete(path).header("Authorization", bearer(owner)).header("If-Match", "*"))
                 .andExpect(status().isBadRequest());
         mvc.perform(patch(path).header("Authorization", bearer(owner)).header("If-Match", tag)
-                        .contentType("application/json").content("{\"content\":\"<b> </b>\"}"))
+                        .contentType("application/json").content("{\"content\":\" \u200B \"}"))
                 .andExpect(status().isBadRequest());
         mvc.perform(patch(path).header("Authorization", bearer(owner)).header("If-Match", tag)
                         .contentType("application/json").content(json.writeValueAsString(java.util.Map.of("content", "x".repeat(5001)))))
@@ -208,23 +208,26 @@ class CardArchiveCommentH2IntegrationTest {
     }
 
     @Test
-    void decodedWhitespaceIsBlankWhileEscapedTextStaysSafe() throws Exception {
+    void commentTextIsStoredAsTypedAndInvisibleTextIsBlank() throws Exception {
         String list = "/api/v1/tasks/" + insertTask(0) + "/comments";
         String actor = bearer(member);
-        String whitespace = json.writeValueAsString(java.util.Map.of("content", "<p>&nbsp;&#x2003;&#160;</p>"));
+        String whitespace = json.writeValueAsString(java.util.Map.of("content", "\u00A0\u2003\u200B\n"));
         mvc.perform(post(list).header("Authorization", actor).contentType("application/json").content(whitespace))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMENT_REQUIRED"));
-        String escaped = json.writeValueAsString(java.util.Map.of("content", "<p>Build &amp; review</p>"));
-        var created = mvc.perform(post(list).header("Authorization", actor).contentType("application/json").content(escaped))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.content").value("Build &amp; review"))
+        String typed = "Build & review List<String>\nif a < b && c > d, keep &amp; and <b>tags</b>";
+        var created = mvc.perform(post(list).header("Authorization", actor).contentType("application/json")
+                        .content(json.writeValueAsString(java.util.Map.of("content", "  " + typed + "\r\n"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.content").value(typed))
                 .andReturn().getResponse();
+        mvc.perform(get(list).header("Authorization", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].content").value(typed));
         String path = list + "/" + json.readTree(created.getContentAsString()).get("id").asText();
         mvc.perform(patch(path).header("Authorization", actor).header("If-Match", created.getHeader("ETag"))
                         .contentType("application/json").content(whitespace))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMENT_REQUIRED"));
         mvc.perform(patch(path).header("Authorization", actor).header("If-Match", created.getHeader("ETag"))
-                        .contentType("application/json").content("{\"content\":\"<p>Fix &amp; verify</p>\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("Fix &amp; verify"));
+                        .contentType("application/json").content(json.writeValueAsString(java.util.Map.of("content", typed))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.editedAt").isEmpty());
     }
 
     @Test

@@ -26,9 +26,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -402,8 +399,8 @@ public class BoardAutomationService {
         if (raw == null) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "Rule name is required.");
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.singleLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "Rule name must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_NAME_CODE_POINTS) {
@@ -413,8 +410,8 @@ public class BoardAutomationService {
     }
 
     private static String cleanCommentContent(String raw) {
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.multiLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("INVALID_ACTION_CONFIG",
                     "actionConfig.content must contain visible text.");
         }
@@ -423,12 +420,6 @@ public class BoardAutomationService {
                     "actionConfig.content exceeds 1000 characters.");
         }
         return cleaned;
-    }
-
-    private static boolean hasVisibleText(String cleaned) {
-        return Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
     }
 
     private String serializeJson(Object value) {

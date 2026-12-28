@@ -36,8 +36,19 @@ Lets a user find active cards across a workspace and view their own assignments 
 - **AND** a previously revoked membership grants no access on a subsequent request
 
 #### Scenario: Due-date and priority filters compose
-- **WHEN** the caller provides a UTC calendar date range, priority and status
+- **WHEN** the caller provides a calendar date range, priority and status
 - **THEN** the result satisfies all filters and omits undated tasks
+
+### Requirement: My Tasks due-date filters use the caller’s time zone
+`GET /api/v1/tasks/me` SHALL interpret due-date range filters as whole calendar days in the optional `timeZone` (IANA name), defaulting to UTC when absent, and SHALL return 400 for an unknown zone. The web client SHALL send the browser's zone, matching displayed due dates.
+
+#### Scenario: Due dates near local midnight
+- **WHEN** a user in Asia/Ho_Chi_Minh filters a single day and has a task due at 00:30 local time that day
+- **THEN** the task is included, and a task due at 00:00 the next local day is not
+
+#### Scenario: Unknown time zone is rejected
+- **WHEN** a caller passes an unrecognized `timeZone` value to `GET /api/v1/tasks/me`
+- **THEN** the API returns 400 `INVALID_TIME_ZONE`
 
 ### Requirement: Discovery endpoints enforce request budgets
 Both endpoints SHALL require authentication and return pagination metadata for authorized results. Page size SHALL be 1–50 with default 20 and offset SHALL be at most 10,000. Invalid controls SHALL return 400, abuse SHALL return 429 with Retry-After, and storage timeouts SHALL return safe 503 responses.
@@ -60,3 +71,18 @@ The authenticated UI SHALL open workspace search via Ctrl/Cmd+K or an on-screen 
 #### Scenario: Search context changes or a result becomes inaccessible
 - **WHEN** a workspace switch, sign-out or new query supersedes an old request, or opening a result fails authorization
 - **THEN** stale responses cannot reappear and a failed card open shows a safe unavailable state
+
+### Requirement: My Tasks reports and filters blocked cards
+Every item of `GET /api/v1/tasks/me` SHALL carry `blocked`, true while at least one unarchived task outside a `DONE` column blocks it. An optional `blocked=true|false` filter SHALL apply on the server together with the other filters, so totals and pages describe the filtered result.
+
+#### Scenario: Only blocked cards
+- **WHEN** the caller requests `blocked=true`
+- **THEN** only their cards with an active blocker are returned, and `totalElements` counts only those
+
+#### Scenario: Blocker finished or archived
+- **WHEN** every blocker of a card is done or archived
+- **THEN** the card has `blocked` false and appears under `blocked=false`
+
+#### Scenario: Invalid value
+- **WHEN** `blocked` is neither `true` nor `false`
+- **THEN** the response is 400 with code `INVALID_BLOCKED`

@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       run_attempt DESC, id DESC}), so a newer run at attempt 1 beats an older run at attempt 2 and a newer pending
  *       attempt is never displaced by an older summarized one.</li>
  *   <li><b>Exact-attempt summary read only.</b> The stored summary is read with
- *       {@link CiSummaryRepository#findByWorkspaceIdAndPipelineId} using the winning attempt's internal UUID. The
+ *       {@link StoredCiSummaries#find} using the winning attempt's internal UUID. The
  *       provider-run fallback ({@code findFirstByWorkspaceIdAndProviderRunId...}) is deliberately never used here: it
  *       would return attempt 1's summary for a rerun whose attempt 2 has none yet.</li>
  *   <li><b>Select first, classify second.</b> Missing summaries are classified from the attempt's own
@@ -70,10 +71,18 @@ public class TaskCiSummaryResolver {
     private static final Logger log = LoggerFactory.getLogger(TaskCiSummaryResolver.class);
 
     private final GitCiApi gitCiApi;
-    private final CiSummaryRepository summaries;
+    private final StoredCiSummaries summaries;
     private final WorkspaceMembershipChecker membership;
 
+    @Autowired
     public TaskCiSummaryResolver(GitCiApi gitCiApi, CiSummaryRepository summaries,
+            WorkspaceMembershipChecker membership) {
+        this(gitCiApi, (StoredCiSummaries) (workspaceId, pipelineId) -> summaries
+                .findByWorkspaceIdAndPipelineId(workspaceId, pipelineId).map(TaskCiSummaryResolver::toSummary),
+                membership);
+    }
+
+    public TaskCiSummaryResolver(GitCiApi gitCiApi, StoredCiSummaries summaries,
             WorkspaceMembershipChecker membership) {
         this.gitCiApi = gitCiApi;
         this.summaries = summaries;
@@ -166,8 +175,7 @@ public class TaskCiSummaryResolver {
 
     /** Exact internal attempt id only — never the provider-run fallback (O2). */
     private Optional<CiFailureSummary> storedSummary(UUID workspaceId, TaskFailedCiAttempt attempt) {
-        return summaries.findByWorkspaceIdAndPipelineId(workspaceId, attempt.pipelineId().toString())
-                .map(TaskCiSummaryResolver::toSummary);
+        return summaries.find(workspaceId, attempt.pipelineId().toString());
     }
 
     /**

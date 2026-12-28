@@ -150,6 +150,9 @@ class TaskAttachmentApiH2IntegrationTest {
                 .andExpect(jsonPath("$.objectKey").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         assertThat(confirmBody).doesNotContain(expectedKey);
+        String confirmedKey = jdbc.queryForObject("SELECT object_key FROM task_attachments WHERE id = ?",
+                String.class, attachmentId);
+        assertThat(confirmedKey).startsWith(expectedKey + "/");
 
         // List attachments reports item and workspace usage.
         mvc.perform(get("/api/v1/tasks/{taskId}/attachments", task).header("Authorization", actor))
@@ -190,7 +193,9 @@ class TaskAttachmentApiH2IntegrationTest {
         jdbc.update("UPDATE attachment_deletion_outbox SET next_attempt_at = ? WHERE object_key = ?",
                 Timestamp.from(Instant.now().minusSeconds(5)), stagingKey);
         awaitDeletedFromStorage(stagingKey);
-        assertThat(memoryStorage.exists(expectedKey)).isTrue();
+        assertThat(memoryStorage.exists(confirmedKey)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox WHERE object_key = ?",
+                Long.class, confirmedKey)).as("the confirmed copy is no longer due for deletion").isZero();
 
         // Verify STOMP CARD_ATTACHMENTS_CHANGED was broadcast after commit.
         ArgumentCaptor<BoardMutationMessage> msgCaptor = ArgumentCaptor.forClass(BoardMutationMessage.class);
@@ -210,7 +215,7 @@ class TaskAttachmentApiH2IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(0))
                 .andExpect(jsonPath("$.workspaceUsedBytes").value(0));
-        awaitDeletedFromStorage(expectedKey);
+        awaitDeletedFromStorage(confirmedKey);
 
         assertThat(meters.find("devflow.board.attachments").tags("action", "confirm", "outcome", "success")
                 .counter()).isNotNull();
@@ -256,7 +261,7 @@ class TaskAttachmentApiH2IntegrationTest {
                 .andExpect(jsonPath("$.code").value("EXECUTABLE_FILE_REJECTED"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM task_attachments WHERE id = ?", Long.class, peId))
                 .isZero();
-        assertThat(memoryStorage.exists(peKey)).isFalse();
+        assertNeverCopied(peKey);
         awaitRemovedFromStorage(peStagingKey);
 
         // 4. Spoofed MIME (PDF bytes uploaded as image/png) rejected at confirm AND deleted from staging
@@ -271,7 +276,7 @@ class TaskAttachmentApiH2IntegrationTest {
                         .content(json.writeValueAsString(Map.of("attachmentId", spoofId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MIME_TYPE_MISMATCH"));
-        assertThat(memoryStorage.exists(spoofKey)).isFalse();
+        assertNeverCopied(spoofKey);
         awaitRemovedFromStorage(spoofStagingKey);
 
         // 5. SVG/HTML active script disguised as text/plain rejected at confirm AND deleted from staging
@@ -288,7 +293,7 @@ class TaskAttachmentApiH2IntegrationTest {
                         .content(json.writeValueAsString(Map.of("attachmentId", svgId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("EXECUTABLE_FILE_REJECTED"));
-        assertThat(memoryStorage.exists(svgKey)).isFalse();
+        assertNeverCopied(svgKey);
         awaitRemovedFromStorage(svgStagingKey);
     }
 
@@ -463,7 +468,7 @@ class TaskAttachmentApiH2IntegrationTest {
 
         // 1. Attachment deletion under transient storage outage retains outbox key with backoff and recovers.
         UUID retryFileId = uploadAndConfirm(memberBearer, task, "retry-file.png", "image/png", VALID_PNG);
-        String retryKey = "workspaces/" + workspace + "/tasks/" + task + "/" + retryFileId;
+        String retryKey = storedKey(retryFileId);
         assertThat(memoryStorage.exists(retryKey)).isTrue();
 
         memoryStorage.setUnavailable(true);
@@ -489,7 +494,7 @@ class TaskAttachmentApiH2IntegrationTest {
 
         // 2. Task-level outbox enqueue deletes READY immediately and schedules unexpired PENDING staging after TTL (W1).
         UUID taskFileId = uploadAndConfirm(memberBearer, task, "task-file.png", "image/png", VALID_PNG);
-        String taskKey = "workspaces/" + workspace + "/tasks/" + task + "/" + taskFileId;
+        String taskKey = storedKey(taskFileId);
         JsonNode inflightPending = presign(memberBearer, task, "inflight.png", "image/png", VALID_PNG.length);
         UUID inflightId = UUID.fromString(inflightPending.get("attachmentId").asText());
         String inflightStagingKey = "staging/workspaces/" + workspace + "/tasks/" + task + "/" + inflightId;
@@ -510,7 +515,7 @@ class TaskAttachmentApiH2IntegrationTest {
 
         // 3. User account deletion anonymizes uploader_id on surviving attachments to DeletedUser.ID.
         UUID survivingFileId = uploadAndConfirm(memberBearer, secondTask, "keep.png", "image/png", VALID_PNG);
-        String survivingKey = "workspaces/" + workspace + "/tasks/" + secondTask + "/" + survivingFileId;
+        String survivingKey = storedKey(survivingFileId);
         new TransactionTemplate(transactionManager).executeWithoutResult(
                 status -> eventPublisher.publishEvent(new UserAccountDeletedEvent(member)));
         awaitCondition(() -> DeletedUser.ID.equals(jdbc.queryForObject(
@@ -534,7 +539,7 @@ class TaskAttachmentApiH2IntegrationTest {
                 VALUES (?, ?, 'Card B2', 0, 'MEDIUM', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """, taskOnBoard2, col2);
         UUID board2FileId = uploadAndConfirm(ownerBearer, taskOnBoard2, "board2.pdf", "application/pdf", VALID_PDF);
-        String board2Key = "workspaces/" + workspace + "/tasks/" + taskOnBoard2 + "/" + board2FileId;
+        String board2Key = storedKey(board2FileId);
         new TransactionTemplate(transactionManager).executeWithoutResult(
                 status -> assertThat(deletionWorker.enqueueForBoardAndDeleteMetadata(board2)).isEqualTo(1));
         awaitDeletedFromStorage(board2Key);
@@ -583,6 +588,17 @@ class TaskAttachmentApiH2IntegrationTest {
             }
             return !memoryStorage.exists(key);
         });
+    }
+
+    /** A copy is announced in the deletion outbox before it starts, under a key of its own below {@code key}. */
+    private void assertNeverCopied(String key) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox WHERE object_key LIKE ?",
+                Long.class, key + "/%")).isZero();
+    }
+
+    /** Every confirm copies to a key of its own under the key of the upload. */
+    private String storedKey(UUID attachment) {
+        return jdbc.queryForObject("SELECT object_key FROM task_attachments WHERE id = ?", String.class, attachment);
     }
 
     private void awaitDeletedFromStorage(String key) throws InterruptedException {

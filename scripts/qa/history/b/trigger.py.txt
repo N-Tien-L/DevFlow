@@ -1,0 +1,7 @@
+from api import *
+email=sql("select email from users where email like 'member+%@fixture.devflow.local'")
+owner=sql("select id from users where email like 'owner+%@fixture.devflow.local'")
+col=sql("select id from public.columns where status_category='TODO'",'board')
+auth=call('/auth/login',dict(email=email,password=P('stack/state/secrets/logins/member').read_text().strip()))
+s.headers.update(Authorization='Bearer '+auth['accessToken'])
+print(call('/columns/'+col+'/tasks',dict(title='QA reconnect '+sys.argv[1],assigneeIds=[owner]))['taskKey'])

@@ -22,13 +22,14 @@ The same four steps run on Node 22 (as CI) in a container with `docker compose -
 
 ```
 src/
-├── api/         # one client per backend module: authApi, boardApi, notificationApi, plus problemDetail.ts
+├── api/         # one client per backend area (authApi, boardApi, gitciApi, aiApi, ...), plus problemDetail.ts and retryDelay.ts
 ├── auth/        # AuthProvider, session/return-to logic, validation, token-in-URL handling
 ├── board/       # board mutations and the sync coordinator
 ├── realtime/    # STOMP message types (boardMutation.ts)
-├── hooks/       # useBoardSync, useNotificationSync, useTurnstile, useCountdown
-├── stores/      # zustand stores (notificationStore)
-├── components/  # auth/, board/, common/, layout/, notification/, ChatPanel
+├── hooks/       # useBoardSync, useNotificationSync, useChatWebSocket, useTurnstile, ...
+├── i18n/        # I18nProvider, messages.vi.ts, messages.en.ts
+├── stores/      # zustand stores (notificationStore, taskPullRequestCache)
+├── components/  # account/, auth/, board/, chat/, common/, layout/, notification/, search/, ChatPanel
 └── pages/       # route-level screens
 ```
 
@@ -41,9 +42,10 @@ Tests sit next to the file: `foo.ts` gets `foo.test.ts` (vitest + jsdom).
 - **Auth**: session state comes from `AuthProvider`. Clear per-user stores on logout or user switch, as `notificationStore` does. Public forms (register, login, resend, forgot password) need Turnstile through `useTurnstile`.
 - **Realtime**: board and notification updates arrive over STOMP (`@stomp/stompjs`) through `useBoardSync` / `useNotificationSync`. Apply server events idempotently, because optimistic updates and server echoes both arrive.
 - **State**: use zustand for cross-component state and local `useState` otherwise. No new state library.
-- **Styling**: Tailwind 4 utilities and `clsx`. Keep the existing component look; new screens follow the frontend-delivery workflow.
+- **Text**: the UI is in Vietnamese (default) and English. Put every new user-facing string in `i18n/messages.vi.ts` and `i18n/messages.en.ts` and read it through `useI18n()`. The Vietnamese file defines `MessageKey`, so a key missing in English fails `npm run build`.
+- **Styling**: Tailwind 4 utilities and `clsx`. Keep the existing component look, in both dark and light themes.
 - **Types**: mirror backend DTO records exactly, including nullability. No `any`.
 
 ## Done means
 
-AGENTS.md Section 4 checklist passes; lint, tests and build are green. UI changes are checked in a real browser (Playwright plugin) at desktop and mobile widths.
+AGENTS.md Section 4 checklist passes; lint, tests and build are green. UI changes are checked in a real browser at desktop and mobile widths, with the Playwright plugin or another browser tool. If none is available, say that the check was not done.

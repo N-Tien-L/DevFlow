@@ -70,6 +70,14 @@
   --df-brand: #ad370d;
   --df-brand-hover: #962d0c;
   --df-tint: #ffeadc;
+  --success: #116452;
+  --warning: #884400;
+  --destructive: #b42318;
+  --chart-1: #dc5521;
+  --chart-2: #0f766e;
+  --chart-3: #b45309;
+  --chart-4: #6d28d9;
+  --chart-5: #047857;
 }
 
 :root.dark {
@@ -84,6 +92,14 @@
   --df-brand: #ff9d70;
   --df-brand-hover: #ffb289;
   --df-tint: #462b20;
+  --success: #7bdfb7;
+  --warning: #ffc46f;
+  --destructive: #ff968c;
+  --chart-1: #ff9d70;
+  --chart-2: #5eead4;
+  --chart-3: #fbbf24;
+  --chart-4: #c4b5fd;
+  --chart-5: #6ee7b7;
 }
 
 @layer base {
@@ -319,3 +335,7 @@ dialog.devflow-dialog::backdrop {
 /* Destructive buttons need a dark fill even when the text palette is inverted. */
 .dark .text-white:is(.bg-rose-600, .bg-rose-700) { background-color: #b91c40; }
 .dark .text-white:is(.hover\:bg-rose-700, .hover\:bg-rose-800):hover { background-color: #991b36; }
+
+/* Keep white text and initials legible on blue and green fills when dark mode inverts 700 shades. */
+.dark .df-avatar-sky { color: #fff; background-color: #0369a1; }
+.dark .df-avatar-emerald { color: #fff; background-color: #047857; }

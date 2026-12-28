@@ -39,7 +39,7 @@ The gateway SHALL enforce live session, membership and destination ownership at 
 - **THEN** presence expires, optional chat is cancelled and reconnect reauthenticates and refetches board and inbox
 
 ### Requirement: Conditional MCP transport and PAT scope
-MCP SHALL stay closed until verified. When enabled, only explicitly approved routes under `/sse`, `/sse/**` and `/mcp/**` SHALL accept a live mcp-scoped PAT. Auth SHALL check the active approved account and token on each request. AI SHALL bind the session and each tool decision to the authenticated owner and PAT. JWT fallback is forbidden.
+MCP SHALL stay closed until its parity wave is verified. When open, only explicitly approved routes under `/sse`, `/sse/**` and `/mcp/**` SHALL accept a live mcp-scoped PAT. Auth SHALL check the active approved account and token on each request. AI SHALL bind the session and each tool decision to the authenticated owner and PAT. JWT fallback is forbidden.
 
 #### Scenario: Closed profile
 - **WHEN** a client calls either transport before approval

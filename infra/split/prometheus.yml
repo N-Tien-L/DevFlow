@@ -1,0 +1,31 @@
+# Scrapes the internal management port of every split service. Port 8080 serves no actuator endpoint.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 5s
+
+scrape_configs:
+  - job_name: gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["gateway:8081"]
+  - job_name: auth
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["auth:8081"]
+  - job_name: board
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["board:8081"]
+  - job_name: gitci
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["gitci:8081"]
+  - job_name: ai
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["ai:8081"]
+  - job_name: notification
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["notification:8081"]

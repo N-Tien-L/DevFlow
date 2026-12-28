@@ -10,15 +10,19 @@ import io.devflow.board.api.WorkspaceTaskSearchItem;
 import io.devflow.board.api.WorkspaceTaskSearchPageResponse;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.repository.MyTaskRow;
+import io.devflow.board.internal.repository.TaskBlockedCountRow;
+import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskSearchRow;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,6 +57,7 @@ public class TaskDiscoveryService {
     private static final Logger log = LoggerFactory.getLogger(TaskDiscoveryService.class);
 
     private final TaskRepository taskRepository;
+    private final TaskLinkRepository taskLinkRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final AuthApi authApi;
@@ -61,12 +66,14 @@ public class TaskDiscoveryService {
 
     public TaskDiscoveryService(
             TaskRepository taskRepository,
+            TaskLinkRepository taskLinkRepository,
             AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService,
             AuthApi authApi,
             BoardDiscoveryRateLimiter rateLimiter,
             BoardDiscoveryMetrics metrics) {
         this.taskRepository = taskRepository;
+        this.taskLinkRepository = taskLinkRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.authApi = authApi;
@@ -117,6 +124,8 @@ public class TaskDiscoveryService {
             String rawStatus,
             String rawDueFrom,
             String rawDueTo,
+            String rawTimeZone,
+            String rawBlocked,
             String rawSort,
             String rawDirection,
             int page,
@@ -125,7 +134,8 @@ public class TaskDiscoveryService {
         validatePage(page, size);
         TaskPriority priority = parsePriority(rawPriority);
         ColumnStatusCategory status = parseStatus(rawStatus);
-        DateRange dueRange = parseDateRange(rawDueFrom, rawDueTo);
+        DateRange dueRange = parseDateRange(rawDueFrom, rawDueTo, parseTimeZone(rawTimeZone));
+        int blockedFilter = parseBlocked(rawBlocked);
         SortKey sort = parseSort(rawSort);
         boolean ascending = parseDirection(rawDirection);
         checkLimit(actorId, BoardDiscoveryMetrics.MY_TASKS);
@@ -152,25 +162,26 @@ public class TaskDiscoveryService {
                 case DUE_DATE -> ascending
                         ? taskRepository.findMyTasksByDueDateAsc(actorId, workspaceIds, entityStatus,
                                 entityPriority, dueRange.from(), dueRange.toExclusive(),
-                                dueRange.filtered() ? 1 : 0, pageRequest)
+                                dueRange.filtered() ? 1 : 0, blockedFilter, pageRequest)
                         : taskRepository.findMyTasksByDueDateDesc(actorId, workspaceIds, entityStatus,
                                 entityPriority, dueRange.from(), dueRange.toExclusive(),
-                                dueRange.filtered() ? 1 : 0, pageRequest);
+                                dueRange.filtered() ? 1 : 0, blockedFilter, pageRequest);
                 case PRIORITY -> ascending
                         ? taskRepository.findMyTasksByPriorityAsc(actorId, workspaceIds, entityStatus,
                                 entityPriority, dueRange.from(), dueRange.toExclusive(),
-                                dueRange.filtered() ? 1 : 0, pageRequest)
+                                dueRange.filtered() ? 1 : 0, blockedFilter, pageRequest)
                         : taskRepository.findMyTasksByPriorityDesc(actorId, workspaceIds, entityStatus,
                                 entityPriority, dueRange.from(), dueRange.toExclusive(),
-                                dueRange.filtered() ? 1 : 0, pageRequest);
+                                dueRange.filtered() ? 1 : 0, blockedFilter, pageRequest);
                 case STATUS -> ascending
                         ? taskRepository.findMyTasksByStatusAsc(actorId, workspaceIds, entityStatus,
                                 entityPriority, dueRange.from(), dueRange.toExclusive(),
-                                dueRange.filtered() ? 1 : 0, pageRequest)
+                                dueRange.filtered() ? 1 : 0, blockedFilter, pageRequest)
                         : taskRepository.findMyTasksByStatusDesc(actorId, workspaceIds, entityStatus,
                                 entityPriority, dueRange.from(), dueRange.toExclusive(),
-                                dueRange.filtered() ? 1 : 0, pageRequest);
+                                dueRange.filtered() ? 1 : 0, blockedFilter, pageRequest);
             };
+            Set<UUID> blockedTaskIds = blockedTaskIds(result.getContent());
             metrics.record(BoardDiscoveryMetrics.MY_TASKS, result.getNumberOfElements(),
                     System.nanoTime() - startedAt);
             var names = workspaces.stream()
@@ -178,7 +189,8 @@ public class TaskDiscoveryService {
                     .collect(Collectors.toMap(WorkspaceSummary::id, WorkspaceSummary::name, (left, right) -> left));
             return new MyTaskPageResponse(
                     result.getContent().stream()
-                            .map(row -> toMyTaskItem(row, names.getOrDefault(row.workspaceId(), null)))
+                            .map(row -> toMyTaskItem(row, names.getOrDefault(row.workspaceId(), null),
+                                    blockedTaskIds.contains(row.taskId())))
                             .toList(),
                     page, size, result.getTotalElements(), result.getTotalPages());
         } catch (QueryTimeoutException | TransactionTimedOutException exception) {
@@ -204,6 +216,15 @@ public class TaskDiscoveryService {
         }
     }
 
+    private Set<UUID> blockedTaskIds(List<MyTaskRow> rows) {
+        if (rows.isEmpty()) {
+            return Set.of();
+        }
+        return taskLinkRepository
+                .countActiveBlockersByBlockedTaskIds(rows.stream().map(MyTaskRow::taskId).toList())
+                .stream().map(TaskBlockedCountRow::taskId).collect(Collectors.toSet());
+    }
+
     private void checkLimit(UUID actorId, String endpoint) {
         try {
             rateLimiter.check(actorId, endpoint);
@@ -220,11 +241,11 @@ public class TaskDiscoveryService {
                 TaskPriority.valueOf(row.priority().name()), row.dueDate());
     }
 
-    private static MyTaskItem toMyTaskItem(MyTaskRow row, String workspaceName) {
+    private static MyTaskItem toMyTaskItem(MyTaskRow row, String workspaceName, boolean blocked) {
         return new MyTaskItem(
                 row.taskId(), taskKey(row.taskNumber()), row.title(), row.columnId(), row.boardId(), row.boardName(),
                 row.workspaceId(), workspaceName, ColumnStatusCategory.valueOf(row.statusCategory().name()),
-                TaskPriority.valueOf(row.priority().name()), row.dueDate());
+                TaskPriority.valueOf(row.priority().name()), row.dueDate(), blocked);
     }
 
     private static String taskKey(Integer taskNumber) {
@@ -292,6 +313,18 @@ public class TaskDiscoveryService {
         }
     }
 
+    /** 0 = no filter, 1 = only tasks with an active blocker, 2 = only tasks without one. */
+    private static int parseBlocked(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return 0;
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "true" -> 1;
+            case "false" -> 2;
+            default -> throw BoardApiException.badRequest("INVALID_BLOCKED", "blocked must be true or false.");
+        };
+    }
+
     private static SortKey parseSort(String raw) {
         if (!StringUtils.hasText(raw)) {
             return SortKey.DUE_DATE;
@@ -315,7 +348,8 @@ public class TaskDiscoveryService {
         };
     }
 
-    private static DateRange parseDateRange(String rawDueFrom, String rawDueTo) {
+    /** Both dates are whole calendar days in {@code zone}, so a caller filters by the days they see on screen. */
+    private static DateRange parseDateRange(String rawDueFrom, String rawDueTo, ZoneId zone) {
         LocalDate from = parseDate(rawDueFrom, "dueFrom");
         LocalDate to = parseDate(rawDueTo, "dueTo");
         if (from != null && to != null && from.isAfter(to)) {
@@ -323,16 +357,28 @@ public class TaskDiscoveryService {
         }
         Instant start = from == null
                 ? LocalDate.of(1, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant()
-                : from.atStartOfDay(ZoneOffset.UTC).toInstant();
+                : from.atStartOfDay(zone).toInstant();
         Instant endExclusive;
         try {
             endExclusive = to == null
                     ? LocalDate.of(10000, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant()
-                    : to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+                    : to.plusDays(1).atStartOfDay(zone).toInstant();
         } catch (DateTimeException | ArithmeticException exception) {
             throw BoardApiException.badRequest("INVALID_DATE", "dueTo is outside the supported range.");
         }
         return new DateRange(start, endExclusive, from != null || to != null);
+    }
+
+    private static ZoneId parseTimeZone(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(raw.trim());
+        } catch (DateTimeException exception) {
+            throw BoardApiException.badRequest("INVALID_TIME_ZONE",
+                    "timeZone must be an IANA time zone such as Asia/Ho_Chi_Minh.");
+        }
     }
 
     private static LocalDate parseDate(String raw, String field) {

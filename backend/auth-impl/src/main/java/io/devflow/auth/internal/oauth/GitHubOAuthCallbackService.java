@@ -1,11 +1,13 @@
 package io.devflow.auth.internal.oauth;
 
 import io.devflow.auth.internal.entity.OAuthIntent;
+import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.mfa.MfaEnrollmentService;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,10 +33,12 @@ public class GitHubOAuthCallbackService {
     private final GitHubOAuthClient client;
     private final GitHubSignInService signInService;
     private final MobileOAuthProperties mobileProperties;
+    private final GitHubOAuthProperties githubProperties;
     private final VerificationProperties verificationProperties;
     private final AuthMetrics metrics;
     private final VerificationTokenGenerator generator;
     private final MfaEnrollmentService mfa;
+    private final MobileOAuthCompletionService mobileCompletion;
 
     /**
      * Where to send the browser/app, the raw handoff-binding nonce for a successful web LOGIN (null otherwise),
@@ -56,16 +60,20 @@ public class GitHubOAuthCallbackService {
 
     public GitHubOAuthCallbackService(OAuthFlowService flowService, GitHubOAuthClient client,
                                       GitHubSignInService signInService, MobileOAuthProperties mobileProperties,
-                                      VerificationProperties verificationProperties, AuthMetrics metrics,
-                                      VerificationTokenGenerator generator, MfaEnrollmentService mfa) {
+                                      GitHubOAuthProperties githubProperties, VerificationProperties verificationProperties,
+                                      AuthMetrics metrics,
+                                      VerificationTokenGenerator generator, MfaEnrollmentService mfa,
+                                      MobileOAuthCompletionService mobileCompletion) {
         this.flowService = flowService;
         this.client = client;
         this.signInService = signInService;
         this.mobileProperties = mobileProperties;
+        this.githubProperties = githubProperties;
         this.verificationProperties = verificationProperties;
         this.metrics = metrics;
         this.generator = generator;
         this.mfa = mfa;
+        this.mobileCompletion = mobileCompletion;
     }
 
     /**
@@ -79,7 +87,7 @@ public class GitHubOAuthCallbackService {
         } catch (OAuthFailure failure) {
             if (hint.isMobile() && mobileProperties.isAllowedRedirectUri(hint.mobileRedirectUri())) {
                 return new CallbackResult(
-                        failMobile(hint.mobileRedirectUri(), hint.clientState(), failure, null), null, true);
+                        failMobile(hint.intent(), hint.mobileRedirectUri(), hint.clientState(), failure, null), null, true);
             }
             return new CallbackResult(fail(hint.intent(), failure, null), null, false);
         }
@@ -90,6 +98,9 @@ public class GitHubOAuthCallbackService {
         }
 
         try {
+            if (!mobile && intent == OAuthIntent.LINK && githubProperties.isRestrictedPrebindingOnly()) {
+                throw OAuthFailure.stateInvalid();
+            }
             if (error != null) {
                 throw "access_denied".equals(error)
                         ? new OAuthFailure(OAuthFailure.CANCELLED, "cancelled")
@@ -100,7 +111,7 @@ public class GitHubOAuthCallbackService {
             }
             GitHubProfile profile = client.authenticate(code, flow.codeVerifier(), flowService.redirectUri());
             if (mobile) {
-                return loginMobile(profile, flow);
+                return intent == OAuthIntent.LOGIN ? loginMobile(profile, flow) : parkMobile(profile, flow);
             }
             return switch (intent) {
                 case LOGIN -> login(profile);
@@ -111,7 +122,8 @@ public class GitHubOAuthCallbackService {
         } catch (OAuthFailure failure) {
             if (mobile) {
                 return new CallbackResult(
-                        failMobile(flow.mobileRedirectUri(), flow.clientState(), failure, flow.userId()), null, true);
+                        failMobile(intent, flow.mobileRedirectUri(), flow.clientState(), failure,
+                                flow.userId()), null, true);
             }
             return new CallbackResult(fail(intent, failure, flow.userId()), null, false);
         }
@@ -148,9 +160,20 @@ public class GitHubOAuthCallbackService {
                 throw OAuthFailure.stateInvalid();
             }
         }
-        recordMobile(result.outcome(), result.userId());
+        recordMobile(OAuthIntent.LOGIN, result.outcome(), result.userId());
+        return mobileSuccess(flow, result.handoffCode());
+    }
+
+    /** LINK and REAUTH change nothing here: the app confirms with its access token and PKCE verifier (M-022). */
+    private CallbackResult parkMobile(GitHubProfile profile, OAuthFlowService.ConsumedFlow flow) {
+        String code = mobileCompletion.park(flow, profile);
+        recordMobile(flow.intent(), "authorized", flow.userId());
+        return mobileSuccess(flow, code);
+    }
+
+    private static CallbackResult mobileSuccess(OAuthFlowService.ConsumedFlow flow, String code) {
         String location = UriComponentsBuilder.fromUriString(flow.mobileRedirectUri())
-                .queryParam("code", result.handoffCode())
+                .queryParam("code", code)
                 .queryParam("state", flow.clientState())
                 .encode()
                 .build()
@@ -160,7 +183,10 @@ public class GitHubOAuthCallbackService {
 
     private String link(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
         try {
-            signInService.link(flow.userId(), profile);
+            whileLive(flow, () -> {
+                signInService.link(flow.userId(), profile, false);
+                return null;
+            });
         } catch (DataIntegrityViolationException race) {
             throw new OAuthFailure(OAuthFailure.IDENTITY_IN_USE, "identity_in_use");
         }
@@ -169,9 +195,18 @@ public class GitHubOAuthCallbackService {
     }
 
     private String reauth(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
-        String grant = signInService.reauthenticate(flow.userId(), profile);
+        String grant = whileLive(flow, () -> signInService.reauthenticate(flow.userId(), profile));
         record(OAuthIntent.REAUTH, "reauthenticated", flow.userId());
         return spa("/account").fragment("reauth=" + grant).build().toUriString();
+    }
+
+    /** Nothing completes for a session that ended while the browser was at GitHub. */
+    private <T> T whileLive(OAuthFlowService.ConsumedFlow flow, Supplier<T> action) {
+        try {
+            return mobileCompletion.whileLive(flow.userId(), flow.sessionTokenVersion(), flow.familyId(), action);
+        } catch (AuthProblemException ended) {
+            throw OAuthFailure.stateInvalid();
+        }
     }
 
     private CallbackResult mfaEnrollment(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
@@ -186,8 +221,9 @@ public class GitHubOAuthCallbackService {
         return spa(page).queryParam("error", failure.getCode()).build().toUriString();
     }
 
-    private String failMobile(String redirectUri, String clientState, OAuthFailure failure, Object userId) {
-        recordMobile(failure.getOutcome(), userId);
+    private String failMobile(OAuthIntent intent, String redirectUri, String clientState, OAuthFailure failure,
+                              Object userId) {
+        recordMobile(intent, failure.getOutcome(), userId);
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(redirectUri)
                 .queryParam("error", failure.getCode());
         if (clientState != null && !clientState.isBlank()) {
@@ -202,9 +238,10 @@ public class GitHubOAuthCallbackService {
         log.info("GitHub OAuth {} finished: outcome={}, user={}", intentTag, outcome, userId == null ? "-" : userId);
     }
 
-    private void recordMobile(String outcome, Object userId) {
-        metrics.oauth("mobile_login", outcome);
-        log.info("GitHub OAuth mobile_login finished: outcome={}, user={}", outcome, userId == null ? "-" : userId);
+    private void recordMobile(OAuthIntent intent, String outcome, Object userId) {
+        String intentTag = "mobile_" + intent.name().toLowerCase(Locale.ROOT);
+        metrics.oauth(intentTag, outcome);
+        log.info("GitHub OAuth {} finished: outcome={}, user={}", intentTag, outcome, userId == null ? "-" : userId);
     }
 
     private UriComponentsBuilder spa(String path) {

@@ -313,4 +313,62 @@ describe('NotificationBell Component', () => {
 
     expect(onSelectTask).toHaveBeenCalledWith(taskUuid);
   });
+
+  it('filters notifications by unread, mention, and CI/PR tabs while preserving authoritative unread count (PR-4)', async () => {
+    const mentionItem: NotificationResponse = {
+      ...sampleNotification,
+      id: 'notif-mention',
+      eventId: 'evt-mention',
+      type: 'task.comment_mentioned',
+      title: 'Nhắc tên trong T-012',
+      isRead: false,
+    };
+    const readCiItem: NotificationResponse = {
+      ...sampleNotification,
+      id: 'notif-ci-read',
+      eventId: 'evt-ci-read',
+      type: 'ci.failure_summarized',
+      title: 'CI pipeline failed on develop',
+      isRead: true,
+    };
+    useNotificationStore.setState({
+      notifications: [mentionItem, readCiItem],
+      hasLoaded: true,
+      unreadCount: 1,
+      isDropdownOpen: true,
+    });
+
+    await act(async () => {
+      root?.render(<NotificationBell />);
+    });
+
+    expect(container?.querySelectorAll('[role="button"]').length).toBe(2);
+
+    const unreadTab = container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-unread"]');
+    await act(async () => unreadTab?.click());
+    expect(container?.querySelectorAll('[role="button"]').length).toBe(1);
+    expect(container?.textContent).toContain('Nhắc tên trong T-012');
+
+    const ciTab = container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-ci"]');
+    await act(async () => ciTab?.click());
+    expect(container?.querySelectorAll('[role="button"]').length).toBe(1);
+    expect(container?.textContent).toContain('CI pipeline failed on develop');
+
+    const mentionTab = container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-mention"]');
+    await act(async () => mentionTab?.click());
+    expect(container?.querySelectorAll('[role="button"]').length).toBe(1);
+    expect(container?.textContent).toContain('Nhắc tên trong T-012');
+  });
+
+  it('deduplicates replayed realtime notifications by eventId without inflating unreadCount (PR-4)', () => {
+    const store = useNotificationStore.getState();
+    store.addRealtimeNotification({ ...sampleNotification, id: 'notif-a', eventId: 'evt-shared', isRead: false });
+    expect(useNotificationStore.getState().notifications.length).toBe(1);
+    expect(useNotificationStore.getState().unreadCount).toBe(1);
+
+    // Replayed event with same eventId after STOMP reconnect
+    store.addRealtimeNotification({ ...sampleNotification, id: 'notif-b', eventId: 'evt-shared', isRead: false });
+    expect(useNotificationStore.getState().notifications.length).toBe(1);
+    expect(useNotificationStore.getState().unreadCount).toBe(1);
+  });
 });

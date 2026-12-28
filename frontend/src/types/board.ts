@@ -377,6 +377,8 @@ export interface MyTasksQuery {
   status?: ColumnStatusCategory;
   dueFrom?: string;
   dueTo?: string;
+  /** IANA zone that dueFrom/dueTo are calendar days in; the server assumes UTC without it. */
+  timeZone?: string;
   sort?: 'dueDate' | 'priority' | 'status';
   direction?: 'asc' | 'desc';
   page?: number;
@@ -499,6 +501,7 @@ export interface BacklogTaskItem {
   issueType: TaskIssueType;
   storyPoints: number | null;
   assigneeId: string | null;
+  assigneeIds?: string[];
   startDate?: string | null;
   dueDate: string | null;
   sprintId: string | null;
@@ -660,6 +663,7 @@ export interface BoardScheduleTaskItem {
   issueType: TaskIssueType;
   storyPoints: number | null;
   assigneeId: string | null;
+  assigneeIds?: string[];
   startDate: string | null;
   dueDate: string | null;
   position: number;

@@ -104,7 +104,8 @@ public class AiChatClientConfig {
                 .maxAttempts(settings.getMaxAttempts())
                 .intervalFunction(IntervalFunction.ofExponentialBackoff(
                         settings.getInitialBackoff(), settings.getBackoffMultiplier()))
-                .retryOnException(AiChatGateway::isTransient)
+                .retryOnException(failure -> AiChatGateway.isTransient(failure)
+                        && AiCallBudget.permitsRetryAfter(failure))
                 .build();
         CircuitBreakerConfig circuitBreakerConfig = CircuitBreakerConfig.custom()
                 .slidingWindowSize(settings.getSlidingWindowSize())

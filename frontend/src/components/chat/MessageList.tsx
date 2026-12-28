@@ -75,6 +75,12 @@ function AssistantMessage({
             <p className="mt-1 text-[11px] font-medium text-slate-500">Đã dừng câu trả lời.</p>
           )}
 
+          {message.offline && (
+            <p className="mt-1 text-[11px] font-medium text-slate-500">
+              Trả lời ngoại tuyến, không dùng mô hình AI.
+            </p>
+          )}
+
           {message.proposals && message.proposals.length > 0 && (
             <TaskProposalCard
               proposals={message.proposals}

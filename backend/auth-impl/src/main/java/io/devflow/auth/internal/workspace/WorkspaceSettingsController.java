@@ -2,20 +2,16 @@ package io.devflow.auth.internal.workspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.devflow.auth.api.DeleteWorkspaceRequest;
 import io.devflow.auth.api.PatchWorkspaceSettingsRequest;
 import io.devflow.auth.api.WorkspaceSettingsResponse;
 import io.devflow.auth.internal.exception.InvalidFieldException;
 import io.devflow.auth.internal.security.UserPrincipal;
-import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,8 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST API for workspace settings and confirmed workspace deletion (T-064). The existing
- * {@code /api/v1/auth} workspace controller is untouched.
+ * Workspace settings updates (T-064).
  */
 @RestController
 @RequestMapping("/api/v1/workspaces")
@@ -34,23 +29,13 @@ public class WorkspaceSettingsController {
     private static final String INVALID_BOARD = "Select an active board that belongs to this workspace.";
 
     private final WorkspaceSettingsService settingsService;
-    private final WorkspaceDeletionService deletionService;
     private final ObjectMapper objectMapper;
 
     public WorkspaceSettingsController(
             WorkspaceSettingsService settingsService,
-            WorkspaceDeletionService deletionService,
             ObjectMapper objectMapper) {
         this.settingsService = settingsService;
-        this.deletionService = deletionService;
         this.objectMapper = objectMapper;
-    }
-
-    @GetMapping("/{workspaceId}/settings")
-    public ResponseEntity<WorkspaceSettingsResponse> getSettings(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("workspaceId") UUID workspaceId) {
-        return ResponseEntity.ok(settingsService.getSettings(principal.getId(), workspaceId));
     }
 
     @PatchMapping("/{workspaceId}")
@@ -60,15 +45,6 @@ public class WorkspaceSettingsController {
             @RequestBody(required = false) String rawBody) {
         PatchWorkspaceSettingsRequest request = parsePatch(rawBody);
         return ResponseEntity.ok(settingsService.patchSettings(principal.getId(), workspaceId, request));
-    }
-
-    @DeleteMapping("/{workspaceId}")
-    public ResponseEntity<Void> deleteWorkspace(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("workspaceId") UUID workspaceId,
-            @Valid @RequestBody(required = false) DeleteWorkspaceRequest request) {
-        deletionService.deleteWorkspace(principal.getId(), workspaceId, request == null ? null : request.confirmationName());
-        return ResponseEntity.noContent().build();
     }
 
     private PatchWorkspaceSettingsRequest parsePatch(String rawBody) {

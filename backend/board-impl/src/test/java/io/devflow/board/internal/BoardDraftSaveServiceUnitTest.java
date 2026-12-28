@@ -118,21 +118,21 @@ class BoardDraftSaveServiceUnitTest {
     }
 
     @Test
-    void validatesSanitizesAndRejectsDuplicateColumnsOutOfRangeIndexAndHtmlOnlyText() {
+    void keepsTextAsTypedAndRejectsDuplicateColumnsOutOfRangeIndexAndInvisibleText() {
         CreateBoardFromDraftRequest cleanable = new CreateBoardFromDraftRequest(
-                "  <b>Release</b> Board  ",
+                "  R&D   <Release> Board  ",
                 List.of(
-                        new DraftColumnInput(" <i>Backlog</i> ", ColumnStatusCategory.TODO),
+                        new DraftColumnInput(" Backlog ", ColumnStatusCategory.TODO),
                         new DraftColumnInput("Done", ColumnStatusCategory.DONE)),
                 List.of(
-                        new DraftTaskInput(0, " <u>Ship</u> v1 ", "<script>alert(1)</script>Details"),
+                        new DraftTaskInput(0, " Ship List<String> ", "<script>alert(1)</script>\r\nDetails "),
                         new DraftTaskInput(1, "Verify", "   \u200B  ")));
         BoardDraftSaveService.NormalizedDraft normalized = BoardDraftSaveService.validateAndSanitize(cleanable);
-        assertThat(normalized.name()).isEqualTo("Release Board");
+        assertThat(normalized.name()).isEqualTo("R&D <Release> Board");
         assertThat(normalized.columns()).extracting(BoardDraftSaveService.NormalizedColumn::name)
                 .containsExactly("Backlog", "Done");
-        assertThat(normalized.tasks().get(0).title()).isEqualTo("Ship v1");
-        assertThat(normalized.tasks().get(0).description()).isEqualTo("Details");
+        assertThat(normalized.tasks().get(0).title()).isEqualTo("Ship List<String>");
+        assertThat(normalized.tasks().get(0).description()).isEqualTo("<script>alert(1)</script>\nDetails");
         assertThat(normalized.tasks().get(1).description()).isNull();
 
         // Duplicate case-insensitive trimmed column names.
@@ -153,9 +153,9 @@ class BoardDraftSaveServiceUnitTest {
                 List.of(new DraftTaskInput(2, "Task", null)));
         assertValidationError(() -> BoardDraftSaveService.validateAndSanitize(badIndex));
 
-        // HTML-only / invisible board name.
+        // Invisible board name.
         CreateBoardFromDraftRequest invisibleName = new CreateBoardFromDraftRequest(
-                "<script>x</script>\u200B",
+                " \u00A0\u200B",
                 List.of(
                         new DraftColumnInput("To Do", ColumnStatusCategory.TODO),
                         new DraftColumnInput("Done", ColumnStatusCategory.DONE)),

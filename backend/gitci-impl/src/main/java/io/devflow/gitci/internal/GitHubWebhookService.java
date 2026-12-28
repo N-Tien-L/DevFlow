@@ -148,7 +148,7 @@ class GitHubWebhookService {
         List<Binding> rows = jdbc.query("SELECT workspace_id, provider, remote_repo_id, webhook_secret_ref, "
                         + "repository_url, board_id, name, webhook_secret_ciphertext, "
                         + "previous_webhook_secret_ciphertext, previous_secret_valid_until "
-                        + "FROM repositories WHERE id = ?",
+                        + "FROM repositories WHERE id = ? AND disconnected_at IS NULL",
                 (rs, n) -> new Binding(
                         rs.getObject(1, UUID.class),
                         rs.getString(2),
@@ -198,7 +198,7 @@ class GitHubWebhookService {
         List<Binding> rows = jdbc.query("SELECT workspace_id, provider, remote_repo_id, webhook_secret_ref, "
                         + "repository_url, board_id, name, webhook_secret_ciphertext, "
                         + "previous_webhook_secret_ciphertext, previous_secret_valid_until "
-                        + "FROM repositories WHERE id = ? FOR UPDATE",
+                        + "FROM repositories WHERE id = ? AND disconnected_at IS NULL FOR UPDATE",
                 (rs, n) -> new Binding(
                         rs.getObject(1, UUID.class),
                         rs.getString(2),

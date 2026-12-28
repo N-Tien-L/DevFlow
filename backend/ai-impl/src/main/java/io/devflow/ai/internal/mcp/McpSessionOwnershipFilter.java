@@ -42,6 +42,9 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(McpSessionOwnershipFilter.class);
 
+    /** Request attribute with the session ID of a stream that was opened. */
+    public static final String SESSION_ID = McpSessionOwnershipFilter.class.getName() + ".sessionId";
+
     static final String SESSION_NOT_FOUND_BODY = "{\"message\":\"Session not found\"}";
     static final String SESSION_MISSING_BODY = "{\"message\":\"Session ID missing in message endpoint\"}";
     static final String SERVER_BUSY_BODY = "{\"message\":\"Too many open MCP sessions, retry later\"}";
@@ -65,7 +68,7 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<UUID> caller = currentUserId();
+        Optional<AuthenticatedActor> caller = currentCaller();
         if (caller.isEmpty()) {
             // Spring Security has already refused unauthenticated MCP requests; never bind or forward anonymously.
             reject(response, HttpServletResponse.SC_NOT_FOUND, SESSION_NOT_FOUND_BODY);
@@ -74,7 +77,7 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
         String path = path(request);
         if (path.equals(sseEndpoint) && "GET".equals(request.getMethod())) {
             if (!registry.hasCapacity()) {
-                log.warn("Refused MCP stream: session capacity reached userId={}", caller.get());
+                log.warn("Refused MCP stream: session capacity reached userId={}", caller.get().userId());
                 response.setHeader("Retry-After", "60");
                 reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, SERVER_BUSY_BODY);
                 return;
@@ -88,9 +91,11 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
     }
 
     private void openStream(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
-            UUID userId) throws ServletException, IOException {
-        SessionCapturingResponse capturing = new SessionCapturingResponse(response,
-                sessionId -> registry.register(sessionId, userId));
+            AuthenticatedActor caller) throws ServletException, IOException {
+        SessionCapturingResponse capturing = new SessionCapturingResponse(response, sessionId -> {
+            registry.register(sessionId, caller.userId(), tokenId(caller));
+            request.setAttribute(SESSION_ID, sessionId);
+        });
         try {
             chain.doFilter(request, capturing);
         } finally {
@@ -106,16 +111,15 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
     }
 
     private void postMessage(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
-            UUID userId) throws ServletException, IOException {
+            AuthenticatedActor caller) throws ServletException, IOException {
         String sessionId = request.getParameter("sessionId");
         if (sessionId == null || sessionId.isBlank()) {
             reject(response, HttpServletResponse.SC_BAD_REQUEST, SESSION_MISSING_BODY);
             return;
         }
-        Optional<UUID> owner = registry.ownerOf(sessionId);
-        if (owner.isEmpty() || !owner.get().equals(userId)) {
-            if (owner.isPresent()) {
-                log.warn("Rejected MCP message to a session owned by another user userId={}", userId);
+        if (!registry.isOwnedBy(sessionId, caller.userId(), tokenId(caller))) {
+            if (registry.isBound(sessionId)) {
+                log.warn("Rejected MCP message to a session of another user or token userId={}", caller.userId());
             }
             reject(response, HttpServletResponse.SC_NOT_FOUND, SESSION_NOT_FOUND_BODY);
             return;
@@ -130,11 +134,15 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
         response.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static Optional<UUID> currentUserId() {
+    private static UUID tokenId(AuthenticatedActor caller) {
+        return caller instanceof McpCaller known ? known.tokenId() : null;
+    }
+
+    private static Optional<AuthenticatedActor> currentCaller() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()
                 && authentication.getPrincipal() instanceof AuthenticatedActor actor && actor.userId() != null) {
-            return Optional.of(actor.userId());
+            return Optional.of(actor);
         }
         return Optional.empty();
     }

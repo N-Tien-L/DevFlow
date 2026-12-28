@@ -69,7 +69,7 @@ import { parseProblemDetail, problemMessage } from './problemDetail';
 
 /**
  * Authenticated request options. `timeoutMs` overrides the provider's default 10 s wait for that one call only
- * (T-060 D4 uses 30 s for the two AI endpoints); it is stripped before `fetch` sees the init.
+ * (the AI endpoints use `AI_REQUEST_TIMEOUT_MS`); it is stripped before `fetch` sees the init.
  */
 export type ApiRequestInit = RequestInit & {
   timeoutMs?: number;
@@ -633,6 +633,7 @@ export function listMyTasks(request: ApiRequest, query: MyTasksQuery = {}, signa
   if (query.status) params.set('status', query.status);
   if (query.dueFrom) params.set('dueFrom', query.dueFrom);
   if (query.dueTo) params.set('dueTo', query.dueTo);
+  if (query.timeZone) params.set('timeZone', query.timeZone);
   params.set('sort', query.sort ?? 'dueDate');
   params.set('direction', query.direction ?? 'asc');
   params.set('page', String(query.page ?? 0));

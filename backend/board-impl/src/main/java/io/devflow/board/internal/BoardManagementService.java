@@ -38,18 +38,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.util.StringUtils;
 
 /** Board and column use cases. All authorization decisions are delegated to Auth by typed event. */
 @Service
@@ -113,8 +111,8 @@ public class BoardManagementService {
             BoardRealtimePublisher realtimePublisher,
             JdbcTemplate jdbcTemplate,
             EntityManager entityManager,
-            TaskReferenceLifecycle taskReferences,
-            AttachmentDeletionWorker attachmentDeletionWorker,
+            @Nullable TaskReferenceLifecycle taskReferences,
+            @Nullable AttachmentDeletionWorker attachmentDeletionWorker,
             BoardPresenceService boardPresenceService,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
@@ -252,6 +250,7 @@ public class BoardManagementService {
 
     @Transactional
     public void deleteBoard(UUID boardId) {
+        if (attachmentDeletionWorker == null || taskReferences == null) throw BoardApiException.notFound();
         UUID actorId = actorProvider.requireUserId();
         BoardEntity board = requireLockedAccessibleBoard(boardId, actorId);
         rateLimiter.check(actorId);
@@ -526,8 +525,8 @@ public class BoardManagementService {
         if (value == null) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", field + " is required.");
         }
-        String cleaned = sanitizeMarkup(value).strip();
-        if (!StringUtils.hasText(cleaned)) {
+        String cleaned = PlainText.singleLine(value);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", field + " must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > maxCodePoints) {
@@ -540,15 +539,11 @@ public class BoardManagementService {
         if (value == null) {
             return null;
         }
-        String cleaned = sanitizeMarkup(value);
+        String cleaned = PlainText.multiLine(value);
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_DESCRIPTION_CODE_POINTS) {
             throw BoardApiException.badRequest("DESCRIPTION_TOO_LONG", "description exceeds 10000 characters.");
         }
         return cleaned;
-    }
-
-    private static String sanitizeMarkup(String value) {
-        return Jsoup.clean(value, Safelist.none());
     }
 
     private static int indexOf(List<ColumnEntity> columns, UUID columnId) {

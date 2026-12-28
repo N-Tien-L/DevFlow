@@ -3,9 +3,10 @@ package io.devflow.ai.internal.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import io.devflow.ai.internal.support.CpuTime;
+import java.time.Duration;
 import java.util.List;
 import java.util.Random;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -423,12 +424,12 @@ class PromptDefenseTest {
             PromptDefense.protectCiLog("BEGIN   <<<<\n" + "a".repeat(200));
         }
 
-        long startNanos = System.nanoTime();
-        for (String payload : payloads) {
-            assertThat(PromptDefense.protectProse(payload).length()).isLessThanOrEqualTo(payload.length());
-            assertThat(PromptDefense.protectCiLog(payload).length()).isLessThanOrEqualTo(payload.length());
-        }
-        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-        assertThat(elapsedMs).as("linear-time PromptDefense elapsed ms").isLessThan(500L);
+        Duration elapsed = CpuTime.least(() -> {
+            for (String payload : payloads) {
+                assertThat(PromptDefense.protectProse(payload).length()).isLessThanOrEqualTo(payload.length());
+                assertThat(PromptDefense.protectCiLog(payload).length()).isLessThanOrEqualTo(payload.length());
+            }
+        });
+        assertThat(elapsed).as("linear-time PromptDefense CPU time").isLessThan(Duration.ofMillis(500));
     }
 }

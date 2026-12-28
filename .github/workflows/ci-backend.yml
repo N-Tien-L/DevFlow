@@ -41,14 +41,18 @@ jobs:
       - name: Check shard
         id: gradle
         run: |
-          start=$SECONDS
-          trap 'echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"' EXIT
+          SECONDS=0
+          trap 'echo "seconds=$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
           cd backend
           case "$SHARD" in
             modules)
-              ./gradlew :ciModulesCheck --console=plain
+              # Two test JVMs at most: more of them starve the tests with a time limit.
+              ./gradlew :ciModulesCheck --max-workers=2 --console=plain
               ;;
-            app-h2|app-pg-a|app-pg-b)
+            services-a|services-b|services-c)
+              ./gradlew ":ci-$SHARD-check" -PciServiceForks=2 --max-workers=2 --console=plain
+              ;;
+            app-h2|app-pg-a|app-pg-b|app-pg-c)
               plan="$RUNNER_TEMP/app-test-plan"
               python3 ../scripts/ci/backend_shards.py . prepare --plan-dir "$plan"
               task=:app:test

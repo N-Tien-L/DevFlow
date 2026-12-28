@@ -12,7 +12,7 @@ import java.util.UUID;
  * @param type           message type (CHUNK, TASK_PROPOSAL, END, ERROR)
  * @param content        chunk or error text
  * @param metadata       optional structured metadata ({@code proposals} for TASK_PROPOSAL, {@code code} for
- *                       ERROR)
+ *                       ERROR, {@code offline} for the END of a split answer made without a provider)
  */
 public record ChatMessageResponse(
         UUID conversationId,

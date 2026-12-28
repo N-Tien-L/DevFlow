@@ -3,6 +3,7 @@ package io.devflow.auth.internal.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -167,7 +168,13 @@ public class GlobalExceptionHandler {
         problem.setProperty("code", ex.getCode());
         problem.setProperty("timestamp", Instant.now().toString());
 
-        return ResponseEntity.status(ex.getStatus()).body(problem);
+        var response = ResponseEntity.status(ex.getStatus());
+        if ("DATABASE_BUSY".equals(ex.getCode())) {
+            // The same hint as from the monolith's DatabaseBusyExceptionResolver.
+            problem.setProperty("retryAfterSeconds", 2L);
+            response.header(HttpHeaders.RETRY_AFTER, "2");
+        }
+        return response.body(problem);
     }
 
     @ExceptionHandler(WorkspaceNameMismatchException.class)
@@ -489,7 +496,8 @@ public class GlobalExceptionHandler {
         ErrorResponse error = (ErrorResponse) ex;
         HttpStatusCode status = error.getStatusCode();
         if (status.is5xxServerError()) {
-            log.error("Request [{}] failed: {}", request.getRequestURI(), ex.getClass().getSimpleName(), ex);
+            log.error("Auth request failed type={} correlationId={}", ex.getClass().getSimpleName(),
+                    MDC.get("correlationId"));
         }
 
         HttpStatus known = HttpStatus.resolve(status.value());
@@ -518,7 +526,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleGeneralException(
             Exception ex, HttpServletRequest request) {
 
-        log.error("Unhandled exception processing request [{}]: {}", request.getRequestURI(), ex.getMessage(), ex);
+        log.error("Unhandled Auth error type={} correlationId={}", ex.getClass().getSimpleName(),
+                MDC.get("correlationId"));
 
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR,

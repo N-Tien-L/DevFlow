@@ -152,6 +152,32 @@ class ChatWebhookRendererTest {
         assertThat(payload).contains(DEEP_LINK);
     }
 
+    @ParameterizedTest
+    @EnumSource(ChatWebhookPlatform.class)
+    void taskTextCannotBecomeALinkOrOtherMarkup(ChatWebhookPlatform platform) throws Exception {
+        String title = "[Reset your password](https://evil.example) ~~old~~ ||secret|| \\*bold\\* <https://evil.example|Open>";
+        String payload = renderer.render(platform, new ChatWebhookMessage(ChatWebhookEventFamily.PR_OPENED, null,
+                BOARD, TASK, title, "[acme](https://evil.example)", REPO_LINK, "Pull request opened"));
+
+        assertThat(textLeaves(JSON.readTree(payload))).noneMatch(leaf -> leaf.contains("](")
+                || leaf.contains("~~") || leaf.contains("||") || leaf.contains("\\") || leaf.contains("|Open>"));
+        assertThat(payload).contains("Reset your password");
+    }
+
+    /** Discord decides by this field, whatever the text says. "@everyone" needs no word boundary there. */
+    @Test
+    void discordMayMentionNobody() throws Exception {
+        for (String payload : List.of(
+                renderer.render(ChatWebhookPlatform.DISCORD, fixture(ChatWebhookEventFamily.PR_OPENED)),
+                renderer.renderTest(ChatWebhookPlatform.DISCORD, fixture(null)),
+                renderer.render(ChatWebhookPlatform.DISCORD, new ChatWebhookMessage(ChatWebhookEventFamily.CI_FAILURE,
+                        null, BOARD, TASK, "\"".repeat(9000), "\"".repeat(9000), REPO_LINK, "\"".repeat(9000))))) {
+            JsonNode allowed = JSON.readTree(payload).path("allowed_mentions").path("parse");
+            assertThat(allowed.isArray()).isTrue();
+            assertThat(allowed).isEmpty();
+        }
+    }
+
     @Test
     void deepLinkIsBuiltFromTheConfiguredBaseUrlWithoutDoubleSlashes() {
         var trimmed = new ChatWebhookRenderer(JSON, BASE + "/");

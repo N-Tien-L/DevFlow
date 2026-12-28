@@ -16,6 +16,8 @@ import {
 } from '../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { useAuth } from '../auth/AuthProvider';
+import { resolveTaskAssigneeIds } from '../board/boardValidation';
+import { AssigneeAvatarStack } from '../components/board/AssigneeAvatarStack';
 import {
   AlertCircleIcon,
   ArchiveIcon,
@@ -30,7 +32,6 @@ import {
   XIcon,
 } from '../components/common/Icons';
 import {
-  Avatar,
   Badge,
   BlockedBadge,
   EmptyStatePanel,
@@ -741,7 +742,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         ) : (
           <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/40">
             {sprint.tasks.map((task) => {
-              const member = task.assigneeId ? membersById.get(task.assigneeId) : null;
+              const assigneeIds = resolveTaskAssigneeIds(task);
               return (
                 <li
                   key={task.id}
@@ -765,9 +766,12 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                     <StatusCategoryBadge category={task.statusCategory} />
                     <PriorityBadge priority={task.priority} />
                     <StoryPointsBadge storyPoints={task.storyPoints} />
-                    {member && (
-                      <Avatar seed={member.userId} name={member.fullName} avatarUrl={member.avatarUrl} size="xs" />
-                    )}
+                    <AssigneeAvatarStack
+                      assigneeIds={assigneeIds}
+                      membersById={membersById}
+                      compact
+                      hideEmpty
+                    />
                     {!readOnly && sprint.status !== 'COMPLETED' && (
                       <button
                         type="button"
@@ -970,7 +974,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               ) : (
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/80" data-testid="backlog-list">
                   {backlog.items.map((task: BacklogTaskItem, index: number) => {
-                    const member = task.assigneeId ? membersById.get(task.assigneeId) : null;
+                    const assigneeIds = resolveTaskAssigneeIds(task);
                     const isOver = dragOverTaskId === task.id && dragTaskId !== task.id;
                     return (
                       <li
@@ -1017,9 +1021,12 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                           <StatusCategoryBadge category={task.statusCategory} />
                           <PriorityBadge priority={task.priority} />
                           <StoryPointsBadge storyPoints={task.storyPoints} />
-                          {member && (
-                            <Avatar seed={member.userId} name={member.fullName} avatarUrl={member.avatarUrl} size="xs" />
-                          )}
+                          <AssigneeAvatarStack
+                            assigneeIds={assigneeIds}
+                            membersById={membersById}
+                            compact
+                            hideEmpty
+                          />
 
                           {!readOnly && (
                             <div className="inline-flex items-center gap-1">

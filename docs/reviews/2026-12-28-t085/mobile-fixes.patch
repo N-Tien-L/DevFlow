@@ -1,0 +1,1721 @@
+diff --git a/__tests__/m006-inbox.test.tsx b/__tests__/m006-inbox.test.tsx
+index 35eecc0..7fbafb5 100644
+--- a/__tests__/m006-inbox.test.tsx
++++ b/__tests__/m006-inbox.test.tsx
+@@ -34,6 +34,7 @@ import type {
+   NotificationResponse,
+ } from '@/types/notifications';
+ import type { WorkspaceSummary } from '@/types/auth';
++import type { CiFailureAttempt, CiFailureClusterItem } from '@/types/gitci';
+ import type { TaskResponse } from '@/types/task';
+ 
+ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
+@@ -500,20 +501,511 @@ describe('M-006 SCR-09 Triage Inbox & MOD-04/MOD-05', () => {
+       new ApiError('Not Found', 404, { status: 404, code: 'TASK_NOT_FOUND' }),
+     );
+ 
+-    const { getByTestId, getByText, queryByTestId } = await renderWithProviders(
++    const { getByTestId, getByText, queryByTestId, queryClient } = await renderWithProviders(
+       <TriageInboxScreen />,
+     );
+ 
++    await waitFor(() => {
++      expect(getByTestId('triage-open-risk-modal')).toBeTruthy();
++      expect(queryClient.getQueryState(queryKeys.tasks.detail(TASK_RISK_ID))?.status).toBe('error');
++    });
++    await fireEvent.press(getByTestId('triage-open-risk-modal'));
++    await waitFor(() => {
++      expect(getByText('Thẻ T-104 đã quá hạn 2 giờ nhưng vẫn ở Cần làm.')).toBeTruthy();
++      expect(queryByTestId('triage-risk-modal-view-task')).toBeNull();
++    });
++    expect(queryByTestId('triage-risk-modal-status')).toBeNull();
++  });
++
++  const taskNotFound = () =>
++    new ApiError('Not Found', 404, { status: 404, code: 'TASK_NOT_FOUND' });
++
++  it('drops the view-task action when the task lookup fails after the sheet was opened', async () => {
++    setupUnassignedRiskAlert();
++    let rejectTask!: (reason: Error) => void;
++    mockGetTaskWithEtag.mockImplementation(
++      () =>
++        new Promise((_, reject) => {
++          rejectTask = reject;
++        }),
++    );
++
++    const { getByTestId, getByText, queryByTestId } = await renderWithProviders(
++      <TriageInboxScreen />,
++    );
+     await waitFor(() => {
+       expect(getByTestId('triage-open-risk-modal')).toBeTruthy();
+       expect(mockGetTaskWithEtag).toHaveBeenCalled();
+     });
++
++    await fireEvent.press(getByTestId('triage-open-risk-modal'));
++    expect(getByTestId('triage-risk-modal-view-task')).toBeTruthy();
++
++    await act(async () => {
++      rejectTask(taskNotFound());
++    });
++    await waitFor(() => {
++      expect(queryByTestId('triage-risk-modal-view-task')).toBeNull();
++    });
++    expect(getByText('Thẻ T-104 đã quá hạn 2 giờ nhưng vẫn ở Cần làm.')).toBeTruthy();
++    expect(queryByTestId('triage-risk-modal-status')).toBeNull();
++
++    // Close and reopen: same alert, still without the action.
++    await fireEvent.press(getByTestId('triage-risk-modal-close'));
++    await waitFor(() => {
++      expect(queryByTestId('triage-risk-modal-diagnosis')).toBeNull();
++    });
+     await fireEvent.press(getByTestId('triage-open-risk-modal'));
+     await waitFor(() => {
+       expect(getByText('Thẻ T-104 đã quá hạn 2 giờ nhưng vẫn ở Cần làm.')).toBeTruthy();
++    });
++    expect(queryByTestId('triage-risk-modal-view-task')).toBeNull();
++  });
++
++  it('fills in the open risk sheet when the task lookup succeeds late', async () => {
++    setupUnassignedRiskAlert();
++    let resolveTask!: (value: { data: TaskResponse; etag: string }) => void;
++    mockGetTaskWithEtag.mockImplementation(
++      () =>
++        new Promise((resolve) => {
++          resolveTask = resolve;
++        }),
++    );
++
++    const { getByTestId, queryByTestId } = await renderWithProviders(<TriageInboxScreen />);
++    await waitFor(() => {
++      expect(getByTestId('triage-open-risk-modal')).toBeTruthy();
++      expect(mockGetTaskWithEtag).toHaveBeenCalled();
++    });
++    await fireEvent.press(getByTestId('triage-open-risk-modal'));
++    expect(queryByTestId('triage-risk-modal-status')).toBeNull();
++
++    await act(async () => {
++      resolveTask({ data: REVIEW_TASK, etag: '"1"' });
++    });
++    await waitFor(() => {
++      expect(getByTestId('triage-risk-modal-status')).toHaveTextContent('Duyệt');
++    });
++    expect(getByTestId('triage-risk-modal-view-task')).toBeTruthy();
++  });
++
++  it('forgets the loaded task when a refetch behind the open sheet returns 404', async () => {
++    setupUnassignedRiskAlert();
++    mockGetTaskWithEtag.mockResolvedValueOnce({ data: REVIEW_TASK, etag: '"1"' });
++
++    const { getByTestId, getByText, queryByTestId, queryByText, queryClient } =
++      await renderWithProviders(<TriageInboxScreen />);
++    await waitFor(() => {
++      expect(getByText('Đăng nhập bằng GitHub')).toBeTruthy();
++    });
++    await fireEvent.press(getByTestId('triage-open-risk-modal'));
++    expect(getByTestId('triage-risk-modal-status')).toHaveTextContent('Duyệt');
++
++    mockGetTaskWithEtag.mockRejectedValue(taskNotFound());
++    await act(async () => {
++      await queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(TASK_RISK_ID) });
++    });
++    await waitFor(() => {
+       expect(queryByTestId('triage-risk-modal-view-task')).toBeNull();
+     });
++    expect(getByText('Thẻ T-104 đã quá hạn 2 giờ nhưng vẫn ở Cần làm.')).toBeTruthy();
+     expect(queryByTestId('triage-risk-modal-status')).toBeNull();
++    expect(queryByText('Đăng nhập bằng GitHub')).toBeNull();
++  });
++
++  it('keeps the open risk sheet on the chosen alert when the alerts change order, and closes it when that alert is gone', async () => {
++    setupUnassignedRiskAlert();
++    const chosen = createNotification({
++      id: 'n-risk-a',
++      eventId: 'e-risk-a',
++      type: 'risk.deadline_flagged',
++      title: 'T-104 nguy cơ trễ hạn',
++      content: 'Nội dung cảnh báo A',
++      referenceId: TASK_RISK_ID,
++    });
++    const other = createNotification({
++      id: 'n-risk-b',
++      eventId: 'e-risk-b',
++      type: 'risk.deadline_flagged',
++      title: 'T-112 nguy cơ trễ hạn',
++      content: 'Nội dung cảnh báo B',
++      referenceId: TASK_PR_ID,
++    });
++    const pageOf = (content: NotificationResponse[]): NotificationPage => ({
++      content,
++      page: 0,
++      size: 50,
++      hasNext: false,
++    });
++    mockApi.getNotifications.mockResolvedValue(pageOf([chosen, other]));
++    const rejectors = new Map<string, (reason: Error) => void>();
++    mockGetTaskWithEtag.mockImplementation(
++      (taskId) =>
++        new Promise((_, reject) => {
++          rejectors.set(taskId, reject);
++        }),
++    );
++
++    const { getByTestId, getByText, queryByTestId, queryByText, queryClient } =
++      await renderWithProviders(<TriageInboxScreen />);
++    await waitFor(() => {
++      expect(rejectors.size).toBe(2);
++    });
++    await fireEvent.press(getByTestId('triage-open-risk-modal'));
++    expect(getByText('Nội dung cảnh báo A')).toBeTruthy();
++
++    mockApi.getNotifications.mockResolvedValue(pageOf([other, chosen]));
++    await act(async () => {
++      await queryClient.invalidateQueries({ queryKey: queryKeys.triage.all });
++    });
++    await waitFor(() => {
++      expect(getByTestId('triage-risk-ticket-card')).toHaveTextContent(/T-112/);
++    });
++    expect(getByText('Nội dung cảnh báo A')).toBeTruthy();
++    expect(queryByText('Nội dung cảnh báo B')).toBeNull();
++
++    // Only the other alert's task is gone: the chosen one keeps its action.
++    await act(async () => {
++      rejectors.get(TASK_PR_ID)?.(taskNotFound());
++    });
++    await waitFor(() => {
++      expect(queryClient.getQueryState(queryKeys.tasks.detail(TASK_PR_ID))?.status).toBe('error');
++    });
++    expect(getByTestId('triage-risk-modal-view-task')).toBeTruthy();
++    await act(async () => {
++      rejectors.get(TASK_RISK_ID)?.(taskNotFound());
++    });
++    await waitFor(() => {
++      expect(queryByTestId('triage-risk-modal-view-task')).toBeNull();
++    });
++    expect(getByText('Nội dung cảnh báo A')).toBeTruthy();
++
++    // The chosen alert disappears: close instead of falling back to another alert.
++    mockApi.getNotifications.mockResolvedValue(pageOf([other]));
++    await act(async () => {
++      await queryClient.invalidateQueries({ queryKey: queryKeys.triage.all });
++    });
++    await waitFor(() => {
++      expect(queryByTestId('triage-risk-modal-diagnosis')).toBeNull();
++    });
++    // ...and does not pop open again when the alert comes back.
++    mockApi.getNotifications.mockResolvedValue(pageOf([chosen, other]));
++    await act(async () => {
++      await queryClient.invalidateQueries({ queryKey: queryKeys.triage.all });
++    });
++    await waitFor(() => {
++      expect(getByTestId('triage-risk-ticket-card')).toHaveTextContent(/T-104/);
++    });
++    expect(queryByTestId('triage-risk-modal-diagnosis')).toBeNull();
++  });
++
++  describe('one CI run reported by both a notification and a failure cluster (B-06)', () => {
++    const OTHER_REPO_ID = '55555555-5555-4555-8555-555555555555';
++    const RUN_FINISHED = Date.now() - 60 * 60_000;
++    const iso = (offsetMs: number) => new Date(RUN_FINISHED + offsetMs).toISOString();
++
++    /** Same shape the backend sends: generic title, AI summary as content, no run identity. */
++    const ciAlert = (id: string, createdOffsetMs: number) =>
++      createNotification({
++        id,
++        eventId: `event-${id}`,
++        type: 'ci.task_failed',
++        title: 'CI failure',
++        content: `Tóm tắt của ${id}`,
++        referenceId: TASK_RISK_ID,
++        createdAt: iso(createdOffsetMs),
++      });
++
++    const attempt = (runId: string, runAttempt: number, offsetMs: number) => ({
++      failureId: `failure-${runId}-${runAttempt}`,
++      runId,
++      runAttempt,
++      occurredAt: iso(offsetMs),
++      method: 'SEED' as const,
++      similarity: null,
++    });
++
++    const cluster = (clusterId: string, attempts: CiFailureAttempt[]): CiFailureClusterItem => ({
++      clusterId,
++      label: 'AssertionFailedError',
++      count: attempts.length,
++      latestAt: attempts[0].occurredAt,
++      method: 'SEED',
++      similarity: null,
++      attempts,
++    });
++
++    const alertPage = (content: NotificationResponse[]): NotificationPage => ({
++      content,
++      page: 0,
++      size: 50,
++      hasNext: false,
++    });
++
++    const repository = (id: string, name: string) => ({
++      id,
++      workspaceId: WS_ID,
++      boardId: 'board-1',
++      repository: name,
++      repositoryUrl: `https://github.com/${name}`,
++      callbackUrl: null,
++      status: 'ACTIVE',
++      verified: true,
++      managedSecret: true,
++      lastDeliveryAt: null,
++      recentFailureCount: 1,
++      previousSecretValidUntil: null,
++    });
++
++    const setupCi = (input: {
++      alerts: NotificationResponse[];
++      clustersByRepo?: Record<string, CiFailureClusterItem[]>;
++      latestRun?: { runId: string; runAttempt: number; finishedOffsetMs: number };
++    }) => {
++      setupTriageFixtures();
++      mockApi.getNotifications.mockResolvedValue(alertPage(input.alerts));
++      const clustersByRepo = input.clustersByRepo ?? {};
++      mockGitciApi.getGitCiRepositories.mockResolvedValue({
++        repositories: [
++          repository(REPO_ID, 'org/devflow-backend'),
++          ...(clustersByRepo[OTHER_REPO_ID]
++            ? [repository(OTHER_REPO_ID, 'org/devflow-mobile')]
++            : []),
++        ],
++      });
++      mockGitciApi.getCiFailureClusters.mockImplementation(async ({ repositoryId }) => ({
++        items: clustersByRepo[repositoryId] ?? [],
++        hasNext: false,
++      }));
++      const latestRun = input.latestRun ?? { runId: '900', runAttempt: 1, finishedOffsetMs: 0 };
++      mockGitciApi.getTaskGitSummariesBatched.mockResolvedValue({
++        [TASK_RISK_ID]: {
++          taskId: TASK_RISK_ID,
++          commitCount: 1,
++          latestCommit: null,
++          prCount: 0,
++          openPrCount: 0,
++          primaryPr: null,
++          ci: {
++            status: 'FAILED',
++            providerConclusion: 'failure',
++            failedRunCount: 1,
++            runId: latestRun.runId,
++            runAttempt: latestRun.runAttempt,
++            commitSha: 'ddbab51deadbeef',
++            repositoryName: 'org/devflow-backend',
++            url: `https://github.com/org/devflow-backend/actions/runs/${latestRun.runId}`,
++            finishedAt: iso(latestRun.finishedOffsetMs),
++            staleForLatestCommit: false,
++          },
++        },
++      });
++    };
++
++    it('counts the run once, keeps the summary on the alert and lists the cluster as a failure group', async () => {
++      setupCi({
++        alerts: [ciAlert('n-run-900', 5_000)],
++        clustersByRepo: { [REPO_ID]: [cluster('c-1', [attempt('900', 1, 0)])] },
++      });
++
++      const { getByTestId, queryByTestId, getAllByText, queryClient } =
++        await renderWithProviders(<TriageInboxScreen />);
++
++      await waitFor(() => {
++        expect(queryClient.getQueriesData({ queryKey: ['gitci', 'failure-clusters'] })).toEqual([
++          [expect.anything(), expect.objectContaining({ hasNext: false })],
++        ]);
++        expect(getByTestId('triage-ci-badge-n-run-900')).toHaveTextContent('Lần chạy #900');
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('1');
++      expect(getByTestId('triage-ci-group-card-c-1')).toBeTruthy();
++      expect(getByTestId('triage-ci-card-n-run-900')).toHaveTextContent(/Tóm tắt của n-run-900/);
++      expect(queryByTestId('triage-ci-card-c-1')).toBeNull();
++      // The group card must not look like a second card for the same run.
++      expect(getAllByText('Lần chạy #900')).toHaveLength(1);
++    });
++
++    it.each(['clusters first', 'notifications first'])(
++      'counts the run once whichever source loads first: %s',
++      async (order) => {
++        const alerts = [ciAlert('n-run-900', 5_000)];
++        const clusters = [cluster('c-1', [attempt('900', 1, 0)])];
++        setupCi({ alerts, clustersByRepo: { [REPO_ID]: clusters } });
++        let releaseLate!: () => void;
++        const late = new Promise<void>((resolve) => {
++          releaseLate = resolve;
++        });
++        if (order === 'clusters first') {
++          mockApi.getNotifications.mockResolvedValueOnce(alertPage([]));
++        } else {
++          mockGitciApi.getCiFailureClusters.mockImplementation(async () => {
++            await late;
++            return { items: clusters, hasNext: false };
++          });
++        }
++
++        const { getByTestId, queryClient } = await renderWithProviders(<TriageInboxScreen />);
++        await waitFor(() => {
++          expect(
++            getByTestId(
++              order === 'clusters first' ? 'triage-ci-group-card-c-1' : 'triage-ci-card-n-run-900',
++            ),
++          ).toBeTruthy();
++        });
++        expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('1');
++
++        await act(async () => {
++          releaseLate();
++          await queryClient.invalidateQueries({ queryKey: queryKeys.triage.all });
++        });
++        await waitFor(() => {
++          expect(getByTestId('triage-ci-group-card-c-1')).toBeTruthy();
++          expect(getByTestId('triage-ci-card-n-run-900')).toBeTruthy();
++        });
++        expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('1');
++      },
++    );
++
++    it('shows a notification without any cluster', async () => {
++      setupCi({ alerts: [ciAlert('n-run-900', 5_000)] });
++      const { getByTestId, queryByTestId } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-card-n-run-900')).toBeTruthy();
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('1');
++      expect(queryByTestId('triage-ci-groups')).toBeNull();
++    });
++
++    it('shows and counts a cluster no notification was sent for', async () => {
++      setupCi({
++        alerts: [],
++        clustersByRepo: { [REPO_ID]: [cluster('c-1', [attempt('900', 1, 0)])] },
++      });
++      const { getByTestId, queryByText } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-group-card-c-1')).toBeTruthy();
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('1');
++      expect(queryByText('Kiểm thử đều đạt')).toBeNull();
++
++      await fireEvent.press(getByTestId('triage-open-ci-modal-c-1'));
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-modal-log-box')).toHaveTextContent(/run #900 · attempt 1/);
++      });
++    });
++
++    it('keeps two attempts of a run apart and labels only the alert the latest attempt can belong to', async () => {
++      setupCi({
++        alerts: [ciAlert('n-attempt-2', 10 * 60_000 + 5_000), ciAlert('n-attempt-1', 5_000)],
++        clustersByRepo: {
++          [REPO_ID]: [cluster('c-1', [attempt('900', 2, 10 * 60_000), attempt('900', 1, 0)])],
++        },
++        latestRun: { runId: '900', runAttempt: 2, finishedOffsetMs: 10 * 60_000 },
++      });
++      const { getByTestId, getAllByText } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-group-card-c-1')).toBeTruthy();
++        expect(getByTestId('triage-ci-badge-n-attempt-2')).toHaveTextContent('Lần chạy #900');
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('2');
++      expect(getByTestId('triage-ci-card-n-attempt-1')).toHaveTextContent(/Tóm tắt của n-attempt-1/);
++      // The task summary only knows attempt 2; attempt 1 must not be presented as attempt 2.
++      expect(getAllByText('Lần thử thứ 2')).toHaveLength(1);
++      expect(getByTestId('triage-ci-badge-n-attempt-1')).not.toHaveTextContent('Lần chạy #900');
++    });
++
++    it('labels no alert when the task summary may be older than the newest alert', async () => {
++      setupCi({
++        alerts: [ciAlert('n-run-901', 10 * 60_000), ciAlert('n-run-900', 5_000)],
++        latestRun: { runId: '900', runAttempt: 1, finishedOffsetMs: 0 },
++      });
++      const { getByTestId, queryByText } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-card-n-run-901')).toBeTruthy();
++        expect(mockGitciApi.getTaskGitSummariesBatched).toHaveBeenCalled();
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('2');
++      expect(queryByText('Lần chạy #900')).toBeNull();
++    });
++
++    it('never merges across repositories, even when the run id is the same', async () => {
++      setupCi({
++        alerts: [ciAlert('n-run-900', 5_000)],
++        clustersByRepo: {
++          [REPO_ID]: [cluster('c-backend', [attempt('900', 1, 0)])],
++          [OTHER_REPO_ID]: [cluster('c-mobile', [attempt('900', 1, 20 * 60_000)])],
++        },
++      });
++      const { getByTestId } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-group-card-c-backend')).toHaveTextContent(
++          /org\/devflow-backend/,
++        );
++        expect(getByTestId('triage-ci-group-card-c-mobile')).toHaveTextContent(
++          /org\/devflow-mobile/,
++        );
++      });
++      expect(getByTestId('triage-ci-card-n-run-900')).toBeTruthy();
++      // The second repository failed after the only alert was sent, so it is a second failure.
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('2');
++    });
++
++    it('counts a cluster of several runs only for a run that cannot have been alerted yet', async () => {
++      setupCi({
++        alerts: [ciAlert('n-run-900', 5_000)],
++        clustersByRepo: {
++          [REPO_ID]: [
++            cluster('c-old', [attempt('900', 1, 0), attempt('899', 1, -30 * 60_000)]),
++            cluster('c-new', [attempt('901', 1, 20 * 60_000), attempt('898', 1, -40 * 60_000)]),
++          ],
++        },
++      });
++      const { getByTestId } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-group-card-c-old')).toBeTruthy();
++        expect(getByTestId('triage-ci-group-card-c-new')).toBeTruthy();
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('2');
++    });
++
++    it('keeps counting unrelated groups when an alert arrives: one alert covers one group at most', async () => {
++      const clusters = ['c-1', 'c-2', 'c-3'].map((id, index) =>
++        cluster(id, [attempt(String(900 + index), 1, -index * 60_000)]),
++      );
++      setupCi({
++        alerts: [ciAlert('n-run-900', 5_000)],
++        clustersByRepo: { [REPO_ID]: clusters },
++      });
++      const { getByTestId } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-group-card-c-3')).toBeTruthy();
++        expect(getByTestId('triage-ci-card-n-run-900')).toBeTruthy();
++      });
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('3');
++    });
++
++    it('does not count a snoozed alert again through its cluster, and still lists the group', async () => {
++      setupCi({
++        alerts: [ciAlert('n-run-900', 5_000)],
++        clustersByRepo: { [REPO_ID]: [cluster('c-1', [attempt('900', 1, 0)])] },
++      });
++      mockDiscoveryApi.getMyTasks.mockResolvedValue({
++        items: [],
++        page: 0,
++        size: 20,
++        totalElements: 0,
++        totalPages: 0,
++      });
++      useNotificationSnoozeStore.setState({
++        snoozedById: { 'n-run-900': new Date(Date.now() + 3_600_000).toISOString() },
++      });
++      const { getByTestId, queryByTestId } = await renderWithProviders(<TriageInboxScreen />);
++      await waitFor(() => {
++        expect(getByTestId('triage-ci-group-card-c-1')).toBeTruthy();
++      });
++      expect(queryByTestId('triage-ci-card-n-run-900')).toBeNull();
++      expect(getByTestId('triage-kpi-ci-count')).toHaveTextContent('0');
++    });
+   });
+ 
+   it('strictly blocks non-github.com URLs and javascript: in MOD-05 and allows valid GitHub Actions URLs', async () => {
+diff --git a/__tests__/notifications-reconnect.test.tsx b/__tests__/notifications-reconnect.test.tsx
+new file mode 100644
+index 0000000..fbeb8e7
+--- /dev/null
++++ b/__tests__/notifications-reconnect.test.tsx
+@@ -0,0 +1,399 @@
++import type { IMessage, StompConfig } from '@stomp/stompjs';
++import { QueryClientProvider, useQuery } from '@tanstack/react-query';
++import { act, render } from '@testing-library/react-native';
++
++import { GlobalSyncBannerHost } from '@/components/shell';
++import { notificationApi } from '@/lib/notification-api';
++import { clearRealtimeNotificationSeenCache } from '@/lib/notifications-realtime';
++import { queryClient } from '@/lib/query-client';
++import { queryKeys } from '@/lib/query-keys';
++import { stompClient } from '@/lib/stomp-client';
++import { tokenStorage } from '@/lib/token-storage';
++import { useAuthStore } from '@/stores/auth-store';
++import { useWorkspaceStore } from '@/stores/workspace-store';
++import { DevFlowThemeProvider } from '@/theme';
++import type { NotificationPage, NotificationResponse } from '@/types/notifications';
++import { STOMP_DESTINATIONS } from '@/types/realtime';
++
++class MockSocketClient {
++  static current: MockSocketClient | null = null;
++
++  connected = false;
++  connectHeaders = {};
++  subscriptions = new Map<string, Set<(message: IMessage) => void>>();
++  onConnect?: () => void;
++  onWebSocketClose?: () => void;
++
++  constructor(config: StompConfig = {}) {
++    Object.assign(this, config);
++    MockSocketClient.current = this;
++  }
++
++  activate(): void {}
++
++  async deactivate(): Promise<void> {
++    this.connected = false;
++    this.subscriptions.clear();
++  }
++
++  subscribe(destination: string, callback: (message: IMessage) => void) {
++    const callbacks = this.subscriptions.get(destination) ?? new Set();
++    callbacks.add(callback);
++    this.subscriptions.set(destination, callbacks);
++    return { id: destination, unsubscribe: () => callbacks.delete(callback) };
++  }
++
++  open(): void {
++    this.connected = true;
++    this.onConnect?.();
++  }
++
++  drop(): void {
++    this.connected = false;
++    this.subscriptions.clear();
++    this.onWebSocketClose?.();
++  }
++
++  deliver(payload: NotificationResponse): void {
++    const message = { body: JSON.stringify(payload) } as IMessage;
++    this.subscriptions
++      .get(STOMP_DESTINATIONS.notifications)
++      ?.forEach((callback) => callback(message));
++  }
++}
++
++jest.mock('@stomp/stompjs', () => ({
++  Client: jest.fn((config: StompConfig) => new MockSocketClient(config)),
++}));
++
++jest.mock('expo-router', () => ({
++  ...jest.requireActual<typeof import('expo-router')>('expo-router'),
++  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
++  useSegments: () => ['(tabs)', 'inbox'],
++  useRootNavigationState: () => ({ key: 'root' }),
++}));
++
++jest.mock('@/lib/notification-api', () => ({
++  notificationApi: { getNotifications: jest.fn(), getUnreadCount: jest.fn() },
++}));
++
++const mockApi = jest.mocked(notificationApi);
++
++/** Rows visible to the signed-in user; a response is a snapshot taken when the request starts. */
++let serverRows: NotificationResponse[] = [];
++let gate: Promise<void> | null = null;
++
++function row(id: string, overrides: Partial<NotificationResponse> = {}): NotificationResponse {
++  return {
++    id,
++    eventId: `event-${id}`,
++    workspaceId: 'ws-1',
++    type: 'task.assigned',
++    title: id,
++    content: id,
++    referenceId: null,
++    isRead: false,
++    createdAt: '2026-12-28T08:00:00Z',
++    readAt: null,
++    ...overrides,
++  };
++}
++
++function holdResponses(): () => void {
++  let release!: () => void;
++  gate = new Promise((resolve) => {
++    release = resolve;
++  });
++  return () => {
++    gate = null;
++    release();
++  };
++}
++
++async function settle(ms = 20): Promise<void> {
++  await act(async () => {
++    await jest.advanceTimersByTimeAsync(ms);
++  });
++}
++
++const socket = () => MockSocketClient.current!;
++
++async function openSocket(): Promise<void> {
++  await act(async () => {
++    socket().open();
++  });
++}
++
++/** Socket-only failure: HTTP keeps working and no query is in error. */
++async function dropAndReconnect(whileDown: () => void = () => {}): Promise<void> {
++  await act(async () => {
++    socket().drop();
++  });
++  whileDown();
++  await settle(1_500);
++  await openSocket();
++}
++
++function InboxProbe() {
++  const workspaceId = useWorkspaceStore((state) => state.activeWorkspaceId);
++  useQuery({
++    queryKey: queryKeys.notifications.unreadCount(),
++    queryFn: () => notificationApi.getUnreadCount(),
++  });
++  useQuery({
++    queryKey: queryKeys.notifications.list({}),
++    queryFn: () => notificationApi.getNotifications({ page: 0, size: 20 }),
++  });
++  useQuery({
++    queryKey: queryKeys.triage.feed(workspaceId, { section: 'notifications' }),
++    queryFn: () => notificationApi.getNotifications({ page: 0, size: 50 }),
++  });
++  return null;
++}
++
++function App() {
++  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
++  return (
++    <QueryClientProvider client={queryClient}>
++      <DevFlowThemeProvider forcedScheme="dark">
++        <GlobalSyncBannerHost />
++        {isAuthenticated ? <InboxProbe /> : null}
++      </DevFlowThemeProvider>
++    </QueryClientProvider>
++  );
++}
++
++const count = () =>
++  queryClient.getQueryData<{ count: number }>(queryKeys.notifications.unreadCount())?.count;
++const idsAt = (key: readonly unknown[]) =>
++  queryClient.getQueryData<NotificationPage>(key)?.content.map((item) => item.id);
++const listIds = () => idsAt(queryKeys.notifications.list({}));
++const feedIds = (workspaceId = 'ws-1') =>
++  idsAt(queryKeys.triage.feed(workspaceId, { section: 'notifications' }));
++
++async function signIn(userId: string): Promise<void> {
++  await act(async () => {
++    await tokenStorage.saveTokens(`token-${userId}`, `refresh-${userId}`);
++    useAuthStore.setState({
++      status: 'authenticated',
++      isAuthenticated: true,
++      isLocked: false,
++      user: { id: userId, email: `${userId}@example.com`, fullName: userId, avatarUrl: null },
++    } as never);
++    useWorkspaceStore.setState({ activeWorkspaceId: 'ws-1' });
++    await stompClient.connect(`token-${userId}`);
++  });
++}
++
++async function startOnline(): Promise<void> {
++  await signIn('user-a');
++  await render(<App />);
++  await settle();
++  await openSocket();
++  await settle();
++  // Leave the first connection's own synchronisation behind.
++  await settle(60_000);
++}
++
++describe('notifications after a STOMP reconnect (B-09)', () => {
++  beforeEach(() => {
++    jest.useFakeTimers();
++    jest.clearAllMocks();
++    queryClient.clear();
++    clearRealtimeNotificationSeenCache(queryClient);
++    gate = null;
++    serverRows = [row('n-1')];
++    mockApi.getUnreadCount.mockImplementation(async () => {
++      const snapshot = { count: serverRows.filter((item) => !item.isRead).length };
++      await gate;
++      return snapshot;
++    });
++    mockApi.getNotifications.mockImplementation(async () => {
++      const snapshot = { content: [...serverRows], page: 0, size: 20, hasNext: false };
++      await gate;
++      return snapshot;
++    });
++  });
++
++  afterEach(async () => {
++    await act(async () => {
++      await stompClient.disconnectAndClear();
++      useAuthStore.setState({ status: 'unauthenticated', isAuthenticated: false, user: null });
++      queryClient.clear();
++    });
++    jest.useRealTimers();
++  });
++
++  const publish = (item: NotificationResponse) => {
++    serverRows = [item, ...serverRows];
++  };
++
++  it('fetches what was missed while only the socket was down', async () => {
++    await startOnline();
++    expect(count()).toBe(1);
++
++    await dropAndReconnect(() => publish(row('n-missed')));
++    await settle();
++
++    expect(count()).toBe(2);
++    expect(listIds()).toEqual(['n-missed', 'n-1']);
++    expect(feedIds()).toEqual(['n-missed', 'n-1']);
++  });
++
++  it('does not lose a new frame to a response that was already on its way', async () => {
++    await startOnline();
++    const release = holdResponses();
++    await dropAndReconnect(() => publish(row('n-missed')));
++
++    publish(row('n-live'));
++    await act(async () => {
++      socket().deliver(serverRows[0]);
++    });
++    release();
++    await settle();
++
++    expect(count()).toBe(3);
++    expect(listIds()).toEqual(['n-live', 'n-missed', 'n-1']);
++  });
++
++  it('does not count a frame twice when the response already contained it', async () => {
++    await startOnline();
++    await dropAndReconnect(() => {
++      publish(row('n-missed'));
++      publish(row('n-live'));
++    });
++    await settle();
++    expect(count()).toBe(3);
++
++    // Same notification, delivered by the new subscription after the response.
++    queryClient.removeQueries({ queryKey: queryKeys.notifications.list({}) });
++    await act(async () => {
++      socket().deliver(serverRows[0]);
++      socket().deliver(serverRows[0]);
++    });
++    await settle();
++    expect(count()).toBe(3);
++  });
++
++  it('counts duplicate frames once after the reconnect', async () => {
++    await startOnline();
++    await dropAndReconnect();
++    await settle(60_000);
++
++    publish(row('n-live'));
++    await act(async () => {
++      socket().deliver(serverRows[0]);
++      socket().deliver(serverRows[0]);
++    });
++    await settle();
++    expect(count()).toBe(2);
++    expect(listIds()).toEqual(['n-live', 'n-1']);
++  });
++
++  it('catches up after repeated drops, even while an earlier refetch is still pending', async () => {
++    await startOnline();
++    const release = holdResponses();
++    await dropAndReconnect(() => publish(row('n-gap-1')));
++    await dropAndReconnect(() => publish(row('n-gap-2')));
++    await dropAndReconnect(() => publish(row('n-gap-3')));
++    release();
++    await settle();
++
++    expect(count()).toBe(4);
++    expect(listIds()).toEqual(['n-gap-3', 'n-gap-2', 'n-gap-1', 'n-1']);
++
++    await dropAndReconnect(() => publish(row('n-gap-4')));
++    await settle();
++    expect(count()).toBe(5);
++  });
++
++  it('refetches a first load that started before the subscription existed', async () => {
++    await signIn('user-a');
++    const release = holdResponses();
++    await render(<App />);
++    await settle();
++    publish(row('n-missed'));
++    await openSocket();
++    release();
++    await settle();
++
++    expect(count()).toBe(2);
++    expect(listIds()).toEqual(['n-missed', 'n-1']);
++  });
++
++  it('keeps an unmounted list stale when a frame patches it after the reconnect', async () => {
++    await startOnline();
++    const key = queryKeys.notifications.list({ unreadOnly: true });
++    queryClient.setQueryData(key, { content: [row('n-1')], page: 0, size: 20, hasNext: false });
++
++    await dropAndReconnect(() => publish(row('n-missed')));
++    await settle(60_000);
++    publish(row('n-live'));
++    await act(async () => {
++      socket().deliver(serverRows[0]);
++    });
++
++    expect(idsAt(key)).toEqual(['n-live', 'n-1']);
++    // Otherwise the next mount would trust this list for a minute and hide `n-missed`.
++    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
++  });
++
++  it('never writes the old session into the next one after a sign-out during the gap', async () => {
++    await startOnline();
++    const releaseOld = holdResponses();
++    const shared = row('a-secret', { eventId: 'event-shared' });
++    await dropAndReconnect(() => publish(shared));
++    await act(async () => {
++      socket().deliver(shared);
++    });
++
++    const oldSocket = socket();
++    await act(async () => {
++      await useAuthStore.getState().signOut({ callBackendLogout: false });
++    });
++    expect(count()).toBeUndefined();
++
++    gate = null;
++    serverRows = [row('b-1')];
++    await signIn('user-b');
++    await settle();
++    await openSocket();
++    releaseOld();
++    await act(async () => {
++      oldSocket.deliver(row('a-late'));
++    });
++    await settle(60_000);
++    expect(count()).toBe(1);
++    expect(listIds()).toEqual(['b-1']);
++    expect(feedIds()).toEqual(['b-1']);
++
++    // The backend uses one event id for all recipients: user B's copy is not a duplicate.
++    publish(row('b-shared', { eventId: 'event-shared' }));
++    await act(async () => {
++      socket().deliver(serverRows[0]);
++    });
++    await settle();
++    expect(count()).toBe(2);
++    expect(listIds()).toEqual(['b-shared', 'b-1']);
++  });
++
++  it('keeps each workspace feed to itself when the workspace changes during the gap', async () => {
++    await startOnline();
++    const release = holdResponses();
++    await dropAndReconnect(() => publish(row('n-missed')));
++    await act(async () => {
++      useWorkspaceStore.setState({ activeWorkspaceId: 'ws-2' });
++    });
++    publish(row('n-after-switch', { workspaceId: 'ws-2' }));
++    await act(async () => {
++      socket().deliver(serverRows[0]);
++    });
++    release();
++    await settle();
++
++    expect(feedIds('ws-2')).toEqual(['n-after-switch', 'n-missed', 'n-1']);
++    // The late response of the previous workspace stays under its own key.
++    expect(feedIds('ws-1')).not.toContain('n-after-switch');
++    expect(count()).toBe(3);
++  });
++});
+diff --git a/__tests__/stomp-client.test.ts b/__tests__/stomp-client.test.ts
+index 9731734..4de8372 100644
+--- a/__tests__/stomp-client.test.ts
++++ b/__tests__/stomp-client.test.ts
+@@ -476,6 +476,24 @@ describe('stomp-client', () => {
+     await client.dispose();
+   });
+ 
++  it('restores subscriptions before reporting a reconnect as connected', async () => {
++    const client = new DevFlowStompClient({ random: () => 0 });
++    client.subscribeNotifications(jest.fn());
++    await client.connect('jwt-token');
++    const underlying = MockStompClient.instances[0];
++
++    const subscribedWhenConnected: string[][] = [];
++    client.subscribeStatus((status) => {
++      if (status === 'connected') {
++        subscribedWhenConnected.push(underlying.subscriptions.map((entry) => entry.destination));
++      }
++    });
++    underlying.triggerConnect();
++    expect(subscribedWhenConnected).toEqual([[STOMP_DESTINATIONS.notifications]]);
++
++    await client.dispose();
++  });
++
+   it('transitions SyncStore to error after consecutive reconnect failures and recovers on reconnectNow', async () => {
+     jest.useFakeTimers();
+     const client = new DevFlowStompClient({
+diff --git a/src/components/inbox/triage-inbox-screen.tsx b/src/components/inbox/triage-inbox-screen.tsx
+index 127f67d..c45ec6b 100644
+--- a/src/components/inbox/triage-inbox-screen.tsx
++++ b/src/components/inbox/triage-inbox-screen.tsx
+@@ -33,9 +33,15 @@ import { TopAppBar } from '@/components/molecules';
+ import { useDefaultWorkspace } from '@/components/shell/use-default-workspace';
+ import { AppText, Badge, Button, Icon } from '@/components/ui';
+ import { formatRelativeTime } from '@/i18n';
++import {
++  countClustersWithoutAlert,
++  isCiFailureNotification,
++  resolveAlertRun,
++} from '@/lib/ci-inbox';
+ import { discoveryApi } from '@/lib/discovery-api';
+ import { gitciApi } from '@/lib/gitci-api';
+ import { notificationApi } from '@/lib/notification-api';
++import { ApiError } from '@/lib/problem-detail';
+ import { queryKeys } from '@/lib/query-keys';
+ import { getTaskWithEtag } from '@/lib/task-api';
+ import type { TaskWithEtag } from '@/types/task';
+@@ -66,7 +72,13 @@ interface TriageReviewItem {
+   dueLabel: string | null;
+ }
+ 
++interface TriageRiskItem extends AiRiskDiagnosisTarget {
++  /** Survives refetches, reordering and a failed task lookup, unlike `taskId` or the list position. */
++  key: string;
++}
++
+ interface TriageCiCardItem extends CiFailureSummaryTarget {
++  testIDPrefix: 'triage-ci-card' | 'triage-ci-group-card';
+   repoAndAge: string;
+   displaySummary: string;
+   attemptLabel: string | null;
+@@ -90,9 +102,17 @@ function extractRunNumber(text: string): string | null {
+   return match ? match[1] : null;
+ }
+ 
++function isTaskGone(error: unknown): boolean {
++  return error instanceof ApiError && error.status === 404;
++}
++
+ /** Module-level so `useQueries` can keep a stable combined result between renders. */
+ function combineRiskTaskLookups(results: UseQueryResult<TaskWithEtag>[]) {
+-  return results.map((result) => ({ task: result.data?.data, isError: result.isError }));
++  return results.map((result) => ({
++    // A 404 on refetch keeps the previous payload in the cache; do not show it as current.
++    task: isTaskGone(result.error) ? undefined : result.data?.data,
++    isError: result.isError,
++  }));
+ }
+ 
+ function resolveDueState(
+@@ -220,7 +240,7 @@ export function TriageInboxScreen({
+   const [referenceNowMs, setReferenceNowMs] = useState(() => Date.now());
+   const [refreshing, setRefreshing] = useState(false);
+ 
+-  const [riskModalTarget, setRiskModalTarget] = useState<AiRiskDiagnosisTarget | null>(null);
++  const [riskModalKey, setRiskModalKey] = useState<string | null>(null);
+   const [ciModalTarget, setCiModalTarget] = useState<CiFailureSummaryTarget | null>(null);
+   const [snoozeModalTarget, setSnoozeModalTarget] = useState<SnoozeMuteTarget | null>(null);
+ 
+@@ -373,8 +393,8 @@ export function TriageInboxScreen({
+   });
+ 
+   // 1) Risk items: overdue/due-soon tasks + `risk.deadline_flagged` notifications
+-  const riskItems = useMemo<AiRiskDiagnosisTarget[]>(() => {
+-    const items: AiRiskDiagnosisTarget[] = [];
++  const riskItems = useMemo<TriageRiskItem[]>(() => {
++    const items: TriageRiskItem[] = [];
+     const seenTaskIds = new Set<string>();
+     const riskNotifByTaskId = new Map<string, NotificationResponse>();
+ 
+@@ -399,6 +419,7 @@ export function TriageInboxScreen({
+ 
+       seenTaskIds.add(task.taskId);
+       items.push({
++        key: `task:${task.taskId}`,
+         taskId: task.taskId,
+         taskKey: task.taskKey,
+         title: task.title,
+@@ -433,6 +454,7 @@ export function TriageInboxScreen({
+         continue;
+       }
+       items.push({
++        key: refId ? `task:${refId}` : `notif:${notif.id}`,
+         taskId: lookup?.isError ? null : refId,
+         taskKey:
+           task?.taskKey ?? extractTaskKey(notif.title) ?? extractTaskKey(notif.content),
+@@ -460,72 +482,69 @@ export function TriageInboxScreen({
+     visibleNotifications,
+   ]);
+ 
+-  // 2) CI Failure items: `ci.task_failed` / `ci.failure_summarized` notifications + failure clusters
+-  const ciItems = useMemo<TriageCiCardItem[]>(() => {
+-    const items: TriageCiCardItem[] = [];
+-    const seenKeys = new Set<string>();
+-
+-    for (const notif of visibleNotifications) {
+-      if (notif.type !== 'ci.task_failed' && notif.type !== 'ci.failure_summarized') {
+-        continue;
+-      }
+-      const key = `notif:${notif.id}`;
+-      if (seenKeys.has(key)) {
+-        continue;
+-      }
+-      seenKeys.add(key);
++  // The open sheet follows the current data of the alert the user picked, not a snapshot of it.
++  const riskModalTarget = riskItems.find((item) => item.key === riskModalKey) ?? null;
++  if (riskModalKey !== null && riskModalTarget === null) {
++    // The alert is gone: forget it, so the sheet does not reopen by itself if it comes back.
++    setRiskModalKey(null);
++  }
+ 
+-      const matchedTask = notif.referenceId ? taskById.get(notif.referenceId) : undefined;
+-      const matchedSummary = notif.referenceId
+-        ? summaryByTaskId?.[notif.referenceId]
+-        : undefined;
+-      const runNumber =
+-        matchedSummary?.ci?.runId ??
+-        extractRunNumber(notif.title) ??
+-        extractRunNumber(notif.content);
+-      const repoName = matchedSummary?.ci?.repositoryName ?? null;
+-      const relative = formatRelativeTime(notif.createdAt, locale, referenceNowMs);
++  // Snoozed alerts are included: their run is known to the user and must not come back as "new".
++  const ciAlerts = useMemo(
++    () => (notificationsQuery.data?.content ?? []).filter(isCiFailureNotification),
++    [notificationsQuery.data?.content],
++  );
+ 
+-      items.push({
+-        id: notif.id,
+-        taskId: notif.referenceId,
+-        taskKey:
+-          matchedTask?.taskKey ??
+-          extractTaskKey(notif.title) ??
+-          extractTaskKey(notif.content),
+-        repositoryName: repoName,
+-        runNumber,
+-        commitSha: matchedSummary?.ci?.commitSha ?? null,
+-        clusterLabel: notif.title,
+-        attemptCount: matchedSummary?.ci?.runAttempt ?? null,
+-        method: null,
+-        similarity: null,
+-        summaryText: notif.content,
+-        rawDetails: `${notif.title}\n${notif.content}`,
+-        actionsUrl: matchedSummary?.ci?.url ?? null,
+-        occurredAt: notif.createdAt,
+-        badgeLabel: runNumber
+-          ? t('inbox.triage.ciRunBadge', { run: runNumber })
+-          : repoName ?? t('inbox.ciModal.title'),
+-        repoAndAge: repoName ? `${repoName} · ${relative}` : relative,
+-        displaySummary: notif.content || notif.title,
+-        attemptLabel: matchedSummary?.ci
+-          ? t('inbox.triage.ciAttempt', { attempt: matchedSummary.ci.runAttempt })
+-          : null,
+-      });
+-    }
++  // 2) CI Failure items: `ci.task_failed` / `ci.failure_summarized` notifications
++  const ciItems = useMemo<TriageCiCardItem[]>(
++    () =>
++      visibleNotifications.filter(isCiFailureNotification).map((notif) => {
++        const matchedTask = notif.referenceId ? taskById.get(notif.referenceId) : undefined;
++        const run = notif.referenceId
++          ? resolveAlertRun(notif, ciAlerts, summaryByTaskId?.[notif.referenceId]?.ci)
++          : null;
++        const runNumber =
++          run?.runId ?? extractRunNumber(notif.title) ?? extractRunNumber(notif.content);
++        const repoName = run?.repositoryName ?? null;
++        const relative = formatRelativeTime(notif.createdAt, locale, referenceNowMs);
++
++        return {
++          testIDPrefix: 'triage-ci-card',
++          id: notif.id,
++          taskId: notif.referenceId,
++          taskKey:
++            matchedTask?.taskKey ??
++            extractTaskKey(notif.title) ??
++            extractTaskKey(notif.content),
++          repositoryName: repoName,
++          runNumber,
++          commitSha: run?.commitSha ?? null,
++          clusterLabel: notif.title,
++          attemptCount: run?.runAttempt ?? null,
++          method: null,
++          similarity: null,
++          summaryText: notif.content,
++          rawDetails: `${notif.title}\n${notif.content}`,
++          actionsUrl: run?.url ?? null,
++          occurredAt: notif.createdAt,
++          badgeLabel: runNumber
++            ? t('inbox.triage.ciRunBadge', { run: runNumber })
++            : repoName ?? t('inbox.ciModal.title'),
++          repoAndAge: repoName ? `${repoName} · ${relative}` : relative,
++          displaySummary: notif.content || notif.title,
++          attemptLabel: run ? t('inbox.triage.ciAttempt', { attempt: run.runAttempt }) : null,
++        };
++      }),
++    [ciAlerts, locale, referenceNowMs, summaryByTaskId, t, taskById, visibleNotifications],
++  );
+ 
++  // 2b) CI failure groups: recurring failures per repository. A group can contain runs that already
++  // have an alert above, so it is listed on its own instead of as one more failed run.
++  const ciGroups = useMemo<TriageCiCardItem[]>(() => {
++    const items: TriageCiCardItem[] = [];
+     activeRepositories.forEach((repo, index) => {
+-      const clusterData = clusterQueries[index]?.data;
+-      const clusters: CiFailureClusterItem[] = clusterData?.items ?? [];
++      const clusters: CiFailureClusterItem[] = clusterQueries[index]?.data?.items ?? [];
+       for (const cluster of clusters) {
+-        const key = `cluster:${cluster.clusterId}`;
+-        if (seenKeys.has(key)) {
+-          continue;
+-        }
+-        seenKeys.add(key);
+-
+-        const latestAttempt = cluster.attempts[0];
+         const relative = formatRelativeTime(cluster.latestAt, locale, referenceNowMs);
+         const attemptLines = cluster.attempts.map(
+           (attempt) =>
+@@ -533,11 +552,12 @@ export function TriageInboxScreen({
+         );
+ 
+         items.push({
++          testIDPrefix: 'triage-ci-group-card',
+           id: cluster.clusterId,
+           taskId: null,
+           taskKey: null,
+           repositoryName: repo.repository,
+-          runNumber: latestAttempt?.runId ?? null,
++          runNumber: cluster.attempts[0]?.runId ?? null,
+           commitSha: null,
+           clusterLabel: cluster.label,
+           attemptCount: cluster.count,
+@@ -548,29 +568,23 @@ export function TriageInboxScreen({
+           attemptLines,
+           actionsUrl: repo.repositoryUrl || null,
+           occurredAt: cluster.latestAt,
+-          badgeLabel: latestAttempt?.runId
+-            ? t('inbox.triage.ciRunBadge', { run: latestAttempt.runId })
+-            : repo.repository,
+-          repoAndAge: `${repo.repository} · ${relative}`,
++          badgeLabel: repo.repository,
++          repoAndAge: relative,
+           displaySummary: cluster.label,
+-          attemptLabel: latestAttempt
+-            ? t('inbox.triage.ciAttempt', { attempt: latestAttempt.runAttempt })
+-            : null,
++          attemptLabel: t('inbox.triage.ciGroupOccurrences', { count: cluster.count }),
+         });
+       }
+     });
+ 
+     return items;
+-  }, [
+-    activeRepositories,
+-    clusterQueries,
+-    locale,
+-    referenceNowMs,
+-    summaryByTaskId,
+-    t,
+-    taskById,
+-    visibleNotifications,
+-  ]);
++  }, [activeRepositories, clusterQueries, locale, referenceNowMs, t]);
++
++  const ciFailureCount =
++    ciItems.length +
++    countClustersWithoutAlert(
++      clusterQueries.flatMap((query) => query.data?.items ?? []),
++      ciAlerts.filter((alert) => !alert.workspaceId || alert.workspaceId === activeWorkspaceId),
++    );
+ 
+   // 3) Pending Review (`Chờ duyệt`) items: open PRs from task-summaries + `git.pr_opened`
+   const reviewItems = useMemo<TriageReviewItem[]>(() => {
+@@ -643,7 +657,7 @@ export function TriageInboxScreen({
+ 
+   const kpiMetrics = useMemo(() => {
+     const riskCount = riskItems.length;
+-    const ciCount = ciItems.length;
++    const ciCount = ciFailureCount;
+     const reviewCount = reviewItems.length;
+     const mentionCount = mentionItems.length;
+     const maxCount = Math.max(1, riskCount, ciCount, reviewCount, mentionCount);
+@@ -679,7 +693,7 @@ export function TriageInboxScreen({
+       },
+     ];
+   }, [
+-    ciItems.length,
++    ciFailureCount,
+     colors.brandPrimary,
+     colors.dangerFg,
+     colors.statusInProgress,
+@@ -706,7 +720,7 @@ export function TriageInboxScreen({
+       (Boolean(activeWorkspaceId) && reposQuery.isError));
+ 
+   const totalActionableCount =
+-    riskItems.length + ciItems.length + reviewItems.length + mentionItems.length;
++    riskItems.length + ciItems.length + ciGroups.length + reviewItems.length + mentionItems.length;
+ 
+   const handleRefresh = useCallback(async () => {
+     setRefreshing(true);
+@@ -756,6 +770,69 @@ export function TriageInboxScreen({
+ 
+   const primaryRisk = riskItems[0] ?? null;
+ 
++  const renderCiCard = (item: TriageCiCardItem) => (
++    <View
++      key={item.id}
++      testID={`${item.testIDPrefix}-${item.id}`}
++      style={[
++        styles.surfaceCard,
++        { backgroundColor: colors.bgSurface },
++      ]}>
++      <View style={styles.cardMetaRow}>
++        <Badge
++          tone="danger"
++          size="sm"
++          dot
++          icon="AlertTriangle"
++          label={item.badgeLabel}
++          testID={`triage-ci-badge-${item.id}`}
++        />
++        <AppText
++          variant="microCaption"
++          tone="muted"
++          numberOfLines={1}
++          style={styles.metaRight}>
++          {item.repoAndAge}
++        </AppText>
++      </View>
++
++      <AppText
++        variant="taskCardTitle"
++        tone="primary"
++        numberOfLines={3}>
++        {item.displaySummary}
++      </AppText>
++
++      <View style={styles.ciFooter}>
++        <AppText variant="monoKey" tone="muted">
++          {item.attemptLabel}
++        </AppText>
++        <Pressable
++          accessibilityRole="button"
++          accessibilityLabel={t('inbox.triage.ciSummarizeAction')}
++          onPress={() => setCiModalTarget(item)}
++          testID={`triage-open-ci-modal-${item.id}`}
++          style={({ pressed }) => [
++            styles.outlineCta,
++            {
++              backgroundColor: colors.bgSurface,
++              borderColor: colors.borderSubtle,
++              opacity: pressed ? 0.78 : 1,
++            },
++          ]}>
++          <Icon
++            name="Sparkles"
++            size={15}
++            color={colors.brandPrimary}
++          />
++          <AppText variant="labelSmall" tone="primary">
++            {t('inbox.triage.ciSummarizeAction')}
++          </AppText>
++        </Pressable>
++      </View>
++    </View>
++  );
++
+   return (
+     <View style={[styles.screen, { backgroundColor: colors.bgCanvas }]}>
+       <View style={styles.topBarWrapper}>
+@@ -1028,7 +1105,7 @@ export function TriageInboxScreen({
+                         <Pressable
+                           accessibilityRole="button"
+                           accessibilityLabel={t('inbox.triage.whyDelayedAction')}
+-                          onPress={() => setRiskModalTarget(primaryRisk)}
++                          onPress={() => setRiskModalKey(primaryRisk.key)}
+                           testID="triage-open-risk-modal"
+                           style={({ pressed }) => [
+                             styles.ticketCta,
+@@ -1078,70 +1155,9 @@ export function TriageInboxScreen({
+ 
+                   {ciItems.length > 0 ? (
+                     <View style={styles.cardStack}>
+-                      {ciItems.slice(0, 3).map((item) => (
+-                        <View
+-                          key={item.id}
+-                          testID={`triage-ci-card-${item.id}`}
+-                          style={[
+-                            styles.surfaceCard,
+-                            { backgroundColor: colors.bgSurface },
+-                          ]}>
+-                          <View style={styles.cardMetaRow}>
+-                            <Badge
+-                              tone="danger"
+-                              size="sm"
+-                              dot
+-                              icon="AlertTriangle"
+-                              label={item.badgeLabel}
+-                              testID={`triage-ci-badge-${item.id}`}
+-                            />
+-                            <AppText
+-                              variant="microCaption"
+-                              tone="muted"
+-                              numberOfLines={1}
+-                              style={styles.metaRight}>
+-                              {item.repoAndAge}
+-                            </AppText>
+-                          </View>
+-
+-                          <AppText
+-                            variant="taskCardTitle"
+-                            tone="primary"
+-                            numberOfLines={3}>
+-                            {item.displaySummary}
+-                          </AppText>
+-
+-                          <View style={styles.ciFooter}>
+-                            <AppText variant="monoKey" tone="muted">
+-                              {item.attemptLabel}
+-                            </AppText>
+-                            <Pressable
+-                              accessibilityRole="button"
+-                              accessibilityLabel={t('inbox.triage.ciSummarizeAction')}
+-                              onPress={() => setCiModalTarget(item)}
+-                              testID={`triage-open-ci-modal-${item.id}`}
+-                              style={({ pressed }) => [
+-                                styles.outlineCta,
+-                                {
+-                                  backgroundColor: colors.bgSurface,
+-                                  borderColor: colors.borderSubtle,
+-                                  opacity: pressed ? 0.78 : 1,
+-                                },
+-                              ]}>
+-                              <Icon
+-                                name="Sparkles"
+-                                size={15}
+-                                color={colors.brandPrimary}
+-                              />
+-                              <AppText variant="labelSmall" tone="primary">
+-                                {t('inbox.triage.ciSummarizeAction')}
+-                              </AppText>
+-                            </Pressable>
+-                          </View>
+-                        </View>
+-                      ))}
++                      {ciItems.slice(0, 3).map(renderCiCard)}
+                     </View>
+-                  ) : (
++                  ) : ciGroups.length > 0 ? null : (
+                     <View
+                       style={[
+                         styles.subtleEmptyCard,
+@@ -1157,6 +1173,15 @@ export function TriageInboxScreen({
+                       </AppText>
+                     </View>
+                   )}
++
++                  {ciGroups.length > 0 ? (
++                    <View testID="triage-ci-groups" style={styles.cardStack}>
++                      <AppText variant="labelSmall" tone="muted">
++                        {t('inbox.triage.ciGroupsSection')}
++                      </AppText>
++                      {ciGroups.slice(0, 3).map(renderCiCard)}
++                    </View>
++                  ) : null}
+                 </View>
+ 
+                 {/* Section 3: Chờ bạn duyệt */}
+@@ -1303,11 +1328,11 @@ export function TriageInboxScreen({
+       {/* MOD-04 AI Risk Diagnosis */}
+       <AiRiskDiagnosisSheet
+         visible={riskModalTarget !== null}
+-        onClose={() => setRiskModalTarget(null)}
++        onClose={() => setRiskModalKey(null)}
+         target={riskModalTarget}
+         onViewTask={(taskId) => onOpenTask?.(taskId)}
+         onSnoozeAlert={(target) => {
+-          setRiskModalTarget(null);
++          setRiskModalKey(null);
+           setSnoozeModalTarget({
+             notificationId: target.notificationId,
+             workspaceId: target.workspaceId ?? activeWorkspaceId,
+diff --git a/src/components/shell/root-hosts.tsx b/src/components/shell/root-hosts.tsx
+index f7025f6..98225d2 100644
+--- a/src/components/shell/root-hosts.tsx
++++ b/src/components/shell/root-hosts.tsx
+@@ -8,7 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ 
+ import { UndoToast } from '@/components/molecules';
+ import { OfflineSyncBanner, resolveOfflineBannerMode } from '@/components/offline/sync-banner';
+-import { applyRealtimeNotificationToCache } from '@/lib/notifications-realtime';
++import {
++  applyRealtimeNotificationToCache,
++  endNotificationRealtimeSession,
++  resyncNotifications,
++} from '@/lib/notifications-realtime';
+ import { runOutboxSync } from '@/lib/offline-sync-engine';
+ import {
+   resolvePushNotificationRoute,
+@@ -98,9 +102,19 @@ function useRootRuntimeHosts(): void {
+     if (!isAuthenticated || isLocked) {
+       return;
+     }
+-    return stompClient.subscribeNotifications((message) => {
++    const unsubscribeNotifications = stompClient.subscribeNotifications((message) => {
+       applyRealtimeNotificationToCache(queryClient, message);
+     });
++    const unsubscribeStatus = stompClient.subscribeStatus((status) => {
++      if (status === 'connected') {
++        void resyncNotifications(queryClient);
++      }
++    });
++    return () => {
++      unsubscribeNotifications();
++      unsubscribeStatus();
++      endNotificationRealtimeSession(queryClient);
++    };
+   }, [isAuthenticated, isLocked, queryClient]);
+ 
+   useEffect(() => {
+diff --git a/src/i18n/en.ts b/src/i18n/en.ts
+index 60132b1..2776d59 100644
+--- a/src/i18n/en.ts
++++ b/src/i18n/en.ts
+@@ -371,6 +371,8 @@ export const en: TranslationDictionary = {
+       ciFailuresSection: 'Failed checks',
+       ciRunBadge: 'Run #{{run}}',
+       ciAttempt: 'Attempt {{attempt}}',
++      ciGroupsSection: 'Recurring failure groups',
++      ciGroupOccurrences: '{{count}} failures',
+       ciSummarizeAction: 'Summarize',
+       ciNoRepoHint: 'No GitHub repository connected for CI failure clusters.',
+       pendingReviewSection: 'Waiting for review',
+diff --git a/src/i18n/vi.ts b/src/i18n/vi.ts
+index 52ed52f..a2c9532 100644
+--- a/src/i18n/vi.ts
++++ b/src/i18n/vi.ts
+@@ -367,6 +367,8 @@ export const vi = {
+       ciFailuresSection: 'Kiểm thử thất bại',
+       ciRunBadge: 'Lần chạy #{{run}}',
+       ciAttempt: 'Lần thử thứ {{attempt}}',
++      ciGroupsSection: 'Nhóm lỗi lặp lại',
++      ciGroupOccurrences: '{{count}} lần lỗi',
+       ciSummarizeAction: 'Tóm tắt',
+       ciNoRepoHint: 'Chưa kết nối kho GitHub để xem cụm lỗi CI.',
+       pendingReviewSection: 'Chờ bạn duyệt',
+diff --git a/src/lib/ci-inbox.ts b/src/lib/ci-inbox.ts
+new file mode 100644
+index 0000000..4388fbc
+--- /dev/null
++++ b/src/lib/ci-inbox.ts
+@@ -0,0 +1,61 @@
++import type { CiFailureClusterItem, TaskGitCiSummary } from '@/types/gitci';
++import type { NotificationResponse } from '@/types/notifications';
++
++/**
++ * A CI notification says which task it is about, not which run: the response has no repository,
++ * run id, attempt or failure id, and a failure cluster has no notification event or task id.
++ * Nothing here therefore merges the two. The helpers only use event order (an alert is always
++ * created after its run finished) to avoid counting or labelling the same run twice.
++ */
++
++/** Allowed difference between GitHub's clock (run times) and the server's (notification times). */
++const CLOCK_SKEW_MS = 60_000;
++
++export function isCiFailureNotification(notification: NotificationResponse): boolean {
++  return (
++    notification.type === 'ci.task_failed' || notification.type === 'ci.failure_summarized'
++  );
++}
++
++/**
++ * Number of clusters that certainly stand for a failed run none of the alerts is about, so adding
++ * it to the alerts never counts a run twice. Two facts are safe without a shared identity:
++ * a run that finished after every alert was created has no alert, and each alert is about one run,
++ * which belongs to at most one cluster. The rest may already be counted through an alert.
++ */
++export function countClustersWithoutAlert(
++  clusters: readonly CiFailureClusterItem[],
++  ciAlerts: readonly NotificationResponse[],
++): number {
++  if (ciAlerts.length === 0) {
++    return clusters.length;
++  }
++  const newestAlertMs = Math.max(...ciAlerts.map((alert) => Date.parse(alert.createdAt)));
++  const newer = clusters.filter((cluster) =>
++    cluster.attempts.some(
++      (attempt) => Date.parse(attempt.occurredAt) > newestAlertMs + CLOCK_SKEW_MS,
++    ),
++  ).length;
++  return newer + Math.max(0, clusters.length - newer - ciAlerts.length);
++}
++
++/**
++ * The task summary describes the latest run of the task, which may be newer or, from the cache,
++ * older than the alert. Returns it only when this alert is the single one it can belong to.
++ */
++export function resolveAlertRun(
++  alert: NotificationResponse,
++  ciAlerts: readonly NotificationResponse[],
++  latestRun: TaskGitCiSummary | null | undefined,
++): TaskGitCiSummary | null {
++  if (!latestRun?.finishedAt || latestRun.status !== 'FAILED' || latestRun.failedRunCount > 1) {
++    return null;
++  }
++  const finishedMs = Date.parse(latestRun.finishedAt);
++  const candidates = ciAlerts.filter(
++    (other) =>
++      other.referenceId === alert.referenceId &&
++      Date.parse(other.createdAt) >= finishedMs - CLOCK_SKEW_MS,
++  );
++  return candidates.length === 1 && candidates[0].id === alert.id ? latestRun : null;
++}
+diff --git a/src/lib/notifications-realtime.ts b/src/lib/notifications-realtime.ts
+index 31c4158..0fafb49 100644
+--- a/src/lib/notifications-realtime.ts
++++ b/src/lib/notifications-realtime.ts
+@@ -57,6 +57,76 @@ export function clearRealtimeNotificationSeenCache(queryClient?: QueryClient): v
+   }
+ }
+ 
++/** A frame can trail the response that already contains it by the broker's delivery lag. */
++const RESYNC_SETTLE_MS = 5_000;
++
++interface NotificationResync {
++  running: boolean;
++  /** Something changed while a request was already on its way; its response may be too old. */
++  rerun: boolean;
++  settledAtMs: number;
++}
++
++const resyncByQueryClient = new WeakMap<QueryClient, NotificationResync>();
++
++/**
++ * Reloads the inbox and the unread count from the server. The broker does not replay what was
++ * sent while the socket was down, so this must run after every (re)connect, whatever the state of
++ * the HTTP queries. A newer call supersedes an unfinished one.
++ */
++export async function resyncNotifications(queryClient: QueryClient): Promise<void> {
++  const resync: NotificationResync = { running: true, rerun: false, settledAtMs: 0 };
++  resyncByQueryClient.set(queryClient, resync);
++  const keys: QueryKey[] = [
++    queryKeys.notifications.unreadCount(),
++    ['notifications', 'list'],
++    queryKeys.triage.all,
++  ];
++
++  do {
++    // TanStack Query restarts a running refetch but not a running first load.
++    resync.rerun = keys.some(
++      (queryKey) =>
++        queryClient.isFetching({
++          queryKey,
++          predicate: (query) => query.state.data === undefined,
++        }) > 0,
++    );
++    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
++  } while (resync.rerun && resyncByQueryClient.get(queryClient) === resync);
++
++  resync.running = false;
++  resync.settledAtMs = Date.now();
++}
++
++/** A frame that races a resync leaves count and lists ambiguous; let the server decide again. */
++function resolveFrameDuringResync(queryClient: QueryClient): void {
++  const resync = resyncByQueryClient.get(queryClient);
++  if (!resync) {
++    return;
++  }
++  if (resync.running) {
++    resync.rerun = true;
++  } else if (Date.now() - resync.settledAtMs < RESYNC_SETTLE_MS) {
++    void resyncNotifications(queryClient);
++  }
++}
++
++/** Drops what belongs to the signed-in user: event ids are shared between recipients. */
++export function endNotificationRealtimeSession(queryClient: QueryClient): void {
++  resyncByQueryClient.delete(queryClient);
++  clearRealtimeNotificationSeenCache(queryClient);
++}
++
++/** `setQueryData` marks a query as fresh; keep it stale if it still has to be refetched. */
++function patchQueryData<T>(queryClient: QueryClient, queryKey: QueryKey, data: T): void {
++  const wasInvalidated = queryClient.getQueryState(queryKey)?.isInvalidated === true;
++  queryClient.setQueryData<T>(queryKey, data);
++  if (wasInvalidated) {
++    void queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
++  }
++}
++
+ export function isTriageInvalidatingNotificationType(type: string): boolean {
+   return TRIAGE_INVALIDATING_TYPES.has(type);
+ }
+@@ -255,13 +325,13 @@ export function applyRealtimeNotificationToCache(
+           ...firstPage,
+           content: [normalized, ...firstPage.content],
+         };
+-        queryClient.setQueryData<InfiniteData<NotificationPage>>(queryKey, {
++        patchQueryData<InfiniteData<NotificationPage>>(queryClient, queryKey, {
+           ...data,
+           pages: [nextFirstPage, ...data.pages.slice(1)],
+         });
+         insertedLists += 1;
+       } else if (isNotificationPage(data)) {
+-        queryClient.setQueryData<NotificationPage>(queryKey, {
++        patchQueryData<NotificationPage>(queryClient, queryKey, {
+           ...data,
+           content: [normalized, ...data.content],
+         });
+@@ -275,7 +345,7 @@ export function applyRealtimeNotificationToCache(
+     const unreadKey = queryKeys.notifications.unreadCount();
+     const currentUnread = queryClient.getQueryData<UnreadCountResponse>(unreadKey);
+     if (typeof currentUnread?.count === 'number') {
+-      queryClient.setQueryData<UnreadCountResponse>(unreadKey, {
++      patchQueryData<UnreadCountResponse>(queryClient, unreadKey, {
+         count: Math.max(0, currentUnread.count) + 1,
+       });
+       incrementedUnread = true;
+@@ -289,6 +359,10 @@ export function applyRealtimeNotificationToCache(
+     void queryClient.invalidateQueries({ queryKey: queryKeys.triage.all });
+   }
+ 
++  if (!alreadyInSeen) {
++    resolveFrameDuringResync(queryClient);
++  }
++
+   return {
+     deduplicated: alreadySeen,
+     insertedLists,
+diff --git a/src/lib/stomp-client.ts b/src/lib/stomp-client.ts
+index 7fd1cd0..6e258d3 100644
+--- a/src/lib/stomp-client.ts
++++ b/src/lib/stomp-client.ts
+@@ -519,6 +519,13 @@ export class DevFlowStompClient {
+     this.failureCountedForAttempt = false;
+     this.isHandlingAuthRefresh = false;
+     this.clearReconnectTimer();
++
++    // Subscribe first: listeners refetch on `connected`, and what is sent between their request
++    // and a later subscription would be lost.
++    for (const entry of this.channels.values()) {
++      entry.subscription = null;
++      this.attachChannelSubscription(entry);
++    }
+     this.setStatus('connected');
+ 
+     if (this.isNetworkOnline) {
+@@ -529,11 +536,6 @@ export class DevFlowStompClient {
+     if (this.currentToken) {
+       this.scheduleProactiveTokenRefresh(this.currentToken);
+     }
+-
+-    for (const entry of this.channels.values()) {
+-      entry.subscription = null;
+-      this.attachChannelSubscription(entry);
+-    }
+   }
+ 
+   private handleDisconnect(): void {

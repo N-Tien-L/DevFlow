@@ -179,13 +179,13 @@ class WorkspaceErasureAttachmentMinioIntegrationTest extends SharedPostgresDatab
         // 1. Upload and confirm a READY attachment.
         JsonNode readyPresign = presign(auth, task, "ready.png", "image/png", png.length);
         UUID readyId = UUID.fromString(readyPresign.get("attachmentId").asText());
-        String readyKey = "workspaces/" + workspace + "/tasks/" + task + "/" + readyId;
         putToPresignedUrl(readyPresign.get("uploadUrl").asText(), png);
         mvc.perform(post("/api/v1/tasks/{taskId}/attachments", task)
                         .header(HttpHeaders.AUTHORIZATION, auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("attachmentId", readyId))))
                 .andExpect(status().isCreated());
+        String readyKey = jdbc.queryForObject("SELECT object_key FROM task_attachments WHERE id = ?", String.class, readyId);
         assertThat(objectExistsInMinio(readyKey)).isTrue();
 
         // 2. Presign and upload a PENDING attachment (never confirmed) — lives under staging/<key> in MinIO.

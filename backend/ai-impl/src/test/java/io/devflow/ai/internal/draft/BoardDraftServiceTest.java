@@ -216,32 +216,26 @@ class BoardDraftServiceTest {
     }
 
     @Test
-    @DisplayName("BoardDraftValidator rejects raw vs HTML-escaped ampersand column collisions and Board-encoded length overflow")
-    void rejectsAmpersandDuplicateAndEncodedLengthOverflow() {
-        BoardDraftLlmOutput ampersandCollision = new BoardDraftLlmOutput(
-                Boolean.TRUE,
-                null,
-                "Scope summary",
-                "Board",
-                List.of(
-                        new RawColumn("R & D", "TODO"),
-                        new RawColumn("R &amp; D", "IN_PROGRESS")),
-                List.of(new RawTask(0, "Task 1", "Desc")));
-        assertThatThrownBy(() -> BoardDraftValidator.normalize(ampersandCollision))
-                .isInstanceOf(AiMalformedOutputException.class);
+    @DisplayName("BoardDraftValidator measures and compares names as typed, exactly as Board stores them")
+    void measuresAndComparesNamesAsTyped() {
+        String longestName = "a".repeat(99) + "&";
+        BoardDraftLlmOutput normalized = BoardDraftValidator.normalize(withColumns("R & D", longestName));
+        assertThat(normalized.columns()).extracting(RawColumn::name).containsExactly("R & D", longestName);
 
-        // 97 chars + '&' expands to 102 chars under Jsoup.clean (&amp;), exceeding Board's 100-char column cap.
-        BoardDraftLlmOutput overflowColumn = new BoardDraftLlmOutput(
+        assertThatThrownBy(() -> BoardDraftValidator.normalize(withColumns("R & D", "r & d")))
+                .isInstanceOf(AiMalformedOutputException.class);
+        assertThatThrownBy(() -> BoardDraftValidator.normalize(withColumns("Todo", longestName + "a")))
+                .isInstanceOf(AiMalformedOutputException.class);
+    }
+
+    private static BoardDraftLlmOutput withColumns(String first, String second) {
+        return new BoardDraftLlmOutput(
                 Boolean.TRUE,
                 null,
                 "Scope summary",
                 "Board",
-                List.of(
-                        new RawColumn("a".repeat(97) + "&", "TODO"),
-                        new RawColumn("Done", "DONE")),
+                List.of(new RawColumn(first, "TODO"), new RawColumn(second, "DONE")),
                 List.of(new RawTask(0, "Task 1", "Desc")));
-        assertThatThrownBy(() -> BoardDraftValidator.normalize(overflowColumn))
-                .isInstanceOf(AiMalformedOutputException.class);
     }
 
     private static BoardDraftLlmOutput validDraft() {

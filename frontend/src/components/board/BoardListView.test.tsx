@@ -337,4 +337,52 @@ describe('BoardListView', () => {
     act(() => secondTitle?.click());
     expect(onOpen).toHaveBeenLastCalledWith(t2.id, secondTitle);
   });
+
+  it('renders multiple assignees with +N overflow via AssigneeAvatarStack', () => {
+    const multiTask = makeTask({
+      id: 't-multi',
+      taskKey: 'T-099',
+      title: 'Multi assignee task',
+      assigneeId: 'u-1',
+      assigneeIds: ['u-1', 'u-2', 'u-3', 'u-4'],
+    });
+    const members = new Map(
+      ['u-1', 'u-2', 'u-3', 'u-4'].map((id, idx) => [
+        id,
+        {
+          userId: id,
+          fullName: `Dev ${idx + 1}`,
+          role: 'MEMBER' as const,
+          avatarUrl: null,
+        },
+      ]),
+    );
+    const columns: BoardListColumnGroup[] = [{
+      id: 'col-1', boardId: 'b-1', name: 'To Do', position: 0, statusCategory: 'TODO',
+      createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+      tasks: [multiTask], visibleTasks: [multiTask], totalElements: 1, totalPages: 1,
+      loadedPages: 1, complete: true, loading: false, error: null,
+    }];
+
+    act(() => root?.render(
+      <BoardListView
+        columns={columns}
+        membersById={members}
+        selectedTaskIds={new Set()}
+        selectionEnabled
+        filtersActive={false}
+        onToggleTaskSelection={vi.fn()}
+        onToggleSelectAllVisible={vi.fn()}
+        onOpenTask={vi.fn()}
+        onClearFilters={vi.fn()}
+        onRetryColumn={vi.fn()}
+        onLoadMoreColumn={vi.fn()}
+      />,
+    ));
+
+    const row = container?.querySelector('[data-testid="board-list-row-t-multi"]');
+    expect(row?.querySelector('[data-testid="assignee-avatar-overflow"]')?.textContent).toBe('+1');
+    const stack = row?.querySelector('[data-testid="assignee-avatar-stack"]');
+    expect(stack?.getAttribute('aria-label')).toContain('Dev 1, Dev 2, Dev 3, Dev 4');
+  });
 });

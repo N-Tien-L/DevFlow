@@ -31,10 +31,17 @@ jobs:
         !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       backend: ${{ steps.scope.outputs.backend }}
       frontend: ${{ steps.scope.outputs.frontend }}
       spec: ${{ steps.scope.outputs.spec }}
+      split: ${{ steps.scope.outputs.split }}
+      stages: ${{ steps.scope.outputs.stages }}
+      tested: ${{ steps.scope.outputs.tested }}
       tools: ${{ steps.scope.outputs.tools }}
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +52,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          # A merge into develop repeats only what fills the caches. See scripts/ci/tested.py.
+          MERGED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+          GH_TOKEN: ${{ github.token }}
           FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event.action == 'edited' }}
         run: |
           python3 -m unittest discover -s scripts/ci
@@ -80,10 +90,55 @@ jobs:
           git ls-files -z -- scripts .agents .claude | while IFS= read -r -d '' file; do
             case "$file" in
               *.sh) bash -n "$file" ;;
-              *.js|*.mjs) node --check "$file" ;;
+              *.js|*.mjs|*.cjs) node --check "$file" ;;
               *.json) python3 -m json.tool "$file" >/dev/null ;;
             esac
           done
+          python3 -m unittest discover -s scripts/qa
+          python3 -m unittest discover -s scripts/smoke
+
+  split:
+    needs: changes
+    if: needs.changes.outputs.split == 'true'
+    name: Split (${{ matrix.stage }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Independent stages. Together they cover all of check.sh and the Gate A smoke.
+        # scope.py lists them. After a merge only static runs, which writes the cache.
+        stage: ${{ fromJSON(needs.changes.outputs.stages) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      # One output per stage, because matrix jobs overwrite each other's outputs.
+      static: ${{ steps.verify.outputs.static }}
+      rehearse: ${{ steps.verify.outputs.rehearse }}
+      rehearse-pgvector: ${{ steps.verify.outputs.rehearse-pgvector }}
+      gate-a: ${{ steps.verify.outputs.gate-a }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # One stage writes the cache. The others restore it through the job name.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ matrix.stage != 'static' || github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
+      - id: verify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          STAGE: ${{ matrix.stage }}
+        run: |
+          if [[ "$STAGE" == gate-a ]]; then
+            scripts/split/gate_a_smoke.sh --build-jars
+          else
+            scripts/split/check.sh "$STAGE"
+          fi
+          echo "$STAGE=ok" >> "$GITHUB_OUTPUT"
 
   backend-modules:
     needs: changes
@@ -92,6 +147,27 @@ jobs:
     uses: ./.github/workflows/ci-backend.yml
     with:
       shard: modules
+  backend-services-a:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (services A)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: services-a
+  backend-services-b:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (services B)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: services-b
+  backend-services-c:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (services C)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: services-c
   backend-h2:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
@@ -113,6 +189,13 @@ jobs:
     uses: ./.github/workflows/ci-backend.yml
     with:
       shard: app-pg-b
+  backend-pg-c:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app PostgreSQL C)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-pg-c
 
   frontend:
     needs: changes
@@ -143,7 +226,7 @@ jobs:
       ${{ github.event_name == 'pull_request' && github.event.action == 'edited' &&
         !github.event.changes.base && (github.event.changes.title || github.event.changes.body) &&
         'CI Metadata Edit' || 'CI Gate' }}
-    needs: [changes, backend-modules, backend-h2, backend-pg-a, backend-pg-b, frontend, spec, tools]
+    needs: [changes, split, backend-modules, backend-services-a, backend-services-b, backend-services-c, backend-h2, backend-pg-a, backend-pg-b, backend-pg-c, frontend, spec, tools]
     if: >-
       always() &&
       !(github.event_name == 'pull_request' && github.event.action == 'edited' &&
@@ -160,8 +243,16 @@ jobs:
             all(("frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
               ($selected == "true" and .[$job].result == "success") or
               ($selected == "false" and .[$job].result == "skipped"); .) and
-            all(("backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b") as $job |
+            all(("backend-modules", "backend-services-a", "backend-services-b", "backend-services-c",
+                 "backend-h2", "backend-pg-a", "backend-pg-b", "backend-pg-c") as $job |
               .changes.outputs.backend as $selected |
               ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
-              ($selected == "false" and .[$job].result == "skipped"); .)
+              ($selected == "false" and .[$job].result == "skipped"); .) and
+            (.["split"] as $split | .changes.outputs.split as $selected |
+              (if .changes.outputs.tested == "true" then ["static"]
+               else ["static", "rehearse", "rehearse-pgvector", "gate-a"] end) as $stages |
+              ($selected == "true" and $split.result == "success" and
+                (.changes.outputs.stages | fromjson) == $stages and
+                all($stages[] as $stage | $split.outputs[$stage] == "ok"; .)) or
+              ($selected == "false" and $split.result == "skipped"))
           ' <<< "$RESULTS"

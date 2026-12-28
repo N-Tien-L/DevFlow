@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * {@code Caused by:} selection, 17-prefix boilerplate filtering (with empty-guard), recursion cycle
  * collapse (k = 1..5), sparse error messages (&lt;= 3 frames), and {@code log <template>} fallback.
  */
-record CiClusterSignature(String hash, int version, String exportSignature, String safeLabel) {
+public record CiClusterSignature(String hash, int version, String exportSignature, String safeLabel) {
     static final int VERSION = 2;
     static final int MAX_FRAMES = 10;
     private static final int PKG_DEPTH = 3;
@@ -144,7 +144,7 @@ record CiClusterSignature(String hash, int version, String exportSignature, Stri
 
     private record Block(String kind, String msg, List<String> frames) { }
 
-    static CiClusterSignature extract(String excerpt) {
+    public static CiClusterSignature extract(String excerpt) {
         if (excerpt == null || excerpt.isBlank()) return null;
         String bounded = excerpt.length() > CiLogSanitizer.MAX_SNIPPET
                 ? excerpt.substring(0, CiLogSanitizer.MAX_SNIPPET)

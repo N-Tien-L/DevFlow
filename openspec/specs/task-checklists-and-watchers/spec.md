@@ -7,7 +7,7 @@ Lets workspace members track granular progress on tasks through ordered checklis
 ## Requirements
 
 ### Requirement: Board members can manage ordered task checklist items
-Workspace members SHALL list, create, update, reorder, and delete checklist items on an active task via `GET/POST /api/v1/tasks/{taskId}/checklist-items` and `PATCH/DELETE /api/v1/tasks/{taskId}/checklist-items/{itemId}`. Each item SHALL have a sanitized non-blank title (1–255 characters), a completion boolean, and a contiguous zero-based position. A task SHALL have at most 50 checklist items.
+Workspace members SHALL list, create, update, reorder, and delete checklist items on an active task via `GET/POST /api/v1/tasks/{taskId}/checklist-items` and `PATCH/DELETE /api/v1/tasks/{taskId}/checklist-items/{itemId}`. Each item SHALL have a non-blank plain-text title (1–255 characters, stored as typed), a completion boolean, and a contiguous zero-based position. A task SHALL have at most 50 checklist items.
 
 #### Scenario: Creating, toggling, reordering, and deleting checklist items updates card progress
 - **WHEN** a member creates two checklist items, marks one completed, and reorders or deletes an item

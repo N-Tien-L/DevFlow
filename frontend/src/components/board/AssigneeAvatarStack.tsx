@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useI18n } from '../../i18n/I18nProvider';
 import type { WorkspaceMember } from '../../types/board';
 import { UserIcon } from '../common/Icons';
 import { Avatar } from '../common/UiPrimitives';
@@ -11,6 +12,8 @@ export interface AssigneeAvatarStackProps {
   fallbackMember?: WorkspaceMember;
   currentUserId?: string;
   isAssignedToMe?: boolean;
+  compact?: boolean;
+  hideEmpty?: boolean;
   className?: string;
 }
 
@@ -20,16 +23,23 @@ export function AssigneeAvatarStack({
   fallbackMember,
   currentUserId,
   isAssignedToMe,
+  compact = false,
+  hideEmpty = false,
   className,
 }: AssigneeAvatarStackProps) {
+  const { t } = useI18n();
+
   if (assigneeIds.length === 0) {
+    if (hideEmpty) return null;
+    const unassignedLabel = t('assignee.unassigned');
     return (
       <span
         data-testid="assignee-empty"
-        className={clsx('inline-flex items-center gap-1 text-[11px] font-medium text-slate-500', className)}
+        className={clsx('inline-flex items-center gap-1 text-[11px] font-medium text-[var(--df-ink-muted)]', className)}
+        title={unassignedLabel}
       >
-        <UserIcon className="size-3 text-slate-400" />
-        <span>Chưa giao</span>
+        <UserIcon className="size-3.5 shrink-0 text-[var(--df-ink-muted)]" />
+        <span className={compact ? 'sr-only' : undefined}>{unassignedLabel}</span>
       </span>
     );
   }
@@ -48,9 +58,9 @@ export function AssigneeAvatarStack({
       || (assigneeIds.length === 1 && isAssignedToMe),
     );
     if (member?.fullName) {
-      return isMe ? `${member.fullName} (Tôi)` : member.fullName;
+      return isMe ? t('assignee.meSuffix', { name: member.fullName }) : member.fullName;
     }
-    return isMe ? 'Tôi' : `#${userId.slice(0, 8)}`;
+    return isMe ? t('assignee.me') : `#${userId.slice(0, 8)}`;
   };
 
   if (assigneeIds.length === 1) {
@@ -60,8 +70,13 @@ export function AssigneeAvatarStack({
     return (
       <span
         data-testid="assignee-avatar-stack"
-        className={clsx('inline-flex max-w-36 items-center gap-1.5 text-[11px] font-semibold text-slate-700', className)}
-        title={member?.fullName || userId}
+        className={clsx(
+          'inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--df-ink-secondary)]',
+          !compact && 'max-w-36',
+          className,
+        )}
+        title={member?.fullName || display}
+        aria-label={compact ? t('assignee.ariaLabel', { names: display }) : undefined}
       >
         <Avatar
           seed={userId}
@@ -69,7 +84,7 @@ export function AssigneeAvatarStack({
           avatarUrl={member?.avatarUrl}
           size="xs"
         />
-        <span className="truncate">{display}</span>
+        <span className={compact ? 'sr-only' : 'truncate'}>{display}</span>
       </span>
     );
   }
@@ -81,15 +96,15 @@ export function AssigneeAvatarStack({
   return (
     <span
       data-testid="assignee-avatar-stack"
-      className={clsx('inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700', className)}
+      className={clsx('inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--df-ink-secondary)]', className)}
       title={allNames}
-      aria-label={`Người phụ trách: ${allNames}`}
+      aria-label={t('assignee.ariaLabel', { names: allNames })}
     >
       <span className="inline-flex items-center -space-x-1.5">
         {visibleIds.map((userId) => {
           const member = resolveMember(userId);
           return (
-            <span key={userId} className="inline-flex rounded-full ring-2 ring-white">
+            <span key={userId} className="inline-flex rounded-full ring-2 ring-[var(--df-surface)]">
               <Avatar
                 seed={userId}
                 name={member?.fullName || userId}
@@ -102,7 +117,7 @@ export function AssigneeAvatarStack({
         {overflowCount > 0 && (
           <span
             data-testid="assignee-avatar-overflow"
-            className="inline-flex size-5 items-center justify-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-700 ring-2 ring-white"
+            className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--df-surface-subtle)] text-[10px] font-bold text-[var(--df-ink-secondary)] ring-2 ring-[var(--df-surface)]"
           >
             +{overflowCount}
           </span>

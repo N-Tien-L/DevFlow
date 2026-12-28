@@ -50,6 +50,7 @@ public class BoardController {
             @PathVariable("workspaceId") UUID workspaceId,
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody CreateBoardFromDraftRequest request) {
+        if (draftSaveService == null) throw BoardApiException.notFound();
         BoardDraftSaveService.Result result =
                 draftSaveService.createBoardFromDraft(workspaceId, idempotencyKey, request);
         if (result.replayed()) {

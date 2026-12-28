@@ -1,0 +1,79 @@
+--- a/backend/service-board/src/test/java/io/devflow/split/board/BoardGitEventHintsTest.java
++++ b/backend/service-board/src/test/java/io/devflow/split/board/BoardGitEventHintsTest.java
+@@ -80,6 +80,21 @@
+     }
+
+     @Test
++    void gitMoveRespectsDefaultColumnCapacity() throws Exception {
++        jdbc.update("""
++                INSERT INTO tasks (column_id, title, "position")
++                SELECT ?, 'occupied ' || i, i FROM generate_series(0, 999) AS i
++                """, inProgress);
++        var event = event("git.commit_linked", task, workspace, 1);
++        assertThat(consume(event)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
++        int count = jdbc.queryForObject(
++                "SELECT count(*) FROM tasks WHERE column_id=? AND NOT is_archived", Integer.class, inProgress);
++        assertThat(count).isEqualTo(1000);
++        assertThat(hints).isEmpty();
++        assertThat(jdbc.queryForObject("SELECT column_id FROM tasks WHERE id=?", UUID.class, task)).isEqualTo(todo);
++    }
++
++    @Test
+     void aGitMoveSendsOneCardMovedHintAndADuplicateNone() throws Exception {
+         var commit = event("git.commit_linked", task, workspace, 1);
+         assertThat(consume(commit)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+--- a/backend/service-ai/src/test/java/io/devflow/split/AiDeadlineRiskIntegrationTest.java
++++ b/backend/service-ai/src/test/java/io/devflow/split/AiDeadlineRiskIntegrationTest.java
+@@ -168,6 +168,20 @@
+     }
+
+     @Test
++    void repeatedCappedScansKeepSelectingTheSameHighRiskTasks() {
++        var ai = ai("--devflow.ai.risk.max-tasks-per-run=2");
++        var a = due(Duration.ofHours(1), "TODO");
++        var b = due(Duration.ofHours(2), "TODO");
++        var c = due(Duration.ofHours(3), "TODO");
++        assertThat(scan(ai, a, b, c)).isEqualTo(Outcome.PARTIAL);
++        assertThat(events()).isEqualTo(2);
++        assertThat(scan(ai)).isEqualTo(Outcome.PARTIAL);
++        assertThat(events()).isEqualTo(2);
++        assertThat(scan(ai, c)).isEqualTo(Outcome.SUCCESS);
++        assertThat(events()).isEqualTo(3);
++    }
++
++    @Test
+     void anotherSeverityDueDateOrAssigneeIsAnotherAlert() {
+         var ai = ai();
+         var task = due(Duration.ofHours(60), "TODO");
+--- a/backend/service-ai/src/test/java/io/devflow/split/AiCiSummaryProviderIntegrationTest.java
++++ b/backend/service-ai/src/test/java/io/devflow/split/AiCiSummaryProviderIntegrationTest.java
+@@ -177,6 +177,29 @@
+     }
+
+     @Test
++    void compareUncertainGaugeWithSqlCount() {
++        var jobs = new AiCiSummaryJobs(data, new JdbcSplitTransportStore(data, null),
++                signal -> Optional.empty(), null, Clock.systemUTC(), Duration.ofSeconds(15));
++        String count = "SELECT count(*) FROM split_ai_ci_summary_jobs WHERE state='UNCERTAIN'";
++        jdbc.update("""
++                INSERT INTO split_ai_ci_summary_jobs (workspace_id,pipeline_id,failure_id,provider_run_id,
++                    run_attempt,repo,commit_sha,correlation_id,cause_id,state,provider_id,next_attempt_at)
++                SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),i::text,1,'local/fixture',
++                    repeat('a',40),gen_random_uuid(),gen_random_uuid(),'UNCERTAIN','fixture',now()
++                FROM generate_series(1,10000) i
++                """);
++        for (int i = 0; i < 6; i++) {
++            long start = System.nanoTime();
++            int measured = jobs.uncertain();
++            long middle = System.nanoTime();
++            int direct = jdbc.queryForObject(count, Integer.class);
++            long end = System.nanoTime();
++            assertThat(measured).isEqualTo(10000).isEqualTo(direct);
++            System.out.printf("probeUs=%d,%d%n", (middle-start)/1000, (end-middle)/1000);
++        }
++    }
++
++    @Test
+     void oneFailedRunCostsAtMostTheConfiguredCallsAndThenShowsTheMonolithsFallback() throws Exception {
+         ai("provider.key");
+         var failure = new Answer(500, "", 0);

@@ -48,8 +48,18 @@ class ExpoPushDispatcher {
         void sleep(Duration duration) throws InterruptedException;
     }
 
-    record PushRequest(java.util.UUID recipientId, NotificationResponse notification,
-            Category category, RiskDeadlineFlaggedEvent.Severity severity) {
+    record PushRequest(java.util.UUID recipientId, NotificationResponse notification, java.util.UUID boardId,
+            Category category, RiskDeadlineFlaggedEvent.Severity severity,
+            java.util.function.BooleanSupplier mayReceive) {
+        PushRequest(java.util.UUID recipientId, NotificationResponse notification, java.util.UUID boardId,
+                Category category, RiskDeadlineFlaggedEvent.Severity severity) {
+            this(recipientId, notification, boardId, category, severity, () -> true);
+        }
+
+        PushRequest(java.util.UUID recipientId, NotificationResponse notification,
+                Category category, RiskDeadlineFlaggedEvent.Severity severity) {
+            this(recipientId, notification, null, category, severity);
+        }
     }
 
     private final boolean noop;
@@ -152,9 +162,9 @@ class ExpoPushDispatcher {
         NotificationResponse notification = request.notification();
         java.util.UUID recipientId = request.recipientId();
 
-        // Non-TaskAlert notifications bypass NotificationService's pre-commit mute check; verify workspace/task mutes here.
-        if (request.category() == null && notification.workspaceId() != null
-                && preferences.muted(recipientId, notification.workspaceId(), null, notification.referenceId())) {
+        // The recipient may have muted the task, board or workspace while this push waited in the queue.
+        if (notification.workspaceId() != null && preferences.muted(
+                recipientId, notification.workspaceId(), request.boardId(), notification.referenceId())) {
             recordMetric("suppressed_muted");
             return;
         }
@@ -183,6 +193,10 @@ class ExpoPushDispatcher {
 
         List<String> tokens = devices.findActiveTokens(recipientId);
         if (tokens.isEmpty()) {
+            return;
+        }
+        if (!request.mayReceive().getAsBoolean()) {
+            recordMetric("suppressed_access");
             return;
         }
         if (decision == Decision.DELIVER_CRITICAL_BYPASS) {

@@ -17,11 +17,13 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,7 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class NotificationEmailWorker {
     private static final Logger log = LoggerFactory.getLogger(NotificationEmailWorker.class);
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final Duration OPEN_BREAKER_DELAY = Duration.ofMinutes(1);
+    /** The wait when an attempt could not reach the mail server's decision, so it does not count. */
+    private static final Duration UNCOUNTED_DELAY = Duration.ofMinutes(1);
 
     private static final class StaleClaim extends RuntimeException {}
 
@@ -41,10 +44,18 @@ class NotificationEmailWorker {
     private final Clock clock;
     private final MeterRegistry metrics;
     private final TransactionTemplate transaction;
+    private final NotificationPreflight preflight;
 
+    @Autowired
     NotificationEmailWorker(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             NotificationEmailEligibility eligibility, NotificationEmailSender sender, Clock clock,
             MeterRegistry metrics, PlatformTransactionManager manager) {
+        this(preferences, outbox, eligibility, sender, clock, metrics, manager, NotificationPreflight.IN_PROCESS);
+    }
+
+    NotificationEmailWorker(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
+            NotificationEmailEligibility eligibility, NotificationEmailSender sender, Clock clock,
+            MeterRegistry metrics, PlatformTransactionManager manager, NotificationPreflight preflight) {
         this.preferences = preferences;
         this.outbox = outbox;
         this.eligibility = eligibility;
@@ -53,6 +64,7 @@ class NotificationEmailWorker {
         this.metrics = metrics;
         this.transaction = new TransactionTemplate(manager);
         this.transaction.setTimeout(10);
+        this.preflight = preflight;
     }
 
     boolean process(Queue queue) {
@@ -68,7 +80,7 @@ class NotificationEmailWorker {
         MDC.put("correlationId", job.correlation().toString());
         try {
             if (job.attempts() > NotificationEmailStore.MAX_ATTEMPTS) {
-                record(job, Status.FAILED, false, now, started);
+                record(job, Status.FAILED, null, now, started);
             } else {
                 dispatch(job);
             }
@@ -84,7 +96,8 @@ class NotificationEmailWorker {
     private void dispatch(Claim job) {
         long started = System.nanoTime();
         Status result;
-        boolean breakerOpen = false;
+        // Why an attempt does not count, or null when it does.
+        String uncounted = null;
         try {
             result = sender.send(job.recipient(), job.id(), () -> handoff(job)) ? Status.SENT : Status.CANCELLED;
         } catch (StaleClaim exception) {
@@ -93,31 +106,44 @@ class NotificationEmailWorker {
             result = Status.FAILED;
         } catch (CallNotPermittedException exception) {
             result = Status.PENDING;
-            breakerOpen = true;
+            uncounted = "breaker_open";
+        } catch (NotificationOwnerAnswers.Unavailable exception) {
+            // An outage of Auth or Board says nothing about this email.
+            result = Status.PENDING;
+            uncounted = "owner_unavailable";
         } catch (RuntimeException exception) {
             result = job.attempts() >= NotificationEmailStore.MAX_ATTEMPTS ? Status.FAILED : Status.PENDING;
         }
 
         Instant now = clock.instant();
-        Duration delay = breakerOpen ? OPEN_BREAKER_DELAY : retryDelay(job.attempts());
+        Duration delay = uncounted != null ? UNCOUNTED_DELAY : retryDelay(job.attempts());
         Instant next = result == Status.PENDING ? now.plus(delay) : now;
         Status outcome = result;
-        boolean refundAttempt = breakerOpen;
+        boolean refundAttempt = uncounted != null;
         boolean updated = Boolean.TRUE.equals(transaction.execute(
                 status -> outbox.finish(job, outcome, next, now, refundAttempt)));
         if (updated) {
-            record(job, outcome, refundAttempt, now, started);
+            record(job, outcome, uncounted, now, started);
         }
     }
 
     private Handoff handoff(Claim job) {
-        Delivery delivery = transaction.execute(status -> selectEligibleWork(job));
+        Delivery delivery = preflight.decide(
+                () -> Optional.of(new NotificationPreflight.Need(job.recipient(), after -> items(job, after))),
+                () -> transaction.execute(status -> selectEligibleWork(job)));
         long expiresNanos = System.nanoTime() + NotificationSmtpTransport.HANDOFF_BUDGET.toNanos();
         if (delivery == null || !job.expiresAt().isAfter(transportMustFinishBy())) {
             // Leave the job for fenced recovery when this attempt cannot finish within its lease.
             throw new StaleClaim();
         }
         return new Handoff(delivery, expiresNanos);
+    }
+
+    private List<Intent> items(Claim job, Intent after) {
+        if (job.queue() == Queue.DIGEST) {
+            return outbox.digestBatch(job.id(), after);
+        }
+        return after == null ? outbox.immediate(job).stream().toList() : List.of();
     }
 
     private Instant transportMustFinishBy() {
@@ -169,9 +195,9 @@ class NotificationEmailWorker {
         return Duration.ofSeconds(Math.min(3600, base + jitter));
     }
 
-    private void record(Claim job, Status result, boolean breakerOpen, Instant now, long started) {
+    private void record(Claim job, Status result, String uncounted, Instant now, long started) {
         String outcome = switch (result) {
-            case PENDING -> breakerOpen ? "breaker_open" : "retry";
+            case PENDING -> uncounted != null ? uncounted : "retry";
             case SENT -> "sent";
             case FAILED -> "failed";
             case CANCELLED -> "suppressed";

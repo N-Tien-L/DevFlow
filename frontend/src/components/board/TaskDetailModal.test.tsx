@@ -61,6 +61,7 @@ describe('TaskDetailModal', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (root) {
       act(() => root?.unmount());
       root = null;
@@ -563,6 +564,47 @@ describe('TaskDetailModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('guards unsaved custom field values before closing and clears the guard once they are saved', async () => {
+    const onClose = vi.fn();
+    const fieldsWith = (value: string | null) => ({
+      taskId: 'task-1',
+      boardId: 'board-1',
+      fields: [{ fieldId: 'f-text', name: 'Môi trường', fieldType: 'TEXT', options: [], required: false, position: 0, value, updatedAt: null }],
+    });
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path === '/api/v1/tasks/task-1/custom-fields') return fieldsWith(init?.method === 'PUT' ? 'Production' : null);
+      return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+    });
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} />);
+    });
+    await settle();
+    const closeModal = () => act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Đóng cửa sổ chi tiết"]')?.click();
+    });
+
+    const field = container?.querySelector<HTMLInputElement>('#task-custom-field-f-text');
+    await act(async () => { if (field) setNativeValue(field, 'Production'); });
+    expect(container?.textContent).toContain('Có thay đổi chưa lưu');
+    await closeModal();
+    expect(onClose).not.toHaveBeenCalled();
+    const dialog = container?.querySelector('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    // A second close request only dismisses the warning, the typed value stays.
+    await closeModal();
+    expect(field?.value).toBe('Production');
+
+    await act(async () => {
+      Array.from(container?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent?.includes('Lưu trường tùy chỉnh'))?.click();
+    });
+    await settle();
+    expect(container?.textContent).not.toContain('Có thay đổi chưa lưu');
+    await closeModal();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   function mockTaskDetailAuth() {
     mockAuth(async (path) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;
@@ -655,6 +697,17 @@ describe('TaskDetailModal', () => {
     expect(container?.querySelector('dialog')?.hasAttribute('open')).toBe(true);
   });
 
+  it('hides the delete button in the split stack, which keeps its route closed', async () => {
+    vi.stubEnv('VITE_SPLIT_STACK', 'true');
+    mockTaskDetailAuth();
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} onArchiveChanged={vi.fn()} />);
+    });
+    await settle();
+    expect(container?.textContent).toContain('Lưu trữ thẻ');
+    expect(container?.querySelector('button[aria-label="Xóa công việc"]')).toBeNull();
+  });
+
   it('hides delete button when canEdit is false', async () => {
     const onDeleted = vi.fn();
     vi.spyOn(boardApiModule, 'deleteTask').mockResolvedValue(undefined);
@@ -667,6 +720,34 @@ describe('TaskDetailModal', () => {
 
     expect(container?.querySelector('button[aria-label="Xóa công việc"]')).toBeNull();
     expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ROUTE_CLOSED', false],
+    ['RESOURCE_NOT_FOUND', true],
+  ])('takes a 404 %s for a deleted task: %s', async (code, gone) => {
+    const onDeleted = vi.fn();
+    const onClose = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockRejectedValue(
+      new ApiError('Not found', 404, { title: 'Not Found', status: 404, code }),
+    );
+    mockTaskDetailAuth();
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+    await act(async () => {
+      clickButtonWithText(findDeleteConfirmButtons(container?.querySelector('[role="alertdialog"]')), 'Xóa công việc')?.click();
+    });
+    await settle();
+
+    expect(onDeleted).toHaveBeenCalledTimes(gone ? 1 : 0);
+    expect(onClose).toHaveBeenCalledTimes(gone ? 1 : 0);
+    expect(container?.textContent?.includes('Bản triển khai này không hỗ trợ thao tác vừa chọn.')).toBe(!gone);
   });
 
   it('shows error alert on 409 delete failure and keeps modal open', async () => {
@@ -1235,5 +1316,131 @@ describe('TaskDetailModal', () => {
     expect(putPayloads[0].startDate).toBe(new Date('2026-12-06T09:00').toISOString());
     expect(putPayloads[0].dueDate).toBe(new Date('2026-12-12T10:00').toISOString());
     expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves unsaved edits and restores keyboard focus when cancelling the discard safeguard via button or Escape', async () => {
+    const onClose = vi.fn();
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const titleInput = container?.querySelector<HTMLInputElement>('input[required]') as HTMLInputElement;
+    await act(async () => {
+      titleInput.focus();
+      setNativeValue(titleInput, 'Bản nháp giữ focus');
+    });
+
+    const dialog = container?.querySelector('dialog') as HTMLDialogElement;
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    const discardDialog = container?.querySelector('[role="alertdialog"]');
+    expect(discardDialog).not.toBeNull();
+    const continueBtn = Array.from(discardDialog?.querySelectorAll('button') ?? [])
+      .find((btn) => btn.textContent?.includes('Tiếp tục sửa'));
+    expect(continueBtn).toBeDefined();
+    expect(document.activeElement).toBe(continueBtn);
+
+    expect(titleInput.closest('[inert]')).not.toBeNull();
+    const discardBtn = discardDialog?.querySelector('button:last-child');
+    continueBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(discardBtn);
+    discardBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(continueBtn);
+
+    // Cancel via "Tiếp tục sửa" button keeps edits and restores focus to the edited field.
+    await act(async () => {
+      continueBtn?.click();
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput.value).toBe('Bản nháp giữ focus');
+    expect(document.activeElement).toBe(titleInput);
+
+    // Cancel again via Escape inside the discard overlay keeps edits and restores focus.
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    const reopenDiscard = container?.querySelector('[role="alertdialog"]');
+    expect(reopenDiscard).not.toBeNull();
+    await act(async () => {
+      reopenDiscard?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput.value).toBe('Bản nháp giữ focus');
+    expect(document.activeElement).toBe(titleInput);
+  });
+
+  it('restores focus to the opener button on Escape, shows header label chips, and preserves DEC-023 255/5000 limits (PR-3)', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Mở công việc';
+    document.body.appendChild(opener);
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+
+    const onClose = vi.fn();
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') {
+        return {
+          ...baseTask,
+          labels: [
+            { id: 'lbl-1', name: 'Backend', color: '#0f766e' },
+            { id: 'lbl-2', name: 'Urgent', color: '#b42318' },
+          ],
+        };
+      }
+      if (path.includes('/checklist-items') || path.includes('/labels') || path.includes('/attachments')) return [];
+      if (path.includes('/links')) return { taskId: 'task-1', blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
+      if (path.includes('/watchers')) return { taskId: 'task-1', watcherCount: 0, watching: false, watcherIds: [] };
+      if (path.includes('/comments') || path.includes('/activity') || path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      return {};
+    });
+
+    try {
+      await act(async () => {
+        root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} />);
+      });
+      await settle();
+
+      const headerLabels = container?.querySelector('[data-testid="task-detail-header-labels"]');
+      expect(headerLabels?.textContent).toContain('Backend');
+      expect(headerLabels?.textContent).toContain('Urgent');
+
+      const titleInput = container?.querySelector<HTMLInputElement>('input[maxlength="255"]');
+      const commentBox = container?.querySelector<HTMLTextAreaElement>('textarea[maxlength="5000"]');
+      expect(titleInput).not.toBeNull();
+      expect(commentBox).not.toBeNull();
+
+      const dialog = container?.querySelector('dialog') as HTMLDialogElement;
+      await act(async () => {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
   });
 });

@@ -1,0 +1,5 @@
+import pathlib,urllib.request,json,urllib.error
+u=next(l.split('=',1)[1] for l in (pathlib.Path('/path/to/qa-env')/'./.devflow-oauth.env').read_text().splitlines() if l.startswith('DISCORD_TEST_WEBHOOK_URL='))
+try:
+ with urllib.request.urlopen(urllib.request.Request(u+'?wait=true',data=json.dumps({'content':'DevFlow QA — webhook delivery check','allowed_mentions':{'parse':[]}}).encode(),headers={'Content-Type':'application/json','User-Agent':'DevFlow-QA/1'}),timeout=10) as r:print(r.status,json.load(r)['channel_id']=='TEST_CHANNEL_ID')
+except Exception as e:print(type(e).__name__,getattr(e,'code',None))

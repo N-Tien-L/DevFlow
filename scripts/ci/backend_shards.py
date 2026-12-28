@@ -9,23 +9,36 @@ from xml.etree import ElementTree
 
 
 PG_DOMAINS = {
-    "app-pg-a": {"auth", "board", "integration"},
+    "app-pg-a": {"board"},
     "app-pg-b": {"ai", "config", "gitci", "notification", "schema"},
+    "app-pg-c": {"auth", "integration"},
+}
+# backend/build.gradle.kts has the same list. A project that is in no list belongs to "modules".
+SERVICE_SHARDS = {
+    "services-a": {"service-board"},
+    "services-b": {"service-auth", "service-notification"},
+    "services-c": {"service-ai", "service-gitci"},
 }
 PG_SUPPORT = {"CiMultiModuleTestBase", "GitCiPostgresSupport", "MultiModulePostgresSupport"}
 XML_RESULTS = "build/test-results"
 JAVA_CLASS_NAME = re.compile(r"[\w.$]+")
+TEST_ANNOTATION = re.compile(r"@(?:[\w.]+\.)?(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
 LOAD_TEST = (
     "io.devflow.gitci.internal.CiWorkflowWebhookHttpIntegrationTest",
     "sustainsOneHundredCompletedFailuresPerMinuteForTenMinutesWithSlowGitHub()",
 )
 
 
+def read_source(path):
+    """The code of a Java file without its comments and strings."""
+    return re.sub(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|//[^\n]*', " ", path.read_text(encoding="utf-8"), flags=re.S)
+
+
 def app_plan(source_root):
     classes = {}
     by_simple_name = defaultdict(set)
     for path in sorted(source_root.rglob("*.java")):
-        source = re.sub(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|//[^\n]*', " ", path.read_text(encoding="utf-8"), flags=re.S)
+        source = read_source(path)
         package = re.search(r"\bpackage\s+([\w.]+)\s*;", source)
         declaration = re.search(
             rf"\b(abstract\s+)?class\s+{re.escape(path.stem)}\b(?:\s+extends\s+([\w.]+))?",
@@ -123,24 +136,57 @@ def verify_app(backend, shard, plan):
     return actual
 
 
-def module_reports(backend):
-    projects = [backend, *sorted(backend.iterdir())]
+def test_classes(source_root):
+    """The top-level classes under a test source root that have tests of their own, of a nested class or of a parent."""
+    found = {}
+    for path in sorted(source_root.rglob("*.java")):
+        source = read_source(path)
+        package = re.search(r"\bpackage\s+([\w.]+)\s*;", source)
+        declaration = re.search(
+            rf"\b(abstract\s+)?(?:class|interface|record)\s+{re.escape(path.stem)}\b(?:\s+extends\s+(?:[\w.]+\.)?(\w+))?",
+            source)
+        if declaration:
+            found[path.stem] = (f"{package[1]}.{path.stem}" if package else path.stem, bool(declaration[1]),
+                                declaration[2], bool(TEST_ANNOTATION.search(source)))
+
+    def tested(name, seen=()):
+        if name not in found or name in seen:
+            return False
+        _, _, parent, own = found[name]
+        return own or tested(parent, (*seen, name))
+
+    return {name for simple, (name, abstract, _, _) in found.items() if not abstract and tested(simple)}
+
+
+def verify_module(project, results):
+    """A shared test alone must not stand in for the tests of a module that never ran."""
+    expected = test_classes(project / "src/test/java")
+    missing = expected - {name.split("$", 1)[0] for name in results.classes}
+    if missing:
+        raise ValueError(f"{project.name}: {len(missing)} of {len(expected)} test classes have no report: "
+                         + ", ".join(sorted(missing)[:5]))
+    return results
+
+
+def module_reports(backend, shard="modules"):
+    services = set().union(*SERVICE_SHARDS.values())
+    projects = [backend / name for name in sorted(SERVICE_SHARDS[shard])] if shard in SERVICE_SHARDS else [
+        project for project in (backend, *sorted(backend.iterdir())) if project.name not in services | {"app"}]
     for project in projects:
-        if project.name == "app":
-            continue
         directory = project / XML_RESULTS / "test"
-        if directory.is_dir() or any((project / "src/test/java").rglob("*.java")):
-            yield project.name, read_results(directory)
+        if shard in SERVICE_SHARDS or directory.is_dir() or any((project / "src/test/java").rglob("*.java")):
+            yield project.name, verify_module(project, read_results(directory))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", type=Path)
-    parser.add_argument("action", choices=["prepare", "modules", "app-h2", *PG_DOMAINS])
+    parser.add_argument("action", choices=["prepare", "modules", *SERVICE_SHARDS, "app-h2", *PG_DOMAINS])
     parser.add_argument("--plan-dir", type=Path)
     args = parser.parse_args()
+    module_shards = {"modules", *SERVICE_SHARDS}
     try:
-        plan = app_plan(args.backend / "app/src/test/java") if args.action != "modules" else {}
+        plan = app_plan(args.backend / "app/src/test/java") if args.action not in module_shards else {}
         if args.action == "prepare":
             args.plan_dir.mkdir(parents=True, exist_ok=True)
             for shard, names in plan.items():
@@ -149,7 +195,7 @@ def main():
                 (args.plan_dir / shard).write_text("\n".join(sorted(names)) + "\n", encoding="utf-8")
             return 0
 
-        reports = list(module_reports(args.backend)) if args.action == "modules" else [
+        reports = list(module_reports(args.backend, args.action)) if args.action in module_shards else [
             (args.action, verify_app(args.backend, args.action, plan))
         ]
         print("| Group | Suites | Tests | Skipped | Failed |")

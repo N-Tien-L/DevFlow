@@ -130,6 +130,24 @@ describe('MyTasksPage', () => {
     expect(String(request.mock.calls.at(-1)?.[0] ?? '')).toContain('page=1');
   });
 
+  it('filters due dates by calendar days in the browser time zone', async () => {
+    const resolved = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ ...resolved, timeZone: 'Asia/Ho_Chi_Minh' });
+    await render();
+    expect(String(request.mock.calls.at(-1)?.[0] ?? '')).not.toContain('timeZone');
+
+    const [dueFrom, dueTo] = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="date"]'));
+    await act(async () => setNativeValue(dueFrom, '2026-12-25'));
+    await flush();
+    await act(async () => setNativeValue(dueTo, '2026-12-25'));
+    await flush();
+    const params = new URLSearchParams(String(request.mock.calls.at(-1)?.[0] ?? '').split('?')[1]);
+    expect(params.get('dueFrom')).toBe('2026-12-25');
+    expect(params.get('dueTo')).toBe('2026-12-25');
+    expect(params.get('timeZone')).toBe('Asia/Ho_Chi_Minh');
+  });
+
   it('shows an empty state when there are no assignments', async () => {
     tasksHandler = async () => ({ items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
     await render();

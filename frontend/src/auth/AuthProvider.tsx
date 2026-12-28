@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { getMfaSettings, isMfaChallenge, login, refreshTokens, type MfaChallenge, type MfaSettings } from '../api/authApi';
-import { AuthErrorCode, problemCode, readJsonResponse } from '../api/problemDetail';
+import { AuthErrorCode, problemCode, readJsonResponse, sessionProblemCode } from '../api/problemDetail';
 import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
@@ -366,7 +366,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           // The server answered, so a mutation may already be applied; the body just never arrived in full.
           if (timedOut) throw new ApiError('Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
           if (fetchInit.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
-          const code = problemCode(reason);
+          const code = sessionProblemCode(problemCode(reason));
           if (response.status === 401 && code === AuthErrorCode.SessionInactive) {
             if (generation === sessionGenerationRef.current) applySession(null, false, 'expired');
           } else if (response.status === 401 && !AUTH_PROOF_ERRORS.has(code ?? '')) {

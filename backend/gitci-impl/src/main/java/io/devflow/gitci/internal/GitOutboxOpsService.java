@@ -47,7 +47,7 @@ class GitOutboxOpsService {
             EventTypes.GIT_COMMIT_LINKED, EventTypes.GIT_PR_OPENED, EventTypes.GIT_PR_MERGED);
 
     private final NamedParameterJdbcTemplate namedJdbc;
-    private final GitDomainEventOutbox outbox;
+    private final GitOutboxRequeue outbox;
     private final AuthApi authApi;
     private final GitOutboxOpsRateLimiter rateLimiter;
     private final MeterRegistry metrics;
@@ -56,7 +56,7 @@ class GitOutboxOpsService {
 
     GitOutboxOpsService(
             JdbcTemplate jdbc,
-            GitDomainEventOutbox outbox,
+            GitOutboxRequeue outbox,
             AuthApi authApi,
             GitOutboxOpsRateLimiter rateLimiter,
             MeterRegistry metrics,

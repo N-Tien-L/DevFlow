@@ -1,10 +1,11 @@
 /**
- * Formats an ISO-8601 date string into a friendly relative time label in Vietnamese.
+ * Formats an ISO-8601 date string into a friendly relative time label.
  * Falls back to concise absolute date when older than a month.
  */
 export function formatRelativeTime(
   isoString: string | null | undefined,
-  baseDate: Date = new Date()
+  baseDate: Date = new Date(),
+  locale: 'vi' | 'en' = 'vi'
 ): string {
   if (!isoString) return '';
 
@@ -17,27 +18,35 @@ export function formatRelativeTime(
 
   // Negative diff (clock skew between client/server) or less than 45 seconds
   if (diffSeconds < 45) {
-    return 'Vừa xong';
+    return locale === 'en' ? 'Just now' : 'Vừa xong';
   }
 
   const diffMinutes = Math.floor(diffSeconds / 60);
   if (diffMinutes < 60) {
-    return `${diffMinutes} phút trước`;
+    return locale === 'en'
+      ? `${diffMinutes} ${diffMinutes === 1 ? 'minute' : 'minutes'} ago`
+      : `${diffMinutes} phút trước`;
   }
 
   const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours < 24) {
-    return `${diffHours} giờ trước`;
+    return locale === 'en'
+      ? `${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`
+      : `${diffHours} giờ trước`;
   }
 
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 7) {
-    return `${diffDays} ngày trước`;
+    return locale === 'en'
+      ? `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`
+      : `${diffDays} ngày trước`;
   }
 
   const diffWeeks = Math.floor(diffDays / 7);
   if (diffDays < 30) {
-    return `${diffWeeks} tuần trước`;
+    return locale === 'en'
+      ? `${diffWeeks} ${diffWeeks === 1 ? 'week' : 'weeks'} ago`
+      : `${diffWeeks} tuần trước`;
   }
 
   // Older than ~30 days

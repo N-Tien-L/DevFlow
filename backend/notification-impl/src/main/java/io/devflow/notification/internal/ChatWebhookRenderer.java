@@ -30,6 +30,9 @@ class ChatWebhookRenderer {
     private static final int FALLBACK_TITLE_LIMIT = 120;
     private static final int FALLBACK_SUMMARY_LIMIT = 300;
 
+    /** Discord then notifies nobody, whatever a text contains. */
+    private static final Map<String, Object> NO_MENTIONS = Map.of("parse", List.of());
+
     private static final Pattern MENTION = Pattern.compile(
             "(?i)@(channel|here|everyone)\\b|<!((?:channel|here|everyone))>|<@[!&]?\\d+>|@everyone");
     private static final Pattern ANGLE_TAG = Pattern.compile("<[^<>]{0,200}>");
@@ -126,6 +129,7 @@ class ChatWebhookRenderer {
         envelope.put("content", elide(family + " \u00b7 " + workspace(message) + " \u00b7 " + title,
                 FALLBACK_TITLE_LIMIT));
         envelope.put("embeds", List.of(embed));
+        envelope.put("allowed_mentions", NO_MENTIONS);
         return envelope;
     }
 
@@ -195,6 +199,7 @@ class ChatWebhookRenderer {
                         Map.of("name", "Task", "value", "`" + taskId + "`", "inline", true)));
                 Map<String, Object> envelope = new LinkedHashMap<>();
                 envelope.put("embeds", List.of(embed));
+                envelope.put("allowed_mentions", NO_MENTIONS);
                 yield envelope;
             }
             case TEAMS -> {
@@ -320,7 +325,8 @@ class ChatWebhookRenderer {
         if (value == null || value.isBlank()) {
             return "";
         }
-        String cleaned = CONTROL.matcher(value.replace('`', '\'').replace("*", "'").replace("_", " "))
+        String cleaned = CONTROL.matcher(value.replace('`', '\'').replace("*", "'").replace("_", " ")
+                        .replace('[', '(').replace(']', ')').replace('~', '-').replace('|', '/').replace('\\', '/'))
                 .replaceAll(" ").trim();
         cleaned = ANGLE_TAG.matcher(cleaned).replaceAll(" ");
         cleaned = cleaned.replaceAll("\\s{2,}", " ").trim();

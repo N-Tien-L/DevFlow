@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
-final class CiFailureClusterWorker {
+final class CiFailureClusterWorker implements CiClusterQueue {
     private static final Logger log = LoggerFactory.getLogger(CiFailureClusterWorker.class);
     private static final String METRIC = "devflow.gitci.ci.cluster.";
     private static final int SLOTS = 2;
@@ -58,7 +58,8 @@ final class CiFailureClusterWorker {
         this.retentionEnabled = retentionEnabled;
     }
 
-    boolean enabled() {
+    @Override
+    public boolean enabled() {
         return enabled && database.postgres();
     }
 
@@ -67,7 +68,8 @@ final class CiFailureClusterWorker {
         wake();
     }
 
-    void wake() {
+    @Override
+    public void wake() {
         poll();
     }
 

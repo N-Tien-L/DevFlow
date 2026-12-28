@@ -22,6 +22,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 class ChatWebhookDeliveryStore {
     static final int MAX_ATTEMPTS = 5;
+    /** The {@code last_outcome} of a message that is leaving, or may have left before a crash. Split Notification only. */
+    static final String POSTING = "posting";
+    /** The same for a message whose webhook was then disabled or moved to another platform. It is never sent again. */
+    static final String POSTING_LAST = "posting_last";
 
     enum Status { PENDING, PROCESSING, SENT, CANCELLED, FAILED }
 
@@ -83,16 +87,20 @@ class ChatWebhookDeliveryStore {
                                 ChatWebhookDeliveryStore::unsupportedPlatform)), workspaceId, family.name());
     }
 
-    Optional<Destination> destination(UUID id) {
+    /** The webhook of a claimed message, or empty when the message was cancelled or taken over after the claim. */
+    Optional<Destination> destination(Claim job) {
         return jdbc.query("""
-                SELECT id, workspace_id, platform, url_ciphertext, url_key_version, enabled
-                FROM chat_webhook_destinations WHERE id = ?
+                SELECT c.id, c.workspace_id, c.platform, c.url_ciphertext, c.url_key_version, c.enabled
+                FROM chat_webhook_destinations c
+                JOIN chat_webhook_deliveries d ON d.destination_id = c.id
+                WHERE d.id = ? AND d.claim_token = ? AND d.status = 'PROCESSING'
+                  AND (d.last_outcome IS NULL OR d.last_outcome <> ?)
                 """, (row, index) -> new Destination(row.getObject("id", UUID.class),
                         row.getObject("workspace_id", UUID.class),
                         ChatWebhookPlatform.of(row.getString("platform")).orElseThrow(
                                 ChatWebhookDeliveryStore::unsupportedPlatform),
                         row.getString("url_ciphertext"), row.getInt("url_key_version"),
-                        row.getBoolean("enabled")), id).stream().findFirst();
+                        row.getBoolean("enabled")), job.id(), job.token(), POSTING_LAST).stream().findFirst();
     }
 
     /**
@@ -156,15 +164,22 @@ class ChatWebhookDeliveryStore {
     }
 
     /**
-     * Disabling or deleting a destination cancels queued work exactly once, so a later re-enable does
-     * not replay old alerts. A row already {@code PROCESSING} is cancelled by the worker on claim.
+     * Cancels everything that has not left yet, so that a later re-enable does not replay old alerts. That includes a
+     * claimed message: its worker finds the claim gone and sends nothing. A message that is leaving right now cannot
+     * be called back, but it is not sent again when this attempt fails.
      */
-    int cancelPending(UUID destinationId, Instant now) {
+    int cancelQueued(UUID destinationId, Instant now) {
+        jdbc.update("""
+                UPDATE chat_webhook_deliveries SET last_outcome = ?
+                WHERE destination_id = ? AND status = 'PROCESSING' AND last_outcome = ?
+                """, POSTING_LAST, destinationId, POSTING);
         return jdbc.update("""
                 UPDATE chat_webhook_deliveries
-                SET status = 'CANCELLED', last_outcome = 'cancelled', finished_at = ?, next_attempt_at = ?
-                WHERE destination_id = ? AND status = 'PENDING'
-                """, timestamp(now), timestamp(now), destinationId);
+                SET status = 'CANCELLED', last_outcome = 'cancelled', finished_at = ?, next_attempt_at = ?,
+                    claim_token = NULL, lease_until = NULL
+                WHERE destination_id = ? AND (status = 'PENDING'
+                    OR (status = 'PROCESSING' AND (last_outcome IS NULL OR last_outcome <> ?)))
+                """, timestamp(now), timestamp(now), destinationId, POSTING_LAST);
     }
 
     /** Every destination id of a workspace, used to evict cached breakers on workspace deletion. */
