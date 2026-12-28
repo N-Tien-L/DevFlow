@@ -14,6 +14,7 @@ import { LogOutIcon } from '../components/common/Icons';
 import { Avatar } from '../components/common/UiPrimitives';
 import { useSignInMethods } from '../hooks/useSignInMethods';
 import { PersonalAccessTokenSection } from '../components/account/PersonalAccessTokenSection';
+import { isFeatureAvailable } from '../config/features';
 
 /** The signed-in user's account: who is signed in, and the way out of DevFlow (account erasure, T-009). */
 export default function AccountPage() {
@@ -90,7 +91,7 @@ export default function AccountPage() {
         <PersonalAccessTokenSection />
         <NotificationSettingsSection />
 
-        <section
+        {isFeatureAvailable('accountDeletion') && <section
           aria-labelledby="account-delete-heading"
           className="rounded-xl border border-rose-200/90 bg-rose-50/40 p-4 dark:border-rose-500/30 dark:bg-rose-500/5"
         >
@@ -108,10 +109,10 @@ export default function AccountPage() {
           >
             Xoá tài khoản…
           </button>
-        </section>
+        </section>}
       </div>
 
-      {deleteOpen && (
+      {deleteOpen && isFeatureAvailable('accountDeletion') && (
         <DeleteAccountDialog
           onClose={closeDeleteDialog}
           methods={signInMethods.status === 'ready' ? signInMethods.methods : null}

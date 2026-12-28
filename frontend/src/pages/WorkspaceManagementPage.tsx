@@ -17,6 +17,7 @@ import { FormAlert, SecondaryButton, linkClass, primaryLinkClass } from '../comp
 import { Avatar, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceMember, WorkspaceMemberPage } from '../types/board';
 import type { WorkspaceInvitationSummary } from '../types/auth';
+import { isFeatureAvailable } from '../config/features';
 
 type Confirmation =
   | { kind: 'changeRole'; member: WorkspaceMember; role: 'MEMBER' | 'ADMIN' }
@@ -211,7 +212,7 @@ export default function WorkspaceManagementPage() {
               Cài đặt workspace
             </Link>
           )}
-          {canManage && (
+          {canManage && isFeatureAvailable('auditLog') && (
             <Link className={linkClass} to={`/workspaces/${workspaceId}/audit-logs`}>
               Nhật ký kiểm toán
             </Link>
