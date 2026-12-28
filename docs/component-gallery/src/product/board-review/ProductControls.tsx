@@ -2,7 +2,9 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogClose, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
+import { ErrorText, errorText } from "../errors";
 import { boardFor, type Scope } from "../contract";
 import { path } from "../routes";
 import { BoardSettings, Choice, Field, FilterFields, Pages, Progress } from "./Review";
@@ -55,7 +57,7 @@ export function BoardControls({ work, board, drill }: { work: BoardWork; board: 
       return false;
     }
   }
-  const errorText = error && <p role="alert" className="text-sm text-destructive">{error}</p>;
+  const errorText = error && <p role="alert" className="text-sm text-destructive"><ErrorText code={error}/></p>;
   return <div className="flex flex-wrap items-center gap-2">
     {board.archived && <p role="status">{t("Board lưu trữ · Chỉ đọc", "Archived board · Read only")}</p>}
     <Panel title={t("Cài đặt board", "Board settings")}>
@@ -85,10 +87,10 @@ export function BoardControls({ work, board, drill }: { work: BoardWork; board: 
         <Button>{t("Lưu bộ lọc", "Save preset")}</Button>
       </form>}
       </section>
-      {!board.archived && <Button size="sm" variant="ghost" className="justify-self-start text-muted-foreground" onClick={() => {
+      {!board.archived && <DemoOnly><Button size="sm" variant="ghost" className="justify-self-start text-muted-foreground" onClick={() => {
         const task = list(work.state, { boardId: board.id, criteria, size: 1 }).rows[0];
         if (task) apply({ kind: "realtime", id: task.id, due: work.state.date });
-      }}>{t("Mô phỏng cập nhật hạn", "Simulate due-date update")}</Button>}
+      }}>{t("Mô phỏng cập nhật hạn", "Simulate due-date update")}</Button></DemoOnly>}
       {errorText}
     </Panel>
     <Panel title={t("Tiến độ và lịch sử", "Progress and activity")}>
@@ -160,14 +162,14 @@ export function BulkControls({ work, board, ids, complete }: { work: BoardWork; 
       }}>{t("Xem trước", "Preview")}</Button>
       <span className="text-xs">{ids.length}/{bulkLimit}</span>
     </div>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert"><ErrorText code={error}/></p>}
     {!!results.length && <ul role="status" className="divide-y rounded-lg border px-3 text-sm">
       {results.map(result => <li key={result.id} title={result.error ?? result.warning}
         className={result.ok ? "py-1.5" : "py-1.5 text-destructive"}>
         {result.id} · {result.warning === "WIP_EXCEEDED" ? t("Đã chuyển, vượt WIP", "Moved, WIP exceeded")
           : result.ok ? t("Thành công", "Succeeded")
             : result.error === "TEMPORARILY_UNAVAILABLE" ? t("Tạm thời thất bại · Có thể thử lại", "Temporarily unavailable · Retry available")
-            : result.error}
+            : errorText(result.error ?? "", t)}
       </li>)}
     </ul>}
     <Dialog open={!!pending} onOpenChange={open => { if (!open) setPending(undefined); }}>
@@ -187,10 +189,10 @@ export function BulkControls({ work, board, ids, complete }: { work: BoardWork; 
           aria-label={t("Task sẽ thay đổi", "Affected tasks")}>
           {pending.ids.map(id => <li key={id} className="rounded-md border bg-background px-2 py-1 text-xs font-medium tabular-nums">{id}</li>)}
         </ul>
-        <label className="flex min-h-9 items-center gap-2 text-sm text-muted-foreground">
+        <DemoOnly><label className="flex min-h-9 items-center gap-2 text-sm text-muted-foreground">
           <input className="size-4 accent-primary" type="checkbox" checked={failOne} onChange={event => setFailOne(event.target.checked)}/>
           {t("Mô phỏng lỗi một task", "Simulate one task failing")}
-        </label>
+        </label></DemoOnly>
         <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
           <DialogClose asChild><Button ref={cancel} variant="outline">{t("Hủy", "Cancel")}</Button></DialogClose>
           <Button onClick={confirm}>{t("Xác nhận", "Confirm")}</Button>
@@ -230,7 +232,7 @@ export function MyTasks({ work, open }: { work: BoardWork; open: (id: string, sc
         options={[["asc", t("Tăng dần", "Ascending")], ["desc", t("Giảm dần", "Descending")]]}
         change={value => patch({ descending: value === "desc" })}/>
     </div>
-    {error ? <p role="alert">{error}</p> : <>
+    {error ? <p role="alert"><ErrorText code={error}/></p> : <>
       {!result.rows.length && <p role="status">{t("Không tìm thấy task.", "No matching tasks.")}</p>}
       <ul className="divide-y rounded-xl border bg-card">{result.rows.map(task => {
         const board = work.state.boards.find(item => item.id === task.boardId)!;

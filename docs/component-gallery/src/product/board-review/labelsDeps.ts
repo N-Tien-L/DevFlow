@@ -78,6 +78,10 @@ export function seedLabelsDeps(state: State): LabelsDepsState {
   return { labels, taskLabels, dependencies, simulate429: false };
 }
 
+export const MAX_LABELS_PER_BOARD = 50;
+export const MAX_LABELS_PER_TASK = 10;
+export const MAX_LINKS_PER_DIRECTION = 25;
+
 export function createLabel(
   state: State,
   ld: LabelsDepsState,
@@ -91,7 +95,9 @@ export function createLabel(
   if (!cleanName || [...cleanName].length > LABEL_NAME_MAX_LENGTH) throw new Error("INVALID_LABEL_NAME");
   if (!isValidHexColor(color)) throw new Error("INVALID_LABEL_COLOR");
   const dup = ld.labels.some(l => l.boardId === boardId && l.name.toLowerCase() === cleanName.toLowerCase());
-  if (dup) throw new Error("LABEL_NAME_CONFLICT");
+  if (dup) throw new Error("LABEL_NAME_TAKEN");
+
+  if (ld.labels.filter(l => l.boardId === boardId).length >= MAX_LABELS_PER_BOARD) throw new Error("LABEL_LIMIT_REACHED");
 
   const label: LabelDef = {
     id: `lbl-${boardId}-${crypto.randomUUID().slice(0, 8)}`,
@@ -120,7 +126,7 @@ export function updateLabel(
   const dup = ld.labels.some(
     l => l.boardId === boardId && l.id !== labelId && l.name.toLowerCase() === cleanName.toLowerCase(),
   );
-  if (dup) throw new Error("LABEL_NAME_CONFLICT");
+  if (dup) throw new Error("LABEL_NAME_TAKEN");
 
   return {
     ...ld,
@@ -159,6 +165,7 @@ export function attachLabel(
   if (!state.tasks.some(t => t.id === taskId && t.boardId === boardId)) throw new Error("NOT_FOUND");
   const current = ld.taskLabels[taskId] ?? [];
   if (current.includes(labelId)) return ld; // Idempotent
+  if (current.length >= MAX_LABELS_PER_TASK) throw new Error("TASK_LABEL_LIMIT_REACHED");
   return { ...ld, taskLabels: { ...ld.taskLabels, [taskId]: [...current, labelId] } };
 }
 
@@ -228,15 +235,20 @@ export function addDependency(
   blockedId: string,
 ): LabelsDepsState {
   assertBoardWritable(state, boardId);
-  if (blockerId === blockedId) throw new Error("SELF_DEPENDENCY");
+  if (blockerId === blockedId) throw new Error("TASK_SELF_LINK");
   const blocker = state.tasks.find(t => t.id === blockerId && t.boardId === boardId && !t.archived);
   const blocked = state.tasks.find(t => t.id === blockedId && t.boardId === boardId && !t.archived);
   if (!blocker || !blocked) throw new Error("FORBIDDEN");
   if (ld.dependencies.some(e => e.boardId === boardId && e.blockerId === blockerId && e.blockedId === blockedId)) {
-    return ld; // Idempotent
+    throw new Error("TASK_LINK_ALREADY_EXISTS");
+  }
+  const links = ld.dependencies.filter(e => e.boardId === boardId);
+  if (links.filter(e => e.blockerId === blockerId).length >= MAX_LINKS_PER_DIRECTION ||
+      links.filter(e => e.blockedId === blockedId).length >= MAX_LINKS_PER_DIRECTION) {
+    throw new Error("TASK_LINK_LIMIT_REACHED");
   }
   if (wouldCreateCycle(ld.dependencies, boardId, blockerId, blockedId)) {
-    throw new Error("DEPENDENCY_CYCLE");
+    throw new Error("TASK_DEPENDENCY_CYCLE");
   }
   const edge: DependencyEdge = {
     id: `dep-${blockerId}-${blockedId}`,

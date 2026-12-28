@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { initialTasks } from "@/fixtures";
 import { useGallery } from "@/gallery";
+import { ErrorText, errorText } from "../errors";
+import { priorityLabels } from "./automationLabels";
 import { sampleWorkspaces, type Role } from "../workspace/model";
 import { bulkLimit, fixture, insights, list, mutate, preview, priorities, statuses, types,
   type Action, type Command, type Criteria, type Query, type Sort, type State } from "./model";
@@ -186,7 +188,7 @@ export function Progress({ state, boardId, drill }: { state: State; boardId: str
           <div>
             <p className="text-sm font-medium">{t("Task đang hoạt động", "Active tasks")}</p>
             <strong className="text-3xl font-semibold tabular-nums" data-progress-total>{data.total}</strong>
-            <p className="text-xs text-muted-foreground">{t("Board hiện tại · Dữ liệu mẫu đến", "Current board · Fixture as of")} <time dateTime={data.asOf}>{data.asOf}</time></p>
+            <p className="text-xs text-muted-foreground">{t("Board hiện tại · Dữ liệu đến", "Current board · Data as of")} <time dateTime={data.asOf}>{data.asOf}</time></p>
           </div>
           <Button variant="outline" size="sm" onClick={() => drill(data.ids)}>{t("Xem các task", "View tasks")}</Button>
         </div>
@@ -204,7 +206,7 @@ export function Progress({ state, boardId, drill }: { state: State; boardId: str
             <h3 className="font-semibold">{t("Lịch sử", "Activity")}</h3>
             <p className="text-xs tabular-nums text-muted-foreground">{data.totalActivity} {t("sự kiện từ", "events since")} <time dateTime={data.from}>{data.from}</time></p>
           </div>
-          <Choice label={t("Cửa sổ lịch sử", "Activity window")} value={days} options={["7", "14", "30", "90"].map(value => [value, value + t(" ngày", " days")])}
+          <Choice label={t("Cửa sổ lịch sử", "Activity window")} value={days} options={["7", "14", "30"].map(value => [value, value + t(" ngày", " days")])}
             change={value => { setDays(value); setPage(0); }}/>
         </div>
         <ul data-activity className="divide-y rounded-lg border px-3">{data.activity.map((event, index) => <li key={index} className="flex flex-wrap items-baseline gap-x-3 py-2 text-sm">
@@ -325,7 +327,7 @@ export default function Review({ route }: { route: string }) {
       <a className="underline" href={base}>{t("Việc của tôi", "My tasks")}</a>
       {boards.map(item => <a className="underline" href={href(item.id)} key={item.id} onClick={goBoard}>{item.name}</a>)}
     </nav>
-    {(error || queryError) && <p className="rounded border p-2 text-sm text-destructive" role="alert">{error || queryError}</p>}
+    {(error || queryError) && <p className="rounded border p-2 text-sm text-destructive" role="alert"><ErrorText code={error || queryError}/></p>}
     {!mine && !board && <p role="alert">{t("Board không còn khả dụng.", "Board no longer available.")}</p>}
     {board?.archived && <p role="status">{t("Board lưu trữ · Chỉ đọc", "Archived board · Read only")}</p>}
     {board && taskId ? detail ? <section className={panel}>
@@ -411,7 +413,7 @@ export default function Review({ route }: { route: string }) {
             catch (reason) { setError((reason as Error).message); }
           }}>{t("Xem trước", "Preview")}</Button>
           {results.length > 0 && <ul aria-live="polite" className="space-y-1">{results.map(result => <li key={result.id}>
-            {result.id} · {result.ok ? result.warning ?? t("Thành công", "Succeeded") : result.error}
+            {result.id} · {result.ok ? result.warning ?? t("Thành công", "Succeeded") : errorText(result.error ?? "", t)}
           </li>)}</ul>}
         </div>}
         {!visible.length && <p role="status">{t("Không tìm thấy task.", "No matching tasks.")}</p>}
@@ -426,7 +428,7 @@ export default function Review({ route }: { route: string }) {
               checked={validPicks.includes(task.id)} disabled={validPicks.length >= bulkLimit && !validPicks.includes(task.id)}
               onChange={event => setPicked(event.target.checked ? [...validPicks, task.id] : validPicks.filter(id => id !== task.id))}/>}
             <div>{taskLink(task)}<p className="text-xs text-muted-foreground">
-              {boards.find(item => item.id === task.boardId)?.name} · {task.priority} · {task.due ?? t("Chưa đặt hạn", "No due date")}
+              {boards.find(item => item.id === task.boardId)?.name} · {t(...priorityLabels[task.priority])} · {task.due ?? t("Chưa đặt hạn", "No due date")}
             </p></div>
           </li>)}
         </ul>}

@@ -87,7 +87,7 @@ export function Board({
   }, [onView, readOnly]);
   return (
     <section ref={container} className="board-screen min-w-0 space-y-3 sm:space-y-4">
-      <BoardPresenceStrip boardId={boardId ?? "platform"} />
+      <BoardPresenceStrip key={boardId ?? "platform"} boardId={boardId ?? "platform"} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold">{boardName ?? "Sprint 14"}</h2>

@@ -5,7 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DemoOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
+import { ErrorText } from "../errors";
+import { sprintStatusLabels } from "./automationLabels";
 import {
   assignTasksToSprint, completeSprint, createSprint, getBoardBacklog,
   removeTaskFromSprint, reorderBacklog, startSprint, updateSprint, type Sprint,
@@ -84,13 +87,13 @@ export function SprintsPage({ work, boardId, openTask }: {
         </div>
       </header>
 
-      {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"><ErrorText code={error}/></p>}
 
       {!readOnly && (
-        <label className="flex min-h-9 items-center gap-2 text-xs text-muted-foreground">
+        <DemoOnly><label className="flex min-h-9 items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" className="size-4 accent-primary" checked={staleConflict} onChange={e => setStaleConflict(e.target.checked)} />
           {t("Mô phỏng xung đột phiên bản (CONFLICT) ở thao tác kế tiếp", "Simulate version conflict (CONFLICT) on next action")}
-        </label>
+        </label></DemoOnly>
       )}
 
       {sprints.filter(s => s.status !== "COMPLETED").map(sprint => {
@@ -102,7 +105,7 @@ export function SprintsPage({ work, boardId, openTask }: {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-semibold">{sprint.name}</h3>
-                  <Badge variant={sprint.status === "ACTIVE" ? "default" : "secondary"}>{sprint.status}</Badge>
+                  <Badge variant={sprint.status === "ACTIVE" ? "default" : "secondary"}>{t(...sprintStatusLabels[sprint.status])}</Badge>
                   <span className="text-xs text-muted-foreground tabular-nums">{doneCount}/{sprintTasks.length} {t("hoàn tất", "done")}</span>
                 </div>
                 {sprint.goal && <p className="mt-1 text-sm text-muted-foreground">{sprint.goal}</p>}
@@ -138,7 +141,7 @@ export function SprintsPage({ work, boardId, openTask }: {
                       <button type="button" className="text-left font-medium hover:underline" onClick={() => openTask(task.id)}>
                         <span className="mr-2 font-mono text-xs text-muted-foreground">{task.id}</span>{title(task)}
                       </button>
-                      <span className="ml-2 text-xs text-muted-foreground">{doneCols.has(task.columnId) ? "DONE" : task.columnId}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">{board?.columns.find(column => column.id === task.columnId)?.name}</span>
                     </div>
                     {!readOnly && (
                       <Button size="sm" variant="ghost" onClick={() => run(() => {

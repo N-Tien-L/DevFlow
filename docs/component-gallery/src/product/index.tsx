@@ -19,8 +19,11 @@ import { taskIdMatches } from "./workspace/search";
 
 import { BoardWorkProvider, useBoardWork, type BoardWork } from "./board-review/session";
 import { BoardControls, BulkControls, MyTasks } from "./board-review/ProductControls";
+import { demoControls } from "./demo-mode";
+import { errorText } from "./errors";
 import { SprintsPage } from "./board-review/SprintsPage";
 import { ReportsPage } from "./board-review/ReportsPage";
+import { TimelinePlan } from "./board-review/TimelinePlan";
 import { AutomationPage } from "./board-review/AutomationPage";
 import { list, type Work } from "./board-review/model";
 import { hasActiveFilter, isDragLocked } from "./board-review/taskOps";
@@ -115,7 +118,7 @@ function Content({ page, pr, scope, settingsView, work, open, drill, setDrill }:
             const next = work.apply(board.id, { kind: "bulk", token, ids: [changed.id],
               command: { kind: "move", columnId: changed.column } });
             const [result] = next.receipts[token].results;
-            if (!result.ok) { toast.error(result.error); return; }
+            if (!result.ok) { toast.error(errorText(result.error ?? "", t)); return; }
             if (result.warning) toast.warning(t("Đã chuyển task. Cột vượt WIP.", "Task moved. Column exceeds WIP."));
             else if (prevTask) {
               const undoEntry = {
@@ -137,7 +140,7 @@ function Content({ page, pr, scope, settingsView, work, open, drill, setDrill }:
               });
             }
             current = next.tasks.filter(task => task.boardId === board.id);
-          } catch (reason) { toast.error((reason as Error).message); return; }
+          } catch (reason) { toast.error(errorText((reason as Error).message, t)); return; }
         }
         const fresh = new Map(current.map(task => [task.id, task]));
         work.updateTasks(board.id, [...moved.map(task => fresh.get(task.id)!), ...current.filter(task => task.archived)]);
@@ -165,7 +168,7 @@ function Content({ page, pr, scope, settingsView, work, open, drill, setDrill }:
   }
   const boardLabel = boardId;
   if (page === "timeline") return <div className="min-w-0 space-y-4">
-    <h2 className="text-2xl font-bold">{t("Tiến độ", "Timeline")}</h2><Timeline/>
+    <h2 className="text-2xl font-bold">{t("Tiến độ", "Timeline")}</h2><TimelinePlan work={work} boardId={boardId}><Timeline/></TimelinePlan>
   </div>;
   if (page === "calendar" || page === "sprint") return <div className="min-w-0 space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -281,7 +284,7 @@ function Workspace({ route, changeLang, trigger }: {
     work.state.boards.some(board => board.id === item.boardId && work.state.workspaces.some(space =>
       space.id === board.workspaceId && space.role)));
   const props = {page, scope, changeLang, switchScope, navigate: (next: Page) => navigate(next, scope),
-    openNotice, openSearchTask, searchData: { tasks: searchableTasks, settings: session.settings, scoped: true }, demo: <Demo empty={empty} reset={reset} scope={scope}/>};
+    openNotice, openSearchTask, searchData: { tasks: searchableTasks, settings: session.settings, scoped: true }, demo: demoControls ? <Demo empty={empty} reset={reset} scope={scope}/> : null};
   const showPage = !empty || ["settings", "my-tasks", "board", "backlog", "sprints", "reports", "automation", "calendar", "timeline", "sprint"].includes(page);
   const criteria = board ? work.filters[board.id] ?? {} : {};
   const drillIds = drill?.boardId === board?.id ? drill?.ids : undefined;
@@ -336,8 +339,8 @@ function Workspace({ route, changeLang, trigger }: {
           <FolderOpen size={36} className="text-primary"/>
           <h2 className="text-2xl font-bold">{scopes[scope].workspace} · {scopes[scope].board}</h2>
           <p className="max-w-sm text-sm text-muted-foreground">
-            {t("Bảng này chưa có dữ liệu mẫu. Mở Platform để thử các tính năng.",
-              "This board has no sample data yet. Open Platform to explore the features.")}
+            {t("Board này chưa có công việc.",
+              "This board has no tasks yet.")}
           </p>
           <Button onClick={() => switchScope("core")}>{t("Về DevFlow · Platform", "Return to DevFlow · Platform")}</Button>
         </section>}
@@ -367,24 +370,19 @@ function Workspace({ route, changeLang, trigger }: {
       role={activeRole}
       open={draftOpen}
       onClose={() => setDraftOpen(false)}
-      onCreated={() => toast.success(t("Đã tạo board nháp mẫu.", "Sample draft board created."))}
+      onCreated={() => toast.success(t("Đã tạo board từ bản nháp.", "Board created from the draft."))}
     />
     <AiChatPanel
       workspaceId={activeWorkspaceId}
       boardId={activeBoardId}
       open={chatOpen}
       onClose={() => setChatOpen(false)}
-      onCreateTask={(titleText) => {
-        const id = "T-" + (1 + Math.max(200, ...work.state.tasks.map(tItem => Number(tItem.id.slice(2)))));
-        const all = work.state.tasks.filter(tItem => tItem.boardId === activeBoardId);
-        const first = boardState?.columns[0];
-        if (!first) return id;
-        const column = { TODO: "backlog", IN_PROGRESS: "progress", IN_REVIEW: "review", DONE: "done" }[first.status] as Task["column"];
-        work.updateTasks(activeBoardId, [{
-          id, title: titleText, en: titleText, column, columnId: first.id, boardId: activeBoardId,
-          owner: "TL", tag: "ai-chat", start: work.state.date, due: null, priority: "medium",
-          type: "TASK", points: null, blocked: false, archived: false,
-        }, ...all]);
+      columns={boardState?.columns ?? []}
+      readOnly={boardState?.archived}
+      scopeLabel={[workspace?.name, boardState?.name].filter(Boolean).join(" · ")}
+      onCreateTask={(titleText, description, columnId) => {
+        const id = work.createFullTask(activeBoardId, { title: titleText, description, columnId, owner: "", priority: "medium",
+          type: "TASK", points: null, start: work.state.date, due: null });
         toast.success(t(`Đã tạo ${id}`, `Created ${id}`));
         return id;
       }}

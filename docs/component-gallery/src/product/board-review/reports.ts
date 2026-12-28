@@ -1,4 +1,4 @@
-import { statuses, type State, type Work } from "./model.ts";
+import { type State, type Work } from "./model.ts";
 import { addDaysIso, diffDaysIso, type PlanningState } from "./planning.ts";
 
 export const DEFAULT_MAX_TASKS = 5;
@@ -26,15 +26,18 @@ export type CfdPoint = {
 
 export type BurndownPoint = {
   date: string;
-  idealRemaining: number;
-  actualRemaining: number | null;
+  idealPoints: number;
+  actualPoints: number | null;
+  idealTasks: number;
+  actualTasks: number | null;
 };
 
 export type DurationSummary = {
   sampleSize: number;
   averageDays: number | null;
   medianDays: number | null;
-  note: string;
+  p85Days: number | null;
+  histogram: { label: string; count: number }[];
 };
 
 export type BoardReport =
@@ -62,7 +65,6 @@ export type BoardReport =
       cycleTime: DurationSummary;
       leadTime: DurationSummary;
       burndown: BurndownPoint[];
-      note: string;
     };
 
 function fail(code: string): never {
@@ -79,6 +81,24 @@ function median(values: number[]): number | null {
 function average(values: number[]): number | null {
   if (!values.length) return null;
   return Number((values.reduce((sum, v) => sum + v, 0) / values.length).toFixed(1));
+}
+
+const buckets = [["< 4h", 4], ["4h - 24h", 24], ["1d - 3d", 72], ["3d - 7d", 168], ["> 7d", Infinity]] as const;
+
+function summarize(days: number[]): DurationSummary {
+  const sorted = [...days].sort((a, b) => a - b);
+  let from = 0;
+  return {
+    sampleSize: days.length,
+    averageDays: average(days),
+    medianDays: median(days),
+    p85Days: sorted.length ? sorted[Math.ceil(sorted.length * 0.85) - 1] : null,
+    histogram: buckets.map(([label, to]) => {
+      const min = from;
+      from = to;
+      return { label, count: days.filter(value => value * 24 >= min && value * 24 < to).length };
+    }),
+  };
 }
 
 export function computeBoardReport(
@@ -172,44 +192,38 @@ export function computeBoardReport(
       return span;
     });
 
-  const cycleTime: DurationSummary = {
-    sampleSize: durations.length,
-    averageDays: average(durations),
-    medianDays: median(durations),
-    note: durations.length
-      ? "Tính từ start → due/asOf trên các task DONE trong phạm vi (không suy diễn transition lịch sử)."
-      : "Không có task DONE trong phạm vi.",
-  };
-  const leadTime: DurationSummary = {
-    sampleSize: durations.length,
-    averageDays: average(durations),
-    medianDays: median(durations),
-    note: durations.length
-      ? "Dữ liệu mẫu không lưu timestamp transition riêng nên lead time tạm lấy cùng khoảng start → due/asOf."
-      : "Không có task DONE trong phạm vi.",
-  };
+  // The fixture stores no transition times, so both reports share the start-to-due span.
+  const cycleTime = summarize(durations);
+  const leadTime = summarize(durations);
 
-  // Current-snapshot CFD: do NOT fabricate fake past history; only show today's observed snapshot
-  // unless historical activity events explicitly exist for a date.
-  const currentCounts = { TODO: 0, IN_PROGRESS: 0, IN_REVIEW: 0, DONE: 0 };
-  for (const task of scopedTasks) {
-    const s = statusOf(task);
-    if (statuses.includes(s)) currentCounts[s] += 1;
-  }
-  const cfd: CfdPoint[] = [{ date: state.date, ...currentCounts }];
+  // The API returns one point per day. The fixture derives earlier days from task dates; today uses the real columns.
+  const statusOn = (task: Work, date: string) => {
+    const now = statusOf(task);
+    if (date >= state.date || now === "TODO") return now;
+    if (date < task.start) return "TODO" as const;
+    return now === "DONE" && date >= (task.due ?? state.date) ? "DONE" as const : "IN_PROGRESS" as const;
+  };
+  const cfd: CfdPoint[] = Array.from({ length: days }, (_, index) => {
+    const date = addDaysIso(state.date, index - days + 1);
+    const point: CfdPoint = { date, TODO: 0, IN_PROGRESS: 0, IN_REVIEW: 0, DONE: 0 };
+    for (const task of scopedTasks) point[statusOn(task, date)] += 1;
+    return point;
+  });
 
-  // Sprint Burndown (only when a sprint with valid dates is selected)
-  const totalPoints = scopedTasks.reduce((sum, t) => sum + (t.points ?? 0), 0);
-  const donePoints = doneTasks.reduce((sum, t) => sum + (t.points ?? 0), 0);
-  const remainingPoints = Math.max(0, totalPoints - donePoints);
+  const pointsOf = (tasks: Work[]) => tasks.reduce((sum, task) => sum + (task.points ?? 0), 0);
+  const totalPoints = pointsOf(scopedTasks);
   const burndown: BurndownPoint[] = [];
   if (sprint?.startDate && sprint?.endDate && sprint.endDate >= sprint.startDate) {
     const span = Math.min(31, Math.max(1, diffDaysIso(sprint.startDate, sprint.endDate)));
     for (let i = 0; i <= span; i++) {
       const date = addDaysIso(sprint.startDate, i);
-      const idealRemaining = Number((totalPoints * (1 - i / span)).toFixed(1));
-      const actualRemaining = date === state.date ? remainingPoints : null;
-      burndown.push({ date, idealRemaining, actualRemaining });
+      const ideal = (total: number) => Number((total * (1 - i / span)).toFixed(1));
+      const open = date > state.date ? null : scopedTasks.filter(task => statusOn(task, date) !== "DONE");
+      burndown.push({
+        date,
+        idealPoints: ideal(totalPoints), actualPoints: open && pointsOf(open),
+        idealTasks: ideal(scopedTasks.length), actualTasks: open && open.length,
+      });
     }
   }
 
@@ -236,6 +250,5 @@ export function computeBoardReport(
     cycleTime,
     leadTime,
     burndown,
-    note: "Báo cáo tính trên snapshot cục bộ hiện tại (mốc " + state.date + "). Không suy diễn lịch sử chưa ghi nhận.",
   };
 }

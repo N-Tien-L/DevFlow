@@ -397,10 +397,10 @@ export function deleteTaskPermanently(
   const ws = state.workspaces.find(w => w.id === board?.workspaceId);
   if (!board || !ws?.role) throw new Error("NOT_FOUND");
   if (board.archived) throw new Error("BOARD_ARCHIVED");
-  if (ws.role === "MEMBER") throw new Error("FORBIDDEN");
-  if (ops.deleted[taskId] || !state.tasks.some(t => t.boardId === boardId && t.id === taskId)) {
-    throw new Error("NOT_FOUND");
-  }
+  const task = state.tasks.find(t => t.boardId === boardId && t.id === taskId);
+  if (ops.deleted[taskId] || !task) throw new Error("NOT_FOUND");
+  // Any member may delete, but only a task that is still active (TaskManagementService.requireActiveTask).
+  if (task.archived) throw new Error("TASK_ARCHIVED");
   return {
     state: { ...state, tasks: state.tasks.filter(t => !(t.boardId === boardId && t.id === taskId)) },
     ops: {

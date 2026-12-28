@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useGallery } from "@/gallery";
+import { patchTaskCollabSnapshot } from "../task-collaboration/sessionStore";
+import { DemoOnly } from "../demo-mode";
+import { priorityLabels, typeLabels } from "./automationLabels";
+import { ErrorText, errorText } from "../errors";
+import { useCloseGuard, useLeaveDetail, useUnsaved } from "../unsaved";
 import { priorities, types, type Work } from "./model";
 import type { BoardWork } from "./session";
 import { TaskCustomFieldsSection } from "./CustomFieldsUi";
@@ -126,11 +131,25 @@ export function CreateTaskFullDialog({
   const [error, setError] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const templates = work.automation.templates.filter(item => item.boardId === boardId);
+  const [templateId, setTemplateId] = useState("");
+  const template = templates.find(item => item.id === templateId);
+  function applyTemplate(id: string) {
+    setTemplateId(id);
+    const next = templates.find(item => item.id === id);
+    if (!next) return;
+    setDescription(next.description);
+    setPriority(next.defaultPriority);
+    setType(next.defaultType);
+    setPointsRaw(next.defaultPoints?.toString() ?? "");
+  }
+
   const isDirty = !!(title || description || assigneeIds.length || due || pointsRaw || selectedLabels.length);
   const boardLabels = work.labelsDeps.labels.filter(l => l.boardId === boardId);
 
   function resetForm() {
     setTitle("");
+    setTemplateId("");
     setDescription("");
     setColumnId(firstCol);
     setAssigneeIds([]);
@@ -179,6 +198,9 @@ export function CreateTaskFullDialog({
     }
     try {
       const id = work.createFullTask(boardId, draft, selectedLabels);
+      if (template?.checklist.length && board) patchTaskCollabSnapshot(board.workspaceId, boardId, id, current => ({ ...current,
+        items: template.checklist.map((item, position) => ({ id: `chk-${id}-${position}`, taskId: id, title: item, completed: false,
+          position, source: "MANUAL", updatedAt: work.state.date + "T00:00:00Z" })) }));
       toast.success(t(`Đã tạo ${id}`, `Created ${id}`));
       resetForm();
       onOpenChange(false);
@@ -193,10 +215,17 @@ export function CreateTaskFullDialog({
       <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto p-4 sm:max-w-xl sm:p-6" data-create-task-full>
         <DialogTitle className="text-lg font-semibold">{t("Tạo task chi tiết", "Create task")}</DialogTitle>
         <DialogDescription className="text-xs text-muted-foreground">
-          {t("Tiêu đề tối đa 255 code points, mô tả tối đa 10.000 ký tự.", "Title max 255 code points, description max 10,000 characters.")}
+          {t("Tiêu đề tối đa 255 ký tự, mô tả tối đa 10.000 ký tự.", "Title up to 255 characters, description up to 10,000.")}
         </DialogDescription>
         {archived && <p role="status" className="text-sm text-destructive">{t("Board đã lưu trữ · Chỉ đọc", "Archived board · Read only")}</p>}
         <form className="grid gap-3" onSubmit={handleSubmit}>
+          <label className="grid gap-1 text-sm font-medium">{t("Mẫu", "Template")}
+            <select className={fieldClass} value={templateId} onChange={event => applyTemplate(event.target.value)} disabled={archived} data-create-template>
+              <option value="">{t("Không dùng mẫu", "No template")}</option>
+              {templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            {!!template?.checklist.length && <span className="text-xs font-normal text-muted-foreground">{t(`Thêm sẵn ${template.checklist.length} mục checklist`, `Adds ${template.checklist.length} checklist items`)}</span>}
+          </label>
           <label className="grid gap-1 text-sm font-medium">
             <span>{t("Tiêu đề", "Title")} <span className="text-xs font-normal text-muted-foreground">({codePointLength(title)}/{TASK_TITLE_MAX_LENGTH})</span></span>
             <Input value={title} onChange={e => { setTitle(e.target.value); setError(""); }} disabled={archived} aria-label={t("Tiêu đề task", "Task title")} />
@@ -215,19 +244,20 @@ export function CreateTaskFullDialog({
             <label className="grid gap-1 text-xs font-medium">
               {t("Ưu tiên", "Priority")}
               <select className={fieldClass} value={priority} onChange={e => setPriority(e.target.value as Work["priority"])} disabled={archived} aria-label={t("Ưu tiên", "Priority")}>
-                {priorities.map(p => <option key={p} value={p}>{p.toUpperCase()}</option>)}
+                {priorities.map(p => <option key={p} value={p}>{t(...priorityLabels[p])}</option>)}
               </select>
             </label>
             <label className="grid gap-1 text-xs font-medium">
               {t("Loại việc", "Issue type")}
               <select className={fieldClass} value={type} onChange={e => setType(e.target.value as Work["type"])} disabled={archived} aria-label={t("Loại việc", "Issue type")}>
-                {types.map(tp => <option key={tp} value={tp}>{tp}</option>)}
+                {types.map(tp => <option key={tp} value={tp}>{t(...typeLabels[tp])}</option>)}
               </select>
             </label>
             <label className="grid gap-1 text-xs font-medium">
               {t("Story points", "Story points")}
-              <Input type="text" inputMode="numeric" placeholder={t("Trống hoặc 0,1,2,3,5,8,13,21", "Empty or 0,1,2,3,5,8,13,21")}
+              <Input type="text" inputMode="numeric" placeholder={"0–21"}
                 value={pointsRaw} onChange={e => setPointsRaw(e.target.value)} disabled={archived} aria-label="Story points" />
+              <span className="font-normal text-muted-foreground">{t("Để trống hoặc 0, 1, 2, 3, 5, 8, 13, 21", "Empty, or 0, 1, 2, 3, 5, 8, 13, 21")}</span>
             </label>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -263,7 +293,7 @@ export function CreateTaskFullDialog({
               </div>
             </fieldset>
           )}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-sm text-destructive"><ErrorText code={error}/></p>}
           {confirmDiscard && (
             <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-xs">
               <span>{t("Bạn có thay đổi chưa lưu. Bỏ nháp này?", "You have unsaved changes. Discard this draft?")}</span>
@@ -317,12 +347,12 @@ export function BoardLabelsManager({ work, boardId }: { work: BoardWork; boardId
   return (
     <div className="space-y-3" data-labels-manager>
       {archived && <p role="status" className="text-sm text-destructive">{t("Board lưu trữ · Chỉ đọc", "Archived board · Read only")}</p>}
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      <DemoOnly><label className="flex items-center gap-2 text-xs text-muted-foreground">
         <input type="checkbox" className="size-4 accent-primary"
           checked={!!work.labelsDeps.simulate429}
           onChange={e => work.setLabelsDeps(prev => ({ ...prev, simulate429: e.target.checked }))} />
         {t("Mô phỏng lỗi 429 (rate limit)", "Simulate 429 rate limit")}
-      </label>
+      </label></DemoOnly>
       <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
         <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium">
           {editingId ? t("Sửa tên nhãn", "Edit label name") : t("Tên nhãn mới", "New label name")}
@@ -341,7 +371,7 @@ export function BoardLabelsManager({ work, boardId }: { work: BoardWork; boardId
           </Button>
         )}
       </form>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive"><ErrorText code={error}/></p>}
       <ul className="divide-y rounded-lg border">
         {boardLabels.map(lbl => (
           <li key={lbl.id} className="flex items-center gap-2 px-3 py-2 text-sm">
@@ -378,10 +408,8 @@ export function BoardLabelsManager({ work, boardId }: { work: BoardWork; boardId
  * ============================================================================ */
 export function ArchivedCardsDrawer({ work, boardId }: { work: BoardWork; boardId: string }) {
   const { t, title: taskTitle } = useGallery();
-  const { role, archived: boardArchived } = RoleOf(work, boardId);
-  const canDelete = (role === "ADMIN" || role === "OWNER") && !boardArchived;
+  const { archived: boardArchived } = RoleOf(work, boardId);
   const [page, setPage] = useState(0);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const size = 5;
   const data = listArchivedTasks(work.state, boardId, page, size);
@@ -391,9 +419,8 @@ export function ArchivedCardsDrawer({ work, boardId }: { work: BoardWork; boardI
     <div className="space-y-3" data-archived-drawer>
       <p className="text-xs text-muted-foreground">
         {t(`Tổng cộng ${data.total} task đã lưu trữ.`, `${data.total} archived task(s).`)}
-        {!canDelete && " " + t("Chỉ ADMIN/OWNER được xóa vĩnh viễn.", "Only ADMIN/OWNER can permanently delete.")}
       </p>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive"><ErrorText code={error}/></p>}
       <ul className="divide-y rounded-lg border">
         {data.rows.map(task => (
           <li key={task.id} className="space-y-2 px-3 py-2.5 text-sm">
@@ -413,30 +440,8 @@ export function ArchivedCardsDrawer({ work, boardId }: { work: BoardWork; boardI
                   }}>
                   <ArchiveRestore className="size-3.5" />{t("Khôi phục", "Restore")}
                 </Button>
-                {canDelete && (
-                  <Button size="sm" variant="ghost" className="text-destructive"
-                    onClick={() => setConfirmDeleteId(task.id)}>
-                    <Trash2 className="size-3.5" />{t("Xóa", "Delete")}
-                  </Button>
-                )}
               </div>
             </div>
-            {confirmDeleteId === task.id && (
-              <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-2 rounded bg-destructive/10 px-2.5 py-2 text-xs">
-                <span>{t(`Xóa vĩnh viễn ${task.id}? Không thể hoàn tác.`, `Permanently delete ${task.id}? This cannot be undone.`)}</span>
-                <div className="flex gap-1.5">
-                  <Button size="sm" variant="outline" onClick={() => setConfirmDeleteId(null)}>{t("Hủy", "Cancel")}</Button>
-                  <Button size="sm" variant="destructive" onClick={() => {
-                    try {
-                      work.removeTaskPermanently(boardId, task.id);
-                      setConfirmDeleteId(null);
-                      setError("");
-                      toast.success(t(`Đã xóa vĩnh viễn ${task.id}`, `Deleted ${task.id}`));
-                    } catch (reason) { setError((reason as Error).message); }
-                  }}>{t("Xác nhận xóa", "Confirm delete")}</Button>
-                </div>
-              </div>
-            )}
           </li>
         ))}
         {data.rows.length === 0 && (
@@ -482,6 +487,7 @@ export function TaskDescriptionBlock({
   const [draft, setDraft] = useState(saved);
   const [error, setError] = useState("");
   const currentVersion = work.taskOps.versions[taskId] ?? 1;
+  useUnsaved(editing && draft !== saved);
 
   if (!task || work.taskOps.deleted[taskId]) return null;
 
@@ -526,7 +532,7 @@ export function TaskDescriptionBlock({
             placeholder={t("Thêm mô tả (Markdown an toàn)…", "Add a description (safe Markdown)…")}
             aria-label={t("Mô tả công việc", "Task description")}
           />
-          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+          {error && <p role="alert" className="text-xs text-destructive"><ErrorText code={error}/></p>}
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-muted-foreground tabular-nums">{codePointLength(draft)}/{TASK_DESCRIPTION_MAX_LENGTH}</span>
             <div className="flex gap-1.5">
@@ -631,7 +637,7 @@ export function TaskDependenciesPanel({
           }}><Link2 className="size-3.5" />{t("Liên kết", "Link")}</Button>
         </div>
       )}
-      {depError && <p role="alert" className="text-xs text-destructive">{depError}</p>}
+      {depError && <p role="alert" className="text-xs text-destructive"><ErrorText code={depError}/></p>}
     </section>
   );
 }
@@ -664,6 +670,11 @@ export function TaskPropertiesInspector({
   const [due, setDue] = useState(task?.due ?? "");
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState<null | { serverVersion: number }>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const leaveDetail = useLeaveDetail();
+  useUnsaved(!!task && (columnId !== task.columnId || priority !== task.priority || type !== task.type ||
+    pointsRaw !== (task.points === null ? "" : String(task.points)) || start !== task.start || due !== (task.due ?? "") ||
+    assigneeIds.join() !== getTaskAssigneeIds(task).join()));
 
   if (isDeleted || !task) {
     return (
@@ -697,7 +708,7 @@ export function TaskPropertiesInspector({
       setLoadedVersion(res.version);
       setConflict(null);
       setError("");
-      toast.success(t(`Đã lưu (${res.etag})`, `Saved (${res.etag})`));
+      toast.success(t("Đã lưu thuộc tính", "Fields saved"));
     } catch (reason) {
       const code = (reason as Error).message;
       if (code === "VERSION_CONFLICT") {
@@ -736,6 +747,7 @@ export function TaskPropertiesInspector({
           {t("Thuộc tính", "Properties")}
         </h3>
         {!boardArchived && (
+          <div className="flex gap-1.5">
           <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => {
             const undo = work.archiveTasks(boardId, [taskId], !task.archived);
             toast.success(t(`Đã lưu trữ ${taskId}`, `Archived ${taskId}`), {
@@ -750,8 +762,28 @@ export function TaskPropertiesInspector({
           }}>
             <Archive className="size-3.5" />{task.archived ? t("Khôi phục", "Restore") : t("Lưu trữ", "Archive")}
           </Button>
+          {!task.archived && <Button size="sm" variant="outline" className="h-7 px-2 text-xs text-destructive" data-delete-task
+            onClick={() => setConfirmDelete(true)}>
+            <Trash2 className="size-3.5" />{t("Xóa", "Delete")}
+          </Button>}
+          </div>
         )}
       </div>
+      {confirmDelete && (
+        <div role="alertdialog" aria-label={t("Xóa vĩnh viễn công việc", "Permanently delete task")}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-xs">
+          <span>{t(`Xóa vĩnh viễn ${taskId}? Không thể hoàn tác.`, `Permanently delete ${taskId}? This cannot be undone.`)}</span>
+          <div className="flex gap-1.5">
+            <Button autoFocus size="sm" variant="outline" onClick={() => setConfirmDelete(false)}>{t("Hủy", "Cancel")}</Button>
+            <Button size="sm" variant="destructive" onClick={() => leaveDetail(() => {
+              try {
+                work.removeTaskPermanently(boardId, taskId);
+                toast.success(t(`Đã xóa vĩnh viễn ${taskId}`, `Deleted ${taskId}`));
+              } catch (reason) { toast.error(errorText((reason as Error).message, t)); }
+            })}>{t("Xác nhận xóa", "Confirm delete")}</Button>
+          </div>
+        </div>
+      )}
 
       {/* Compact key-value rows (Linear-style) */}
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 text-xs">
@@ -765,12 +797,12 @@ export function TaskPropertiesInspector({
 
         <span className="text-muted-foreground">{t("Ưu tiên", "Priority")}</span>
         <select className={fieldClass + " min-h-8 py-1 text-xs"} value={priority} onChange={e => setPriority(e.target.value as Work["priority"])} disabled={boardArchived} aria-label={t("Ưu tiên", "Priority")}>
-          {priorities.map(p => <option key={p} value={p}>{p.toUpperCase()}</option>)}
+          {priorities.map(p => <option key={p} value={p}>{t(...priorityLabels[p])}</option>)}
         </select>
 
         <span className="text-muted-foreground">{t("Loại việc", "Type")}</span>
         <select className={fieldClass + " min-h-8 py-1 text-xs"} value={type} onChange={e => setType(e.target.value as Work["type"])} disabled={boardArchived} aria-label={t("Loại việc", "Type")}>
-          {types.map(tp => <option key={tp} value={tp}>{tp}</option>)}
+          {types.map(tp => <option key={tp} value={tp}>{t(...typeLabels[tp])}</option>)}
         </select>
 
         <span className="text-muted-foreground">{t("Điểm", "Points")}</span>
@@ -784,11 +816,11 @@ export function TaskPropertiesInspector({
         <Input className="h-8 text-xs" type="date" value={due} onChange={e => setDue(e.target.value)} disabled={boardArchived} aria-label={t("Hạn chót", "Due")} />
       </div>
 
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-xs text-destructive"><ErrorText code={error}/></p>}
       {conflict && (
         <div role="alertdialog" className="space-y-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2.5 text-xs">
-          <p>{t(`Xung đột phiên bản: nháp ${formatEtag(loadedVersion)}, máy chủ ${formatEtag(conflict.serverVersion)}. Nháp được giữ nguyên.`,
-            `Version conflict: draft ${formatEtag(loadedVersion)}, server ${formatEtag(conflict.serverVersion)}. Draft preserved.`)}</p>
+          <p>{t("Bản nháp của bạn vẫn được giữ. Tải bản mới sẽ thay thế bản nháp.",
+            "Your draft is kept. Loading the latest version replaces it.")}</p>
           <div className="flex gap-1.5">
             <Button size="sm" variant="outline" onClick={reloadFromLatest}>{t("Tải bản mới", "Reload latest")}</Button>
             <Button size="sm" variant="ghost" onClick={() => { setConflict(null); setError(""); }}>{t("Giữ nháp", "Keep draft")}</Button>
@@ -814,7 +846,7 @@ export function TaskPropertiesInspector({
                     work.setLabelsDeps(attached
                       ? detachLabel(work.state, work.labelsDeps, boardId, taskId, lbl.id)
                       : attachLabel(work.state, work.labelsDeps, boardId, taskId, lbl.id));
-                  } catch (reason) { toast.error((reason as Error).message); }
+                  } catch (reason) { toast.error(errorText((reason as Error).message, t)); }
                 }}
                 className={"flex min-h-6 items-center gap-1.5 rounded-full border px-2 text-xs " + (attached ? "border-primary bg-primary/10 font-semibold" : "bg-background")}>
                 <span className="size-2 rounded-full" style={{ backgroundColor: lbl.color }} />
@@ -828,7 +860,7 @@ export function TaskPropertiesInspector({
 
       {/* Collapsible QA / Simulation tools */}
       {!boardArchived && (
-        <details className="border-t pt-2.5 text-xs" data-qa-tools>
+        <DemoOnly><details className="border-t pt-2.5 text-xs" data-qa-tools>
           <summary className="cursor-pointer select-none text-[11px] font-medium text-muted-foreground hover:text-foreground">
             {t("Thử nghiệm QA", "QA tools")} · <code className="font-mono">{formatEtag(loadedVersion)}</code>
           </summary>
@@ -846,7 +878,7 @@ export function TaskPropertiesInspector({
               {t("Story points hợp lệ: ", "Allowed points: ")}{VALID_STORY_POINTS.join(", ")}
             </p>
           </div>
-        </details>
+        </details></DemoOnly>
       )}
     </section>
   );
@@ -886,8 +918,8 @@ export function TaskMetaSummary({
   return (
     <div className="space-y-2" data-task-meta-summary>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline" className={"text-[11px] uppercase " + priorityTone}>{task.priority}</Badge>
-        <Badge variant="outline" className="text-[11px]">{task.type}</Badge>
+        <Badge variant="outline" className={"text-[11px] " + priorityTone}>{t(...priorityLabels[task.priority])}</Badge>
+        <Badge variant="outline" className="text-[11px]">{t(...typeLabels[task.type])}</Badge>
         {task.points !== null && task.points !== undefined && (
           <Badge variant="secondary" className="text-[11px] tabular-nums">{task.points} pts</Badge>
         )}
@@ -962,13 +994,14 @@ export function TaskConfigButton({
   const { t } = useGallery();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const { request, guard } = useCloseGuard(() => setOpen(false));
   return (
     <>
       <Button ref={triggerRef} type="button" variant="outline" size="sm" data-open-task-config onClick={() => setOpen(true)}>
         <SlidersHorizontal className="size-3.5" />
         {t("Cấu hình", "Configure")}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={next => next ? setOpen(true) : request()}>
         <DialogContent
           className="max-h-[90dvh] gap-4 overflow-y-auto p-4 sm:max-w-xl sm:p-6"
           data-task-config-dialog
@@ -982,9 +1015,10 @@ export function TaskConfigButton({
               {t(`Cấu hình ${taskId}`, `Configure ${taskId}`)}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              {t("Thuộc tính, nhãn, phụ thuộc và trường tùy chỉnh của công việc. Dữ liệu mẫu chỉ lưu trong phiên hiện tại (tải lại trang sẽ đặt lại).", "Properties, labels, dependencies and custom fields. Sample edits are session-only (reload resets state).")}
+              {t("Thuộc tính, nhãn, phụ thuộc và trường tùy chỉnh của công việc.", "Properties, labels, dependencies and custom fields.")}
             </DialogDescription>
           </div>
+          {guard(<>
           <TaskPropertiesInspector key={taskId + ":props"} work={work} boardId={boardId} taskId={taskId} />
           <div className="rounded-xl border border-border bg-card p-4 space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -993,6 +1027,7 @@ export function TaskConfigButton({
             <TaskDependenciesPanel key={taskId + ":deps"} work={work} boardId={boardId} taskId={taskId} />
           </div>
           <TaskCustomFieldsSection key={taskId + ":cf"} work={work} boardId={boardId} taskId={taskId} />
+          </>)}
         </DialogContent>
       </Dialog>
     </>
@@ -1025,12 +1060,13 @@ export function TaskDiscussionPanel({
   const [editVersion, setEditVersion] = useState(1);
   const [error, setError] = useState("");
   const sendingRef = useRef(false);
+  useUnsaved(!!draft.trim() || (!!editingId && editBody !== work.discussion.comments.find(c => c.id === editingId)?.body));
 
   const size = 5;
   const pageData = listCommentsPage(work.discussion, boardId, taskId, page, size);
   const pageCount = Math.max(1, Math.ceil(pageData.total / size));
   const candidates = mentionCandidates(work.state, boardId);
-  const emojis = ["👍", "❤️", "🎉"] as const;
+  const emojis = ["👍", "❤️", "😂", "🎉", "🚀", "👀"] as const;
 
   function sendComment(e: React.FormEvent) {
     e.preventDefault();
@@ -1172,7 +1208,7 @@ export function TaskDiscussionPanel({
           </div>
         </form>
       )}
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-xs text-destructive"><ErrorText code={error}/></p>}
     </section>
   );
 }

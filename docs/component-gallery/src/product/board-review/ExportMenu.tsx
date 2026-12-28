@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useGallery } from "@/gallery";
+import { ErrorText } from "../errors";
 import { buildBoardCsv, buildBoardPdf, getExportScope } from "./export";
 import type { BoardWork } from "./session";
 
@@ -80,7 +81,7 @@ export function BoardExportPanel({ work, boardId }: { work: BoardWork; boardId: 
         <input type="checkbox" className="size-4 accent-primary" checked={includeArchived} onChange={e => setIncludeArchived(e.target.checked)} />
         {t("Bao gồm task đã lưu trữ (includeArchived)", "Include archived tasks (includeArchived)")}
       </label>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive"><ErrorText code={error}/></p>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy || !scope} onClick={() => runExport("csv")}>
           <Download className="size-4" />{busy ? t("Đang xuất…", "Exporting…") : t("Tải CSV", "Download CSV")}

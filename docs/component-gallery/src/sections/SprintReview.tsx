@@ -4,6 +4,7 @@ import { useGallery } from "@/gallery";
 import { Button } from "@/components/ui/button";
 import { useOptionalBoardWork } from "@/product/board-review/session";
 import { addDaysIso } from "@/product/board-review/planning";
+import { ErrorText } from "@/product/errors";
 import { asLocalDate } from "./kiboDates";
 import { RoadmapDemo } from "./KiboSection";
 
@@ -63,7 +64,7 @@ export default function SprintReview({ boardId }: { boardId?: string } = {}) {
                     {(["week", "sprint", "month"] as const).map(level => (
                       <Button key={level} size="sm" variant={zoom === level ? "outline" : "ghost"} aria-pressed={zoom === level}
                         onClick={() => setZoom(level)}>
-                        {level === "week" ? t("7 ngày", "7d") : level === "month" ? t("30 ngày", "30d") : "15d"}
+                        {level === "week" ? t("7 ngày", "7d") : level === "month" ? t("30 ngày", "30d") : t("15 ngày", "15d")}
                       </Button>
                     ))}
                   </div>
@@ -79,7 +80,7 @@ export default function SprintReview({ boardId }: { boardId?: string } = {}) {
               </select>
             </div>
           </header>
-          {scheduleError && <p role="alert" className="mx-4 mb-2 rounded border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">{scheduleError}</p>}
+          {scheduleError && <p role="alert" className="mx-4 mb-2 rounded border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive"><ErrorText code={scheduleError}/></p>}
           <div className="sticky top-0 z-10 hidden grid-cols-[35%_1fr] items-center rounded-none border-y bg-muted text-xs @min-[38rem]:grid">
             <span className="px-4 font-semibold">{t("Công việc", "Task")}</span>
             <div className="grid text-center" style={{ gridTemplateColumns: `repeat(${spanDays}, minmax(0, 1fr))` }}>
@@ -106,7 +107,7 @@ export default function SprintReview({ boardId }: { boardId?: string } = {}) {
                   <div className="grid min-w-0 gap-1 px-4 py-2">
                     <button type="button" onClick={() => openTask(task.id)}
                       aria-label={product ? undefined : task.id + " · " + title(task) + " · " + status(task.column) + " · " + date(task.start) + " – " + date(task.due)}
-                      className="min-w-0 text-left font-semibold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                      className="min-h-6 min-w-0 text-left font-semibold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                       {title(task)}
                     </button>
                     <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
@@ -114,7 +115,7 @@ export default function SprintReview({ boardId }: { boardId?: string } = {}) {
                       <span className={"size-2 rounded-full " + colors[task.column]} />
                       {status(task.column)} · {span}
                       {product && work && !readOnly && (
-                        <button type="button" className="text-primary underline" onClick={() => {
+                        <button type="button" className="min-h-6 text-primary underline" onClick={() => {
                           setEditingId(isEditing ? null : task.id);
                           setDraftStart(task.start);
                           setDraftDue(task.due ?? "");
