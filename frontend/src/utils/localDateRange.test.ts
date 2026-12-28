@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fieldsToInstant, instantToFields } from './localDateRange';
+import { compareInstants, fieldsToInstant, instantToFields } from './localDateRange';
 
 const originalZone = process.env.TZ;
 afterEach(() => {
@@ -52,6 +52,16 @@ describe('local date range', () => {
         // 23:59 as the end is the end of the day.
         expect(instantToFields(to(date, time)!, 'to')).toEqual({ date, time: time === '23:59' ? '' : time });
       }
+    }
+  });
+
+  it('orders two instants to the microsecond, and never a missing one', () => {
+    const [early, late] = ['2026-12-01T00:00:00.123456Z', '2026-12-01T00:00:00.123457Z'];
+    expect(compareInstants(late, early)).toBeGreaterThan(0);
+    expect(compareInstants(early, late)).toBeLessThan(0);
+    expect(compareInstants(early, early)).toBe(0);
+    for (const [left, right] of [[early, ''], ['', early], ['soon', early], ['', '']]) {
+      expect(compareInstants(left, right)).toBeNaN();
     }
   });
 

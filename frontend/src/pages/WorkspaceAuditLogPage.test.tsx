@@ -946,6 +946,16 @@ describe('WorkspaceAuditLogPage', () => {
       expect(container?.textContent).toContain('Thời điểm bắt đầu đang sau thời điểm kết thúc');
     });
 
+    it('applies a range with one end when a shared bound has microseconds', async () => {
+      const requestMock = serve();
+      await renderAt(`/workspaces/${WS_1}/audit-logs?from=2026-12-01T00:00:00.123456Z&to=2026-12-30T00:00:00Z`);
+      await enter({ 'Đến thời điểm: ngày': '', 'Đến thời điểm: giờ': '' });
+      expect(container?.querySelector('[role="alert"]')).toBeNull();
+      const sent = parseUrl(logCalls(requestMock).at(-1)!);
+      expect(sent.get('from')).toBe('2026-12-01T00:00:00.123456Z');
+      expect(sent.has('to')).toBe(false);
+    });
+
     it('explains a start after the end and a time without a day, and sends nothing', async () => {
       const requestMock = serve();
       await renderAt(`/workspaces/${WS_1}/audit-logs`);
@@ -999,8 +1009,8 @@ describe('WorkspaceAuditLogPage', () => {
       return requestMock;
     }
 
-    it('names members from every page, former members and deleted accounts, and keeps the ID in the details', async () => {
-      serve(() => [{ items: [member('u-1', 'An')], totalPages: 2 }, { items: [member(BINH, 'Bình')], totalPages: 2 }]);
+    it('names members, former members and deleted accounts, and keeps the ID in the details', async () => {
+      serve(() => [{ items: [member('u-1', 'An'), member(BINH, 'Bình')], totalPages: 1 }]);
       await renderAt(`/workspaces/${WS_1}/audit-logs`);
 
       expect(actors()).toEqual(['Bình', 'Thành viên cũ', 'Tài khoản đã xoá', 'Thành viên cũ']);
@@ -1008,6 +1018,13 @@ describe('WorkspaceAuditLogPage', () => {
       expect(last[3].textContent).toBe('Thành viên: Bình');
       expect(last[4].getAttribute('title')).toBe(GONE);
       expect(last[6].querySelector('details')?.textContent).toContain(GONE);
+    });
+
+    it('names members from every page, but calls nobody a former member when the list was read in parts', async () => {
+      // One of the first page left and somebody joined at the end: the totals agree, yet GONE, still a member, was missed.
+      serve(() => [{ items: [member('u-1', 'An')], totalPages: 2 }, { items: [member(BINH, 'Bình')], totalPages: 2 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(actors()).toEqual(['Bình', 'Chưa rõ tên', 'Tài khoản đã xoá', 'Chưa rõ tên']);
     });
 
     it('does not call anybody a former member when the member list is not complete', async () => {

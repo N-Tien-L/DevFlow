@@ -23,16 +23,16 @@ export function useMemberDirectory(
     const controller = new AbortController();
     async function load() {
       const byId = new Map<string, WorkspaceMember>();
-      const totals = new Set<number>();
+      let complete = false;
       let last = false;
       for (let page = 0; page < MAX_PAGES && !last; page += 1) {
         const result = await listWorkspaceMembers(request, workspaceId, '', page, controller.signal);
         for (const member of result.items) byId.set(member.userId, member);
-        totals.add(result.totalElements);
         last = page + 1 >= result.totalPages;
+        // Pages are read one after another: when somebody leaves and somebody else joins in between, a member can be
+        // missed and no count shows it. So only a list that came in one answer proves who is not a member.
+        complete = page === 0 && last && result.totalElements === byId.size;
       }
-      // Somebody who joins or leaves between two pages shifts the rest, and a person can be missed.
-      const complete = last && totals.size === 1 && totals.has(byId.size);
       if (!controller.signal.aborted) setState({ scope, version, directory: memberDirectory(byId.values(), complete) });
     }
     load().catch(() => undefined);

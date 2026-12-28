@@ -32,10 +32,14 @@ function instantOf(wall: number, pick: 'first' | 'last'): number {
   return after;
 }
 
-/** Orders two instants by the digits after the milliseconds too, which `Date` drops and the server compares. */
+/**
+ * Orders two instants by the digits after the milliseconds too, which `Date` drops and the server compares.
+ * `NaN`, neither before nor after, when one of them is missing or unreadable.
+ */
 export function compareInstants(left: string, right: string): number {
   const rest = (iso: string) => Number((/\.(\d+)/.exec(iso)?.[1] ?? '').padEnd(9, '0').slice(3, 9));
-  return Date.parse(left) - Date.parse(right) || rest(left) - rest(right);
+  const milliseconds = Date.parse(left) - Date.parse(right);
+  return milliseconds === 0 ? rest(left) - rest(right) : milliseconds;
 }
 
 /** `null` without a valid day. The end includes its whole day or minute, down to the microseconds the log keeps. */
