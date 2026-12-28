@@ -166,9 +166,24 @@ subprojects {
     }
 }
 
+// scripts/ci/backend_shards.py has the same list and fails when a shard misses a report.
+val ciServiceShards = mapOf(
+    "services-a" to setOf("service-auth", "service-board"),
+    "services-b" to setOf("service-ai", "service-gitci", "service-notification"),
+)
+
 tasks.register("ciModulesCheck") {
-    description = "Runs root and non-app checks for the CI modules shard."
+    description = "Runs root and non-app checks that no service shard runs."
     group = "verification"
     dependsOn(tasks.named("check"), verifyModuleBoundaries)
-    dependsOn(subprojects.filter { it.name != "app" }.map { "${it.path}:check" })
+    val services = ciServiceShards.values.flatten() + "app"
+    dependsOn(subprojects.filter { it.name !in services }.map { "${it.path}:check" })
+}
+
+ciServiceShards.forEach { (shard, services) ->
+    tasks.register("ci-$shard-check") {
+        description = "Runs the checks of the split services in the CI shard $shard."
+        group = "verification"
+        dependsOn(services.map { ":$it:check" })
+    }
 }
