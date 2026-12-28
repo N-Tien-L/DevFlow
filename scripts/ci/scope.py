@@ -1,7 +1,10 @@
 """Select CI jobs from tracked paths without passing filenames through the shell."""
+import json
 import os
 import subprocess
 from pathlib import PurePosixPath
+
+from tested import tested
 
 ALL = {"backend", "frontend", "spec", "split", "tools"}
 BACKEND = {"backend", "split"}  # Gradle shards, and the stages that build and run the split stack.
@@ -22,6 +25,9 @@ EXACT = {
     ".env.testing.example": set(),
     ".gitignore": set(),
 }
+
+
+STAGES = ["static", "rehearse", "rehearse-pgvector", "gate-a"]
 
 
 def jobs(path):
@@ -56,22 +62,39 @@ def jobs(path):
     return ALL
 
 
-def select(base, head, full):
-    if full or not base or not head or not base.strip("0"):
-        return ALL
+def changed(base, head):
+    """The changed paths, or None when the history is missing."""
+    if not base or not head or not base.strip("0"):
+        return None
     try:
         diff = subprocess.check_output(
             ["git", "diff", "--name-only", "--no-renames", "-z", base, head, "--"])
     except subprocess.CalledProcessError:
-        return ALL
-    selected = set()
-    for path in diff.split(b"\0"):
-        if path:
-            selected.update(jobs(os.fsdecode(path)))
-    return selected
+        return None
+    return [os.fsdecode(path) for path in diff.split(b"\0") if path]
+
+
+def select(paths):
+    return ALL if paths is None else set().union(*map(jobs, paths))
+
+
+def after_merge(selected, paths):
+    """Jobs that write a cache for later pull requests. The pull request ran all the others on these files."""
+    keep = {"backend", "split"}  # Split runs its static stage only.
+    if "frontend/package-lock.json" in paths:
+        keep.add("frontend")
+    return selected & keep
 
 
 if __name__ == "__main__":
-    selected = select(os.environ["BASE"], os.environ["HEAD_SHA"], os.environ["FULL"] == "true")
+    base, head = os.environ["BASE"], os.environ["HEAD_SHA"]
+    paths = None if os.environ["FULL"] == "true" else changed(base, head)
+    selected, stages = select(paths), STAGES
+    reused = os.environ.get("MERGED") == "true" and paths is not None \
+        and tested(os.environ["GITHUB_REPOSITORY"], base, head)
+    if reused:
+        selected, stages = after_merge(selected, paths), ["static"]
+    print(f"tested={str(reused).lower()}")
+    print(f"stages={json.dumps(stages)}")
     for job in sorted(ALL):
         print(f"{job}={str(job in selected).lower()}")

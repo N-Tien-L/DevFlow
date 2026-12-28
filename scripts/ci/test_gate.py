@@ -4,6 +4,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from scope import STAGES
+
 
 class GateTests(unittest.TestCase):
     @classmethod
@@ -25,6 +27,7 @@ class GateTests(unittest.TestCase):
                        "backend-h2", "backend-pg-a", "backend-pg-b", "backend-pg-c"]
         self.stages = ["static", "rehearse", "rehearse-pgvector", "gate-a"]
         self.needs = {"changes": {"outputs": dict.fromkeys(self.scopes, "true"), "result": "success"}}
+        self.needs["changes"]["outputs"].update(tested="false", stages=json.dumps(self.stages))
         self.needs.update({job: {"result": "success"} for job in self.scopes[2:]})
         self.needs.update({job: {"result": "success", "outputs": {"proof": "ok"}} for job in self.shards})
         self.needs["split"] = {"result": "success", "outputs": dict.fromkeys(self.stages, "ok")}
@@ -73,14 +76,28 @@ class GateTests(unittest.TestCase):
 
     def test_every_split_stage_requires_proof(self):
         workflow = Path(".github/workflows/ci.yml").read_text()
-        matrix = re.search(r"^        stage: \[(.*)\]$", workflow, re.MULTILINE)[1]
-        self.assertEqual(matrix.split(", "), self.stages)
+        self.assertEqual(STAGES, self.stages)
         for stage in self.stages:
             with self.subTest(stage=stage):
                 self.assertIn(f"      {stage}: ${{{{ steps.verify.outputs.{stage} }}}}\n", workflow)
                 del self.needs["split"]["outputs"][stage]
                 self.assertGate(False)
                 self.needs["split"]["outputs"][stage] = "ok"
+
+    def test_only_a_tested_merge_may_leave_out_stages(self):
+        outputs = self.needs["changes"]["outputs"]
+        self.needs["split"]["outputs"] = {"static": "ok"}
+        outputs["stages"] = '["static"]'
+        self.assertGate(False)
+        outputs["tested"] = "true"
+        self.assertGate(True)
+        for stages in ("[]", '["rehearse"]', json.dumps(self.stages)):
+            with self.subTest(stages=stages):
+                outputs["stages"] = stages
+                self.assertGate(False)
+        outputs["stages"] = '["static"]'
+        self.needs["split"]["outputs"] = {}
+        self.assertGate(False)
 
     def test_scope_failure_and_missing_or_invalid_outputs(self):
         for result in ("failure", "cancelled", "skipped"):

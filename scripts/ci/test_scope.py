@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scope import ALL, BACKEND, EXACT, jobs, select
+from scope import ALL, BACKEND, EXACT, after_merge, changed, jobs, select
 
 
 class ScopeTests(unittest.TestCase):
@@ -62,9 +62,18 @@ class ScopeTests(unittest.TestCase):
 
     @patch("scope.subprocess.check_output")
     def test_ranges(self, diff):
-        self.assertEqual(select("a", "b", True), ALL)
-        self.assertEqual(select("0"*40, "b", False), ALL)
+        self.assertEqual(select(None), ALL)
+        self.assertIsNone(changed("0"*40, "b"))
+        self.assertIsNone(changed("", "b"))
         diff.assert_not_called()
         diff.return_value = b"backend/a\0docs/a.md\0frontend/x\ny\0openspec/y\0"
-        self.assertEqual(select("a", "b", False), ALL - {"tools"})
+        self.assertEqual(select(changed("a", "b")), ALL - {"tools"})
         self.assertIn("--no-renames", diff.call_args.args[0])
+        diff.side_effect = subprocess.CalledProcessError(128, "git")
+        self.assertIsNone(changed("a", "b"))
+        self.assertEqual(select([]), set())
+
+    def test_after_merge_keeps_the_jobs_that_write_a_cache(self):
+        self.assertEqual(after_merge(ALL, ["a"]), {"backend", "split"})
+        self.assertEqual(after_merge({"frontend", "spec"}, ["frontend/a"]), set())
+        self.assertEqual(after_merge({"frontend"}, ["frontend/package-lock.json"]), {"frontend"})
