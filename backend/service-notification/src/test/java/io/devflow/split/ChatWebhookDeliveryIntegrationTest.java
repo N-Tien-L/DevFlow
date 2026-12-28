@@ -407,7 +407,11 @@ class ChatWebhookDeliveryIntegrationTest {
         UUID webhook = webhook("SLACK", "/services/a", true, "PR_OPENED");
         try (var admin = data.getConnection(); var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             admin.setAutoCommit(false);
+            // The title is read while this transaction is open. It is not one of the application.
+            admin.createStatement().execute("SET LOCAL application_name = 'test-admin'");
             admin.createStatement().execute("UPDATE chat_webhook_destinations SET enabled = FALSE");
+            // As on a slow machine: long enough for the check of open transactions to see it.
+            Thread.sleep(200);
             var consumed = threads.submit(() -> consume(opened()));
             await(() -> jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
                     Long.class) == 1);
@@ -839,6 +843,7 @@ class ChatWebhookDeliveryIntegrationTest {
         Long open = jdbc.queryForObject("""
                 SELECT count(*) FROM pg_stat_activity
                 WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle in transaction'
+                  AND application_name <> 'test-admin'
                   AND state_change < clock_timestamp() - interval '150 milliseconds'
                 """, Long.class);
         if (open != 0) OPEN_TRANSACTIONS.add(during);
