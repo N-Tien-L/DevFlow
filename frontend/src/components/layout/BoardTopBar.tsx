@@ -22,7 +22,10 @@ interface BoardTopBarProps {
   workspaces: WorkspaceSummary[];
   workspaceId: string;
   boards: BoardSummary[];
+  /** How many pages of boards the workspace has; `boards` holds the first. */
+  boardPages?: number;
   boardId?: string;
+  currentBoard?: Pick<BoardSummary, 'id' | 'name' | 'archived'>;
   currentBoardArchived?: boolean;
   connectionStatus: BoardConnectionStatus;
   syncBlocked: boolean;
@@ -40,7 +43,9 @@ export function BoardTopBar({
   workspaces,
   workspaceId,
   boards,
+  boardPages,
   boardId,
+  currentBoard,
   currentBoardArchived,
   connectionStatus,
   syncBlocked,
@@ -62,18 +67,21 @@ export function BoardTopBar({
   const setPageAccount = slots?.setPageAccount;
   const canCreate = Boolean(onCreateBoard);
   const canCreateWithAi = Boolean(onCreateBoardWithAi);
+  const { id: openId, name: openName, archived: openArchived = false } = currentBoard ?? {};
   useLayoutEffect(() => {
     setPageAccount?.({
       workspaceId,
       activeWorkspace,
       workspaces,
       boards,
+      boardPages,
       boardId,
+      currentBoard: openId && openName ? { id: openId, name: openName, archived: openArchived } : undefined,
       onWorkspaceChange: (nextWorkspaceId) => actions.current.onWorkspaceChange(nextWorkspaceId),
       onCreateBoard: canCreate ? () => actions.current.onCreateBoard?.() : undefined,
       onCreateBoardWithAi: canCreateWithAi ? () => actions.current.onCreateBoardWithAi?.() : undefined,
     });
-  }, [setPageAccount, workspaceId, activeWorkspace, workspaces, boards, boardId, canCreate, canCreateWithAi]);
+  }, [setPageAccount, workspaceId, activeWorkspace, workspaces, boards, boardPages, boardId, openId, openName, openArchived, canCreate, canCreateWithAi]);
   useLayoutEffect(() => () => setPageAccount?.(null), [setPageAccount]);
 
   const syncMeta = (() => {

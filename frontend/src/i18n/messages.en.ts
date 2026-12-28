@@ -13,6 +13,8 @@ export const messagesEn = {
   'shell.nav': 'Navigation',
   'shell.myTasks': 'My tasks',
   'shell.boards': 'Boards',
+  'shell.loadMoreBoards': 'Load more boards',
+  'shell.loadMoreBoardsFailed': 'Could not load more boards.',
   'shell.currentBoard': 'Current board',
   'shell.members': 'Members',
   'shell.repositories': 'Repositories',

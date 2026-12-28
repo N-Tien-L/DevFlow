@@ -531,6 +531,53 @@ describe('TaskDetailModal', () => {
     expect(container?.querySelector('button[aria-label="Xóa công việc"]')).toBeNull();
   });
 
+  it('brings each message about an invalid save into view and sends nothing', async () => {
+    const requests: string[] = [];
+    mockAuth(async (path, init) => {
+      if (init?.method && init.method !== 'GET') requests.push(`${init.method} ${path}`);
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+    });
+    const scrolledTo: Element[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolledTo.push(this); };
+    await act(async () => root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />));
+    await settle();
+    await act(async () => setNativeValue(container!.querySelector<HTMLInputElement>('input[required]')!, '   '));
+    scrolledTo.length = 0;
+    for (const attempt of [1, 2]) {
+      await act(async () => container!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+      expect(scrolledTo).toHaveLength(attempt);
+      expect(scrolledTo.at(-1)?.querySelector('[role="alert"]')?.textContent).toContain('Tiêu đề');
+    }
+    expect(requests).toEqual([]);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('does not send a comment while an input method is composing', async () => {
+    const requests: string[] = [];
+    mockAuth(async (path, init) => {
+      if (init?.method === 'POST') requests.push(path);
+      if (init?.method === 'POST') return {
+        id: 'comment-1', taskId: 'task-1', authorId: 'user-1', content: 'Chào bạn', mentions: [],
+        createdAt: baseTask.createdAt, updatedAt: baseTask.updatedAt, editedAt: null, version: 0,
+      };
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+    });
+    await act(async () => root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />));
+    await settle();
+    const input = container!.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Nhập bình luận"]')!;
+    await act(async () => setNativeValue(input, 'Chào bạn'));
+    const press = (isComposing: boolean) => act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing, bubbles: true, cancelable: true }));
+    });
+    await press(true);
+    expect(requests).toEqual([]);
+    expect(input.value).toBe('Chào bạn');
+    await press(false);
+    expect(requests).toEqual(['/api/v1/tasks/task-1/comments']);
+  });
+
   it('guards unsaved changes before closing and surfaces 412 save conflict merge', async () => {
     let detailFetchCount = 0;
     const onClose = vi.fn();

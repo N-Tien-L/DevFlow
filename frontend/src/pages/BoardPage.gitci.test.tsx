@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as boardApi from '../api/boardApi';
 import * as authModule from '../auth/AuthProvider';
 import * as boardSyncModule from '../hooks/useBoardSync';
 import * as notificationSyncModule from '../hooks/useNotificationSync';
@@ -11,8 +12,13 @@ import { clearTaskPullRequests, getTaskPullRequestKey, loadPullRequestPage, useT
 import { ApiError } from '../types/board';
 import BoardPage from './BoardPage';
 
+const drag = vi.hoisted(() => ({ current: null as Partial<Record<'onDragStart' | 'onDragOver' | 'onDragEnd', (event: never, manager: never) => void>> | null }));
+
 vi.mock('@dnd-kit/react', () => ({
-  DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DragDropProvider: ({ children, ...handlers }: { children: React.ReactNode }) => {
+    drag.current = handlers;
+    return <div>{children}</div>;
+  },
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -47,6 +53,7 @@ describe('BoardPage Git & CI integration', () => {
   let container: HTMLDivElement | null = null;
   let capturedOnMessage: ((msg: BoardMutationMessage) => void) | null = null;
   let capturedOnStatus: ((status: boardSyncModule.BoardConnectionStatus) => void) | null = null;
+  let capturedOnConnected: ((reconnected: boolean) => void) | undefined;
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -59,6 +66,7 @@ describe('BoardPage Git & CI integration', () => {
     vi.spyOn(boardSyncModule, 'useBoardSync').mockImplementation((options) => {
       capturedOnMessage = options.onMessage;
       capturedOnStatus = options.onStatus;
+      capturedOnConnected = options.onConnected;
       return { status: 'connected', retry: vi.fn() };
     });
   });
@@ -184,20 +192,22 @@ describe('BoardPage Git & CI integration', () => {
     return { columnFetchCalls, summaryFetchCalls };
   }
 
-  function TestBoardRoute() {
+  function TestBoardRoute({ remount }: { remount: boolean }) {
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     return <>
       <button type="button" onClick={() => void navigate(`/boards/${OTHER_BOARD}`)}>Open other board</button>
-      <BoardPage />
+      {remount ? <BoardPage key={pathname} /> : <BoardPage />}
     </>;
   }
 
-  function renderBoard() {
+  /** `remount` mounts a new page for each address, as the app does. */
+  function renderBoard(remount = false) {
     return act(async () => {
       root?.render(
         <MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
           <Routes>
-            <Route path="/boards/:boardId?" element={<TestBoardRoute />} />
+            <Route path="/boards/:boardId?" element={<TestBoardRoute remount={remount} />} />
           </Routes>
         </MemoryRouter>,
       );
@@ -247,9 +257,9 @@ describe('BoardPage Git & CI integration', () => {
     if (type === 'BOARD_DELETED') expect(container?.textContent).toContain('Other board');
   });
 
-  it('keeps saying that the open board was deleted after the next board has loaded', async () => {
+  it.each(['dismissing', 'choosing another board'] as const)('names the deleted board after the next one has loaded, until %s', async (leaving) => {
     setupAuthMock({});
-    await renderBoard();
+    await renderBoard(true);
     await settle();
     await act(async () => capturedOnStatus?.('connected'));
     const notice = () => container?.querySelector('[data-testid="board-deleted-notice"]');
@@ -260,14 +270,48 @@ describe('BoardPage Git & CI integration', () => {
         toPosition: null, affectedColumnIds: [], changedFields: [], refresh: ['BOARD'] },
     }));
     await settle();
+    // The notice survives both redirects.
+    expect(container?.textContent).toContain('Render Git badges');
     expect(notice()?.textContent).toMatch(/^Board “.+” đã bị xóa\.$/);
-    await act(async () => Array.from(container!.querySelectorAll('button'))
-      .find((button) => button.textContent === 'Open other board')!.click());
-    await settle();
-    expect(container?.textContent).toContain('Other board');
-    expect(notice()?.textContent).toContain('đã bị xóa');
-    await act(async () => notice()!.querySelector('button')!.click());
+    if (leaving === 'dismissing') await act(async () => notice()!.querySelector('button')!.click());
+    else {
+      await act(async () => Array.from(container!.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Open other board')!.click());
+      await settle();
+      expect(container?.textContent).toContain('Other board');
+    }
     expect(notice()).toBeNull();
+  });
+
+  it.each(['the sidebar', 'the header', 'a column'] as const)('handles a card released over %s', async (place) => {
+    setupAuthMock({});
+    const move = vi.spyOn(boardApi, 'moveTask').mockResolvedValue(undefined as never);
+    await renderBoard();
+    await settle();
+    await act(async () => { capturedOnStatus?.('connected'); capturedOnConnected?.(false); });
+    // Dragging starts once the first sync after connecting is done.
+    const locked = () => container!.querySelector<HTMLButtonElement>('article button[aria-label^="Kéo"]')?.disabled ?? true;
+    for (let tries = 0; tries < 60 && locked(); tries += 1) await settle();
+    expect(locked()).toBe(false);
+    const board = container!.querySelector('[aria-label="Kanban board"]')!;
+    board.getBoundingClientRect = () => new DOMRect(200, 100, 800, 600);
+    const header = document.createElement('div');
+    header.className = 'df-utilities';
+    document.elementsFromPoint = () => (place === 'the header' ? [header] : []);
+    const titles = () => Array.from(board.querySelectorAll('article h3')).map((item) => item.textContent);
+    const before = titles();
+    const position = { current: place === 'the sidebar' ? { x: 40, y: 300 } : { x: 400, y: 300 } };
+    const source = { data: { kind: 'task', taskId: TASK_1, columnId: COL_ID } };
+    const over = { operation: { source, position, target: { data: { kind: 'column', columnId: COL_ID } } }, preventDefault: vi.fn() };
+    await act(async () => drag.current!.onDragStart!(over as never, {} as never));
+    await act(async () => drag.current!.onDragOver!(over as never, {} as never));
+    expect(titles()).toEqual([...before].reverse());
+    const activatorEvent = new MouseEvent('pointerdown');
+    await act(async () => drag.current!.onDragEnd!({ canceled: false, operation: { ...over.operation, activatorEvent } } as never, {} as never));
+    await settle();
+    expect(move).toHaveBeenCalledTimes(place === 'a column' ? 1 : 0);
+    if (place !== 'a column') expect(titles()).toEqual(before);
+    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('refreshes badges on CARD_UPDATED(gitActivity) without refetching columns and preserves badges across filters (RT-07, UI-09)', async () => {

@@ -31,7 +31,7 @@ import { AccountMenu } from './AccountMenu';
 import { BoardMenu } from './BoardMenu';
 import { Breadcrumbs } from './Breadcrumbs';
 import { isPlainLeftClick } from './plainClick';
-import { ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
+import { openBoardOf, ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import './workspace.css';
 import { isFeatureAvailable } from '../../config/features';
@@ -133,7 +133,7 @@ function Navigation({
       </div>
       <nav className="df-links" aria-label={navLabel}>
         {activeWorkspaceId && activeWorkspace && <WorkspaceMenu workspaces={workspaces} active={activeWorkspace} onChange={page?.onWorkspaceChange} />}
-        {page?.activeWorkspace && <BoardMenu page={page} onAction={onAction} />}
+        {page?.activeWorkspace && <BoardMenu key={page.workspaceId} page={page} onAction={onAction} />}
         <p className="df-caption">{t('shell.groupWork')}</p>
         <NavLink to="/workspaces" end><LayoutGridIcon /><span className="truncate">{t('topbar.workspace')}</span></NavLink>
         <NavLink to="/my-tasks"><CheckSquareIcon /><span className="truncate">{t('shell.myTasks')}</span></NavLink>
@@ -360,7 +360,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <div className="df-crumbs" ref={setCrumbs}>
           <Breadcrumbs
             workspace={pageAccount?.activeWorkspace ?? currentWorkspace}
-            boardName={pageAccount?.boards.find((board) => board.id === pageAccount.boardId)?.name}
+            boardName={pageAccount ? openBoardOf(pageAccount)?.name : undefined}
           />
         </div>
         <div className="df-actions">

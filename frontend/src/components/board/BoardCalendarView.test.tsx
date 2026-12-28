@@ -314,6 +314,8 @@ describe('BoardCalendarView', () => {
       tasks: [
         later('a', 'Past', '2026-12-10'), later('b', 'Closed', '2026-12-14', { statusCategory: 'DONE' }),
         later('c', 'Next', '2026-12-15'), later('d', 'Next too', '2026-12-15'), later('e', 'Third', '2026-12-20'),
+        // Spans the period, but its deadline lies after it, where other deadlines were not loaded.
+        later('f', 'Beyond', '2027-02-07', { startDate: '2026-12-21T09:00:00Z' }),
       ],
     }));
     await renderView();

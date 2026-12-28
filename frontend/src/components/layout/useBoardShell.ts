@@ -10,6 +10,8 @@ export function useBoardShell(request: ApiRequest, board: BoardResponse | null) 
   const listWorkspaces = useContext(WorkspaceListContext);
   const workspaceId = board?.workspaceId;
   const boardId = board?.id;
+  const name = board?.name ?? '';
+  const archived = board?.archived ?? false;
 
   // A layout effect, so that leaving this page clears its menus before the next page sets its own.
   useLayoutEffect(() => {
@@ -19,7 +21,7 @@ export function useBoardShell(request: ApiRequest, board: BoardResponse | null) 
       ([workspaces, page]) => {
         const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId);
         if (controller.signal.aborted || !activeWorkspace) return;
-        setPageAccount({ workspaceId, activeWorkspace, workspaces, boards: page.items, boardId });
+        setPageAccount({ workspaceId, activeWorkspace, workspaces, boards: page.items, boardPages: page.totalPages, boardId, currentBoard: name ? { id: boardId, name, archived } : undefined });
       },
       // The page itself works without the menus and reports its own errors.
       () => undefined,
@@ -28,5 +30,5 @@ export function useBoardShell(request: ApiRequest, board: BoardResponse | null) 
       controller.abort();
       setPageAccount(null);
     };
-  }, [setPageAccount, listWorkspaces, request, workspaceId, boardId]);
+  }, [setPageAccount, listWorkspaces, request, workspaceId, boardId, name, archived]);
 }

@@ -173,16 +173,18 @@ export function BoardCalendarView({
   const locale = t('board.numberLocale');
   const selectedKey = formatIsoDate(anchorDate);
   const selectedTasks = tasksByDayKey.get(selectedKey) ?? [];
+  const lastKey = formatIsoDate(grid.days[grid.days.length - 1]);
   // The next days with open deadlines. The schedule only holds the period on screen, and the panel says so.
   const upcoming = useMemo(() => {
     const days = new Map<string, BoardScheduleTaskItem[]>();
     for (const task of filteredTasks) {
       if (!task.dueDate || task.statusCategory === 'DONE') continue;
       const key = formatIsoDate(new Date(task.dueDate));
-      if (key > selectedKey) days.set(key, [...(days.get(key) ?? []), task]);
+      // A long task can reach past the period, where other deadlines were not loaded.
+      if (key > selectedKey && key <= lastKey) days.set(key, [...(days.get(key) ?? []), task]);
     }
     return [...days].sort(([a], [b]) => a.localeCompare(b)).slice(0, 3);
-  }, [filteredTasks, selectedKey]);
+  }, [filteredTasks, lastKey, selectedKey]);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
   const focusSelectedDay = useRef(false);
@@ -483,7 +485,8 @@ export function BoardCalendarView({
                           })}
                           onClick={() => chooseDay(day)}
                           className={clsx(
-                            'relative grid aspect-square min-h-10 w-full place-items-center rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500',
+                            // The count goes below the day on narrow grids, where a corner badge would cover the number.
+                            'relative flex aspect-square min-h-10 w-full flex-col items-center justify-start pt-0.5 leading-5 @min-[60rem]/month:justify-center @min-[60rem]/month:pt-0 rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500',
                             selected
                               ? 'border-indigo-600 bg-indigo-600 font-bold text-white'
                               : isToday
@@ -496,7 +499,7 @@ export function BoardCalendarView({
                           {count > 0 && (
                             <span
                               className={clsx(
-                                'absolute right-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] font-bold leading-4 @min-[48rem]/month:right-1.5 @min-[48rem]/month:top-1.5 @min-[48rem]/month:min-w-5 @min-[48rem]/month:text-[11px] @min-[48rem]/month:leading-5',
+                                'min-w-4 rounded-full px-1 text-center text-[10px] font-bold leading-4 @min-[60rem]/month:absolute @min-[60rem]/month:right-1.5 @min-[60rem]/month:top-1.5 @min-[60rem]/month:min-w-5 @min-[60rem]/month:text-[11px] @min-[60rem]/month:leading-5',
                                 selected ? 'bg-[var(--df-surface)] text-[var(--df-brand)]' : 'bg-[var(--df-tint)] text-[var(--df-on-tint)]',
                               )}
                             >

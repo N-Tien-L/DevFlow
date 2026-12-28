@@ -7,11 +7,20 @@ export interface PageAccount {
   activeWorkspace: WorkspaceSummary | null;
   workspaces: WorkspaceSummary[];
   boards: BoardSummary[];
+  /** How many pages of boards the workspace has; `boards` holds the first. */
+  boardPages?: number;
   boardId?: string;
+  /** The open board, which may be missing from `boards`. */
+  currentBoard?: Pick<BoardSummary, 'id' | 'name' | 'archived'>;
   /** Set by the board view, which clears the old board before it moves. */
   onWorkspaceChange?(workspaceId: string): void;
   onCreateBoard?(): void;
   onCreateBoardWithAi?(): void;
+}
+
+/** The open board, also when the first page of boards does not include it. */
+export function openBoardOf({ boards, boardId, currentBoard }: PageAccount) {
+  return currentBoard?.id === boardId && currentBoard ? currentBoard : boards.find((board) => board.id === boardId);
 }
 
 /** Lets a page fill the shell instead of drawing a second bar. */

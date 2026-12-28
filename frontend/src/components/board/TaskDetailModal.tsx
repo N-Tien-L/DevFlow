@@ -360,11 +360,10 @@ export function TaskDetailModal({
   const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
   // The save button sits below a scrolled task, so bring the answer to a failed save into view.
   const alertStripRef = useRef<HTMLDivElement>(null);
-  const wasSavingRef = useRef(false);
+  const [failedSaves, setFailedSaves] = useState(0);
   useEffect(() => {
-    if (wasSavingRef.current && !saving && error) alertStripRef.current?.scrollIntoView?.({ block: 'nearest' });
-    wasSavingRef.current = saving;
-  }, [error, saving]);
+    if (failedSaves > 0) alertStripRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failedSaves]);
 
   const isArchived = !canEdit || remoteDeleted || remoteUnavailable || Boolean(remoteTask?.archived ?? task?.archived);
   const moderator = workspaceRole === 'ADMIN' || workspaceRole === 'OWNER';
@@ -809,9 +808,13 @@ export function TaskDetailModal({
   const saveTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!task || !draft || !dirty || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
+    const refuse = (message: string) => {
+      setError(message);
+      setFailedSaves((count) => count + 1);
+    };
     const title = draft.title.trim();
     if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
-      setError(t('taskDetail.theTitleMustBe1'));
+      refuse(t('taskDetail.theTitleMustBe1'));
       return;
     }
     const originalStart = toLocalInput(task.startDate ?? null);
@@ -820,9 +823,9 @@ export function TaskDetailModal({
     else if (!draft.startLocal) startDate = null;
     else {
       const parsed = new Date(draft.startLocal);
-      if (Number.isNaN(parsed.getTime())) { setError(t('boardTimeline.theStartDateIsNot')); return; }
+      if (Number.isNaN(parsed.getTime())) { refuse(t('boardTimeline.theStartDateIsNot')); return; }
       const roundTrip = toLocalInput(parsed.toISOString());
-      if (roundTrip !== draft.startLocal) { setError(t('boardTimeline.theStartTimeDoesNot')); return; }
+      if (roundTrip !== draft.startLocal) { refuse(t('boardTimeline.theStartTimeDoesNot')); return; }
       startDate = parsed.toISOString();
     }
     const originalDue = toLocalInput(task.dueDate);
@@ -831,14 +834,14 @@ export function TaskDetailModal({
     else if (!draft.dueLocal) dueDate = null;
     else {
       const parsed = new Date(draft.dueLocal);
-      if (Number.isNaN(parsed.getTime())) { setError(t('boardTimeline.theDueDateIsNot')); return; }
+      if (Number.isNaN(parsed.getTime())) { refuse(t('boardTimeline.theDueDateIsNot')); return; }
       const roundTrip = toLocalInput(parsed.toISOString());
-      if (roundTrip !== draft.dueLocal) { setError(t('taskDetail.thisTimeDoesNotExist')); return; }
+      if (roundTrip !== draft.dueLocal) { refuse(t('taskDetail.thisTimeDoesNotExist')); return; }
       dueDate = parsed.toISOString();
     }
     const rangeProblem = validateScheduleRange(startDate, dueDate, t);
     if (rangeProblem) {
-      setError(rangeProblem);
+      refuse(rangeProblem);
       return;
     }
     savingRef.current = true;
@@ -864,6 +867,7 @@ export function TaskDetailModal({
           }
         } catch { setError(t('taskDetail.theSaveCouldNotBe')); }
       }
+      setFailedSaves((count) => count + 1);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -963,6 +967,8 @@ export function TaskDetailModal({
   };
 
   const handleCommentKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // These keys still belong to the input method, e.g. while a Vietnamese word is being typed.
+    if (event.nativeEvent.isComposing) return;
     if (mentionQuery !== null) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();

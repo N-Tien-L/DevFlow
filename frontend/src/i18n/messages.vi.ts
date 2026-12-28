@@ -12,6 +12,8 @@ export const messagesVi = {
   'shell.nav': 'Điều hướng',
   'shell.myTasks': 'Việc của tôi',
   'shell.boards': 'Bảng công việc',
+  'shell.loadMoreBoards': 'Tải thêm board',
+  'shell.loadMoreBoardsFailed': 'Không tải thêm được board.',
   'shell.currentBoard': 'Board hiện tại',
   'shell.members': 'Thành viên',
   'shell.repositories': 'Kho mã nguồn',

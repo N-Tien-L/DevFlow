@@ -676,6 +676,48 @@ describe('WorkspaceShell', () => {
     expect(onCreateBoard).toHaveLastReturnedWith(menuButton);
   });
 
+  it('names a board beyond the first page and lets the user load the other boards', async () => {
+    const board = (n: number) => ({ id: `b-${n}`, workspaceId: WS_1, name: `Board ${n}`, description: null, archived: false });
+    let failing = true;
+    const request = mockAuth(async (path: string) => {
+      if (!path.includes('/boards')) return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      const page = Number(new URL(path, 'https://devflow.test').searchParams.get('page'));
+      if (page === 1 && failing) throw new Error('offline');
+      return { items: page === 0 ? Array.from({ length: 100 }, (_, index) => board(index + 1)) : [board(100), board(101), board(102)], page, size: 100, totalElements: 102, totalPages: 2 };
+    });
+    const open = board(101);
+    const Backlog = () => {
+      useBoardShell(request as never, open as never);
+      return <h1>Backlog</h1>;
+    };
+    await act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-101/backlog']}><WorkspaceShell><Backlog /></WorkspaceShell></MemoryRouter>
+      </I18nProvider>,
+    ));
+    await flush();
+    expect(Array.from(container?.querySelectorAll('nav[aria-label="Breadcrumb"] li') ?? []).map((item) => item.textContent)).toContain('Board 101');
+    const rail = container!.querySelector<HTMLElement>('.df-rail')!;
+    const trigger = rail.querySelector<HTMLButtonElement>('[data-testid="board-menu"]')!;
+    expect(trigger.textContent).toContain('Board 101');
+    await act(async () => trigger.click());
+    const names = () => Array.from(rail.querySelectorAll('a[role="menuitem"]')).map((item) => item.textContent);
+    expect(names()).toHaveLength(101);
+    expect(names().filter((name) => name?.includes('Board 101'))).toEqual(['Board 101Current board']);
+    const more = () => Array.from(rail.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((item) => /more boards/i.test(item.textContent ?? ''));
+
+    await act(async () => more()!.click());
+    await flush();
+    expect(rail.querySelector('[role="alert"]')?.textContent).toContain('Could not load');
+    failing = false;
+    await act(async () => more()!.click());
+    await flush();
+    expect(names()).toHaveLength(102);
+    expect(new Set(names()).size).toBe(102);
+    expect(more()).toBeUndefined();
+    expect(document.activeElement?.textContent).toContain('Board 102');
+  });
+
   it('keeps the workspace and board menus on the other pages of a board', async () => {
     const boards = [{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }];
     const request = mockAuth(async (path: string) =>

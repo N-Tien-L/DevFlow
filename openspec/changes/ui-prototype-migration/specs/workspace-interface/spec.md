@@ -89,10 +89,21 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **THEN** the task detail opens, and closing it returns the focus to the card
 - **AND** dragging the card or using its controls does not open the detail
 
+#### Scenario: Releasing a card outside the board
+
+- **WHEN** a person drags a card with a pointer over another column and releases it outside the board
+- **THEN** the card returns to its place and no move is sent
+
+#### Scenario: Ctrl+Enter while an input method is composing
+
+- **WHEN** a person presses Ctrl+Enter in a comment while an input method is still composing
+- **THEN** the comment is not sent and the text stays
+
 #### Scenario: Choosing a calendar day
 
 - **WHEN** a person chooses a day in the month calendar with the pointer or the arrow keys
 - **THEN** the panel beside the month lists every loaded task whose dates include that day
+- **AND** the upcoming deadlines stay within the loaded period
 
 #### Scenario: Full task table
 
@@ -102,10 +113,15 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 #### Scenario: Failed task save
 - **WHEN** a save from a scrolled task dialog fails or meets a newer version
 - **THEN** the message scrolls into view and the draft is kept
+- **AND** the same happens on every attempt that the form itself refuses, without a request
 
 #### Scenario: Open board is deleted by someone else
 - **WHEN** the board a user is viewing is deleted and another board opens
 - **THEN** a notice names the deleted board and stays until the user dismisses it or chooses another board
+
+#### Scenario: Board beyond the first page of boards
+- **WHEN** the open board is not among the first boards that the workspace returns
+- **THEN** the breadcrumb and the board menu name it, and the menu can load the remaining boards
 
 ### Requirement: No unsupported prototype features
 The product SHALL NOT show prototype features that have no backend, or demo controls.
