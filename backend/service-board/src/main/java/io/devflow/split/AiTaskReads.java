@@ -35,7 +35,10 @@ final class AiTaskReads {
     private static final String FIELDS = """
             t.id, t.title, c.status_category, to_char(t.due_date AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS due_date,
             coalesce((SELECT string_agg(a.user_id::text, ',' ORDER BY a.position, a.user_id)
-                      FROM task_assignees a WHERE a.task_id=t.id), t.assignee_id::text) AS assignees
+                      FROM task_assignees a WHERE a.task_id=t.id), t.assignee_id::text) AS assignees, t.priority,
+            EXISTS (SELECT 1 FROM task_links l JOIN tasks bt ON bt.id=l.blocker_task_id
+                    JOIN columns bc ON bc.id=bt.column_id
+                    WHERE l.blocked_task_id=t.id AND NOT bt.is_archived AND bc.status_category <> 'DONE') AS blocked
             """;
 
     private AiTaskReads() {}
@@ -136,6 +139,8 @@ final class AiTaskReads {
         fields.put("dueDate", row.getString("due_date"));
         String assignees = row.getString("assignees");
         fields.put("assigneeIds", assignees == null ? List.of() : List.of(assignees.split(",")));
+        fields.put("priority", row.getString("priority"));
+        fields.put("blocked", row.getBoolean("blocked"));
         return fields;
     }
 

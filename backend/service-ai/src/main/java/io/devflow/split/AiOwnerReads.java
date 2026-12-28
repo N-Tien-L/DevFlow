@@ -13,6 +13,7 @@ import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
@@ -270,9 +271,10 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         if (!current(decision, session)) throw AiApiException.membershipCheckUnavailable();
     }
 
-    record BoardTask(UUID id, String title, String status, LocalDate dueDate, List<UUID> assigneeIds) {
+    record BoardTask(UUID id, String title, String status, LocalDate dueDate, List<UUID> assigneeIds,
+            TaskPriority priority, boolean blocked) {
         TaskSummary summary(UUID workspaceId) {
-            return new TaskSummary(id, workspaceId, title, status, null, dueDate, assigneeIds);
+            return new TaskSummary(id, workspaceId, title, status, null, dueDate, assigneeIds, priority, blocked);
         }
     }
 

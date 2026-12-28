@@ -73,6 +73,7 @@ public class BoardService implements BoardApi {
     private final TaskWatcherRepository watcherRepository;
     private final CommentRepository commentRepository;
     private final TaskAssigneeReader assigneeReader;
+    private final TaskLinkReader linkReader;
     private final AuthApi authApi;
     private final TransactionTemplate readTx;
     private final EntityManager entityManager;
@@ -85,6 +86,7 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             ObjectProvider<TaskAssigneeReader> assigneeReaderProvider,
+            ObjectProvider<TaskLinkReader> linkReaderProvider,
             ObjectProvider<AuthApi> authApiProvider,
             ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
             ObjectProvider<EntityManager> entityManagerProvider,
@@ -95,6 +97,7 @@ public class BoardService implements BoardApi {
                 watcherRepository,
                 commentRepository,
                 assigneeReaderProvider == null ? null : assigneeReaderProvider.getIfAvailable(),
+                linkReaderProvider == null ? null : linkReaderProvider.getIfAvailable(),
                 authApiProvider == null ? null : authApiProvider.getIfAvailable(),
                 transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable(),
                 entityManagerProvider == null ? null : entityManagerProvider.getIfAvailable(),
@@ -107,7 +110,7 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             AuthApi authApi) {
-        this(taskRepository, boardRepository, watcherRepository, commentRepository, null, authApi, null, null, null);
+        this(taskRepository, boardRepository, watcherRepository, commentRepository, null, null, authApi, null, null, null);
     }
 
     private BoardService(
@@ -116,6 +119,7 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             TaskAssigneeReader assigneeReader,
+            TaskLinkReader linkReader,
             AuthApi authApi,
             PlatformTransactionManager transactionManager,
             EntityManager entityManager,
@@ -125,6 +129,7 @@ public class BoardService implements BoardApi {
         this.watcherRepository = watcherRepository;
         this.commentRepository = commentRepository;
         this.assigneeReader = assigneeReader;
+        this.linkReader = linkReader;
         this.authApi = authApi;
         this.entityManager = entityManager;
         this.objectMapper = objectMapper;
@@ -148,9 +153,10 @@ public class BoardService implements BoardApi {
         Map<UUID, List<UUID>> assigneesByTask = assigneeReader == null
                 ? Map.of()
                 : assigneeReader.assigneeIdsByTaskIds(tasks.stream().map(TaskEntity::getId).toList());
+        Set<UUID> blocked = blockedTaskIds(tasks.stream().map(TaskEntity::getId).toList());
         return tasks.stream()
                 .map(task -> toSummary(task, TaskAssigneeReader.resolveWithFallback(
-                        task.getId(), task.getAssigneeId(), assigneesByTask)))
+                        task.getId(), task.getAssigneeId(), assigneesByTask), blocked.contains(task.getId())))
                 .toList();
     }
 
@@ -185,7 +191,12 @@ public class BoardService implements BoardApi {
     @Override
     @Transactional(readOnly = true)
     public Optional<TaskSummary> findTask(UUID taskId) {
-        return taskRepository.findTaskWithBoard(taskId).map(task -> toSummary(task, loadAssigneeIds(task)));
+        return taskRepository.findTaskWithBoard(taskId).map(task -> toSummary(task, loadAssigneeIds(task),
+                blockedTaskIds(List.of(taskId)).contains(taskId)));
+    }
+
+    private Set<UUID> blockedTaskIds(List<UUID> taskIds) {
+        return linkReader == null ? Set.of() : linkReader.blockedByCountByTaskIds(taskIds).keySet();
     }
 
     private List<UUID> loadAssigneeIds(TaskEntity task) {
@@ -426,7 +437,7 @@ public class BoardService implements BoardApi {
         return new WorkspaceAuditSlice(items, hasMore);
     }
 
-    private TaskSummary toSummary(TaskEntity task, List<UUID> assigneeIds) {
+    private TaskSummary toSummary(TaskEntity task, List<UUID> assigneeIds, boolean blocked) {
         UUID workspaceId = task.getColumn().getBoard().getWorkspaceId();
         String status = task.getColumn().getStatusCategory().name();
         UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
@@ -437,7 +448,10 @@ public class BoardService implements BoardApi {
                 status,
                 primaryAssigneeId,
                 task.getDueDate() == null ? null : task.getDueDate().atZone(ZoneOffset.UTC).toLocalDate(),
-                assigneeIds);
+                assigneeIds,
+                task.getPriority() == null ? null
+                        : io.devflow.board.api.TaskPriority.valueOf(task.getPriority().name()),
+                blocked);
     }
 
     private record CommentRow(UUID id, UUID authorId, String content, Instant createdAt) {}

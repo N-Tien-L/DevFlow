@@ -16,10 +16,17 @@ public record TaskSummary(
         String status,
         UUID assigneeId,
         LocalDate dueDate,
-        List<UUID> assigneeIds) {
+        List<UUID> assigneeIds,
+        TaskPriority priority,
+        boolean blocked) {
 
     public TaskSummary(UUID taskId, UUID projectId, String title, String status, UUID assigneeId, LocalDate dueDate) {
         this(taskId, projectId, title, status, assigneeId, dueDate, null);
+    }
+
+    public TaskSummary(UUID taskId, UUID projectId, String title, String status, UUID assigneeId, LocalDate dueDate,
+            List<UUID> assigneeIds) {
+        this(taskId, projectId, title, status, assigneeId, dueDate, assigneeIds, null, false);
     }
 
     public TaskSummary {
