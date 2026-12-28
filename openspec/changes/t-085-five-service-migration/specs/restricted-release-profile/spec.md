@@ -46,6 +46,94 @@ Every monolith feature outside the deferrable group in design §9 SHALL work on 
 - **WHEN** a feature is not verified at the feature freeze
 - **THEN** its routes stay closed, clients hide or disable its controls, and the report lists it as a known limitation
 
+### Requirement: Column deletion on the split stack
+Once its Appendix D row is Required, `DELETE /api/v1/columns/{columnId}` SHALL let a current workspace member delete a column that holds no active or archived card on an active board. Board SHALL delete the column and its recurring tasks, close the position gap and write the audit row in one transaction, and SHALL publish no domain event. It SHALL NOT commit without an unexpired Auth decision.
+
+#### Scenario: Empty column
+- **WHEN** a member deletes an empty column of an active board
+- **THEN** the response is 204, the remaining columns have consecutive positions, one audit row exists, no outbox row is added, and other browsers on the board receive one `COLUMN_DELETED` hint after the commit
+
+#### Scenario: Column with cards
+- **WHEN** the column holds an active or archived card
+- **THEN** the response is 409 `COLUMN_NOT_EMPTY`, nothing changes, and the web UI tells the member that archived cards also count
+
+#### Scenario: Archived board
+- **WHEN** a member deletes a column of an archived board
+- **THEN** the response is 409 `BOARD_ARCHIVED` and nothing changes
+
+#### Scenario: No access
+- **WHEN** the caller has no session, or the column is missing or belongs to a workspace of others
+- **THEN** the response is 401 without a session and the same 404 in the other cases, and nothing changes
+
+#### Scenario: Auth unavailable or late
+- **WHEN** Auth gives no decision, or the decision expires while the request waits for the board lock
+- **THEN** the response is 503 and the column, its recurring tasks, the audit log and the realtime channel are unchanged
+
+#### Scenario: Concurrent Git move
+- **WHEN** a Git event moves a card into the column while a member deletes it
+- **THEN** either the move commits first and the deletion answers 409, or the deletion commits first and the card stays in its column, and no card is lost
+
+### Requirement: Task deletion on the split stack
+Once its Appendix D row is Required, `DELETE /api/v1/tasks/{taskId}` SHALL let a current workspace member delete an active card of an active board. A committed deletion SHALL be final. It SHALL NOT wait for GitCI, AI or object storage.
+
+#### Scenario: Card deleted
+- **WHEN** a member deletes an active card
+- **THEN** the response is 204, the card and its comments, checklist, links and watchers are gone, positions are consecutive, one audit row exists, its files are queued for deletion, and other browsers receive one `CARD_DELETED` hint
+
+#### Scenario: Archived card or board
+- **WHEN** the card or its board is archived
+- **THEN** the response is 409 `TASK_ARCHIVED` or `BOARD_ARCHIVED` and nothing changes
+
+#### Scenario: Refused
+- **WHEN** the caller has no session, has no access to the card, or Auth gives no decision in time
+- **THEN** the response is 401, 404 or 503, and the card, audit log, outbox and files are unchanged
+
+#### Scenario: Old notifications
+- **WHEN** a recipient has notifications about a deleted card
+- **THEN** they stay in the inbox
+
+### Requirement: Board deletion on the split stack
+Once its Appendix D row is Required, `DELETE /api/v1/boards/{boardId}` SHALL let a current workspace member delete an active or archived board with everything on it. The deletion, its audit row, file deletion records and events SHALL commit together or not at all.
+
+#### Scenario: Board deleted
+- **WHEN** a member deletes a board with active and archived cards
+- **THEN** the response is 204, no Board data of it remains except its audit rows, its files are queued for deletion, and other browsers receive one `BOARD_DELETED` hint and leave the board
+
+#### Scenario: Large board
+- **WHEN** a member deletes a board with 2,000 cards and attachments
+- **THEN** the deletion completes within the budget of the route, or the response is 503 and the board, its files and the outbox are unchanged
+
+#### Scenario: Refused
+- **WHEN** the caller has no session, has no access to the board, or Auth gives no decision in time
+- **THEN** the response is 401, 404 or 503 and nothing changes
+
+#### Scenario: Board still named elsewhere
+- **WHEN** the deleted board was the default board of the workspace or the board of a repository
+- **THEN** the workspace and repository pages still open and let the member choose another board
+
+### Requirement: Combined audit log on the split stack
+Once their Appendix D rows are Required, the audit list and export routes SHALL merge the audit rows of Auth and Board with the filters, order, limits and access rules of the monolith. Auth SHALL hold no database transaction while it waits for Board. An incomplete result SHALL NOT be presented as complete.
+
+#### Scenario: Merged page
+- **WHEN** an owner or admin opens the audit log after a role change and a card change
+- **THEN** both rows appear once in the order of the monolith, and paging with the same cutoff repeats or skips no row that was committed before the first page
+
+#### Scenario: No access
+- **WHEN** a member without an admin role or an outsider requests the list or an export
+- **THEN** the response is 403 and Board receives no read
+
+#### Scenario: Board unavailable
+- **WHEN** Board is stopped, too slow or answers with a wrong signature
+- **THEN** a request that needs Board rows answers 503 `AUDIT_SOURCE_UNAVAILABLE` without rows, the UI offers the workspace administration filter, and that filter still works
+
+#### Scenario: Private read
+- **WHEN** a service other than Auth calls the audit read of Board, or an argument is invalid
+- **THEN** Board refuses it and returns no row
+
+#### Scenario: Access lost during an export
+- **WHEN** the caller loses the admin role while the export is prepared
+- **THEN** the response is 403 and contains no file
+
 ### Requirement: Account registration on the split stack
 Registration, email verification, password recovery and invitations SHALL follow the main specs once the account wave opens. They SHALL keep bot verification, rate limits and responses that do not reveal whether an account exists. A hosted target SHALL NOT open registration without owner approval.
 
