@@ -28,6 +28,10 @@ final class RequestSignature {
     static final String SIGNATURE = "X-Split-Sig";
     static final String DEADLINE = "X-Split-Deadline";
     static final String CLIENT_ADDRESS = "X-Split-Client-Ip";
+    /** Who an MCP request is for. Only the gateway states it, after Auth accepted the access token. */
+    static final String ACTOR = "X-Split-Actor";
+    static final String TOKEN_ID = "X-Split-Token-Id";
+    static final String SCOPES = "X-Split-Scopes";
     static final int MAX_BODY_BYTES = 1 << 20;
     private static final int MAX_CLOCK_SKEW_SECONDS = 60;
     /** Room in KiB for all bodies held at once. Virtual threads put no other bound on them. */
@@ -35,7 +39,7 @@ final class RequestSignature {
     private static final Semaphore BODY_ROOM = new Semaphore(BODY_ROOM_KIB);
     private static final List<String> SIGNED_HEADERS = List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.COOKIE,
             HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH, "Idempotency-Key", HttpHeaders.ORIGIN,
-            "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256");
+            "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256", ACTOR, TOKEN_ID, SCOPES);
     private static final String BODY = RequestSignature.class.getName() + ".body";
 
     private RequestSignature() {

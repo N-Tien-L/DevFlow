@@ -35,6 +35,7 @@ import org.springframework.boot.actuate.autoconfigure.web.servlet.ServletManagem
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.availability.ApplicationAvailabilityAutoConfiguration;
 import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
@@ -135,7 +136,8 @@ public class Management {
             RestrictedRoutePolicy policy,
             Environment env,
             SplitRuntimeEndpoints endpoints,
-            ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime) {
+            ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime,
+            ObjectProvider<GatewayMcp> mcp) {
         int managementPort = env.getProperty("management.server.port", Integer.class, 8081);
         String ownerWireName = env.getProperty(OWNER_PROPERTY, "");
         boolean directOwnerCall = ownerWireName != null && !ownerWireName.isBlank();
@@ -143,7 +145,8 @@ public class Management {
         var gatewayRealtime = realtime.getIfAvailable();
         var registration = new FilterRegistrationBean<>(
                 new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort,
-                        endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin));
+                        endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin,
+                        mcp.getIfAvailable()));
         registration.setName("restrictedRouteEnforcementFilter");
         registration.addUrlPatterns("/*");
         registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST));
@@ -218,6 +221,12 @@ public class Management {
     @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
     OwnerRoutes.AuthDecisions authDecisionRoutes(SplitRuntimeEndpoints endpoints) {
         return new OwnerRoutes.AuthDecisions(endpoints);
+    }
+
+    @Bean
+    @ConditionalOnExpression("'${devflow.split.owner:}'.isBlank()")
+    GatewayMcp gatewayMcp(Environment env, ObjectMapper mapper, ObjectProvider<MeterRegistry> meters) {
+        return new GatewayMcp(env, mapper, meters.getIfAvailable(SimpleMeterRegistry::new));
     }
 
     @Bean(destroyMethod = "close")
