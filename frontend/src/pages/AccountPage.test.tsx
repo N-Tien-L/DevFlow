@@ -255,8 +255,9 @@ describe('AccountPage', () => {
   it.each([['', true], ['true', false]])('offers account deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     stubServer(() => new Response(null, { status: 204 }));
-    await mountAccountPage();
+    await mountAccountPage('/account#reauth=reauth-token-1');
     expect(container.querySelector('#account-delete-heading') !== null).toBe(offered);
+    expect(dialog() !== null).toBe(offered);
     expect(container.querySelector('[aria-labelledby="account-mfa-heading"]')).not.toBeNull();
   });
 

@@ -142,6 +142,22 @@ describe('WorkspaceManagementPage', () => {
     await mountPage();
     expect(container.querySelector('a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
     expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
+
+    await act(async () => {
+      window.history.pushState(null, '', '/workspaces');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+    expect(container.querySelector('a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
+
+    // A saved link to the page must not open it either.
+    await act(async () => {
+      window.history.pushState(null, '', '/workspaces/ws-1/audit-logs');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+    expect(window.location.pathname === '/workspaces/ws-1/audit-logs').toBe(offered);
   });
 
   it('keeps owner controls and role scoped to the workspace while paging and filtering the roster', async () => {

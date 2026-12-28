@@ -53,13 +53,21 @@ class EdgeTlsConfigTests(unittest.TestCase):
             "GET /api/v1/audit-logs": "auditLog",
             "GET /api/v1/audit-logs/export": "auditLog",
         }
-        design = root.joinpath("openspec/changes/t-085-five-service-migration/design.md").read_text(encoding="utf-8")
+        # The change folder moves to archive/ when T-085 is finished.
+        changes = root / "openspec/changes"
+        design, = [*changes.glob("t-085-five-service-migration/design.md"),
+                   *changes.glob("archive/*-t-085-five-service-migration/design.md")]
+        design = design.read_text(encoding="utf-8")
         rows = re.findall(r"^\| \w+ \| (\w+) \| `(/[^`]+)` \| (\w+) \|$", design, re.MULTILINE)
         status = {f"{method} {path}": state for method, path, state in rows}
-        self.assertLessEqual(features.keys(), status.keys())
+        closed = {route for route, state in status.items() if state == "Closed"}
+        # Closed routes that the UI does not call: health checks and the two old webhook receivers.
+        self.assertEqual({route for route in closed - features.keys() if not route.endswith("/health")},
+                         {"POST /api/v1/gitci/webhooks/ci", "POST /api/v1/gitci/webhooks/git"})
+        self.assertIn(len(closed & {"GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export"}), (0, 2))
         source = root.joinpath("frontend/src/config/features.ts").read_text(encoding="utf-8")
         hidden = set(re.findall(r"'(\w+)'", source[source.index("new Set"):source.index("]);")]))
-        self.assertEqual(hidden, {feature for route, feature in features.items() if status[route] == "Closed"})
+        self.assertEqual(hidden, {feature for route, feature in features.items() if route in closed})
 
     def test_tls_only_and_security_headers(self):
         self.assertIn("listen 443 ssl;", self.conf)

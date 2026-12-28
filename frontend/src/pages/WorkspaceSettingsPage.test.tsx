@@ -194,6 +194,7 @@ describe('WorkspaceSettingsPage', () => {
     await renderAt(`/workspaces/${WS_1}/settings`);
     expect(container?.textContent).toContain('Chủ sở hữu');
     expect(container?.textContent?.includes('Xoá workspace vĩnh viễn')).toBe(offered);
+    expect(container?.textContent?.includes('quản lý vùng nguy hiểm')).toBe(offered);
     expect(container?.querySelector('a[href$="/audit-logs"]') !== null).toBe(offered);
   });
 

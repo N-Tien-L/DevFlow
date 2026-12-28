@@ -348,7 +348,7 @@ export default function WorkspaceSettingsPage() {
       title={t('workspaceSettings.title')}
       description={(
         <div className="flex flex-wrap items-center gap-2">
-          <span>{t('workspaceSettings.description')}</span>
+          <span>{t(isFeatureAvailable('workspaceDeletion') ? 'workspaceSettings.description' : 'workspaceSettings.descriptionNoDeletion')}</span>
           {state.kind !== 'forbidden' && role && <RoleBadge role={role} />}
         </div>
       )}
