@@ -249,11 +249,15 @@ class Stack:
 
         Compose would do more: `up` with the base file alone replaces the networks of a stack with overlays, and
         `start` needs the finished migration containers, which a prune removes."""
-        subprocess.run(['docker', 'start', *containers], stdout=subprocess.DEVNULL, check=True)
+        # A new session keeps Ctrl-C away from docker, as in compose().
+        started = subprocess.run(['docker', 'start', *containers], stdout=subprocess.DEVNULL, start_new_session=True)
+        if started.returncode:
+            raise Refused('Docker could not start every service again; start the stack by hand')
         deadline = time.monotonic() + 160
         while True:
             states = subprocess.check_output(
-                ['docker', 'inspect', '--format', '{{.Name}} {{.State.Health.Status}}', *containers], text=True)
+                ['docker', 'inspect', '--format', '{{.Name}} {{.State.Health.Status}}', *containers], text=True,
+                start_new_session=True)
             waiting = [line.split()[0].lstrip('/') for line in states.splitlines() if not line.endswith(' healthy')]
             if not waiting:
                 return

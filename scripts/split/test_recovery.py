@@ -237,12 +237,17 @@ class BackupTests(unittest.TestCase):
     def test_starting_again_waits_for_health_and_names_what_is_not(self):
         answers = iter(['/p-auth-1 starting\n/p-gateway-1 healthy\n', '/p-auth-1 healthy\n/p-gateway-1 healthy\n'])
         with mock.patch.dict(os.environ, COMPOSE_PROJECT_NAME='p', SPLIT_SECRETS='/nowhere'), \
-                mock.patch.object(recovery.subprocess, 'run') as run, mock.patch.object(recovery.time, 'sleep'), \
+                mock.patch.object(recovery.subprocess, 'run', return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(recovery.time, 'sleep'), \
                 mock.patch.object(recovery.subprocess, 'check_output', side_effect=lambda *_, **__: next(answers)):
             recovery.Stack().start_again(['a', 'b'])
             self.assertEqual(run.call_args.args[0], ['docker', 'start', 'a', 'b'])
+            self.assertTrue(run.call_args.kwargs['start_new_session'])
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(recovery.Refused, 'could not start'):
+                recovery.Stack().start_again(['a'])
         with mock.patch.dict(os.environ, COMPOSE_PROJECT_NAME='p', SPLIT_SECRETS='/nowhere'), \
-                mock.patch.object(recovery.subprocess, 'run'), \
+                mock.patch.object(recovery.subprocess, 'run', return_value=mock.Mock(returncode=0)), \
                 mock.patch.object(recovery.time, 'monotonic', side_effect=[0, 161]), \
                 mock.patch.object(recovery.subprocess, 'check_output', return_value='/p-auth-1 unhealthy\n'), \
                 self.assertRaisesRegex(recovery.Refused, 'p-auth-1'):
