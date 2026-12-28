@@ -33,7 +33,7 @@ A task can still be archived and restored.
 - A request has one deadline. If another service does not decide in time, the answer is 503 and nothing is written.
   There is no fallback to an older decision: access decisions live at most 2 s.
 - While Auth is down, nobody can do anything that needs a new decision. A pull request webhook is still accepted,
-  without the name of the person who sent it.
+  without the name of the person who sent it. The log says so, but no metric counts it.
 - While Board is down, a push or pull request webhook that names a task answers 503. GitHub does not send it again by
   itself; use "Redeliver" in the webhook settings.
 - If Board or Auth stays down for more than about 15 s, events that need it go to quarantine. An operator replays them
@@ -60,7 +60,7 @@ A task can still be archived and restored.
 - An uncertain, possibly paid AI call is not repeated by itself. An operator decides with
   `demo.sh ci-summaries list` and `resolve`.
 - `BOARD_GIT_AUTO_TRANSITION_ENABLED` and the monolith setting that turns the chat webhook host list off have no effect.
-- Board and the gateway send a 503 without `Retry-After`.
+- When a database or another service is busy, Board's 503 and the gateway's own session check carry no `Retry-After`.
 
 ## 4. Operations
 
