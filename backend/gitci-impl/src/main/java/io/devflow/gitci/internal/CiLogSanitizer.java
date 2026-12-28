@@ -39,6 +39,8 @@ final class CiLogSanitizer {
             + "[\"']?[^\\S\\n]*+[:=][^\\n]*");
     private static final Pattern ERROR = Pattern.compile("(?i)##\\[error]|::error\\b|\\b(?:error|failed|failure|exception|fatal|traceback|panic|assertion)\\b");
     private static final Pattern ARCHIVE = Pattern.compile("(?i).*\\.(zip|jar|war|ear|rar|7z|tar|gz|tgz|bz2|xz|zst|cab)$");
+    /** Short repetitive logs shrink a lot, and are harmless. */
+    private static final int RATIO_FREE_BYTES = 1024 * 1024;
     private final GitHubActionsProperties properties;
 
     CiLogSanitizer(GitHubActionsProperties properties) { this.properties = properties; }
@@ -65,7 +67,9 @@ final class CiLogSanitizer {
                 if (!safePath(path) || !paths.add(path) || ARCHIVE.matcher(path).matches()) throw unavailable("ARCHIVE_UNSAFE");
                 byte[] data = zip.readNBytes(Math.min(properties.getMaxEntryBytes(), properties.getMaxExpandedBytes() - expanded) + 1);
                 expanded += data.length;
-                if (data.length > properties.getMaxEntryBytes() || expanded > properties.getMaxExpandedBytes())
+                int ratio = properties.getMaxExpansionRatio();
+                if (data.length > properties.getMaxEntryBytes() || expanded > properties.getMaxExpandedBytes()
+                        || ratio > 0 && expanded > RATIO_FREE_BYTES && expanded > (long) ratio * archive.bytes().length)
                     throw unavailable("LIMIT_EXCEEDED");
                 if (entry.isDirectory() && data.length != 0 || archiveMagic(data)) throw unavailable("ARCHIVE_UNSAFE");
                 if (entry.isDirectory() || data.length == 0) continue;

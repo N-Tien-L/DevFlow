@@ -10,8 +10,8 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 /**
- * Offline replay of a quarantined AI event. It only queues the durable job; the running service
- * calls the provider later. Events without an enabled AI handler stay quarantined.
+ * Offline replay of a quarantined AI event. A failed CI run only queues the durable job; the running service
+ * calls the provider later. Replay the events of one task in their sequence order.
  */
 public final class AiOfflineReplayCommand {
 

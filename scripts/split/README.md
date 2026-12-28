@@ -33,9 +33,9 @@ scripts/split/demo.sh stop    # keeps all data
 - The certificate is self-signed for `devflow.localhost`. Accept it once in the
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
-  Neither can open connections to the internet. Only `auth` joins the `egress` network and only `ai` joins
-  `ai-egress` and only `notification` joins `chat-egress`, which are internal by default. `verify_stack.py --web` refuses anything else, and refuses the base
-  stack with any of it.
+  Neither can open connections to the internet. Only `auth` joins the `egress` network, and `gitci` when you turn on
+  the log download below. Only `ai` joins `ai-egress` and only `notification` joins `chat-egress`, which are internal
+  by default. `verify_stack.py --web` refuses anything else, and refuses the base stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
@@ -50,9 +50,9 @@ scripts/split/demo.sh stop    # keeps all data
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
-- CI failure summaries come from the labelled deterministic fixture, not from a model.
-- Board drafts and task breakdown need no provider: without a key they give a fixed offline
-  answer (a draft says "offline mode" in its summary). To use a provider, put its key in the
+- Without a provider key, CI failure summaries come from the labelled deterministic fixture. Board
+  drafts and task breakdown give a fixed offline answer (a draft says "offline mode" in its
+  summary). To use a provider for all of them, put its key in the
   secret file and open AI's way out, then start again:
 
   ```sh
@@ -63,6 +63,8 @@ scripts/split/demo.sh stop    # keeps all data
 
   `DEVFLOW_AI_PROVIDER` names the owner of the key: `gemini` (default) or `openai`. An empty
   file means no provider, and AI says so once in its log. Never put the key in a variable.
+  AI refuses to start with a key while `SPLIT_AI_DETERMINISTIC_FIXTURE=true`; `demo.sh` sets the
+  flag only without a key. Failed CI runs that are still waiting are then summarized too.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
@@ -97,6 +99,25 @@ makes every stored address unreadable, and the admins have to enter them again.
   again.
 
 Not tried against the real services yet.
+
+## CI logs from GitHub
+
+Off by default. GitCI then reads logs from `/run/ci-logs` and cannot open connections
+to the internet. To download them from GitHub on the demo stack:
+
+1. Connect the repository in the web app and let GitHub send its ping.
+2. Create a fine-grained token for that one repository with the read-only permission
+   *Actions*.
+3. Write one line per repository to `$SPLIT_SECRETS/gitci_github_logs`, mode 0444 like
+   its neighbours: `<repository ID in DevFlow> <repository ID at GitHub> <token>`.
+4. Run `DEVFLOW_GITHUB_LOGS=true scripts/split/demo.sh up`, and keep the variable for
+   the other commands. GitCI reads the file at startup and refuses to start with a bad one.
+
+The token goes to `api.github.com` only. The archive comes from
+`results-receiver.actions.githubusercontent.com`, over HTTPS and without the token. Any
+other host, a private address, an archive over 8 MiB, 200 files or 32 MiB unpacked, and
+one that grows more than 100 times are refused. A download may take 20 seconds.
+Repositories without a line keep the local folder. Not tried against the real GitHub yet.
 
 ## Signed GitCI smoke
 
@@ -193,6 +214,7 @@ persistent project.
 | `GITHUB_OAUTH_ENABLED`, `GITHUB_OAUTH_CLIENT_ID` | Auth only, off by default. The client secret is in `auth_github_client` |
 | `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
 | `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
+| `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
 | `CHAT_WEBHOOK_KEY_FILE` | Notification only. File with one base64 key of 32 bytes. Empty by default, which keeps chat webhooks unavailable. An unusable file does the same and writes one error to the log |
@@ -262,11 +284,47 @@ scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT
 ```
 
 This runs a one-shot container with no HTTP listener. Notification replay needs
-Auth and Board running. AI replay accepts only `ci.failure_detected`; other AI
-events have no enabled handler and remain quarantined. An event that later
+Auth and Board running. Replay the events of one task in the order of
+`sequence_number`: a later one returns 409 `REPLAY_SEQUENCE_GAP` until the earlier
+ones are done, and the last one also releases the events parked behind it. An event that later
 events have overtaken without a receipt returns 409
 `REPLAY_STALE_WITHOUT_RECEIPT` and stays quarantined, because its effect was
 never applied. Refused attempts are audited too.
+
+AI quarantined every Board task event before it had a handler. To replay those:
+
+```sh
+docker compose -f compose.split.yml exec -T postgres psql -U postgres -d devflow_ai -XAtc "
+  SELECT event_id FROM split_transport_quarantine
+  WHERE reason = 'AI_HANDLER_NOT_ENABLED' AND replayed_at IS NULL
+  ORDER BY workspace_id, aggregate_id, sequence_number" > events.txt
+while read -r id; do
+  scripts/split/replay.sh ai --event-id "$id" --operator NAME --reason TEXT --token-file FILE </dev/null
+done < events.txt
+```
+
+They carry no status categories, so they add no completion. Until they are replayed, new
+events of the same tasks stay parked in AI. `replay.sh` refuses a stack with the web overlay. There,
+run `java -jar /opt/devflow/boot.jar replay` with the same options inside the AI container, as below.
+
+### CI summaries with an unknown result
+
+A provider call that timed out may have been paid for, so its job becomes `UNCERTAIN` and is
+never sent again by itself. AI logs a warning, and the gauge `devflow.split.ai.jobs.uncertain`
+on the management port counts these jobs. Check the provider's usage page, then decide:
+
+```sh
+docker exec devflow-demo-ai-1 java -jar /opt/devflow/boot.jar ci-summaries list
+docker exec -i -e SPLIT_OPERATOR_REPLAY_TOKEN_FILE=/tmp/operator devflow-demo-ai-1 sh -c '
+  umask 077; cat > /tmp/operator
+  java -jar /opt/devflow/boot.jar ci-summaries resolve --attempt KEY --decision give-up \
+    --operator NAME --reason TEXT --token-file /tmp/operator
+  rm /tmp/operator' < FILE
+```
+
+FILE holds the operator token. `give-up` publishes the text that no summary is available.
+`pay-again` instead permits one new attempt while GitCI still has the log excerpt. Both are
+recorded in AI's `split_transport_replay_audit`, and one decision cannot be used twice.
 
 ## Remaining external prerequisite
 

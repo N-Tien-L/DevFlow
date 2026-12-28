@@ -434,6 +434,31 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void aiReadsMemberNamesButNeverAnEmailShapedOne() throws Exception {
+        var session = login();
+        UUID named = activeUser("ai-names-member@example.test", null);
+        UUID emailShaped = activeUser("ai-names-shaped@example.test", null);
+        for (UUID user : List.of(named, emailShaped)) {
+            jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                    workspace, user);
+        }
+        jdbc.update("UPDATE users SET full_name = 'Plain Name' WHERE id = ?", named);
+        jdbc.update("UPDATE users SET full_name = 'someone@example.test' WHERE id = ?", emailShaped);
+        String path = "/internal/auth/workspaces/" + workspace + "/names/" + named + "," + emailShaped;
+
+        var answer = request(owner, "GET", path, session.access(), null,
+                signed("ai", "GET", path, session.access(), null, null));
+
+        assertEquals(200, answer.statusCode(), answer.body());
+        JsonNode names = JSON.readTree(answer.body()).path("names");
+        assertEquals("Plain Name", names.path(named.toString()).asText());
+        assertTrue(names.path(emailShaped.toString()).isNull());
+        for (UUID user : List.of(named, emailShaped)) {
+            jdbc.update("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspace, user);
+        }
+    }
+
+    @Test
     void changingPasswordRevokesPriorSessionsAndKeepsTheNewFamilyUsable() throws Exception {
         String email = "split-password@example.test";
         var prior = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));

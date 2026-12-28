@@ -15,7 +15,7 @@ public enum InternalCallerOperation {
     AUTH_CHECK_WORKSPACE_MEMBERSHIP(ServiceOwner.AUTH, Set.of("board", "gitci", "ai", "notification")),
     AUTH_CHECK_WRITE_ACCESS(ServiceOwner.AUTH, Set.of("board", "gitci", "ai", "notification")),
     AUTH_LIST_WORKSPACES_FOR_USER(ServiceOwner.AUTH, Set.of("board", "gitci", "notification")),
-    AUTH_FIND_USERS_BATCH(ServiceOwner.AUTH, Set.of("board")),
+    AUTH_FIND_USERS_BATCH(ServiceOwner.AUTH, Set.of("board", "ai")),
     AUTH_FIND_USER_BY_GITHUB_ID(ServiceOwner.AUTH, Set.of("gitci")),
     BOARD_FIND_BOARD(ServiceOwner.BOARD, Set.of("gitci", "notification")),
     BOARD_FIND_TASK(ServiceOwner.BOARD, Set.of("ai", "notification")),

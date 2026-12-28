@@ -330,6 +330,17 @@ class NotificationEmailSplitIntegrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"two@addresses@example.com", "ada@example.com, eve@example.com"})
+    void anAddressThatNoMailServerTakesIsNotTriedForEver(String unusable) throws Exception {
+        channel(user, "MENTION", true, "IMMEDIATE");
+        consumer().consume(mentioned(1), START);
+        VERIFIED.put(user, unusable);
+        assertThat(jobs.sendAlert()).isTrue();
+        assertThat(statuses()).containsExactly("FAILED");
+        assertThat(SMTP.to("eve@example.com")).isEmpty();
+    }
+
+    @ParameterizedTest
     @EnumSource(value = Fault.class, names = "NONE", mode = EnumSource.Mode.EXCLUDE)
     void withoutAnAnswerNothingIsSentAndTheEmailWaits(Fault fault) throws Exception {
         channel(user, "MENTION", true, "IMMEDIATE");
@@ -642,7 +653,7 @@ class NotificationEmailSplitIntegrationTest {
             if (fault == Fault.SLOW) pause(3000);
             String answer = answers.apply(path);
             return switch (fault) {
-                case GARBAGE -> answer.isEmpty() ? "?" : answer.replaceAll("(?m)(:[^:]*)?$", ":maybe");
+                case GARBAGE -> answer.isEmpty() || path[4].equals("email") ? "?" : answer.replaceAll("(?m)(:[^:]*)?$", ":maybe");
                 case PARTIAL -> answer.contains("\n") ? answer.substring(0, answer.lastIndexOf('\n'))
                         : path[4].equals("email") ? "not an address" : "";
                 case EMPTY -> "";

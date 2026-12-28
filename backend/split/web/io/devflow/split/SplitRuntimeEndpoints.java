@@ -55,6 +55,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final Duration SLOW_BUDGET = Duration.ofSeconds(10);
     /** A model answer takes two provider attempts of 20 s and the access checks; the edge waits 65 s. */
     private static final Duration AI_BUDGET = Duration.ofSeconds(60);
+    /** An AI request holds its share of the body memory for up to a minute, and no AI text is longer than 4000 characters. */
+    private static final int MAX_AI_BODY_BYTES = 64 * 1024;
     static final String AUTH_SESSION_PATH = "/internal/auth/session";
     static final String AUTH_WORKSPACES_PATH = "/internal/auth/me/workspaces";
     private static final String AI_HEALTH_PATH = "/api/v1/ai/health";
@@ -173,7 +175,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     }
 
     ResponseEntity<?> memberNames(HttpServletRequest request, UUID workspaceId, List<UUID> userIds) {
-        if (!"board".equals(resolveVerifiedCaller(request, null))) {
+        String caller = resolveVerifiedCaller(request, null);
+        if (!"board".equals(caller) && !"ai".equals(caller)) {
             return problem(403, FORGED_CALLER);
         }
         if (userIds.isEmpty() || userIds.size() > SplitAuthHeaders.MAX_BATCH_IDS
@@ -185,7 +188,11 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             if (!decision.isAllowedAndFresh(Instant.now())) return problem(503, AUTH_UNAVAILABLE);
             if (names.isEmpty()) return problem(403, AuthDecisionResponse.CODE_FORBIDDEN);
             var answers = new LinkedHashMap<String, String>();
-            userIds.forEach(id -> answers.put(id.toString(), names.get().get(id)));
+            userIds.forEach(id -> {
+                String name = names.get().get(id);
+                // What AI reads goes on to a model, so a name that looks like an address is left out.
+                answers.put(id.toString(), "ai".equals(caller) && name != null && name.contains("@") ? null : name);
+            });
             var body = answer(decision);
             body.put("names", answers);
             return ResponseEntity.ok(body);
@@ -329,7 +336,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             case GITCI -> gitciUrl;
         };
         String pathAndQuery = RequestSignature.target(path, incoming.getQueryString());
-        try (var buffered = RequestSignature.readBody(incoming)) {
+        try (var buffered = target == ServiceOwner.AI
+                ? RequestSignature.readBody(incoming, MAX_AI_BODY_BYTES) : RequestSignature.readBody(incoming)) {
             if (buffered.status() != 200) {
                 return problem(buffered.status(), buffered.code());
             }

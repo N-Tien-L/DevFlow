@@ -184,8 +184,25 @@ for 24 hours, and a second rotation ends the older one at once. Only a signed pi
 the GitHub ID of a new or reconnected repository. A failed Board or Auth read is a 503
 with nothing stored, and the same delivery can be sent again.
 
-`GitCiRestConfiguration` lists the two cleanup jobs of GitCI: receipts after 7 days, and
-delivery attempts after 30 days together with expired previous secrets.
+`GitCiRestConfiguration` lists the five cleanup jobs of GitCI. Daily: receipts after 7
+days, delivery attempts after 30 days together with expired previous secrets, and sent
+events after 7 or failed ones after 30 days with their `split_transport_deliveries`. Every
+minute: expired log texts, sent failure events after 7 days, and groups without a failure.
+
+## CI logs, clusters and failed events
+
+The log worker of GitCI reads local files. With `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` it uses
+`GitHubLogSource` for the repositories listed there, which reuses the monolith's
+`GitHubActionsReadClient` and `CiLogSanitizer`. It asks before every request whether the
+repository is still connected, and holds no transaction while it waits.
+
+Clusters use `CiClusterSignature`, like the monolith without vectors. The split stack never
+asks for embeddings. The cluster routes carry the workspace in the query or the body, so
+`GitCiOwnerAccess` binds the request to the first workspace that it checks.
+
+The relay marks an event `FAILED` when one destination is `QUARANTINED`. A requeue resets
+the event and only those deliveries, in one transaction. Consumers wait for a missing
+sequence number, so later events of the same task arrive after the requeue.
 
 ## Chat webhooks
 

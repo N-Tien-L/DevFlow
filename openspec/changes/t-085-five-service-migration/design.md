@@ -299,8 +299,9 @@ layer waits longer than the one inside it.
 | Gateway budget for an AI write, never repeated | 60 s |
 | Edge (`proxy_read_timeout` of `/api/v1/ai/`) | 65 s |
 
-AI starts no attempt that could end later than 4 s before the gateway's deadline, and none
-after a request timeout. A servlet cannot see that a client left while it waits, so the cap of
+AI starts no attempt that could end later than 4 s before the gateway's deadline. A second
+attempt follows only a connection that never opened, an error status other than 504 or an unusable
+answer, never a timeout or a broken connection. The web app waits 65 s. A servlet cannot see that a client left while it waits, so the cap of
 two attempts is what bounds the cost of an abandoned request. The provider key is read only from
 the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
 `DEVFLOW_AI_OFFLINE=false`.
@@ -516,6 +517,15 @@ accounts. All but `email` answer for every requested ID, and Notification treats
 as a failed read. The reads of one email, one digest or one cleanup page end before its transaction opens and together
 take at most 10 seconds. After a failed read nothing is sent or removed, and an email keeps its number of tries.
 
+W4.2 adds seven private reads for AI only. Board answers `task-home`, `ai-task`, `ai-thread` and `ai-tasks`. GitCI
+answers `task-git`, `task-attempt` and `linked-attempt`. All but `task-home` name one workspace, and AI refuses every
+workspace except the one whose membership it has just checked. `task-home` finds that workspace from a task ID, because
+the task routes carry none, and returns identifiers only. A thread holds the 200 newest comments, and texts come at the
+full length that Board accepts, because AI removes markup before it cuts. A project with more than 2,000 active tasks
+answers 503. AI is also a caller of the member names in Auth: at most 100 IDs of one workspace in the user's own
+session, active members only, and no name with an `@`. When an earlier try used up the provider calls of a project
+question, its grounding check cannot run, and the user gets the "no information" answer.
+
 ## Appendix B. Owned catalog
 
 PostgreSQL 17 rehearsal from V1–V49, counting constraint-backed indexes too.
@@ -558,9 +568,9 @@ For optional features require all corresponding consumers before opening the pro
 | `workspace.erasure_requested` | Auth | Board + GitCI + AI + Notification | Deferred — Requires fencing and coordinated rollback |
 | `workspace.deleted` | Auth | Board + GitCI + AI + Notification | Deferred — Requires verified cleanup and replay fences |
 | `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
-| `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation |
+| `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation. AI only advances the order of the task |
 | `task.assigned` | Board | Notification | Distributed outbox — Avoid duplicate assignment notification |
-| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking. Name the acting user so that nobody is alerted about their own move |
+| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking: carry the old and new status category, and AI never asks Board again. A move without categories counts nothing. Name the acting user so that nobody is alerted about their own move |
 | `task.commented` | Board | Notification | Distributed outbox — Carry the comment ID, task key, author and mentioned IDs, never the text. Notification refuses any other field and reads a cleaned excerpt of at most 160 characters from Board |
 | `task.watcher_subscribed` | Board | Notification | Distributed outbox — Name one watcher and never the others. Subscribing yourself alerts nobody |
 | `git.commit_linked` | GitCI | Board | Distributed outbox — Do not regress manual status |
@@ -569,8 +579,8 @@ For optional features require all corresponding consumers before opening the pro
 | `git.task_activity_changed` | GitCI | Board | Distributed after-commit hint — Authoritative refetch on reconnect |
 | `ci.failure_recorded` | GitCI | GitCI | Local after-commit hint with durable job recovery — Keep clustering jobs and fallback in GitCI |
 | `ci.task_failed` | GitCI | Notification | Distributed outbox — Route only to eligible recipients |
-| `ci.failure_detected` | GitCI | AI | Distributed outbox — Persist job once before acknowledgement and check excerpt expiry |
-| `ci.failure_summarized` | AI | Notification | Distributed outbox — Publish after summary storage and correlate with original failure |
+| `ci.failure_detected` | GitCI | AI | Distributed outbox — Persist job once before acknowledgement and check excerpt expiry. One run pays for one bounded provider attempt. An unknown result waits for an operator and is never paid again by itself |
+| `ci.failure_summarized` | AI | Notification | Distributed outbox — Publish after summary storage and correlate with original failure. AI checks with GitCI after the provider call that the excerpt is still released |
 | `risk.deadline_flagged` | AI | Notification | Distributed outbox — Retain existing deduplication by assignee severity and due date |
 
 ## Appendix D. Restricted HTTP matrix v1
@@ -587,18 +597,18 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 175 required, 4 optional and 18 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 184 required, 0 optional and 13 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
 | ai | POST | `/api/v1/ai/board-drafts` | Required |
-| ai | POST | `/api/v1/ai/project-query` | Optional |
+| ai | POST | `/api/v1/ai/project-query` | Required |
 | ai | POST | `/api/v1/ai/task-breakdown` | Required |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Required |
 | auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Closed |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
@@ -752,20 +762,20 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
-| gitci | GET | `/api/v1/gitci/failures/clusters` | Closed |
+| gitci | GET | `/api/v1/gitci/failures/clusters` | Required |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
-| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Closed |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/task-summaries` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-request` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks` | Required |
-| gitci | POST | `/api/v1/gitci/failures/cluster` | Closed |
+| gitci | POST | `/api/v1/gitci/failures/cluster` | Required |
 | gitci | POST | `/api/v1/gitci/webhook/github` | Required |
 | gitci | POST | `/api/v1/gitci/webhooks/ci` | Closed |
 | gitci | POST | `/api/v1/gitci/webhooks/git` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Required |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |

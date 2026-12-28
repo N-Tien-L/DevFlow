@@ -227,6 +227,7 @@ board_id=$(creator_call POST /boards "{\"workspaceId\":\"$workspace_id\",\"name\
 new_column() { creator_call POST "/boards/$board_id/columns" "{\"name\":\"$1\",\"statusCategory\":\"$2\"}" | field id; }
 todo_col_id=$(new_column 'Smoke to do' TODO)
 inprog_col_id=$(new_column 'Smoke in progress' IN_PROGRESS)
+done_col_id=$(new_column 'Smoke done' DONE)
 gateway_get /api/v1/auth/me | python3 -c 'import json, sys; assert json.load(sys.stdin)["id"] == sys.argv[1]' "$user_id"
 gateway_get "$boards_path" | python3 -c 'import json, sys
 board, workspace = sys.argv[1:]
@@ -270,6 +271,26 @@ for _ in $(seq 1 30); do
     sleep 1
 done
 [[ "$delivered" == "1" ]]
+
+# AI consumes the same Board events and counts the finished task. None of them may end in its quarantine.
+ai_sql() { stack exec -T postgres psql -U postgres -d devflow_ai -XAt -v ON_ERROR_STOP=1 "$@"; }
+ai_answers() {
+    local expected=$1 answer
+    for _ in $(seq 1 30); do
+        answer=$(ai_sql -c "$2")
+        [[ "$answer" == "$expected" ]] && return 0
+        sleep 1
+    done
+    echo "AI state: expected '$expected', got '$answer'" >&2
+    return 1
+}
+ai_answers 'task.created,task.status_changed' \
+    "SELECT string_agg(event_type, ',' ORDER BY sequence_number) FROM split_transport_receipts WHERE aggregate_id='$task_id'"
+creator_call PATCH "/tasks/$task_id/move" "{\"columnId\":\"$done_col_id\",\"position\":0}" >/dev/null
+ai_answers "$workspace_id" "SELECT workspace_id FROM ai_task_completions WHERE task_id='$task_id'"
+[[ "$(ai_sql -c 'SELECT count(*) FROM split_transport_quarantine')" == 0 ]]
+[[ "$(stack exec -T ai java -jar /opt/devflow/boot.jar ci-summaries list)" == *'CI_SUMMARY uncertain=0'* ]]
+echo "Task events reach AI without a quarantine row: PASS"
 
 # Notification REST through the gateway, with the real Auth session and membership decisions.
 # The consumer starts before HTTP does, so a delivered event does not mean REST is ready.

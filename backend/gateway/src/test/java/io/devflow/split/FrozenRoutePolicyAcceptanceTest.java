@@ -1,5 +1,8 @@
 package io.devflow.split;
 
+import io.devflow.split.route.OptionalSummaryCatalog;
+import java.util.Set;
+import io.devflow.split.route.DefaultRestrictedRoutePolicy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -123,8 +126,8 @@ class FrozenRoutePolicyAcceptanceTest {
         // When
         RouteDecision closedAccountDeletion = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/auth/me"));
         RouteDecision closedTaskDelete = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/" + id));
-        RouteDecision optionalAiSummary = policy.evaluate(
-                RouteMatchRequest.gatewayRest("POST", "/api/v1/ai/tasks/" + id + "/summary"));
+        RouteDecision optionalAiSummary = new DefaultRestrictedRoutePolicy(OptionalSummaryCatalog.ENTRIES, Set.of())
+                .evaluate(RouteMatchRequest.gatewayRest("POST", "/api/v1/ai/tasks/" + id + "/summary"));
         RouteDecision unknownPath = policy.evaluate(RouteMatchRequest.gatewayRest("GET", "/api/v1/nonexistent"));
         RouteDecision wrongMethod = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/me"));
 

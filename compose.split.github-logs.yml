@@ -1,0 +1,12 @@
+# GitCI downloads CI logs from GitHub. Use it on top of compose.split.yml and compose.split.web.yml.
+# Without this file GitCI has no way out and reads logs from its local folder.
+services:
+  gitci:
+    networks: [apps, data, egress]
+    environment:
+      SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE: /run/secrets/gitci_github_logs
+    secrets: [gitci_github_logs]
+
+secrets:
+  # One line per connected repository: <repository ID> <GitHub repository ID> <token>. See scripts/split/README.md.
+  gitci_github_logs: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/gitci_github_logs"}

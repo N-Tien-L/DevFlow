@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.request.RequestContextHolder;
 
@@ -22,7 +21,6 @@ record NotificationEmailReads(ScopedReads reads, Long deadline) implements Notif
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
     /** For all reads of one email, one digest or one page of a cleanup. */
     private static final Duration JOB_BUDGET = Duration.ofSeconds(10);
-    private static final Pattern ADDRESS = Pattern.compile("[^@\\s\\p{Cntrl}]{1,255}@[^@\\s\\p{Cntrl}]{1,255}");
 
     /** A request keeps the deadline of its own decision. A job gets a new one. */
     @Override
@@ -44,8 +42,10 @@ record NotificationEmailReads(ScopedReads reads, Long deadline) implements Notif
         if (address.isEmpty()) {
             return Optional.empty();
         }
-        if (!ADDRESS.matcher(address).matches()) {
-            throw new Unavailable("Auth gave an unusable address");
+        // Something else answered. Whether an address is valid is for the sender to say: it fails the email for good,
+        // and an outage would be tried again every minute for ever.
+        if (address.indexOf('@') < 1) {
+            throw new Unavailable("Auth gave no address");
         }
         return Optional.of(address);
     }

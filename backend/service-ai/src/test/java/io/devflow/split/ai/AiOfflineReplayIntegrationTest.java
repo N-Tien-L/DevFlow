@@ -28,7 +28,7 @@ class AiOfflineReplayIntegrationTest {
     Path files;
 
     @Test
-    void replayQueuesTheSummaryJobReleasesParkedEventsAndKeepsDisabledHandlersQuarantined() throws Exception {
+    void replayQueuesTheSummaryJobReleasesParkedEventsAndKeepsUnreadableEventsQuarantined() throws Exception {
         try (var pg = new PostgreSQLContainer<>("postgres:17-alpine")
                 .withUsername("postgres").withDatabaseName("devflow_ai")) {
             pg.start();
@@ -61,10 +61,10 @@ class AiOfflineReplayIntegrationTest {
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM split_transport_parked", Integer.class));
 
             UUID task = UUID.randomUUID();
-            var disabled = new SplitEventEnvelope(UUID.randomUUID(), "task.created", 1, BASE, UUID.randomUUID(),
-                    UUID.randomUUID(), workspace, task, "board", "ai", 1, "{\"taskId\":\"" + task + "\"}");
-            jobs.consume(disabled, BASE);
-            assertEquals(3, replay(ds, expected, expected, disabled));
+            var unreadable = new SplitEventEnvelope(UUID.randomUUID(), "task.created", 1, BASE, UUID.randomUUID(),
+                    UUID.randomUUID(), workspace, task, "board", "ai", 1, "{\"taskId\":\"" + workspace + "\"}");
+            jobs.consume(unreadable, BASE);
+            assertEquals(3, replay(ds, expected, expected, unreadable));
             assertEquals(List.of("DENIED_403", "REPLAYED_COMMITTED_AND_ACKED", "REQUARANTINED_422"),
                     jdbc.queryForList("SELECT outcome FROM split_transport_replay_audit ORDER BY ctid", String.class));
         }

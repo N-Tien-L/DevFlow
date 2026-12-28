@@ -2,12 +2,16 @@ package io.devflow.split.ai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.internal.ci.CiFailureSummarizerService;
+import io.devflow.split.contract.transport.ReplayAuthorization;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -109,11 +113,77 @@ final class AiCiSummaryJobStore {
                 """, job.attemptKey(), job.claimToken());
     }
 
-    boolean startProvider(Job job, String provider, Instant now) {
+    /** The owner no longer releases the excerpt, so the answer is dropped. */
+    void withdraw(Job job, boolean reconciled) {
+        jdbc.update("""
+                UPDATE split_ai_ci_summary_jobs SET state = 'EXCERPT_UNAVAILABLE', claim_token = NULL, lease_until = NULL
+                WHERE attempt_key = ? AND ((? AND state = 'UNCERTAIN') OR (state = 'IN_FLIGHT' AND claim_token = ?))
+                """, job.attemptKey(), reconciled, job.claimToken());
+    }
+
+    List<Job> uncertainJobs() {
+        return jdbc.query("SELECT * FROM split_ai_ci_summary_jobs WHERE state = 'UNCERTAIN' ORDER BY next_attempt_at",
+                (row, number) -> job(row));
+    }
+
+    /**
+     * Applies and audits an operator's decision about one uncertain job. A new attempt gets a new key, so a decision
+     * cannot be used twice. Returns false when the job is not uncertain.
+     */
+    boolean resolve(UUID attempt, String outcome, ReplayAuthorization auth) throws SQLException {
+        Instant now = auth.requestedAt();
+        try (var conn = data.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                Job job = null;
+                try (var find = conn.prepareStatement("""
+                        SELECT * FROM split_ai_ci_summary_jobs WHERE attempt_key = ? AND state = 'UNCERTAIN' FOR UPDATE
+                        """)) {
+                    find.setObject(1, attempt);
+                    try (var rows = find.executeQuery()) {
+                        if (rows.next()) job = job(rows);
+                    }
+                }
+                if (job == null) {
+                    conn.rollback();
+                    return false;
+                }
+                if (outcome.endsWith("PAY_AGAIN")) {
+                    execute(conn, """
+                            UPDATE split_ai_ci_summary_jobs SET state = 'PENDING', provider_id = NULL, read_attempts = 0,
+                                attempt_key = gen_random_uuid(), next_attempt_at = ? WHERE attempt_key = ?
+                            """, Timestamp.from(now), attempt);
+                } else if (outcome.endsWith("GAVE_UP")) {
+                    execute(conn, "UPDATE split_ai_ci_summary_jobs SET state = 'COMPLETE' WHERE attempt_key = ?", attempt);
+                    storeSummary(conn, job.signal(), "FALLBACK", CiFailureSummarizerService.FALLBACK_SUMMARY, now);
+                }
+                execute(conn, """
+                        INSERT INTO split_transport_replay_audit
+                            (consumer, event_id, operator_id, reason, correlation_id, outcome, requested_at)
+                        VALUES ('ai', ?, ?, ?, ?, ?, ?)
+                        """, job.signal().causeId(), auth.operatorId(), auth.reason(), auth.correlationId(), outcome,
+                        Timestamp.from(now));
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException failure) {
+                conn.rollback();
+                throw failure;
+            }
+        }
+    }
+
+    private static void execute(Connection conn, String sql, Object... values) throws SQLException {
+        try (var statement = conn.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
+            statement.executeUpdate();
+        }
+    }
+
+    boolean startProvider(Job job, String provider, Instant now, Duration lease) {
         return jdbc.update("""
                 UPDATE split_ai_ci_summary_jobs SET state = 'IN_FLIGHT', provider_id = ?, lease_until = ?
                 WHERE attempt_key = ? AND claim_token = ? AND state = 'READING' AND lease_until > ?
-                """, provider, Timestamp.from(now.plusSeconds(45)), job.attemptKey(), job.claimToken(),
+                """, provider, Timestamp.from(now.plus(lease)), job.attemptKey(), job.claimToken(),
                 Timestamp.from(now)) == 1;
     }
 
