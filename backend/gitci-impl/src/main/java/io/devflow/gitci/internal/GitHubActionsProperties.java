@@ -27,6 +27,7 @@ class GitHubActionsProperties {
     private int maxExpandedBytes = 32 * 1024 * 1024;
     private int maxEntryBytes = 2 * 1024 * 1024;
     private int maxEntries = 200;
+    private int maxExpansionRatio;
     private int maxJobPages = 5;
     private int maxArchiveHops = 3;
     private Set<String> archiveHosts = Set.of("results-receiver.actions.githubusercontent.com");
@@ -41,7 +42,7 @@ class GitHubActionsProperties {
                 || maxArchiveBytes < 1024 || maxArchiveBytes > 8 * 1024 * 1024
                 || maxExpandedBytes < 1024 || maxExpandedBytes > 32 * 1024 * 1024
                 || maxEntryBytes < 1024 || maxEntryBytes > Math.min(maxExpandedBytes, 2 * 1024 * 1024)
-                || maxEntries < 1 || maxEntries > 200 || maxJobPages < 1 || maxJobPages > 5
+                || maxExpansionRatio < 0 || maxEntries < 1 || maxEntries > 200 || maxJobPages < 1 || maxJobPages > 5
                 || maxArchiveHops < 1 || maxArchiveHops > 3
                 || archiveHosts.isEmpty() || archiveHosts.size() > 50 || archiveHosts.stream().anyMatch(host ->
                     !host.matches("[a-z0-9][a-z0-9.-]{1,250}[a-z0-9]") || host.contains("..")
@@ -86,6 +87,9 @@ class GitHubActionsProperties {
     public void setMaxEntryBytes(int value) { maxEntryBytes = value; }
     public int getMaxEntries() { return maxEntries; }
     public void setMaxEntries(int value) { maxEntries = value; }
+    /** Unpacked size divided by archive size. Zero sets no limit. */
+    public int getMaxExpansionRatio() { return maxExpansionRatio; }
+    public void setMaxExpansionRatio(int value) { maxExpansionRatio = value; }
     public int getMaxJobPages() { return maxJobPages; }
     public void setMaxJobPages(int value) { maxJobPages = value; }
     public int getMaxArchiveHops() { return maxArchiveHops; }

@@ -2,6 +2,7 @@
 
 --web also accepts compose.split.web.yml: the TLS port, the demo inbox and attachment storage on loopback, and Auth's
 way out to Turnstile.
+On top of that it accepts compose.split.github-logs.yml: GitCI's way out to GitHub, only with its own token file.
 """
 import json
 import os
@@ -299,8 +300,20 @@ def check_web(config):
         raise ValueError('A public host must keep the mail domain check')
 
 
+def allow_github_logs():
+    """The setting, the token file and the way out come together. Without the setting the other two are refused."""
+    if 'egress' not in services['gitci'].get('networks', {}):
+        raise ValueError('GitHub logs need the egress network')
+    fixed_values['gitci', github_logs] = '/run/secrets/gitci_github_logs'
+    expected_secrets['gitci'].append(('gitci_github_logs', 'gitci_github_logs'))
+    open_networks['egress'].add('gitci')
+
+
 config = json.load(sys.stdin)
 services = config['services']
+github_logs = 'SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE'
+if web_mode and github_logs in (services.get('gitci', {}).get('environment') or {}):
+    allow_github_logs()
 check_networks(config)
 for name, service in services.items():
     exposed = not loopback_ports(name, service) if name in loopback_targets else service.get('ports')

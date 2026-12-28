@@ -1,8 +1,11 @@
 package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,17 +16,21 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import io.devflow.gitci.internal.SplitGitHubChecksStub;
+import io.devflow.gitci.internal.StubGitHub;
 import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
+import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.gitci.GitCiLogFetchAndOutboxWorker;
 import io.devflow.split.gitci.GitCiOfflineBindingCommand;
 import io.devflow.split.gitci.GitCiOutboxRelayWorker;
 import io.devflow.split.gitci.GitCiScopedReadGateway;
+import io.devflow.split.gitci.GitHubLogSource;
 import io.devflow.split.gitci.GitHubRawWebhookVerifier;
+import io.devflow.split.gitci.SplitCiFailureClusterRecoveryService;
 import io.devflow.split.gitci.SplitGitHubWebhookService;
 import io.devflow.split.transport.RabbitMqSplitBroker;
 import java.io.IOException;
@@ -47,10 +54,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,6 +78,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.config.CronTask;
+import org.springframework.scheduling.config.FixedDelayTask;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -97,6 +108,9 @@ class GitCiSplitHttpIntegrationTest {
     /** Roles that Auth changed after the seed; an empty value is a removed member. */
     private static final Map<UUID, Optional<String>> CHANGED_ROLES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final AtomicInteger GITHUB_CALLS = new AtomicInteger();
+    private static final String CLUSTERS = "/api/v1/gitci/failures/clusters";
+    private static final String CLUSTER = "/api/v1/gitci/failures/cluster";
+    private static final String FAILED_EVENTS = WORKSPACE_API + "/outbox/failed";
     private static final String HOOK = "/api/v1/gitci/webhook/github";
     private static final GitCiScopedReadGateway BOARD_SERVICE = mock(GitCiScopedReadGateway.class);
 
@@ -399,7 +413,6 @@ class GitCiSplitHttpIntegrationTest {
         call(owner, "POST", HOOK, OWNER_USER, "{}", 403, "FORGED_INTERNAL_CALLER");
         call(owner, "POST", "/api/v1/gitci/webhooks/git", OWNER_USER, "{}", 403, "ROUTE_CLOSED");
         call(owner, "POST", "/api/v1/gitci/webhooks/ci", OWNER_USER, "{}", 403, "ROUTE_CLOSED");
-        call(owner, "POST", "/api/v1/gitci/failures/cluster", OWNER_USER, "{}", 403, "ROUTE_CLOSED");
 
         try {
             AUTH_FAILED.set(true);
@@ -731,13 +744,17 @@ class GitCiSplitHttpIntegrationTest {
     }
 
     @Test
-    void onlyTheTwoCleanupJobsAreScheduledAndTheyKeepWhatIsCurrent() throws Exception {
+    void onlyTheFiveCleanupJobsAreScheduledAndTheyKeepWhatIsCurrent() throws Exception {
         var jobs = owner.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks();
         assertThat(jobs).extracting(Object::toString).containsExactlyInAnyOrder(
                 "io.devflow.gitci.internal.GitHubWebhookReceiptCleanup.clean",
-                "io.devflow.gitci.internal.GitHubDeliveryAttemptCleanup.clean");
-        assertThat(jobs).extracting(job -> ((CronTask) job.getTask()).getExpression())
-                .containsExactlyInAnyOrder("0 0 4 * * *", "0 30 4 * * *");
+                "io.devflow.gitci.internal.GitHubDeliveryAttemptCleanup.clean",
+                "io.devflow.gitci.internal.GitCiRetentionJobs.cleanOutbox",
+                "io.devflow.gitci.internal.GitCiRetentionJobs.expireFailureLogs",
+                "io.devflow.gitci.internal.GitCiRetentionJobs.removeEmptyClusters");
+        assertThat(jobs).extracting(job -> job.getTask() instanceof CronTask cron ? cron.getExpression()
+                        : ((FixedDelayTask) job.getTask()).getIntervalDuration().toString())
+                .containsExactlyInAnyOrder("0 0 4 * * *", "0 30 4 * * *", "0 15 4 * * *", "PT1M", "PT1M");
         assertThat(owner.getBean(ThreadPoolTaskScheduler.class).getScheduledThreadPoolExecutor().getCorePoolSize())
                 .isEqualTo(1);
 
@@ -764,6 +781,329 @@ class GitCiSplitHttpIntegrationTest {
         String previous = "SELECT previous_webhook_secret_ciphertext IS NOT NULL FROM repositories WHERE id=?";
         assertThat(jdbc.queryForObject(previous, Boolean.class, repo.id())).isTrue();
         assertThat(jdbc.queryForObject(previous, Boolean.class, expired.id())).isFalse();
+    }
+
+    @Test
+    void membersGroupFailuresByTheirTextAndTheGroupingRepeats() throws Exception {
+        var repo = connected("acme/clusters", 8991);
+        UUID first = readyFailure(repo.id(), "8001", stackTrace("2026-12-28T10:00:01Z", 41));
+        UUID second = readyFailure(repo.id(), "8002", stackTrace("2026-12-28T10:05:09Z", 57));
+        UUID other = readyFailure(repo.id(), "8003", "TypeError: total is not a function");
+        // As for failures from before clustering.
+        jdbc.update("DELETE FROM ci_failure_cluster_jobs WHERE failure_id IN (?, ?, ?)", first, second, other);
+        String list = clusters(WORKSPACE, repo.id());
+        assertThat(JSON.readTree(call(gateway, "GET", list, MEMBER, null, 200, null).body()).path("items")).isEmpty();
+
+        for (UUID failure : List.of(first, second, other)) {
+            for (int repeat = 0; repeat < 2; repeat++) {
+                var queued = JSON.readTree(call(gateway, "POST", CLUSTER, MEMBER,
+                        cluster(WORKSPACE, repo.id(), failure), 202, null).body());
+                assertThat(queued.path("status").asText()).isEqualTo("PENDING");
+                assertThat(queued.path("failureId").asText()).isEqualTo(failure.toString());
+            }
+        }
+        assertThat(clusterJobs(repo.id())).isEqualTo(3);
+        var recovery = new SplitCiFailureClusterRecoveryService(runtime);
+        while (recovery.recoverOne(Instant.now().plusSeconds(5)) != null) { }
+
+        var assigned = JSON.readTree(call(gateway, "POST", CLUSTER, ADMIN,
+                cluster(WORKSPACE, repo.id(), second), 200, null).body());
+        assertThat(assigned.path("status").asText()).isEqualTo("ASSIGNED");
+        assertThat(assigned.path("method").asText()).isEqualTo("STACK_HASH");
+        var page = call(gateway, "GET", list, MEMBER, null, 200, null);
+        assertThat(page.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        var items = JSON.readTree(page.body()).path("items");
+        assertThat(items).hasSize(2);
+        for (var item : items) {
+            boolean pair = item.path("clusterId").equals(assigned.path("clusterId"));
+            assertThat(item.path("count").asInt()).isEqualTo(pair ? 2 : 1);
+            assertThat(item.path("label").asText()).isEqualTo(pair ? "IllegalStateException" : "TypeError");
+            assertThat(item.path("similarity").isNull()).as("no embedding was used").isTrue();
+        }
+        var small = JSON.readTree(call(gateway, "GET", list + "&page=1&size=1", MEMBER, null, 200, null).body());
+        assertThat(small.path("items")).hasSize(1);
+        assertThat(small.path("hasNext").asBoolean()).isFalse();
+    }
+
+    @Test
+    void clustersHideForeignWorkspacesAndWriteNothingWithoutADecision() throws Exception {
+        var repo = connected("acme/clusters-closed", 8992);
+        UUID failure = readyFailure(repo.id(), "8101", stackTrace("2026-12-28T11:00:01Z", 41));
+        jdbc.update("DELETE FROM ci_failure_cluster_jobs WHERE failure_id=?", failure);
+        UUID unknown = UUID.randomUUID();
+        for (UUID workspace : List.of(WORKSPACE, unknown)) {
+            var listed = call(gateway, "GET", clusters(workspace, repo.id()), FOREIGN_USER, null, 404, "WORKSPACE_NOT_FOUND");
+            var sent = call(gateway, "POST", CLUSTER, FOREIGN_USER, cluster(workspace, repo.id(), failure), 404,
+                    "WORKSPACE_NOT_FOUND");
+            assertThat(listed.body() + sent.body()).doesNotContain("acme", repo.id().toString());
+        }
+        // A real workspace of somebody else, and a repository that is not in the caller's own workspace.
+        call(gateway, "GET", clusters(FOREIGN_WORKSPACE, repo.id()), MEMBER, null, 404, "WORKSPACE_NOT_FOUND");
+        call(gateway, "GET", clusters(FOREIGN_WORKSPACE, repo.id()), FOREIGN_USER, null, 404, "REPOSITORY_NOT_FOUND");
+        call(gateway, "GET", clusters(WORKSPACE, unknown), MEMBER, null, 404, "REPOSITORY_NOT_FOUND");
+        call(gateway, "POST", CLUSTER, FOREIGN_USER, cluster(FOREIGN_WORKSPACE, repo.id(), failure), 404, null);
+        call(gateway, "POST", CLUSTER, MEMBER, cluster(WORKSPACE, LINKED_REPO, failure), 404, "CI_FAILURE_NOT_FOUND");
+        call(gateway, "GET", clusters(WORKSPACE, repo.id()) + "&size=51", MEMBER, null, 400, "VALIDATION_FAILED");
+        call(gateway, "GET", clusters(WORKSPACE, repo.id()) + "&page=-1", MEMBER, null, 400, "VALIDATION_FAILED");
+        call(gateway, "POST", CLUSTER, MEMBER, "{invalid", 400, null);
+        call(gateway, "POST", CLUSTER, MEMBER, "{}", 400, "VALIDATION_FAILED");
+        var anonymous = HttpRequest.newBuilder(URI.create(base(gateway) + clusters(WORKSPACE, repo.id()))).build();
+        assertThat(HTTP.send(anonymous, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        try {
+            AUTH_FAILED.set(true);
+            call(gateway, "GET", clusters(WORKSPACE, repo.id()), MEMBER, null, 503, null);
+            call(gateway, "POST", CLUSTER, MEMBER, cluster(WORKSPACE, repo.id(), failure), 503, null);
+        } finally {
+            AUTH_FAILED.set(false);
+        }
+        assertThat(clusterJobs(repo.id())).isZero();
+
+        UUID busy = UUID.randomUUID();
+        String body = cluster(FOREIGN_WORKSPACE, repo.id(), failure);
+        for (int sent = 0; sent < 20; sent++) call(gateway, "POST", CLUSTER, busy, body, 404, null);
+        call(gateway, "POST", CLUSTER, busy, body, 429, null);
+    }
+
+    @Test
+    void anAdminSendsAFailedEventAgainExactlyOnce() throws Exception {
+        var repo = connected("acme/requeue", 8993);
+        UUID event = failedEvent(repo.id(), "git.commit_linked");
+        UUID foreign = failedEvent(foreignRepository(), "git.commit_linked");
+        jdbc.update("UPDATE git_domain_event_outbox SET workspace_id=? WHERE id=?", FOREIGN_WORKSPACE, foreign);
+        String requeue = FAILED_EVENTS + "/" + event + "/requeue";
+
+        call(gateway, "GET", FAILED_EVENTS, MEMBER, null, 403, "WORKSPACE_ADMIN_REQUIRED");
+        call(gateway, "POST", requeue, MEMBER, null, 403, "WORKSPACE_ADMIN_REQUIRED");
+        call(gateway, "POST", FAILED_EVENTS + "/requeue", MEMBER, "{}", 403, "WORKSPACE_ADMIN_REQUIRED");
+        for (UUID workspace : List.of(WORKSPACE, UUID.randomUUID())) {
+            String path = API + workspace + "/outbox/failed";
+            call(gateway, "GET", path, FOREIGN_USER, null, 404, "WORKSPACE_NOT_FOUND");
+            call(gateway, "POST", path + "/" + event + "/requeue", FOREIGN_USER, null, 404, "WORKSPACE_NOT_FOUND");
+            call(gateway, "POST", path + "/requeue", FOREIGN_USER, "{}", 404, "WORKSPACE_NOT_FOUND");
+        }
+        call(gateway, "GET", FAILED_EVENTS + "?size=51", ADMIN, null, 400, "VALIDATION_FAILED");
+        call(gateway, "POST", FAILED_EVENTS + "/requeue", ADMIN, "{\"eventType\":\"bad.type\"}", 400, "VALIDATION_FAILED");
+        call(gateway, "POST", FAILED_EVENTS + "/requeue", ADMIN, "{\"limit\":101}", 400, "VALIDATION_FAILED");
+        call(gateway, "POST", FAILED_EVENTS + "/" + foreign + "/requeue", OWNER_USER, null, 404, "OUTBOX_EVENT_NOT_FOUND");
+        try {
+            AUTH_FAILED.set(true);
+            call(gateway, "GET", FAILED_EVENTS, ADMIN, null, 503, null);
+            call(gateway, "POST", requeue, ADMIN, null, 503, null);
+        } finally {
+            AUTH_FAILED.set(false);
+        }
+        assertThat(outboxState(event)).isEqualTo("FAILED|CONFIRMED|QUARANTINED");
+
+        var listed = call(gateway, "GET", FAILED_EVENTS + "?repositoryId=" + repo.id(), ADMIN, null, 200, null);
+        assertThat(JSON.readTree(listed.body()).path("totalElements").asInt()).isEqualTo(1);
+        assertThat(JSON.readTree(listed.body()).path("items").path(0).path("id").asText()).isEqualTo(event.toString());
+        assertThat(listed.body()).doesNotContain("canary", foreign.toString(), "author", "ACL_DENIED");
+
+        var answers = IntStream.range(0, 6).mapToObj(ignored -> CompletableFuture.supplyAsync(
+                () -> status("POST", requeue, OWNER_USER))).toList().stream().map(CompletableFuture::join).sorted().toList();
+        assertThat(answers).containsExactly(200, 404, 404, 404, 404, 404);
+        assertThat(outboxState(event)).isEqualTo("PENDING|CONFIRMED|PENDING");
+        var broker = relayAll();
+        verify(broker, times(1)).publishMandatory(argThat(sent -> sent.eventId().equals(event)));
+        verify(broker).publishMandatory(argThat(sent -> sent.eventId().equals(event)
+                && sent.destination().equals("notification")));
+        assertThat(outboxState(event)).isEqualTo("PUBLISHED|CONFIRMED|CONFIRMED");
+        call(gateway, "POST", requeue, OWNER_USER, null, 404, "OUTBOX_EVENT_NOT_FOUND");
+        assertThat(outboxState(foreign)).isEqualTo("FAILED|CONFIRMED|QUARANTINED");
+    }
+
+    @Test
+    void requeueingEveryFailedEventTwiceAtOnceSendsEachOnce() throws Exception {
+        var repo = connected("acme/requeue-all", 8994);
+        var events = new ArrayList<UUID>();
+        for (int i = 0; i < 12; i++) events.add(failedEvent(repo.id(), i < 9 ? "git.pr_opened" : "git.pr_merged"));
+        String filter = "{\"repositoryId\":\"%s\",\"eventType\":\"git.pr_opened\",\"limit\":%d}";
+        var first = JSON.readTree(call(gateway, "POST", FAILED_EVENTS + "/requeue", ADMIN,
+                filter.formatted(repo.id(), 2), 200, null).body());
+        assertThat(first.path("requeuedIds")).extracting(JsonNode::asText)
+                .containsExactlyInAnyOrder(events.get(0).toString(), events.get(1).toString());
+
+        var answers = IntStream.range(0, 4).mapToObj(ignored -> CompletableFuture.supplyAsync(() -> {
+            try {
+                return JSON.readTree(call(gateway, "POST", FAILED_EVENTS + "/requeue", ADMIN,
+                        filter.formatted(repo.id(), 100), 200, null).body());
+            } catch (IOException | InterruptedException failed) {
+                throw new IllegalStateException(failed);
+            }
+        })).toList().stream().map(CompletableFuture::join).toList();
+        assertThat(answers.stream().mapToInt(answer -> answer.path("requeuedCount").asInt()).sum()).isEqualTo(7);
+        var broker = relayAll();
+        for (UUID event : events.subList(0, 9)) {
+            verify(broker, times(1)).publishMandatory(argThat(sent -> sent.eventId().equals(event)));
+        }
+        for (UUID event : events.subList(9, 12)) {
+            assertThat(outboxState(event)).isEqualTo("FAILED|CONFIRMED|QUARANTINED");
+        }
+    }
+
+    @Test
+    void retentionRemovesOnlyWhatIsOldAndFinished() throws Exception {
+        var repo = connected("acme/retention", 8995);
+        UUID done = readyFailure(repo.id(), "8201", stackTrace("2026-12-28T12:00:01Z", 41));
+        relayAll();
+        UUID sentOld = agedEvent(repo.id(), "PUBLISHED", 8);
+        UUID sentRecent = agedEvent(repo.id(), "PUBLISHED", 6);
+        UUID failedOld = agedEvent(repo.id(), "FAILED", 31);
+        UUID failedRecent = agedEvent(repo.id(), "FAILED", 29);
+        UUID waiting = agedEvent(repo.id(), "PENDING", 40);
+        UUID running = agedEvent(repo.id(), "PROCESSING", 40);
+        UUID unsent = readyFailure(repo.id(), "8202", stackTrace("2026-12-28T12:00:02Z", 42));
+        UUID current = readyFailure(repo.id(), "8203", stackTrace("2026-12-28T12:00:03Z", 43));
+        jdbc.update("""
+                UPDATE ci_failures SET log_ready_at=now() - interval '2 days', log_expires_at=now() - interval '1 day'
+                WHERE id IN (?, ?)
+                """, done, unsent);
+        UUID busy = UUID.randomUUID();
+        jdbc.update("UPDATE ci_failure_cluster_jobs SET status='PROCESSING', claim_token=?, attempts=1,"
+                + " lease_until=now() + interval '1 hour' WHERE failure_id=?", busy, done);
+        var recovery = new SplitCiFailureClusterRecoveryService(runtime);
+        while (recovery.recoverOne(Instant.now().plusSeconds(5)) != null) { }
+        String used = "SELECT count(*) FROM ci_failure_clusters WHERE repository_id=?";
+        assertThat(jdbc.queryForObject(used, Integer.class, repo.id())).isEqualTo(1);
+        jdbc.update("INSERT INTO ci_failure_clusters (repository_id, member_count) VALUES (?, 1)", repo.id());
+
+        owner.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks().stream()
+                .filter(job -> job.toString().contains("GitCiRetentionJobs"))
+                .forEach(job -> job.getTask().getRunnable().run());
+
+        assertThat(stored(sentOld)).isEqualTo("0|0");
+        // Later events of the same task wait for a failed one until somebody requeues it.
+        for (UUID kept : List.of(sentRecent, failedOld, failedRecent, waiting, running)) assertThat(stored(kept)).isEqualTo("1|1");
+        assertThat(logState(done)).isEqualTo("EXPIRED|true");
+        assertThat(logState(unsent)).as("its event has not left yet").isEqualTo("READY|false");
+        assertThat(logState(current)).isEqualTo("READY|false");
+        assertThat(jdbc.queryForObject(used, Integer.class, repo.id())).as("only the empty group is gone").isEqualTo(1);
+
+        // The group no longer needs the removed text.
+        assertThat(jdbc.queryForObject("SELECT claim_token FROM ci_failure_cluster_jobs WHERE failure_id=?",
+                UUID.class, done)).isEqualTo(busy);
+        while (recovery.recoverOne(Instant.now().plusSeconds(7200)) != null) { }
+        assertThat(jdbc.queryForObject("SELECT count(cluster_id) || '|' || count(DISTINCT cluster_id) FROM ci_failures"
+                + " WHERE id IN (?, ?, ?)", String.class, done, unsent, current)).isEqualTo("3|1");
+    }
+
+    @Test
+    void downloadsFromGitHubOnlyWhileTheRepositoryIsConnected() throws Exception {
+        var covered = connected("acme/logs", 8996);
+        var gone = connected("acme/logs-gone", 8997);
+        var leaving = connected("acme/logs-leaving", 8998);
+        var local = connected("acme/logs-local", 8999);
+        String token = "canary1".repeat(6);
+        Path tokens = Files.writeString(temp.resolve("github-tokens"), Stream.of(covered, gone, leaving)
+                .map(repo -> repo.id() + " " + repo.remoteId() + " " + token).collect(Collectors.joining("\n")));
+        try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
+            var worker = new GitCiLogFetchAndOutboxWorker(runtime, new GitHubLogSource(logs,
+                    (repo, remote, run, attempt, sha) -> "error: from the local file"), REPOSITORY_KEY);
+            var transactions = new CopyOnWriteArrayList<Integer>();
+            github.beforeEach(() -> transactions.add(jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE datname=current_database() AND usename='gitci_runtime' AND xact_start IS NOT NULL
+                    """, Integer.class)));
+            github.failedRun("acme/logs", 8996, "9001", StubGitHub.log("error: build broke " + token + " " + covered.secret()));
+            UUID ready = addLogJob(covered.id(), "9001", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(logState(ready)).isEqualTo("READY|false");
+            assertThat(jdbc.queryForObject("SELECT raw_log_snippet FROM ci_failures WHERE id=?", String.class, ready))
+                    .contains("error: build broke").doesNotContain(token, covered.secret());
+            assertThat(github.requests).hasSize(4);
+            assertThat(transactions).as("no transaction waits for GitHub").hasSize(4).containsOnly(0);
+
+            github.requests.clear();
+            UUID file = addLogJob(local.id(), "9002", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(jdbc.queryForObject("SELECT raw_log_snippet FROM ci_failures WHERE id=?", String.class, file))
+                    .isEqualTo("error: from the local file");
+            UUID never = addLogJob(gone.id(), "9003", Instant.now().minusSeconds(86_400));
+            call(gateway, "DELETE", REPOSITORIES + "/" + gone.id(), OWNER_USER, null, 204, null);
+            assertThat(worker.runOne(Instant.now())).isFalse();
+            assertThat(logState(never)).isEqualTo("UNAVAILABLE|true");
+            assertThat(github.requests).isEmpty();
+
+            github.failedRun("acme/logs-leaving", 8998, "9004", StubGitHub.log("error: too late"));
+            UUID stopped = addLogJob(leaving.id(), "9004", Instant.now().minusSeconds(86_400));
+            github.beforeEach(() -> {
+                if (github.requests.size() == 2) {
+                    status("DELETE", REPOSITORIES + "/" + leaving.id(), OWNER_USER);
+                }
+            });
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(github.requests).as("nothing after the disconnect").hasSize(2);
+            assertThat(logState(stopped)).isEqualTo("UNAVAILABLE|true");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ci_failure_event_outbox WHERE failure_id=?",
+                    Integer.class, stopped)).isZero();
+
+            // GitHub refuses the token, so asking again cannot help.
+            github.beforeEach(() -> { });
+            github.on("/repos/acme/logs/actions/runs/9005/attempts/1", exchange -> exchange.sendResponseHeaders(403, -1));
+            UUID denied = addLogJob(covered.id(), "9005", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(jdbc.queryForObject("""
+                    SELECT f.log_status || '|' || f.log_error_code || '|' || j.status || '|' || j.attempts
+                    FROM ci_failures f JOIN ci_log_fetch_jobs j ON j.failure_id=f.id WHERE f.id=?
+                    """, String.class, denied)).isEqualTo("PERMISSION_DENIED|ACTIONS_READ_DENIED|FAILED|1");
+            assertThat(worker.runOne(Instant.now().plusSeconds(3600))).isFalse();
+        }
+    }
+
+    @Test
+    void countsOnlyRequestsThatGitHubAnsweredAndWaitsAsLongAsTheMonolith() throws Exception {
+        var repo = connected("acme/logs-retry", 9010);
+        Path tokens = Files.writeString(temp.resolve("retry-tokens"), repo.id() + " 9010 " + "canary2".repeat(6));
+        try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
+            var worker = new GitCiLogFetchAndOutboxWorker(runtime, new GitHubLogSource(logs,
+                    (id, remote, run, attempt, sha) -> "error: local"), REPOSITORY_KEY);
+            github.on("/repos/acme/logs-retry/actions/runs/9101/attempts/1", exchange -> exchange.sendResponseHeaders(404, -1));
+            UUID missing = addLogJob(repo.id(), "9101", Instant.now().minusSeconds(86_400));
+            Instant now = Instant.now();
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                assertThat(worker.runOne(now)).isTrue();
+                assertThat(jobState(missing)).isEqualTo(attempt < 3
+                        ? "RETRY_WAIT|PENDING|" + attempt + "|" + attempt : "UNAVAILABLE|FAILED|3|3");
+                assertThat(worker.runOne(now.plusSeconds(4))).as("too early").isFalse();
+                now = now.plusSeconds(400);
+            }
+
+            github.on("/repos/acme/logs-retry/actions/runs/9102/attempts/1", exchange -> exchange.sendResponseHeaders(502, -1));
+            UUID outage = addLogJob(repo.id(), "9102", Instant.now().minusSeconds(86_400));
+            for (int attempt = 0; attempt < 12; attempt++) {
+                assertThat(worker.runOne(now)).isTrue();
+                now = now.plusSeconds(400);
+            }
+            // The breaker opened. The attempts without a request were given back.
+            assertThat(jdbc.queryForObject("SELECT log_error_code FROM ci_failures WHERE id=?", String.class, outage))
+                    .contains("CIRCUIT");
+            assertThat(jobState(outage)).startsWith("RETRY_WAIT|PENDING|").endsWith("|0");
+            jdbc.update("DELETE FROM ci_log_fetch_jobs WHERE failure_id=?", outage);
+        }
+    }
+
+    @Test
+    void onlyTheSettingLetsGitCiReadFromGitHub() throws Exception {
+        GitCiLogFetchAndOutboxWorker.GitCiLogFetcher files = (repo, remote, run, attempt, sha) -> "error: local";
+        for (String unset : new String[] {null, "", " "}) {
+            var beans = new org.springframework.beans.factory.support.DefaultSingletonBeanRegistry();
+            assertThat(GitCiRuntime.logSource(unset, files, beans)).isSameAs(files);
+            assertThat(beans.getSingletonCount()).isZero();
+        }
+        var beans = new org.springframework.beans.factory.support.DefaultSingletonBeanRegistry();
+        Path tokens = Files.writeString(temp.resolve("switch-tokens"), UUID.randomUUID() + " 1 " + "canary3".repeat(6));
+        assertThat(GitCiRuntime.logSource(tokens.toString(), files, beans)).isInstanceOf(GitHubLogSource.class);
+        assertThat(beans.getSingletonNames()).containsExactly("gitHubActionsLogs");
+        ((AutoCloseable) beans.getSingleton("gitHubActionsLogs")).close();
+        assertThatThrownBy(() -> GitCiRuntime.logSource(temp.resolve("absent").toString(), files, beans))
+                .isInstanceOf(Exception.class);
+    }
+
+    private static String jobState(UUID failure) {
+        return jdbc.queryForObject("""
+                SELECT f.log_status || '|' || j.status || '|' || j.attempts || '|' || j.not_found_attempts
+                FROM ci_failures f JOIN ci_log_fetch_jobs j ON j.failure_id=f.id WHERE f.id=?
+                """, String.class, failure);
     }
 
     private record Connected(UUID id, String secret, int remoteId) { }
@@ -859,6 +1199,126 @@ class GitCiSplitHttpIntegrationTest {
     private static int deliverUnchecked(UUID repository, String event, String delivery, String signature, byte[] body) {
         try {
             return deliver(repository, event, delivery, signature, body).statusCode();
+        } catch (IOException | InterruptedException failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
+    private static String clusters(UUID workspace, UUID repository) {
+        return CLUSTERS + "?workspaceId=" + workspace + "&repositoryId=" + repository;
+    }
+
+    private static String cluster(UUID workspace, UUID repository, UUID failure) {
+        return """
+                {"workspaceId":"%s","repositoryId":"%s","failureId":"%s"}
+                """.formatted(workspace, repository, failure);
+    }
+
+    private static int clusterJobs(UUID repository) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM ci_failure_cluster_jobs j JOIN ci_failures f ON f.id=j.failure_id
+                JOIN ci_pipelines p ON p.id=f.pipeline_id WHERE p.repository_id=?
+                """, Integer.class, repository);
+    }
+
+    private static String stackTrace(String time, int line) {
+        return time + " java.lang.IllegalStateException: payment " + UUID.randomUUID() + " failed\n"
+                + "\tat com.acme.Checkout.pay(Checkout.java:" + line + ")\n\tat com.acme.Cart.close(Cart.java:12)";
+    }
+
+    private static UUID readyFailure(UUID repository, String run, String log) throws Exception {
+        UUID failure = addLogJob(repository, run, Instant.now().minusSeconds(86_400));
+        new GitCiLogFetchAndOutboxWorker(runtime, (repo, remote, id, attempt, sha) -> log, REPOSITORY_KEY)
+                .runOne(Instant.now());
+        assertThat(logState(failure)).isEqualTo("READY|false");
+        return failure;
+    }
+
+    private static String logState(UUID failure) {
+        return jdbc.queryForObject("SELECT log_status || '|' || (raw_log_snippet IS NULL) FROM ci_failures WHERE id=?",
+                String.class, failure);
+    }
+
+    /** The relay delivered it to Board and gave up on Notification. */
+    private static UUID failedEvent(UUID repository, String type) throws Exception {
+        relayAll();
+        UUID event = event(repository, type, "PENDING", 0);
+        jdbc.update("INSERT INTO split_transport_deliveries (event_id, destination, sequence_number)"
+                + " VALUES (?, 'notification', 1)", event);
+        var broker = mock(RabbitMqSplitBroker.class);
+        when(broker.publishMandatory(any())).thenAnswer(call -> "board".equals(
+                ((SplitEventEnvelope) call.getArgument(0)).destination())
+                ? BrokerPublishStatus.CONFIRMED : BrokerPublishStatus.ACL_DENIED);
+        assertThat(new GitCiOutboxRelayWorker(runtime, broker).relayPending(Instant.now(), 10)).isEqualTo(2);
+        assertThat(outboxState(event)).isEqualTo("FAILED|CONFIRMED|QUARANTINED");
+        return event;
+    }
+
+    private static UUID agedEvent(UUID repository, String status, int days) {
+        UUID event = event(repository, "git.commit_linked", status, days);
+        jdbc.update("UPDATE split_transport_deliveries SET status=?, lease_expires_at=? WHERE event_id=?",
+                switch (status) { case "PUBLISHED" -> "CONFIRMED"; case "FAILED" -> "QUARANTINED"; default -> "PENDING"; },
+                "PROCESSING".equals(status) ? java.sql.Timestamp.from(Instant.now().plusSeconds(30)) : null, event);
+        return event;
+    }
+
+    private static UUID event(UUID repository, String type, String status, int days) {
+        UUID event = UUID.randomUUID();
+        boolean commit = "git.commit_linked".equals(type);
+        String number = Integer.toString(1 + Math.floorMod(event.hashCode(), 1_000_000));
+        jdbc.update("""
+                INSERT INTO git_domain_event_outbox (id, repository_id, task_id, event_type, git_object_key, repo, pr_url,
+                        author, occurred_at, workspace_id, status, created_at, published_at, claim_token, lease_until)
+                SELECT ?, ?, ?, ?, ?, 'acme/events', ?, ?, now(), ?, s, now() - make_interval(days => ?),
+                    CASE WHEN s='PUBLISHED' THEN now() - make_interval(days => ?) END,
+                    CASE WHEN s='PROCESSING' THEN gen_random_uuid() END,
+                    CASE WHEN s='PROCESSING' THEN now() + interval '1 hour' END
+                FROM (SELECT CAST(? AS varchar) AS s) wanted
+                """, event, repository, UUID.randomUUID(), type,
+                commit ? (event.toString() + event).replace("-", "").substring(0, 40) : number,
+                commit ? null : "https://github.com/acme/events/pull/" + number, commit ? "canary-author" : null,
+                WORKSPACE, days, days, status);
+        jdbc.update("INSERT INTO split_transport_deliveries (event_id, destination, sequence_number) VALUES (?, 'board', 1)",
+                event);
+        return event;
+    }
+
+    private static UUID foreignRepository() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO repositories (id, workspace_id, provider, remote_repo_id, name, repository_url, webhook_secret_ref)
+                VALUES (?, ?, 'GITHUB', ?, 'other/hidden', 'https://github.com/other/hidden', 'test:hidden')
+                """, id, FOREIGN_WORKSPACE, Integer.toString(1 + Math.floorMod(id.hashCode(), 1_000_000)));
+        return id;
+    }
+
+    private static String outboxState(UUID event) {
+        return jdbc.queryForObject("""
+                SELECT o.status || '|' || (SELECT string_agg(d.status, '|' ORDER BY d.destination)
+                    FROM split_transport_deliveries d WHERE d.event_id=o.id)
+                FROM git_domain_event_outbox o WHERE o.id=?
+                """, String.class, event);
+    }
+
+    private static String stored(UUID event) {
+        return jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM git_domain_event_outbox WHERE id=?) || '|'
+                    || (SELECT count(*) FROM split_transport_deliveries WHERE event_id=?)
+                """, String.class, event, event);
+    }
+
+    private static RabbitMqSplitBroker relayAll() throws Exception {
+        var broker = mock(RabbitMqSplitBroker.class);
+        when(broker.publishMandatory(any())).thenReturn(BrokerPublishStatus.CONFIRMED);
+        new GitCiOutboxRelayWorker(runtime, broker).relayPending(Instant.now().plusSeconds(3600), 100);
+        return broker;
+    }
+
+    private static int status(String method, String path, UUID actor) {
+        try {
+            var request = HttpRequest.newBuilder(URI.create(base(gateway) + path)).header("Authorization", "Bearer " + actor)
+                    .method(method, HttpRequest.BodyPublishers.noBody()).build();
+            return HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (IOException | InterruptedException failed) {
             throw new IllegalStateException(failed);
         }

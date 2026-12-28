@@ -38,7 +38,8 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
     public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) {
         var request = request();
         var state = state(request);
-        UUID workspace = workspace(request);
+        UUID workspace = pathWorkspace(request);
+        if (workspace == null) throw GitCiReadException.unavailable();
         var decision = authorize(userId, workspace, request, state);
         if (decision.status() == 403) return List.of();
         return List.of(new WorkspaceSummary(workspace, null, null, decision.role(), null));
@@ -59,7 +60,7 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
     public void onWriteFence(WorkspaceWriteAccessRequestedEvent event) {
         var request = request();
         var state = state(request);
-        if (state.workspace == null || !event.workspaceId().equals(workspace(request))) {
+        if (state.workspace == null || !event.workspaceId().equals(state.workspaceId)) {
             throw GitCiReadException.unavailable();
         }
         requireOpen();
@@ -75,7 +76,7 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
         var request = request();
         var state = state(request);
         if (TransactionSynchronizationManager.isActualTransactionActive()
-                || state.workspace == null || state.workspace.status() != 200 || !workspace.equals(workspace(request))) {
+                || state.workspace == null || state.workspace.status() != 200 || !workspace.equals(state.workspaceId)) {
             throw GitCiReadException.unavailable();
         }
         String value = boardReads.get("board", operation + "/" + workspace + "/" + id,
@@ -89,7 +90,9 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
     }
 
     UUID authorizedWorkspace() {
-        return workspace(request());
+        UUID workspace = state(request()).workspaceId;
+        if (workspace == null) throw GitCiReadException.unavailable();
+        return workspace;
     }
 
     @Override
@@ -107,7 +110,8 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
 
     private SplitRuntimeEndpoints.OwnerDecision authorize(UUID user, UUID workspace, HttpServletRequest request,
             RequestAccess state) {
-        if (!user.equals(state.session.actorUserId()) || !workspace.equals(workspace(request))) {
+        UUID expected = state.workspaceId != null ? state.workspaceId : pathWorkspace(request);
+        if (!user.equals(state.session.actorUserId()) || expected != null && !workspace.equals(expected)) {
             throw GitCiReadException.unavailable();
         }
         if (state.workspace == null) {
@@ -119,17 +123,19 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
                 throw GitCiReadException.unavailable();
             }
             state.workspace = decision;
+            state.workspaceId = workspace;
         }
         requireOpen();
         return state.workspace;
     }
 
-    private static UUID workspace(HttpServletRequest request) {
+    /** The cluster routes name the workspace in the query or the body, so there the first check binds the request to it. */
+    private static UUID pathWorkspace(HttpServletRequest request) {
         if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables
                 && variables.get("workspaceId") instanceof String id) {
             return UUID.fromString(id);
         }
-        throw GitCiReadException.unavailable();
+        return null;
     }
 
     private static HttpServletRequest request() {
@@ -144,6 +150,7 @@ final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestD
     static final class RequestAccess {
         private final SplitRuntimeEndpoints.OwnerDecision session;
         private SplitRuntimeEndpoints.OwnerDecision workspace;
+        private UUID workspaceId;
 
         RequestAccess(SplitRuntimeEndpoints.OwnerDecision session) {
             this.session = session;
