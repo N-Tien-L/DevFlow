@@ -241,6 +241,26 @@ class Stack:
     def running(self):
         return self.compose('ps', '--services', '--status', 'running').stdout.decode().split()
 
+    def containers(self, services):
+        return self.compose('ps', '-q', *services).stdout.decode().split()
+
+    def start_again(self, containers):
+        """Start the same containers and wait until they are healthy.
+
+        Compose would do more: `up` with the base file alone replaces the networks of a stack with overlays, and
+        `start` needs the finished migration containers, which a prune removes."""
+        subprocess.run(['docker', 'start', *containers], stdout=subprocess.DEVNULL, check=True)
+        deadline = time.monotonic() + 160
+        while True:
+            states = subprocess.check_output(
+                ['docker', 'inspect', '--format', '{{.Name}} {{.State.Health.Status}}', *containers], text=True)
+            waiting = [line.split()[0].lstrip('/') for line in states.splitlines() if not line.endswith(' healthy')]
+            if not waiting:
+                return
+            if time.monotonic() > deadline:
+                raise Refused('Not healthy after the backup: ' + ' '.join(waiting))
+            time.sleep(1)
+
     def project_resources(self):
         found = []
         for kind, listing in (('container', ['ps', '-a']), ('volume', ['volume', 'ls'])):
@@ -435,7 +455,7 @@ def key_fingerprint(backup_key, content):
 
 def backup(stack, target, key_path):
     key = load_key(key_path)
-    destination, target, stopped, fenced = target, None, [], False
+    destination, target, containers, fenced = target, None, [], False
     try:
         with uninterrupted():
             target = claim_set_directory(destination)
@@ -447,6 +467,7 @@ def backup(stack, target, key_path):
         stopped = [app for app in APPS if app in running]
         print('Quiescing: ' + (' '.join(stopped) or 'no application service is running'), flush=True)
         if stopped:
+            containers = stack.containers(stopped)
             stack.compose('stop', *stopped)
         # From here on no service or migration can open a session, so nothing changes between the dumps.
         fenced = True
@@ -496,9 +517,8 @@ def backup(stack, target, key_path):
                 if fenced:
                     stack.set_login(True)
             finally:
-                if stopped:
-                    # Not `up`: with the base file alone it would replace the networks of a stack with overlays.
-                    stack.compose('start', '--wait', '--wait-timeout', '160', *stopped)
+                if containers:
+                    stack.start_again(containers)
     print(f'Recovery set written: {target}')
     for owner, database in databases.items():
         print(f"  {owner}: {len(database['history'])} migrations, "
