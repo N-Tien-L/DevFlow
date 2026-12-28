@@ -20,8 +20,15 @@ public record ResetPasswordRequest(
         @MaxUtf8Bytes(value = MaxUtf8Bytes.BCRYPT_MAX, message = "Password must not exceed 72 bytes (accented characters count as 2 or more)")
         @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).*$",
                 message = "Password must contain at least one lowercase letter, one uppercase letter and one digit")
-        String newPassword
+        String newPassword,
+
+        // Language of the page that sent this, for the email. Anything but "en" means Vietnamese.
+        String language
 ) {
+
+    public ResetPasswordRequest(String token, String newPassword) {
+        this(token, newPassword, null);
+    }
 
     @Override
     public String toString() {

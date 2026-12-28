@@ -18,6 +18,7 @@ import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -141,7 +142,8 @@ public class PasswordChangeService {
             AuthResponse fresh = authService.newBrowserFamily(locked, BrowserDeviceLabel.fromUserAgent(userAgent), now);
 
             signOutEverywhereAfterCommit(userId);
-            eventPublisher.publishEvent(new PasswordChangedEmailRequestedEvent(userId, email, fullName, now));
+            eventPublisher.publishEvent(new PasswordChangedEmailRequestedEvent(userId, email, fullName, now,
+                    EmailLanguage.of(request.language())));
             metrics.passwordChanged("success");
             log.info("User {} changed password; prior sessions rotated and {} access tokens revoked",
                     userId, revokedPats);

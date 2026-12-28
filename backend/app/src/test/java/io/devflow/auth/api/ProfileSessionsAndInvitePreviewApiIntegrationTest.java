@@ -22,6 +22,7 @@ import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.auth.internal.support.EmailLanguage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -216,7 +217,7 @@ class ProfileSessionsAndInvitePreviewApiIntegrationTest {
                 .header("X-DevFlow-Platform", "IOS")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                        "currentPassword", PASSWORD, "newPassword", NEW_PASSWORD))))
+                        "currentPassword", PASSWORD, "newPassword", NEW_PASSWORD, "language", "en"))))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn();
@@ -230,7 +231,7 @@ class ProfileSessionsAndInvitePreviewApiIntegrationTest {
         verify(socket, timeout(5000))
                 .close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
         assertThat(applicationEvents.stream(PasswordChangedEmailRequestedEvent.class)
-                .anyMatch(e -> e.userId().equals(user.getId()))).isTrue();
+                .anyMatch(e -> e.userId().equals(user.getId()) && e.language() == EmailLanguage.EN)).isTrue();
 
         // Old access, refresh, PAT, and both handoffs are revoked.
         withIp(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldAccess))
