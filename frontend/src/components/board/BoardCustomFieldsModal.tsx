@@ -20,17 +20,20 @@ import {
   XIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
+import type { MessageKey } from '../../i18n/messages.vi';
 
 export const MAX_CUSTOM_FIELDS = 20;
 export const MAX_CUSTOM_FIELD_NAME = 80;
 export const MAX_SELECT_OPTIONS = 30;
 export const MAX_SELECT_OPTION_LENGTH = 100;
 
-export const CUSTOM_FIELD_TYPE_LABEL: Record<CustomFieldType, string> = {
-  TEXT: 'Văn bản',
-  NUMBER: 'Số',
-  SELECT: 'Lựa chọn',
-  DATE: 'Ngày',
+export const CUSTOM_FIELD_TYPE_LABEL: Record<CustomFieldType, MessageKey> = {
+  TEXT: 'boardCustomFields.text',
+  NUMBER: 'boardCustomFields.number',
+  SELECT: 'boardCustomFields.select',
+  DATE: 'boardCustomFields.date',
 };
 
 const FIELD_TYPES: CustomFieldType[] = ['TEXT', 'NUMBER', 'SELECT', 'DATE'];
@@ -43,65 +46,65 @@ export interface BoardCustomFieldsModalProps {
   onChanged(): void;
 }
 
-function customFieldErrorMessage(reason: unknown): string {
+function customFieldErrorMessage(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
   if (code === 'CUSTOM_FIELD_FORBIDDEN' || (reason instanceof ApiError && reason.status === 403)) {
-    return 'Chỉ Quản trị viên (ADMIN) hoặc Chủ sở hữu (OWNER) mới có quyền quản lý trường tùy chỉnh.';
+    return t('boardCustomFields.onlyAdminsAdminOrOwners');
   }
   if (code === 'CUSTOM_FIELD_NAME_TAKEN') {
-    return 'Tên trường tùy chỉnh này đã tồn tại trên bảng.';
+    return t('boardCustomFields.aCustomFieldWithThis');
   }
   if (code === 'CUSTOM_FIELD_LIMIT_REACHED') {
-    return `Mỗi bảng chỉ có tối đa ${MAX_CUSTOM_FIELDS} trường tùy chỉnh.`;
+    return t('boardCustomFields.eachBoardCanHaveAt', { maxCustomFields: MAX_CUSTOM_FIELDS });
   }
   if (code === 'CUSTOM_FIELD_NAME_REQUIRED' || code === 'CUSTOM_FIELD_NAME_TOO_LONG' || code === 'VALIDATION_FAILED') {
-    return `Tên trường phải có từ 1 đến ${MAX_CUSTOM_FIELD_NAME} ký tự.`;
+    return t('boardCustomFields.fieldNamesMustBe1', { maxCustomFieldName: MAX_CUSTOM_FIELD_NAME });
   }
   if (code === 'INVALID_CUSTOM_FIELD_TYPE') {
-    return 'Kiểu dữ liệu của trường không hợp lệ.';
+    return t('boardCustomFields.theFieldTypeIsNot');
   }
   if (code === 'FIELD_TYPE_IMMUTABLE') {
-    return 'Không thể thay đổi kiểu dữ liệu sau khi đã tạo trường.';
+    return t('boardCustomFields.theTypeCannotChangeAfter');
   }
   if (code === 'INVALID_CUSTOM_FIELD_OPTIONS') {
-    return `Trường Lựa chọn cần 1–${MAX_SELECT_OPTIONS} giá trị không trùng lặp (mỗi giá trị tối đa ${MAX_SELECT_OPTION_LENGTH} ký tự).`;
+    return t('boardCustomFields.aSelectFieldNeeds1', { maxSelectOptions: MAX_SELECT_OPTIONS, maxSelectOptionLength: MAX_SELECT_OPTION_LENGTH });
   }
   if (code === 'BOARD_ARCHIVED') {
-    return 'Bảng đã lưu trữ nên không thể thay đổi trường tùy chỉnh.';
+    return t('boardCustomFields.theBoardIsArchivedSo');
   }
   if (code === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
-    return `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+    return t('boardCustomFields.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
   }
   if (reason instanceof ApiError && reason.status === 401) {
-    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    return t('boardBulkErrors.yourSessionHasExpiredPlease');
   }
   if (reason instanceof ApiError && reason.status === 404) {
-    return 'Bảng hoặc trường tùy chỉnh không còn tồn tại.';
+    return t('boardCustomFields.theBoardOrCustomField');
   }
-  return 'Không thể lưu thay đổi trường tùy chỉnh. Vui lòng thử lại.';
+  return t('boardCustomFields.couldNotSaveTheCustom');
 }
 
-function validateFieldName(raw: string): string | null {
+function validateFieldName(raw: string, t: Translate): string | null {
   const trimmed = raw.trim();
   if (!trimmed || [...trimmed].length > MAX_CUSTOM_FIELD_NAME) {
-    return `Tên trường phải có từ 1 đến ${MAX_CUSTOM_FIELD_NAME} ký tự.`;
+    return t('boardCustomFields.fieldNamesMustBe1', { maxCustomFieldName: MAX_CUSTOM_FIELD_NAME });
   }
   return null;
 }
 
-function validateOptionDraft(raw: string, existing: readonly string[]): string | null {
+function validateOptionDraft(raw: string, existing: readonly string[], t: Translate): string | null {
   const trimmed = raw.trim();
   if (!trimmed) {
-    return 'Nhập nội dung lựa chọn trước khi thêm.';
+    return t('boardCustomFields.typeAnOptionBeforeAdding');
   }
   if ([...trimmed].length > MAX_SELECT_OPTION_LENGTH) {
-    return `Mỗi lựa chọn tối đa ${MAX_SELECT_OPTION_LENGTH} ký tự.`;
+    return t('boardCustomFields.eachOptionCanBeAt', { maxSelectOptionLength: MAX_SELECT_OPTION_LENGTH });
   }
   if (existing.length >= MAX_SELECT_OPTIONS) {
-    return `Tối đa ${MAX_SELECT_OPTIONS} lựa chọn cho một trường.`;
+    return t('boardCustomFields.aFieldCanHaveAt', { maxSelectOptions: MAX_SELECT_OPTIONS });
   }
   if (existing.some((opt) => opt.toLowerCase() === trimmed.toLowerCase())) {
-    return 'Lựa chọn này đã tồn tại trong danh sách.';
+    return t('boardCustomFields.thisOptionIsAlreadyIn');
   }
   return null;
 }
@@ -113,6 +116,7 @@ export function BoardCustomFieldsModal({
   onClose,
   onChanged,
 }: BoardCustomFieldsModalProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const mountedRef = useRef(true);
@@ -163,14 +167,14 @@ export function BoardCustomFieldsModal({
       }
     } catch {
       if (!signal?.aborted && mountedRef.current) {
-        setLoadError('Không tải được danh sách trường tùy chỉnh.');
+        setLoadError(t('boardCustomFields.couldNotLoadTheCustom'));
       }
     } finally {
       if (!signal?.aborted && mountedRef.current) {
         setLoading(false);
       }
     }
-  }, [boardId, request]);
+  }, [boardId, request, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -192,7 +196,7 @@ export function BoardCustomFieldsModal({
   };
 
   const addCreateOption = () => {
-    const validation = validateOptionDraft(newOptionInput, newOptions);
+    const validation = validateOptionDraft(newOptionInput, newOptions, t);
     if (validation) {
       setModalError(validation);
       return;
@@ -203,7 +207,7 @@ export function BoardCustomFieldsModal({
   };
 
   const addEditOption = () => {
-    const validation = validateOptionDraft(editOptionInput, editOptions);
+    const validation = validateOptionDraft(editOptionInput, editOptions, t);
     if (validation) {
       setModalError(validation);
       return;
@@ -217,13 +221,13 @@ export function BoardCustomFieldsModal({
     event.preventDefault();
     if (!canManage || busyRef.current) return;
 
-    const nameError = validateFieldName(newName);
+    const nameError = validateFieldName(newName, t);
     if (nameError) {
       setModalError(nameError);
       return;
     }
     if (fields.length >= MAX_CUSTOM_FIELDS) {
-      setModalError(`Mỗi bảng chỉ có tối đa ${MAX_CUSTOM_FIELDS} trường tùy chỉnh.`);
+      setModalError(t('boardCustomFields.eachBoardCanHaveAt', { maxCustomFields: MAX_CUSTOM_FIELDS }));
       return;
     }
 
@@ -231,7 +235,7 @@ export function BoardCustomFieldsModal({
     if (newType === 'SELECT') {
       const pendingOpt = newOptionInput.trim();
       if (pendingOpt) {
-        const optError = validateOptionDraft(pendingOpt, newOptions);
+        const optError = validateOptionDraft(pendingOpt, newOptions, t);
         if (optError) {
           setModalError(optError);
           return;
@@ -239,7 +243,7 @@ export function BoardCustomFieldsModal({
         resolvedOptions = [...newOptions, pendingOpt];
       }
       if (resolvedOptions.length === 0) {
-        setModalError('Trường Lựa chọn phải có ít nhất 1 giá trị.');
+        setModalError(t('boardCustomFields.aSelectFieldNeedsAt'));
         return;
       }
     }
@@ -271,7 +275,7 @@ export function BoardCustomFieldsModal({
       onChanged();
     } catch (reason) {
       if (!controller.signal.aborted && mountedRef.current) {
-        setModalError(customFieldErrorMessage(reason));
+        setModalError(customFieldErrorMessage(reason, t));
       }
     } finally {
       if (mutationControllerRef.current === controller) {
@@ -296,7 +300,7 @@ export function BoardCustomFieldsModal({
 
   const handleSaveEdit = async (field: BoardCustomField) => {
     if (!canManage || busyRef.current) return;
-    const nameError = validateFieldName(editName);
+    const nameError = validateFieldName(editName, t);
     if (nameError) {
       setModalError(nameError);
       return;
@@ -306,7 +310,7 @@ export function BoardCustomFieldsModal({
     if (field.fieldType === 'SELECT') {
       const pendingOpt = editOptionInput.trim();
       if (pendingOpt) {
-        const optError = validateOptionDraft(pendingOpt, editOptions);
+        const optError = validateOptionDraft(pendingOpt, editOptions, t);
         if (optError) {
           setModalError(optError);
           return;
@@ -314,7 +318,7 @@ export function BoardCustomFieldsModal({
         resolvedOptions = [...editOptions, pendingOpt];
       }
       if (resolvedOptions.length === 0) {
-        setModalError('Trường Lựa chọn phải có ít nhất 1 giá trị.');
+        setModalError(t('boardCustomFields.aSelectFieldNeedsAt'));
         return;
       }
     }
@@ -343,7 +347,7 @@ export function BoardCustomFieldsModal({
       onChanged();
     } catch (reason) {
       if (!controller.signal.aborted && mountedRef.current) {
-        setModalError(customFieldErrorMessage(reason));
+        setModalError(customFieldErrorMessage(reason, t));
       }
     } finally {
       if (mutationControllerRef.current === controller) {
@@ -373,7 +377,7 @@ export function BoardCustomFieldsModal({
       onChanged();
     } catch (reason) {
       if (!controller.signal.aborted && mountedRef.current) {
-        setModalError(customFieldErrorMessage(reason));
+        setModalError(customFieldErrorMessage(reason, t));
       }
     } finally {
       if (mutationControllerRef.current === controller) {
@@ -405,17 +409,17 @@ export function BoardCustomFieldsModal({
         <div className="min-w-0">
           <h2 id="board-custom-fields-title" className="flex items-center gap-2 text-base font-bold text-slate-950">
             <ListIcon className="size-4 text-indigo-600" />
-            <span>Trường tùy chỉnh của bảng</span>
+            <span>{t('boardCustomFields.boardCustomFields')}</span>
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            Thêm tối đa {MAX_CUSTOM_FIELDS} trường cho các công việc trên bảng.
+            {t('boardCustomFields.addUpToFieldsTo', { maxCustomFields: MAX_CUSTOM_FIELDS })}
           </p>
         </div>
         <button
           type="button"
           onClick={requestClose}
           disabled={busy}
-          aria-label="Đóng quản lý trường tùy chỉnh"
+          aria-label={t('boardCustomFields.closeCustomFieldSettings')}
           className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
         >
           <XIcon className="size-4" />
@@ -426,14 +430,14 @@ export function BoardCustomFieldsModal({
         {!isAdminOrOwner && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700" role="status">
             <LockIcon className="mt-0.5 size-3.5 shrink-0 text-slate-500" />
-            <span>Chỉ Quản trị viên (ADMIN) hoặc Chủ sở hữu (OWNER) mới có thể thêm, sửa hoặc xóa trường tùy chỉnh. Bạn đang xem ở chế độ chỉ đọc.</span>
+            <span>{t('boardCustomFields.onlyAdminsAdminOrOwners2')}</span>
           </div>
         )}
 
         {isAdminOrOwner && !canManage && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900" role="status">
             <LockIcon className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
-            <span>Bảng đang lưu trữ hoặc ngoại tuyến nên tạm khóa chỉnh sửa trường tùy chỉnh.</span>
+            <span>{t('boardCustomFields.theBoardIsArchivedOr')}</span>
           </div>
         )}
 
@@ -445,7 +449,7 @@ export function BoardCustomFieldsModal({
               onClick={() => void loadFields()}
               className="rounded-lg bg-white px-2.5 py-1 font-semibold text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100"
             >
-              Thử lại
+              {t('common.retry')}
             </button>
           </div>
         )}
@@ -460,14 +464,14 @@ export function BoardCustomFieldsModal({
         {loading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-slate-600" role="status">
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tải trường tùy chỉnh…</span>
+            <span>{t('boardCustomFields.loadingCustomFields')}</span>
           </div>
         ) : fields.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-6 text-center text-xs text-slate-600">
-            Bảng chưa có trường tùy chỉnh nào.
+            {t('boardCustomFields.thisBoardHasNoCustom')}
           </p>
         ) : (
-          <ul className="space-y-2.5" aria-label="Danh sách trường tùy chỉnh">
+          <ul className="space-y-2.5" aria-label={t('boardCustomFields.customFieldList')}>
             {fields.map((field) => {
               const editing = editingId === field.id;
               const confirming = confirmDeleteId === field.id;
@@ -477,7 +481,7 @@ export function BoardCustomFieldsModal({
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <input
-                          aria-label={`Tên trường ${field.name}`}
+                          aria-label={t('boardCustomFields.fieldName', { name: field.name })}
                           value={editName}
                           maxLength={MAX_CUSTOM_FIELD_NAME}
                           disabled={busy}
@@ -485,7 +489,7 @@ export function BoardCustomFieldsModal({
                           className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                         />
                         <span className="rounded-md bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600">
-                          {CUSTOM_FIELD_TYPE_LABEL[field.fieldType]}
+                          {t(CUSTOM_FIELD_TYPE_LABEL[field.fieldType])}
                         </span>
                         <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                           <input
@@ -495,7 +499,7 @@ export function BoardCustomFieldsModal({
                             onChange={(event) => setEditRequired(event.target.checked)}
                             className="size-3.5 rounded border-slate-300 text-indigo-600"
                           />
-                          <span>Bắt buộc</span>
+                          <span>{t('boardCustomFields.required')}</span>
                         </label>
                       </div>
 
@@ -511,7 +515,7 @@ export function BoardCustomFieldsModal({
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Xóa lựa chọn ${option}`}
+                                  aria-label={t('boardCustomFields.removeOption', { option })}
                                   onClick={() => setEditOptions((cur) => cur.filter((o) => o !== option))}
                                   className="text-slate-400 hover:text-rose-600"
                                 >
@@ -522,11 +526,11 @@ export function BoardCustomFieldsModal({
                           </div>
                           <div className="flex gap-1.5">
                             <input
-                              aria-label="Thêm lựa chọn khi sửa"
+                              aria-label={t('boardCustomFields.addAnOptionWhileEditing')}
                               value={editOptionInput}
                               maxLength={MAX_SELECT_OPTION_LENGTH}
                               disabled={busy}
-                              placeholder="Nhập lựa chọn mới…"
+                              placeholder={t('boardCustomFields.typeANewOption')}
                               onChange={(event) => setEditOptionInput(event.target.value)}
                               onKeyDown={(event) => {
                                 if (event.key === 'Enter') {
@@ -543,7 +547,7 @@ export function BoardCustomFieldsModal({
                               className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                             >
                               <PlusIcon className="size-3" />
-                              <span>Thêm</span>
+                              <span>{t('boardCustomFields.add')}</span>
                             </button>
                           </div>
                         </div>
@@ -556,7 +560,7 @@ export function BoardCustomFieldsModal({
                           onClick={() => void handleSaveEdit(field)}
                           className="inline-flex min-h-8 items-center rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
                         >
-                          {saving ? 'Đang lưu…' : 'Lưu'}
+                          {saving ? t('workspaceSettings.saving') : t('boardCustomFields.save')}
                         </button>
                         <button
                           type="button"
@@ -567,7 +571,7 @@ export function BoardCustomFieldsModal({
                           }}
                           className="inline-flex min-h-8 items-center rounded-lg px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
                         >
-                          Hủy
+                          {t('common.cancel')}
                         </button>
                       </div>
                     </div>
@@ -577,11 +581,11 @@ export function BoardCustomFieldsModal({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-sm font-semibold text-slate-900">{field.name}</span>
                           <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                            {CUSTOM_FIELD_TYPE_LABEL[field.fieldType]}
+                            {t(CUSTOM_FIELD_TYPE_LABEL[field.fieldType])}
                           </span>
                           {field.required && (
                             <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
-                              Bắt buộc
+                              {t('boardCustomFields.required')}
                             </span>
                           )}
                         </div>
@@ -605,7 +609,7 @@ export function BoardCustomFieldsModal({
                             type="button"
                             disabled={busy}
                             onClick={() => startEdit(field)}
-                            aria-label={`Sửa trường ${field.name}`}
+                            aria-label={t('boardCustomFields.editField', { name: field.name })}
                             className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                           >
                             <EditPencilIcon className="size-4" />
@@ -614,7 +618,7 @@ export function BoardCustomFieldsModal({
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirmDeleteId(confirming ? null : field.id)}
-                            aria-label={`Xóa trường ${field.name}`}
+                            aria-label={t('boardCustomFields.deleteField', { name: field.name })}
                             aria-expanded={confirming}
                             className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
                           >
@@ -627,7 +631,7 @@ export function BoardCustomFieldsModal({
 
                   {confirming && !editing && canManage && (
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
-                      <span>Xóa trường này và toàn bộ giá trị đã lưu trên các công việc?</span>
+                      <span>{t('boardCustomFields.deleteThisFieldAndAll')}</span>
                       <span className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -635,7 +639,7 @@ export function BoardCustomFieldsModal({
                           onClick={() => void handleDelete(field)}
                           className="inline-flex min-h-8 items-center rounded-lg bg-rose-600 px-2.5 font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
                         >
-                          {deletingId === field.id ? 'Đang xóa…' : 'Xác nhận xóa'}
+                          {deletingId === field.id ? t('boardCustomFields.deleting') : t('boardCustomFields.confirmDelete')}
                         </button>
                         <button
                           type="button"
@@ -643,7 +647,7 @@ export function BoardCustomFieldsModal({
                           onClick={() => setConfirmDeleteId(null)}
                           className="inline-flex min-h-8 items-center rounded-lg px-2 font-semibold text-rose-800 hover:bg-rose-100"
                         >
-                          Hủy
+                          {t('common.cancel')}
                         </button>
                       </span>
                     </div>
@@ -666,20 +670,20 @@ export function BoardCustomFieldsModal({
 
           <fieldset disabled={busy} className="space-y-3">
             <legend className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Thêm trường mới ({fields.length}/{MAX_CUSTOM_FIELDS})
+              {t('boardCustomFields.addAField', { count: fields.length, maxCustomFields: MAX_CUSTOM_FIELDS })}
             </legend>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
               <input
-                aria-label="Tên trường mới"
-                placeholder="Ví dụ: Môi trường"
+                aria-label={t('boardCustomFields.newFieldName')}
+                placeholder={t('boardCustomFields.forExampleEnvironment')}
                 value={newName}
                 maxLength={MAX_CUSTOM_FIELD_NAME}
                 onChange={(event) => setNewName(event.target.value)}
                 className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 sm:col-span-6"
               />
               <select
-                aria-label="Kiểu trường mới"
+                aria-label={t('boardCustomFields.newFieldType')}
                 value={newType}
                 onChange={(event) => {
                   const nextType = event.target.value as CustomFieldType;
@@ -693,7 +697,7 @@ export function BoardCustomFieldsModal({
                 className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 sm:col-span-3"
               >
                 {FIELD_TYPES.map((type) => (
-                  <option key={type} value={type}>{CUSTOM_FIELD_TYPE_LABEL[type]}</option>
+                  <option key={type} value={type}>{t(CUSTOM_FIELD_TYPE_LABEL[type])}</option>
                 ))}
               </select>
               <label className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 sm:col-span-3">
@@ -703,7 +707,7 @@ export function BoardCustomFieldsModal({
                   onChange={(event) => setNewRequired(event.target.checked)}
                   className="size-4 rounded border-slate-300 text-indigo-600"
                 />
-                <span>Bắt buộc</span>
+                <span>{t('boardCustomFields.required')}</span>
               </label>
             </div>
 
@@ -711,7 +715,7 @@ export function BoardCustomFieldsModal({
               <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
                 <div className="flex flex-wrap gap-1.5">
                   {newOptions.length === 0 ? (
-                    <span className="text-xs text-slate-500">Chưa có lựa chọn nào. Thêm ít nhất 1 lựa chọn bên dưới.</span>
+                    <span className="text-xs text-slate-500">{t('boardCustomFields.noOptionsYetAddAt')}</span>
                   ) : (
                     newOptions.map((option) => (
                       <span
@@ -721,7 +725,7 @@ export function BoardCustomFieldsModal({
                         <span>{option}</span>
                         <button
                           type="button"
-                          aria-label={`Bỏ lựa chọn ${option}`}
+                          aria-label={t('boardCustomFields.discardOption', { option })}
                           onClick={() => setNewOptions((cur) => cur.filter((o) => o !== option))}
                           className="text-indigo-500 hover:text-rose-600"
                         >
@@ -733,10 +737,10 @@ export function BoardCustomFieldsModal({
                 </div>
                 <div className="flex gap-2">
                   <input
-                    aria-label="Giá trị lựa chọn mới"
+                    aria-label={t('boardCustomFields.newOptionValue')}
                     value={newOptionInput}
                     maxLength={MAX_SELECT_OPTION_LENGTH}
-                    placeholder="Ví dụ: Production, Staging…"
+                    placeholder={t('boardCustomFields.forExampleProductionStaging')}
                     onChange={(event) => setNewOptionInput(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
@@ -752,7 +756,7 @@ export function BoardCustomFieldsModal({
                     className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                   >
                     <PlusIcon className="size-3.5" />
-                    <span>Thêm lựa chọn</span>
+                    <span>{t('boardCustomFields.addOption')}</span>
                   </button>
                 </div>
               </div>
@@ -767,7 +771,7 @@ export function BoardCustomFieldsModal({
                 )}
               >
                 {saving ? <LoadingSpinner className="size-4 text-white" /> : <PlusIcon className="size-4" />}
-                <span>{saving ? 'Đang thêm…' : 'Thêm trường'}</span>
+                <span>{saving ? t('boardCustomFields.adding') : t('boardCustomFields.addField')}</span>
               </button>
             </div>
           </fieldset>

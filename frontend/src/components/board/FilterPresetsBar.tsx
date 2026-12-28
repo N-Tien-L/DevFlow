@@ -5,6 +5,7 @@ import { filterPresetErrorMessage } from '../../board/boardBulkErrors';
 import type { BoardFilterPreset, FilterPresetScope } from '../../types/board';
 import { BookmarkIcon, PlusIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 interface FilterPresetsBarProps {
   presets: readonly BoardFilterPreset[];
@@ -35,6 +36,7 @@ export function FilterPresetsBar({
   onDeletePreset,
   onRetryLoad,
 }: FilterPresetsBarProps) {
+  const { t } = useI18n();
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState('');
   const [scope, setScope] = useState<FilterPresetScope>('USER');
@@ -66,11 +68,11 @@ export function FilterPresetsBar({
     if (actionControllerRef.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
-      setActionError('Vui lòng nhập tên bộ lọc.');
+      setActionError(t('filterPresets.enterAFilterName'));
       return;
     }
     if ([...trimmed].length > 80) {
-      setActionError('Tên bộ lọc tối đa 80 ký tự.');
+      setActionError(t('boardBulkErrors.filterNamesCanBeAt'));
       return;
     }
     const controller = new AbortController();
@@ -90,7 +92,7 @@ export function FilterPresetsBar({
       }
     } catch (reason) {
       if (mountedRef.current && !controller.signal.aborted) {
-        setActionError(filterPresetErrorMessage(reason, 'Không thể lưu bộ lọc.'));
+        setActionError(filterPresetErrorMessage(reason, t('filterPresets.couldNotSaveTheFilter'), t));
       }
     } finally {
       if (actionControllerRef.current === controller) {
@@ -112,7 +114,7 @@ export function FilterPresetsBar({
       await onDeletePreset(preset.id, controller.signal);
     } catch (reason) {
       if (mountedRef.current && !controller.signal.aborted) {
-        setActionError(filterPresetErrorMessage(reason, 'Không thể xóa bộ lọc.'));
+        setActionError(filterPresetErrorMessage(reason, t('filterPresets.couldNotDeleteTheFilter'), t));
       }
     } finally {
       if (actionControllerRef.current === controller) {
@@ -128,23 +130,23 @@ export function FilterPresetsBar({
     <div
       className="mt-2 border-t border-slate-100 pt-2"
       data-testid="filter-presets-bar"
-      aria-label="Bộ lọc đã lưu"
+      aria-label={t('filterPresets.savedFilters')}
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 pr-1 text-[11px] font-semibold text-slate-500">
           <BookmarkIcon className="size-3.5 text-slate-400" />
-          <span>Bộ lọc đã lưu:</span>
+          <span>{t('filterPresets.savedFilters2')}</span>
         </span>
 
         {loading && presets.length === 0 && (
           <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
             <LoadingSpinner className="size-3 text-indigo-600" />
-            <span>Đang tải…</span>
+            <span>{t('common.loading')}</span>
           </span>
         )}
 
         {!loading && presets.length === 0 && !loadError && (
-          <span className="text-xs text-slate-600">Chưa có bộ lọc nào</span>
+          <span className="text-xs text-slate-600">{t('filterPresets.noSavedFiltersYet')}</span>
         )}
 
         {presets.map((preset) => {
@@ -172,7 +174,7 @@ export function FilterPresetsBar({
                 aria-pressed={isActive}
                 onClick={() => onApplyPreset(preset)}
                 className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-l-full px-2.5 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                title={preset.scope === 'BOARD' ? `${preset.name} (Bộ lọc chung của bảng)` : `${preset.name} (Bộ lọc cá nhân)`}
+                title={preset.scope === 'BOARD' ? t('filterPresets.sharedBoardFilter', { name: preset.name }) : t('filterPresets.personalFilter', { name: preset.name })}
               >
                 <span
                   className={clsx(
@@ -182,7 +184,7 @@ export function FilterPresetsBar({
                       : 'bg-slate-200/80 text-slate-600',
                   )}
                 >
-                  {preset.scope === 'BOARD' ? 'Bảng' : 'Cá nhân'}
+                  {preset.scope === 'BOARD' ? t('filterPresets.board') : t('filterPresets.personal')}
                 </span>
                 <span className="truncate">{preset.name}</span>
               </button>
@@ -191,7 +193,7 @@ export function FilterPresetsBar({
                   type="button"
                   disabled={actionBusy}
                   onClick={() => void handleDelete(preset)}
-                  aria-label={`Xóa bộ lọc ${preset.name}`}
+                  aria-label={t('filterPresets.deleteFilter', { name: preset.name })}
                   className="grid size-8 shrink-0 place-items-center rounded-r-full pr-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-40"
                 >
                   {isDeleting ? <LoadingSpinner className="size-3" /> : <XIcon className="size-3" />}
@@ -214,7 +216,7 @@ export function FilterPresetsBar({
             className="inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-indigo-300 bg-indigo-50/50 px-2.5 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
           >
             <PlusIcon className="size-3" />
-            <span>Lưu bộ lọc</span>
+            <span>{t('filterPresets.saveFilter')}</span>
           </button>
         )}
 
@@ -227,7 +229,7 @@ export function FilterPresetsBar({
                 onClick={onRetryLoad}
                 className="underline decoration-rose-400 underline-offset-2 hover:text-rose-900"
               >
-                Thử lại
+                {t('common.retry')}
               </button>
             )}
           </span>
@@ -240,19 +242,19 @@ export function FilterPresetsBar({
           className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-2"
           data-testid="save-preset-form"
         >
-          <label className="sr-only" htmlFor="filter-preset-name-input">Tên bộ lọc</label>
+          <label className="sr-only" htmlFor="filter-preset-name-input">{t('filterPresets.filterName')}</label>
           <input
             id="filter-preset-name-input"
             type="text"
             maxLength={80}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Nhập tên bộ lọc (VD: Bug khẩn cấp)…"
+            placeholder={t('filterPresets.filterNameEGUrgent')}
             disabled={actionBusy}
             className="min-h-10 min-w-0 flex-[1_1_200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           />
 
-          <label className="sr-only" htmlFor="filter-preset-scope-select">Phạm vi lưu bộ lọc</label>
+          <label className="sr-only" htmlFor="filter-preset-scope-select">{t('filterPresets.filterScope')}</label>
           <select
             id="filter-preset-scope-select"
             value={canManageBoardPresets ? scope : 'USER'}
@@ -260,8 +262,8 @@ export function FilterPresetsBar({
             disabled={actionBusy || !canManageBoardPresets}
             className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:text-slate-500"
           >
-            <option value="USER">Cá nhân</option>
-            {canManageBoardPresets && <option value="BOARD">Chung cho bảng</option>}
+            <option value="USER">{t('filterPresets.personal')}</option>
+            {canManageBoardPresets && <option value="BOARD">{t('filterPresets.sharedWithTheBoard')}</option>}
           </select>
 
           <button
@@ -270,7 +272,7 @@ export function FilterPresetsBar({
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
           >
             {saving && <LoadingSpinner className="size-3 text-white" />}
-            <span>Lưu</span>
+            <span>{t('boardCustomFields.save')}</span>
           </button>
           <button
             type="button"
@@ -281,7 +283,7 @@ export function FilterPresetsBar({
             }}
             className="inline-flex min-h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-50"
           >
-            Hủy
+            {t('common.cancel')}
           </button>
         </form>
       )}

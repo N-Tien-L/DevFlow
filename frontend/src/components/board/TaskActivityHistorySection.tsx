@@ -6,6 +6,8 @@ import { describeActivityAction, formatAnalyticsError, resolveActivityActorName 
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
 import { GitBranchIcon, HistoryIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
 
 interface TaskActivityHistorySectionProps {
   taskId: string;
@@ -21,6 +23,8 @@ export function TaskActivityHistorySection({
   membersById,
   refreshKey,
 }: TaskActivityHistorySectionProps) {
+  const t = useStableT();
+  const { locale } = useI18n();
   const { request } = useAuth();
   const [items, setItems] = useState<BoardActivityItem[]>([]);
   const [page, setPage] = useState(0);
@@ -44,21 +48,21 @@ export function TaskActivityHistorySection({
     try {
       const result = await listTaskActivity(request, taskId, targetPage, PAGE_SIZE, controller.signal);
       if (controller.signal.aborted) return;
-      if (!Array.isArray(result?.items)) throw new Error('Không thể tải lịch sử hoạt động.');
+      if (!Array.isArray(result?.items)) throw new Error(t('taskActivityHistory.couldNotLoadTheActivity'));
       setItems((current) => (append ? [...current, ...result.items] : result.items));
       setPage(result.page);
       setTotalElements(result.totalElements);
       setTotalPages(result.totalPages);
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setError(formatAnalyticsError(reason));
+      setError(formatAnalyticsError(reason, t));
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
         setLoadingMore(false);
       }
     }
-  }, [request, taskId]);
+  }, [request, taskId, t]);
 
   useEffect(() => {
     void loadPage(0, false);
@@ -79,7 +83,7 @@ export function TaskActivityHistorySection({
         <div className="flex items-center gap-1.5">
           <HistoryIcon className="size-3.5 text-slate-600" />
           <h3 id="task-activity-heading" className="text-xs font-bold uppercase tracking-wide text-slate-700">
-            Lịch sử hoạt động
+            {t('taskActivityHistory.activityHistory')}
           </h3>
           {totalElements > 0 && (
             <span className="tabular-nums rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
@@ -91,7 +95,7 @@ export function TaskActivityHistorySection({
           type="button"
           onClick={() => void loadPage(0, false)}
           disabled={loading}
-          aria-label="Làm mới lịch sử hoạt động"
+          aria-label={t('taskActivityHistory.refreshActivityHistory')}
           className="inline-flex size-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
         >
           <RefreshIcon className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} />
@@ -101,7 +105,7 @@ export function TaskActivityHistorySection({
       {loading && items.length === 0 && (
         <div className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
           <LoadingSpinner className="size-3.5 text-indigo-600" />
-          <span>Đang tải lịch sử…</span>
+          <span>{t('taskActivityHistory.loadingHistory')}</span>
         </div>
       )}
 
@@ -112,14 +116,14 @@ export function TaskActivityHistorySection({
       )}
 
       {!loading && !error && items.length === 0 && (
-        <p className="mt-2.5 text-xs text-slate-500">Chưa có lịch sử thay đổi nào cho công việc này.</p>
+        <p className="mt-2.5 text-xs text-slate-500">{t('taskActivityHistory.thisTaskHasNoChange')}</p>
       )}
 
       {items.length > 0 && (
         <ol className="mt-3 space-y-2.5 border-l-2 border-slate-200 pl-3">
           {items.map((item) => {
-            const actor = resolveActivityActorName(item, membersById);
-            const exactTime = new Intl.DateTimeFormat('vi-VN', {
+            const actor = resolveActivityActorName(item, membersById, t);
+            const exactTime = new Intl.DateTimeFormat(t('board.numberLocale'), {
               dateStyle: 'short',
               timeStyle: 'short',
             }).format(new Date(item.createdAt));
@@ -145,14 +149,14 @@ export function TaskActivityHistorySection({
                       {actor.label}
                     </span>
                   )}
-                  <span className="text-slate-600">{describeActivityAction(item, false)}</span>
+                  <span className="text-slate-600">{describeActivityAction(item, false, t)}</span>
                 </div>
                 <time
                   dateTime={item.createdAt}
                   title={exactTime}
                   className="mt-0.5 block text-[11px] tabular-nums text-slate-400"
                 >
-                  {formatRelativeTime(item.createdAt)} · {exactTime}
+                  {formatRelativeTime(item.createdAt, undefined, locale)} · {exactTime}
                 </time>
               </li>
             );
@@ -168,7 +172,7 @@ export function TaskActivityHistorySection({
           className="mt-3 inline-flex min-h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
         >
           {loadingMore && <LoadingSpinner className="size-3 text-indigo-600" />}
-          <span>{loadingMore ? 'Đang tải thêm…' : 'Xem thêm lịch sử'}</span>
+          <span>{loadingMore ? t('boardColumn.loadingMore') : t('taskActivityHistory.showMoreHistory')}</span>
         </button>
       )}
     </section>

@@ -28,7 +28,7 @@ import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardShortcuts } from '../hooks/useBoardShortcuts';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
-import { useI18n } from '../i18n/I18nProvider';
+import { useStableT } from '../utils/useStableT';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardCalendarView } from '../components/board/BoardCalendarView';
 import { BoardColumnView } from '../components/board/BoardColumnView';
@@ -124,6 +124,7 @@ import {
   type WorkspaceMember,
   type WorkspaceSummary,
 } from '../types/board';
+import { type Translate } from '../utils/translate';
 
 const boardToolClass = 'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
@@ -186,21 +187,21 @@ function toBoardState(board: BoardResponse): BoardState {
   return { ...board, columns };
 }
 
-function errorMessage(reason: unknown) {
+function errorMessage(reason: unknown, t: Translate) {
   if (reason instanceof ApiError) {
     const code = reason.problem?.code;
-    if (code === 'BOARD_ARCHIVED') return 'Board đã lưu trữ nên không thể sắp xếp.';
-    if (code === 'INVALID_POSITION') return 'Vị trí thay đổi không còn hợp lệ. Dữ liệu đã được tải lại.';
-    if (code === 'TASK_LIMIT_REACHED') return 'Cột đã đạt giới hạn số công việc.';
-    if (code === 'BOT_CHALLENGE_REQUIRED' || code === 'BOT_CHALLENGE_REJECTED') return 'Không xác minh được thao tác. Vui lòng thử lại.';
-    if (code === 'BOT_PROTECTION_UNAVAILABLE') return 'Dịch vụ bảo vệ đang tạm thời không khả dụng.';
-    if (code === 'RATE_LIMIT_EXCEEDED') return `Bạn thao tác quá nhanh. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`;
-    if (reason.status === 401) return 'Phiên đăng nhập hết hạn. Hãy đăng nhập lại rồi tải lại board.';
-    if (reason.status === 403) return 'Bạn không có quyền thực hiện thay đổi này.';
-    if (reason.status === 404) return 'Board hoặc công việc không còn tồn tại.';
-    return reason.message;
+    if (code === 'BOARD_ARCHIVED') return t('boardPage.theBoardIsArchivedSo');
+    if (code === 'INVALID_POSITION') return t('boardPage.theNewPositionIsNo');
+    if (code === 'TASK_LIMIT_REACHED') return t('boardPage.theColumnHasReachedIts');
+    if (code === 'BOT_CHALLENGE_REQUIRED' || code === 'BOT_CHALLENGE_REJECTED') return t('boardPage.couldNotVerifyTheAction');
+    if (code === 'BOT_PROTECTION_UNAVAILABLE') return t('boardPage.theProtectionServiceIsTemporarily');
+    if (code === 'RATE_LIMIT_EXCEEDED') return t('boardBulkErrors.youAreDoingThatToo', { value: reason.problem?.retryAfterSeconds ?? 5 });
+    if (reason.status === 401) return t('boardPage.yourSessionHasExpiredSign');
+    if (reason.status === 403) return t('boardPage.youDoNotHavePermission');
+    if (reason.status === 404) return t('boardPage.theBoardOrTaskNo');
+    return boardCrudErrorMessage(reason, t('boardPage.somethingWentWrongPleaseTry'), t);
   }
-  return 'Đã có lỗi xảy ra. Vui lòng thử lại.';
+  return t('boardPage.somethingWentWrongPleaseTry');
 }
 
 export default function BoardPage({ initialView = 'kanban' }: { initialView?: BoardViewMode }) {
@@ -211,7 +212,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const requestedWorkspaceId = searchParams.get('workspace');
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
-  const { t } = useI18n();
+  const t = useStableT();
   useNotificationSync();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -410,15 +411,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         const newlyPagedIds = result.tasks.map((task) => task.id).filter((id) => !existingIds.has(id));
         if (newlyPagedIds.length > 0) refreshSubsetGitSummariesRef.current(newlyPagedIds, { debounced: false });
       }
-      if (!result.complete) setNotice(`Lượt tải cột dừng ở giới hạn ${MAX_PAGES_PER_COLUMN} trang. Dùng nút tải tiếp để xem toàn bộ.`);
+      if (!result.complete) setNotice(t('boardPage.columnLoadingStoppedAtThe', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN }));
       else if (connectionStatusRef.current === 'connected' && boardRef.current?.columns.every((column) => column.id === columnId || column.complete)) setNotice(null);
       return result.complete;
     } catch (reason) {
       if (signal?.aborted || generation !== generationRef.current || columnLoadSequenceRef.current.get(columnId) !== sequence) return false;
-      updateColumn(columnId, (column) => ({ ...column, loading: false, error: errorMessage(reason) }), generation);
+      updateColumn(columnId, (column) => ({ ...column, loading: false, error: errorMessage(reason, t) }), generation);
       return false;
     }
-  }, [request, updateColumn]);
+  }, [request, updateColumn, t]);
 
   const loadBoard = useCallback(async (id: string) => {
     const knownWorkspaceId = boardRef.current?.id === id ? boardRef.current.workspaceId
@@ -452,12 +453,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
         removePullRequestsForBoardAccessLoss(id, knownWorkspaceId);
       }
-      setError(errorMessage(reason));
+      setError(errorMessage(reason, t));
     } finally {
       if (!controller.signal.aborted && generation === generationRef.current) setLoading(false);
       if (initialLoadControllerRef.current === controller) initialLoadControllerRef.current = null;
     }
-  }, [loadColumn, request]);
+  }, [loadColumn, request, t]);
 
   useEffect(() => {
     let active = true;
@@ -469,12 +470,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       const preferred = result.find((workspace) => workspace.id === requestedWorkspaceId) ?? result[0];
       if (!boardId && preferred) setWorkspaceId(preferred.id);
     }).catch((reason: unknown) => {
-      if (active) setError(errorMessage(reason));
+      if (active) setError(errorMessage(reason, t));
     }).finally(() => {
       if (active) setLoadingWorkspaces(false);
     });
     return () => { active = false; };
-  }, [boardId, request, requestedWorkspaceId, sessionGeneration]);
+  }, [boardId, request, requestedWorkspaceId, sessionGeneration, t]);
 
   useEffect(() => {
     if (!workspaceId) {
@@ -512,26 +513,26 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
       if (!active) return;
       if (detail.boardId !== boardId) {
-        warn('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
+        warn(t('boardPage.theTaskIsNotOn'));
         return;
       }
       if (detail.archived) {
-        warn('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
+        warn(t('boardPage.theTaskIsArchivedSo'));
         return;
       }
       if (deepLinkBoardArchived) {
-        warn('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
+        warn(t('boardPage.theBoardIsArchivedSo2'));
         return;
       }
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
-      warn(reason instanceof ApiError && reason.status === 404
-        ? 'Công việc không còn tồn tại hoặc bạn không có quyền mở.'
-        : errorMessage(reason));
+      warn(reason instanceof ApiError && (reason.status === 400 || reason.status === 404)
+        ? t('boardPage.theTaskNoLongerExists')
+        : errorMessage(reason, t));
     });
     return () => { active = false; controller.abort(); };
-  }, [boardId, clearTaskParam, deepLinkBoardArchived, deepLinkBoardReady, request, taskParam]);
+  }, [boardId, clearTaskParam, deepLinkBoardArchived, deepLinkBoardReady, request, taskParam, t]);
 
   useEffect(() => {
     if (boardId) {
@@ -569,10 +570,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         if (entry) navigate(`/boards/${entry.id}`, { replace: true });
       }
     }).catch((reason: unknown) => {
-      if (active) setError(errorMessage(reason));
+      if (active) setError(errorMessage(reason, t));
     }).finally(() => { if (active) setLoadingBoards(false); });
     return () => { active = false; };
-  }, [activeWorkspace, boardId, navigate, request, workspaceId]);
+  }, [activeWorkspace, boardId, navigate, request, workspaceId, t]);
 
   const reconcileBoardSnapshot = useCallback(async (scopes: BoardSyncScopes): Promise<'current' | 'partial' | 'superseded'> => {
     const id = boardId;
@@ -658,9 +659,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     setSyncBlocked(true);
     syncBlockedRef.current = true;
     if (connectionStatusRef.current !== 'connected') return;
-    setNotice('Đang đồng bộ dữ liệu mới…');
+    setNotice(t('boardPage.syncingNewData'));
     if (syncRetryTimerRef.current !== undefined) {
-      setNotice('Đang chờ thời điểm thử đồng bộ tiếp theo…');
+      setNotice(t('boardPage.waitingForTheNextSync'));
       return;
     }
 
@@ -726,7 +727,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               removePullRequestsForBoardAccessLoss(boardId, knownWorkspaceId);
               setBoard(null);
               setSelectedTaskId(null);
-              setNotice('Board không còn tồn tại hoặc bạn không có quyền truy cập.');
+              setNotice(t('boardPage.theBoardNoLongerExists'));
               setSyncBlocked(true);
               syncBlockedRef.current = true;
               if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => setBoards(result.items)).catch(() => undefined);
@@ -748,7 +749,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           const delay = retryDelayMs(attempt, retryAfterSeconds(failure));
           setSyncBlocked(true);
           syncBlockedRef.current = true;
-          setNotice(`${errorMessage(failure)} Đang thử đồng bộ lại.`);
+          setNotice(t('boardPage.retryingTheSync', { value: errorMessage(failure, t) }));
           if (syncRetryTimerRef.current !== undefined) window.clearTimeout(syncRetryTimerRef.current);
           syncRetryTimerRef.current = window.setTimeout(() => {
             syncRetryTimerRef.current = undefined;
@@ -766,11 +767,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           setSyncBlocked(false);
           syncBlockedRef.current = false;
           const boardIncomplete = incompleteSnapshot || Boolean(boardRef.current?.columns.some((column) => !column.complete));
-          setNotice(boardIncomplete ? `Board chưa tải đủ công việc (tối đa ${MAX_PAGES_PER_COLUMN} trang mỗi lượt). Dùng nút tải tiếp trên từng cột để bật lại kéo thả.` : null);
+          setNotice(boardIncomplete ? t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN }) : null);
         }
       })();
     }, wait);
-  }, [boardId, navigate, reconcileBoardSnapshot, request]);
+  }, [boardId, navigate, reconcileBoardSnapshot, request, t]);
 
   const handleBoardMutation = useCallback((message: BoardMutationMessage) => {
     if (message.type === 'BOARD_DELETED') removeBoardPullRequests(message.boardId);
@@ -798,7 +799,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setSelectedTaskDeleted(false);
       setSyncBlocked(true);
       syncBlockedRef.current = true;
-      setNotice('Board đã bị xóa.');
+      setNotice(t('boardPage.theBoardWasDeleted'));
       if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => setBoards(result.items)).catch(() => undefined);
       navigate(workspaceIdRef.current ? `/boards?workspace=${encodeURIComponent(workspaceIdRef.current)}` : '/boards', { replace: true });
       return;
@@ -910,7 +911,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       selectedTaskDependencyAffected,
     );
     scheduleBoardSync(scopes);
-  }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId]);
+  }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId, t]);
 
   const handleConnectionStatus = useCallback((status: BoardConnectionStatus) => {
     connectionStatusRef.current = status;
@@ -919,11 +920,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (status === 'reconnecting' || status === 'offline') queuedSyncRef.current.full = true;
       setSyncBlocked(true);
       syncBlockedRef.current = true;
-      setNotice(status === 'offline' ? 'Mất kết nối mạng · đang hiển thị dữ liệu gần nhất (chỉ đọc).'
-        : status === 'error' ? 'Không thể kết nối đồng bộ realtime · đang hiển thị dữ liệu đã tải gần nhất.'
-          : 'Đang kết nối đồng bộ board…');
+      setNotice(status === 'offline' ? t('boardPage.networkConnectionLostShowingThe')
+        : status === 'error' ? t('boardPage.couldNotConnectToRealtime')
+          : t('boardPage.connectingBoardSync'));
     }
-  }, []);
+  }, [t]);
 
   const handleConnected = useCallback(() => {
     setPresenceReconnectVersion((version) => version + 1);
@@ -1056,13 +1057,13 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           setFilterPresets([]);
           return;
         }
-        setPresetsError('Không tải được danh sách bộ lọc đã lưu.');
+        setPresetsError(t('boardPage.couldNotLoadTheSaved'));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingPresets(false);
       });
     return () => controller.abort();
-  }, [authReady, boardId, presetsRefreshVersion, request, sessionGeneration, user]);
+  }, [authReady, boardId, presetsRefreshVersion, request, sessionGeneration, user, t]);
 
   useEffect(() => {
     if (!authReady || !user || !boardId) return undefined;
@@ -1084,10 +1085,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           setLabelsLoadedBoardId(boardId);
           return;
         }
-        setLabelsError('Không tải được danh sách nhãn của bảng.');
+        setLabelsError(t('taskLabel.couldNotLoadTheBoard'));
       });
     return () => controller.abort();
-  }, [authReady, boardId, labelsRefreshVersion, request, sessionGeneration, user]);
+  }, [authReady, boardId, labelsRefreshVersion, request, sessionGeneration, user, t]);
 
   useEffect(() => {
     const tick = () => setFilterNow(new Date());
@@ -1134,7 +1135,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setActiveDragName('');
       activeDragRef.current = false;
       dragInvalidatedRef.current = false;
-      announce('Board vừa thay đổi hoặc mất kết nối. Dữ liệu đã được tải lại; hãy kéo lại công việc.');
+      announce(t('boardPage.theBoardJustChangedOr'));
       return;
     }
     const position = locateTask(draft, taskId);
@@ -1151,7 +1152,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       previewRef.current = null;
       setPreviewColumns(null);
       activeDragRef.current = false;
-      announce('Cần tải đủ công việc trong hai cột trước khi sắp xếp.');
+      announce(t('boardPage.loadAllTasksInBoth'));
       return;
     }
 
@@ -1162,21 +1163,21 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     setPreviewColumns(null);
     setBoard((current) => current ? { ...current, columns: optimistic } : current);
     setPending(true);
-    setNotice('Đang lưu vị trí…');
+    setNotice(t('boardPage.savingPosition'));
     let committed = false;
     try {
       await moveTask(request, taskId, position.columnId, position.index);
       committed = true;
       if (generation === generationRef.current) {
         scheduleBoardSync({ full: false, refreshColumns: new Set([previous.columnId, position.columnId]), refreshTaskDetail: false, refreshComments: false });
-        setNotice('Đã lưu vị trí. Đang đồng bộ board…');
+        setNotice(t('boardPage.positionSavedSyncingTheBoard'));
         const movedTask = fromColumn.tasks.find((item) => item.id === taskId);
         const currentBoardId = boardIdRef.current;
         if (currentBoardId) {
-          const taskLabel = movedTask?.taskKey ?? 'công việc';
+          const taskLabel = movedTask?.taskKey ?? t('boardPage.task');
           const moveSummary = previous.columnId === position.columnId
-            ? `Đã đổi vị trí ${taskLabel} trong cột ${toColumn.name}`
-            : `Đã chuyển ${taskLabel} sang ${toColumn.name}`;
+            ? t('boardPage.movedWithinColumn', { taskLabel, name: toColumn.name })
+            : t('boardPage.movedTo', { taskLabel, name: toColumn.name });
           setUndoEntry({
             id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             label: moveSummary,
@@ -1194,11 +1195,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       const concurrentRemoteChange = eventRevisionRef.current !== startingEventRevision;
       if (generation === generationRef.current && !uncertain && !concurrentRemoteChange) {
         setBoard((current) => current ? { ...current, columns: original } : current);
-        setNotice(errorMessage(reason));
+        setNotice(errorMessage(reason, t));
       } else if (generation === generationRef.current) {
         setSyncBlocked(true);
         syncBlockedRef.current = true;
-        setNotice(committed ? 'Đã lưu nhưng chưa tải được dữ liệu mới. Đang kiểm tra lại…' : 'Chưa xác nhận được kết quả lưu. Đang kiểm tra lại dữ liệu máy chủ…');
+        setNotice(committed ? t('boardPage.savedButTheNewData') : t('boardPage.theSaveCouldNotBe'));
       }
       if (generation === generationRef.current) scheduleBoardSync({ full: false, refreshColumns: new Set([previous.columnId, position.columnId]), refreshTaskDetail: false, refreshComments: false });
     } finally {
@@ -1259,18 +1260,18 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setBoard((current) => current ? { ...current, columns: draft } : current);
       setPending(true);
       const startingEventRevision = eventRevisionRef.current;
-      setNotice('Đang lưu thứ tự cột…');
+      setNotice(t('boardPage.savingColumnOrder'));
       void reorderColumn(request, sourceData.columnId, toPosition).then((response: ColumnResponse[]) => {
         if (generation !== generationRef.current) return;
         if (eventRevisionRef.current === startingEventRevision) {
           setBoard((current) => current ? { ...current, columns: applyColumnOrder(current.columns, response) } : current);
         }
         scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
-        setNotice('Đã lưu thứ tự cột. Đang đồng bộ board…');
+        setNotice(t('boardPage.columnOrderSavedSyncingThe'));
       }).catch(async (reason: unknown) => {
         if (generation !== generationRef.current) return;
         if (reason instanceof ApiError && !reason.uncertain && eventRevisionRef.current === startingEventRevision) setBoard((current) => current ? { ...current, columns: original } : current);
-        setNotice(errorMessage(reason));
+        setNotice(errorMessage(reason, t));
         scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
       }).finally(() => { if (generation === generationRef.current) setPending(false); });
     }
@@ -1283,11 +1284,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     dragInvalidatedRef.current = false;
     if (source?.kind === 'task' && source.taskId) {
       const task = board?.columns.flatMap((column) => column.tasks).find((item) => item.id === source.taskId);
-      setActiveDragName(task?.title ?? 'Công việc');
+      setActiveDragName(task?.title ?? t('subnav.kanban'));
       previewRef.current = cloneColumns(board?.columns ?? []);
       setPreviewColumns(previewRef.current);
     } else if (source?.kind === 'column') {
-      setActiveDragName(board?.columns.find((column) => column.id === source.columnId)?.name ?? 'Cột');
+      setActiveDragName(board?.columns.find((column) => column.id === source.columnId)?.name ?? t('boardList.column'));
     }
   };
 
@@ -1574,7 +1575,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     for (const column of DEFAULT_KANBAN_COLUMNS) {
       if (generation !== generationRef.current || boardIdRef.current !== targetBoardId) break;
       try {
-        createdColumns.push(await createColumn(request, targetBoardId, column));
+        createdColumns.push(await createColumn(request, targetBoardId, { name: t(column.nameKey), statusCategory: column.statusCategory }));
       } catch (reason) {
         // Keep whatever was created already so a partial preset is still usable.
         failure = reason;
@@ -1610,11 +1611,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     if (failure !== undefined) {
       setActionWarning({
         boardId: targetBoardId,
-        message: boardCrudErrorMessage(failure, 'Không tạo nhanh được đủ 4 cột mặc định. Bạn vẫn có thể thêm từng cột.'),
+        message: boardCrudErrorMessage(failure, t('boardPage.couldNotCreateAll4'), t),
       });
     }
     setSeedingDefaultColumns(false);
-  }, [request, scheduleBoardSync, seedingDefaultColumns]);
+  }, [request, scheduleBoardSync, seedingDefaultColumns, t]);
 
   const loadedBoardTaskIds = useMemo(
     () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.id)))].sort(),
@@ -1846,13 +1847,13 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (failedItems.length === 0) {
         setBulkFeedback({
           tone: 'success',
-          message: `Đã cập nhật thành công ${response.succeededCount}/${response.totalCount} công việc.`,
+          message: t('boardPage.updatedTasks', { succeededCount: response.succeededCount, totalCount: response.totalCount }),
         });
       } else {
-        const reasons = [...new Set(failedItems.map((item) => bulkItemFailureLabel(item)))].join(', ');
+        const reasons = [...new Set(failedItems.map((item) => bulkItemFailureLabel(item, t)))].join(', ');
         setBulkFeedback({
           tone: response.succeededCount > 0 ? 'warning' : 'error',
-          message: `Thành công ${response.succeededCount}/${response.totalCount} công việc. ${response.failedCount} công việc thất bại (${reasons}).`,
+          message: t('boardPage.tasksSucceededTasksFailed', { succeededCount: response.succeededCount, totalCount: response.totalCount, failedCount: response.failedCount, reasons }),
         });
       }
 
@@ -1868,10 +1869,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             fromPosition: entry.position,
           }));
         if (movedEntries.length > 0) {
-          const destName = currentBoard.columns.find((col) => col.id === submission.destinationColumnId)?.name ?? 'cột mới';
+          const destName = currentBoard.columns.find((col) => col.id === submission.destinationColumnId)?.name ?? t('boardPage.newColumn');
           setUndoEntry({
             id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            label: `Đã chuyển ${movedEntries.length} công việc sang ${destName}`,
+            label: t('boardPage.movedTasksTo', { count: movedEntries.length, destName }),
             kind: 'BULK_MOVE',
             boardId: targetBoardId,
             destinationColumnId: submission.destinationColumnId,
@@ -1881,7 +1882,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       } else if (submission.action === 'ARCHIVE' && submission.archived !== false && succeededIds.size > 0) {
         setUndoEntry({
           id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          label: `Đã lưu trữ ${succeededIds.size} công việc`,
+          label: t('boardPage.archivedTasks', { size: succeededIds.size }),
           kind: 'BULK_ARCHIVE',
           boardId: targetBoardId,
           taskIds: [...succeededIds],
@@ -1892,7 +1893,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (!controller.signal.aborted && boardIdRef.current === targetBoardId) {
         setBulkFeedback({
           tone: 'error',
-          message: bulkActionErrorMessage(reason),
+          message: bulkActionErrorMessage(reason, undefined, t),
         });
       }
     } finally {
@@ -1903,7 +1904,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         bulkControllerRef.current = null;
       }
     }
-  }, [request, scheduleBoardSync, selectedTaskIds]);
+  }, [request, scheduleBoardSync, selectedTaskIds, t]);
 
   const handleDismissUndo = useCallback((entryId: string) => {
     setUndoEntry((current) => (current?.id === entryId ? null : current));
@@ -1926,7 +1927,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           ...emptyBoardSyncScopes(),
           refreshColumns: new Set([entry.fromColumnId, entry.toColumnId]),
         });
-        setNotice('Đã hoàn tác di chuyển công việc.');
+        setNotice(t('boardPage.taskMoveUndone'));
       } else if (entry.kind === 'SINGLE_ARCHIVE') {
         await setTaskArchived(request, { id: entry.taskId, version: entry.version }, false, controller.signal);
         if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
@@ -1936,7 +1937,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           refreshArchive: true,
           refreshTaskDetail: selectedTaskIdRef.current === entry.taskId,
         });
-        setNotice('Đã khôi phục công việc từ lưu trữ.');
+        setNotice(t('boardPage.taskRestoredFromTheArchive'));
       } else if (entry.kind === 'BULK_MOVE') {
         const ordered = [...entry.entries].sort((left, right) => left.fromPosition - right.fromPosition);
         const affected = new Set<string>([entry.destinationColumnId]);
@@ -1951,7 +1952,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             ...emptyBoardSyncScopes(),
             refreshColumns: affected,
           });
-          setNotice('Đã hoàn tác di chuyển hàng loạt.');
+          setNotice(t('boardPage.bulkMoveUndone'));
         } else {
           const groupedByColumn = new Map<string, string[]>();
           for (const item of ordered) {
@@ -1983,10 +1984,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           if (failedCount > 0) {
             setActionWarning({
               boardId: targetBoardId,
-              message: `Chỉ hoàn tác được ${succeededCount}/${totalCount} công việc. Dữ liệu bảng đã được đồng bộ lại.`,
+              message: t('boardPage.onlyTasksCouldBeUndone', { succeededCount, totalCount }),
             });
           } else {
-            setNotice('Đã hoàn tác di chuyển hàng loạt.');
+            setNotice(t('boardPage.bulkMoveUndone'));
           }
         }
       } else if (entry.kind === 'BULK_ARCHIVE') {
@@ -2006,10 +2007,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         if (result.failedCount > 0) {
           setActionWarning({
             boardId: targetBoardId,
-            message: `Chỉ khôi phục được ${result.succeededCount}/${result.totalCount} công việc. Dữ liệu bảng đã được đồng bộ lại.`,
+            message: t('boardPage.onlyTasksCouldBeRestored', { succeededCount: result.succeededCount, totalCount: result.totalCount }),
           });
         } else {
-          setNotice('Đã hoàn tác lưu trữ hàng loạt.');
+          setNotice(t('boardPage.bulkArchiveUndone'));
         }
       }
       setUndoEntry(null);
@@ -2018,7 +2019,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         setUndoEntry(null);
         setActionWarning({
           boardId: targetBoardId,
-          message: undoErrorMessage(reason),
+          message: undoErrorMessage(reason, t),
         });
         scheduleBoardSync({
           ...emptyBoardSyncScopes(),
@@ -2034,7 +2035,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         undoControllerRef.current = null;
       }
     }
-  }, [request, scheduleBoardSync, undoEntry]);
+  }, [request, scheduleBoardSync, undoEntry, t]);
 
   const handleArchiveChanged = (task: TaskDetail) => {
     const closingModal = task.archived && selectedTaskIdRef.current === task.id;
@@ -2048,7 +2049,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     if (task.archived && boardIdRef.current === task.boardId) {
       setUndoEntry({
         id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        label: `Đã lưu trữ ${task.taskKey || task.title}`,
+        label: t('boardPage.archived', { value: task.taskKey || task.title }),
         kind: 'SINGLE_ARCHIVE',
         boardId: task.boardId,
         taskId: task.id,
@@ -2160,12 +2161,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const unifiedStatusMessage =
     notice ??
     (connectionStatus === 'offline'
-      ? 'Mất kết nối mạng · đang hiển thị dữ liệu gần nhất (chỉ đọc).'
+      ? t('boardPage.networkConnectionLostShowingThe')
       : connectionStatus === 'error'
-        ? 'Không thể kết nối đồng bộ realtime · đang hiển thị dữ liệu đã tải gần nhất.'
+        ? t('boardPage.couldNotConnectToRealtime')
         : connectionStatus === 'reconnecting'
-          ? 'Đang kết nối lại realtime · dữ liệu đang chờ đối soát.'
-          : 'Đang đồng bộ dữ liệu board…');
+          ? t('boardPage.reconnectingRealtimeDataIsWaiting')
+          : t('boardPage.syncingBoardData'));
 
   const editingColumn = columnModal && columnModal.mode === 'edit'
     ? board?.columns.find((column) => column.id === columnModal.columnId) ?? null
@@ -2293,15 +2294,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             <div className="grid min-h-72 place-items-center rounded-2xl border border-slate-200/80 bg-white/80 p-8" role="status">
               <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
                 <LoadingSpinner className="size-5 text-indigo-600" />
-                <span>{loadingWorkspaces ? 'Đang tải danh sách workspace…' : 'Đang tải danh sách board…'}</span>
+                <span>{loadingWorkspaces ? t('boardPage.loadingWorkspaces') : t('boardPage.loadingBoards')}</span>
               </div>
             </div>
           ) : workspaces.length === 0 ? (
             <EmptyStatePanel
               icon={<LayoutGridIcon className="size-6" />}
               eyebrow="Workspace"
-              title="Bạn chưa thuộc workspace nào"
-              description="Tạo workspace đầu tiên cho nhóm phát triển của bạn, hoặc mở liên kết lời mời từ quản trị viên để tham gia dự án."
+              title={t('boardPage.youAreNotInAny')}
+              description={t('boardPage.createYourTeamSFirst')}
               actions={(
                 <>
                   <Link
@@ -2309,13 +2310,13 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
                   >
                     <PlusIcon className="size-4" />
-                    <span>Tạo workspace mới</span>
+                    <span>{t('topbar.createWorkspaceMenu')}</span>
                   </Link>
                   <Link
                     to="/workspaces"
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
                   >
-                    <span>Mở trang quản lý workspace</span>
+                    <span>{t('boardPage.openWorkspaceManagement')}</span>
                   </Link>
                 </>
               )}
@@ -2324,17 +2325,17 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             <EmptyStatePanel
               icon={<KanbanIcon className="size-6" />}
               eyebrow={activeWorkspace ? `Workspace · ${activeWorkspace.name}` : 'Workspace'}
-              title="Workspace này chưa có board nào"
+              title={t('boardPage.thisWorkspaceHasNoBoards')}
               description={(
                 <>
                   {activeWorkspace && (
                     <span className="mb-2 inline-flex items-center gap-1.5">
-                      <span>Vai trò của bạn:</span>
+                      <span>{t('boardPage.yourRole')}</span>
                       <RoleBadge role={activeWorkspace.role} />
                     </span>
                   )}
                   <span className="block">
-                    Tạo board đầu tiên cho workspace này để bắt đầu quản lý công việc trên Kanban, theo dõi tiến độ và đồng bộ Git/CI.
+                    {t('boardPage.createTheFirstBoardIn')}
                   </span>
                 </>
               )}
@@ -2346,7 +2347,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
                   >
                     <PlusIcon className="size-4" />
-                    <span>Tạo board mới</span>
+                    <span>{t('topbar.createBoardMenu')}</span>
                   </button>
                   <button
                     type="button"
@@ -2361,14 +2362,14 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
                   >
                     <LayoutGridIcon className="size-4" />
-                    <span>Chọn workspace khác</span>
+                    <span>{t('boardPage.chooseAnotherWorkspace')}</span>
                   </Link>
                   <Link
                     to="/workspaces/new"
                     className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
                   >
                     <PlusIcon className="size-4" />
-                    <span>Tạo workspace mới</span>
+                    <span>{t('topbar.createWorkspaceMenu')}</span>
                   </Link>
                 </>
               )}
@@ -2378,7 +2379,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
         {/* Board Loading Skeleton */}
         {boardId && loading && !board && (
-          <div className="space-y-4" role="status" aria-label="Đang tải board và công việc">
+          <div className="space-y-4" role="status" aria-label={t('board.loadingBoard')}>
             <div className="h-16 animate-pulse rounded-2xl border border-slate-200/80 bg-white/80 motion-reduce:animate-none" />
             <div className="flex gap-4 overflow-hidden">
               {[0, 1, 2, 3].map((col) => (
@@ -2624,8 +2625,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       {assigneeFilterOptions.map((id) => {
                         const m = membersById.get(id);
                         const label = id === user?.id
-                          ? `${m?.fullName ? `${m.fullName} (Tôi)` : 'Được giao cho tôi'}`
-                          : m?.fullName || `Thành viên ${id.slice(0, 8)}`;
+                          ? `${m?.fullName ? t('boardList.me', { fullName: m.fullName }) : t('boardPage.assignedToMe')}`
+                          : m?.fullName || t('boardList.member', { value: id.slice(0, 8) });
                         return <option key={id} value={id}>{label}</option>;
                       })}
                     </select>
@@ -2753,13 +2754,13 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-1 pt-2 text-[11px] font-medium">
                   {filtersActive && boardMetrics && (
                     <span className="text-indigo-700">
-                      Đang hiển thị <strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong> công việc khớp lọc
-                      {viewMode === 'kanban' ? ' · kéo thả tạm khóa khi đang lọc.' : '.'}
+                      {t('boardPage.showing')}{' '}<strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong>{' '}{t('boardPage.tasksMatchingTheFilters')}
+                      {viewMode === 'kanban' ? t('boardPage.dragAndDropIsPaused') : '.'}
                     </span>
                   )}
                   {viewMode === 'kanban' && !allTasksComplete && (
                     <span className="text-amber-800">
-                      Một số cột chưa tải hết công việc; dùng nút “Tải tiếp” trên cột để xem toàn board.
+                      {t('boardPage.someColumnsHaveNotLoaded')}
                     </span>
                   )}
                 </div>
@@ -2794,7 +2795,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-amber-900 ring-1 ring-inset ring-amber-300/90 transition hover:bg-amber-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     >
                       <RefreshIcon className="size-3.5" />
-                      <span>Thử đồng bộ</span>
+                      <span>{t('board.retrySync')}</span>
                     </button>
                   )}
                   {(connectionStatus === 'error' || connectionStatus === 'offline') && (
@@ -2804,7 +2805,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-slate-900 ring-1 ring-inset ring-slate-300 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <RefreshIcon className="size-3.5" />
-                      <span>Kết nối lại</span>
+                      <span>{t('board.reconnect')}</span>
                     </button>
                   )}
                 </div>
@@ -2823,7 +2824,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <GitBranchIcon className="size-3.5 shrink-0 text-amber-600" />
                   <span className="min-w-0 leading-5">
                     {gitSummaries.error}
-                    {gitSummaries.stale ? ' Đang giữ dữ liệu Git/CI gần nhất.' : ''}
+                    {gitSummaries.stale ? t('boardPage.keepingTheLatestGitCi') : ''}
                   </span>
                 </div>
                 <button
@@ -2833,14 +2834,14 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 transition hover:bg-indigo-50 hover:text-indigo-700 hover:ring-indigo-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                 >
                   <RefreshIcon className="size-3.5" />
-                  <span>Thử tải lại Git/CI</span>
+                  <span>{t('boardPage.retryLoadingGitCi')}</span>
                 </button>
               </div>
             )}
 
             {/* Screen-reader live region for healthy connection state & drag announcements */}
             <p className="sr-only" role="status" aria-live="polite">
-              {connectionStatus === 'connected' && !syncBlocked ? 'Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.' : ''}
+              {connectionStatus === 'connected' && !syncBlocked ? t('boardPage.realtimeSyncIsActiveData') : ''}
             </p>
 
             {viewMode === 'list' && board.columns.length > 0 && (
@@ -2861,14 +2862,14 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               board.archived ? (
                 <EmptyStatePanel
                   icon={<KanbanIcon className="size-6" />}
-                  title="Board này chưa có cột nào"
-                  description="Board đang lưu trữ nên chưa thể thêm cột. Mở “Cài đặt board” để khôi phục board trước khi tạo cột mới."
+                  title={t('board.emptyNoColumnsTitle')}
+                  description={t('board.emptyNoColumnsArchivedDesc')}
                 />
               ) : (
                 <EmptyStatePanel
                   icon={<KanbanIcon className="size-6" />}
-                  title="Board này chưa có cột nào"
-                  description="Khi board có các cột trạng thái (Cần làm, Đang làm, Hoàn thành…), công việc sẽ xuất hiện tại đây. Bắt đầu bằng một cột riêng hoặc tạo nhanh bộ 4 cột Kanban tiêu chuẩn."
+                  title={t('board.emptyNoColumnsTitle')}
+                  description={t('board.emptyNoColumnsDesc')}
                   actions={(
                     <>
                       <button
@@ -2878,7 +2879,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                         className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <PlusIcon className="size-4" />
-                        <span>Tạo cột đầu tiên</span>
+                        <span>{t('board.createFirstColumn')}</span>
                       </button>
                       <button
                         type="button"
@@ -2890,7 +2891,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                         {seedingDefaultColumns
                           ? <LoadingSpinner className="size-4 text-indigo-600" />
                           : <KanbanIcon className="size-4" />}
-                        <span>Tạo nhanh 4 cột mặc định</span>
+                        <span>{t('board.seedDefaultColumns')}</span>
                       </button>
                     </>
                   )}
@@ -2995,7 +2996,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             )}
 
             <p className="sr-only" aria-live="assertive">
-              {activeDragName ? `Đang di chuyển ${activeDragName}` : notice ?? ''}
+              {activeDragName ? t('boardPage.moving', { activeDragName }) : notice ?? ''}
             </p>
 
             {archiveDrawerBoardId === board.id && (
@@ -3024,7 +3025,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 backdrop-blur-xs" role="status">
                     <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-700 shadow-xl">
                       <LoadingSpinner className="size-4 text-indigo-600" />
-                      <span>Đang mở chi tiết công việc…</span>
+                      <span>{t('board.loadingTaskDetail')}</span>
                     </div>
                   </div>
                 )}

@@ -25,6 +25,8 @@ import {
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { MAX_BULK_SELECTION } from './BulkActionToolbar';
 import { BoardTaskPreview } from './BoardTaskPreview';
+import { useI18n } from '../../i18n/I18nProvider';
+import type { MessageKey } from '../../i18n/messages.vi';
 
 export type BoardListSortColumn =
   | 'taskKey'
@@ -74,15 +76,15 @@ const ISSUE_TYPE_RANK: Record<TaskIssueType, number> = {
   CHORE: 3,
 };
 
-const SORT_LABELS: Record<BoardListSortColumn, string> = {
-  taskKey: 'Mã',
-  title: 'Tiêu đề',
-  column: 'Cột',
-  priority: 'Ưu tiên',
-  assignee: 'Người phụ trách',
-  issueType: 'Loại',
-  storyPoints: 'Điểm',
-  dueDate: 'Hạn',
+const SORT_LABELS: Record<BoardListSortColumn, MessageKey> = {
+  taskKey: 'boardList.key',
+  title: 'boardList.title',
+  column: 'boardList.column',
+  priority: 'boardList.priority',
+  assignee: 'boardList.assignee',
+  issueType: 'boardList.type',
+  storyPoints: 'boardList.points',
+  dueDate: 'boardList.due',
 };
 
 const PREVIEW_MEDIA = '(min-width: 1280px)';
@@ -104,11 +106,11 @@ function parseTaskKeyOrder(taskKey: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function formatDueDate(iso: string | null): string {
+function formatDueDate(iso: string | null, locale: string): string {
   if (!iso) return '—';
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(parsed);
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(parsed);
 }
 
 function isOverdue(task: TaskListItem, column: BoardColumn, nowMs: number): boolean {
@@ -134,6 +136,7 @@ export function BoardListView({
   onRetryColumn,
   onLoadMoreColumn,
 }: BoardListViewProps) {
+  const { t } = useI18n();
   const [sortBy, setSortBy] = useState<BoardListSortColumn>('column');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [fallbackNow] = useState(() => new Date());
@@ -167,16 +170,16 @@ export function BoardListView({
           .map((id) => {
             const member = membersById.get(id);
             if (id === currentUserId) {
-              return member?.fullName ? `${member.fullName} (Tôi)` : 'Tôi';
+              return member?.fullName ? t('boardList.me', { fullName: member.fullName }) : t('assignee.me');
             }
-            return member?.fullName ?? `Thành viên ${id.slice(0, 8)}`;
+            return member?.fullName ?? t('boardList.member', { value: id.slice(0, 8) });
           })
           .join(', ');
         list.push({ task, column, assigneeName });
       }
     }
     return list;
-  }, [columns, currentUserId, membersById]);
+  }, [columns, currentUserId, membersById, t]);
 
   const sortedRows = useMemo(() => {
     const direction = sortDirection === 'asc' ? 1 : -1;
@@ -301,7 +304,7 @@ export function BoardListView({
           className="inline-flex max-w-full items-center gap-0.5 rounded font-semibold text-slate-600 transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           {icon}
-          <span className={icon ? 'sr-only' : 'truncate'}>{SORT_LABELS[column]}</span>
+          <span className={icon ? 'sr-only' : 'truncate'}>{t(SORT_LABELS[column])}</span>
           {active && (sortDirection === 'asc'
             ? <ChevronUpIcon className="size-3 shrink-0 text-indigo-700" />
             : <ChevronDownIcon className="size-3 shrink-0 text-indigo-700" />)}
@@ -314,7 +317,7 @@ export function BoardListView({
 
   return (
     <section
-      aria-label="Danh sách công việc dạng bảng"
+      aria-label={t('boardList.taskTable')}
       data-testid="board-list-view"
       className="space-y-3"
     >
@@ -327,7 +330,7 @@ export function BoardListView({
           <div className="flex min-w-0 items-center gap-2">
             <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" />
             <span className="min-w-0 font-medium">
-              Một số cột chưa tải đầy đủ dữ liệu nên kết quả bảng có thể chưa trọn vẹn.
+              {t('boardList.someColumnsAreNotFully')}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -340,7 +343,7 @@ export function BoardListView({
                 className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-300 transition hover:bg-amber-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"
               >
                 <RefreshIcon className="size-3" />
-                <span>{column.error ? `Thử lại ${column.name}` : `Tải tiếp ${column.name}`}</span>
+                <span>{column.error ? t('boardList.retry', { name: column.name }) : t('boardList.loadMoreOf', { name: column.name })}</span>
               </button>
             ))}
           </div>
@@ -354,10 +357,10 @@ export function BoardListView({
         >
           <p className="text-sm font-semibold text-slate-800">
             {incompleteColumns.length > 0
-              ? 'Chưa tìm thấy công việc phù hợp trong phần dữ liệu đã tải.'
+              ? t('boardList.noMatchingTasksInThe')
               : filtersActive
-                ? 'Không có công việc nào khớp bộ lọc hiện tại.'
-                : 'Bảng này chưa có công việc nào.'}
+                ? t('boardList.noTasksMatchTheCurrent')
+                : t('boardList.thisBoardHasNoTasks')}
           </p>
           {filtersActive && (
             <button
@@ -365,29 +368,29 @@ export function BoardListView({
               onClick={onClearFilters}
               className="mt-3 inline-flex min-h-9 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
             >
-              Xóa bộ lọc
+              {t('boardCalendar.clearFilters')}
             </button>
           )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
-            <p className="text-xs font-semibold text-slate-600">{sortedRows.length} công việc</p>
+            <p className="text-xs font-semibold text-slate-600">{t('boardList.tasks', { count: sortedRows.length })}</p>
             <div className="flex items-center gap-1.5">
-              <label htmlFor={`${previewId}-sort`} className="text-xs font-semibold text-slate-600">Sắp xếp</label>
+              <label htmlFor={`${previewId}-sort`} className="text-xs font-semibold text-slate-600">{t('boardList.sort')}</label>
               <select
                 id={`${previewId}-sort`}
                 value={sortBy}
                 onChange={(event) => { setSortBy(event.target.value as BoardListSortColumn); setSortDirection('asc'); }}
                 className="min-h-8 max-w-36 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-500"
               >
-                {Object.entries(SORT_LABELS).map(([column, label]) => <option value={column} key={column}>{label}</option>)}
+                {Object.entries(SORT_LABELS).map(([column, label]) => <option value={column} key={column}>{t(label)}</option>)}
               </select>
               <button
                 type="button"
                 onClick={() => toggleSort(sortBy)}
-                aria-label={sortDirection === 'asc' ? 'Đổi sang thứ tự giảm dần' : 'Đổi sang thứ tự tăng dần'}
-                title={sortDirection === 'asc' ? 'Đang sắp xếp tăng dần' : 'Đang sắp xếp giảm dần'}
+                aria-label={sortDirection === 'asc' ? t('boardList.switchToDescendingOrder') : t('boardList.switchToAscendingOrder')}
+                title={sortDirection === 'asc' ? t('boardList.sortedAscending') : t('boardList.sortedDescending')}
                 className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 {sortDirection === 'asc' ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
@@ -406,7 +409,7 @@ export function BoardListView({
                         checked={allVisibleSelected}
                         disabled={!selectionEnabled || visibleTaskIds.length === 0}
                         onChange={() => onToggleSelectAllVisible(visibleTaskIds)}
-                        aria-label="Chọn tất cả công việc hiển thị"
+                        aria-label={t('boardList.selectAllVisibleTasks')}
                         data-testid="list-select-all"
                         className="size-4 rounded border-slate-300 accent-indigo-600 disabled:opacity-40"
                       />
@@ -437,9 +440,9 @@ export function BoardListView({
                         dateTime={task.dueDate}
                         className={clsx('tabular-nums inline-flex items-center gap-1 font-semibold', overdue ? 'text-rose-700' : 'text-slate-600')}
                       >
-                        <span className="sr-only">Hạn </span>
+                        <span className="sr-only">{t('boardList.due')}{' '}</span>
                         <CalendarIcon className="size-3 shrink-0" aria-hidden="true" />
-                        {formatDueDate(task.dueDate)}
+                        {formatDueDate(task.dueDate, t('board.numberLocale'))}
                       </time>
                     ) : null;
 
@@ -475,7 +478,7 @@ export function BoardListView({
                               checked={selected}
                               disabled={!selectionEnabled || selectionCapReached}
                               onChange={() => onToggleTaskSelection(task.id)}
-                              aria-label={`Chọn công việc ${task.taskKey}`}
+                              aria-label={t('boardList.selectTask', { taskKey: task.taskKey })}
                               data-testid={`list-select-${task.id}`}
                               className="size-4 rounded border-slate-300 accent-indigo-600 disabled:opacity-40"
                             />
@@ -484,7 +487,7 @@ export function BoardListView({
                             <button
                               type="button"
                               onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                              aria-label={`Mở chi tiết ${task.taskKey}`}
+                              aria-label={t('boardList.openDetailsOf', { taskKey: task.taskKey })}
                               className="max-w-full truncate rounded align-middle hover:text-indigo-700 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500"
                             >
                               {task.taskKey}
@@ -583,7 +586,7 @@ export function BoardListView({
                   return firstAssigneeId ? membersById.get(firstAssigneeId) : undefined;
                 })()}
                 assigneeName={previewRow.assigneeName}
-                dueDate={formatDueDate(previewRow.task.dueDate)}
+                dueDate={formatDueDate(previewRow.task.dueDate, t('board.numberLocale'))}
                 overdue={isOverdue(previewRow.task, previewRow.column, nowMs)}
                 gitSummary={gitSummariesByTaskId?.get(previewRow.task.id)}
                 request={request}

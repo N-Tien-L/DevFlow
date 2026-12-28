@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { summarizeTask } from '../../api/aiApi';
-import { problemCode, problemMessage, retryAfterSeconds } from '../../api/problemDetail';
+import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
 import {
   TASK_SUMMARY_MAX_ITEM_LENGTH,
   TASK_SUMMARY_MAX_ITEMS_PER_SECTION,
@@ -22,6 +23,7 @@ import {
   XIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { type Translate } from '../../utils/translate';
 
 export interface TaskSummarySectionProps {
   workspaceId: string;
@@ -49,63 +51,63 @@ function isAbort(reason: unknown): boolean {
   );
 }
 
-function mapSummaryError(reason: unknown): { message: string; retryable: boolean } {
+function mapSummaryError(reason: unknown, t: Translate): { message: string; retryable: boolean } {
   if (reason instanceof ApiError) {
     if (reason.status === 0) {
       return {
-        message: 'Yêu cầu quá thời gian chờ hoặc mất kết nối. Chưa có dữ liệu nào bị ghi, bạn có thể thử lại.',
+        message: t('taskAiFix.theRequestTimedOutOr'),
         retryable: true,
       };
     }
     if (reason.status === 401) {
       return {
-        message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi thử lại.',
+        message: t('taskSummary.yourSessionHasExpiredPlease'),
         retryable: false,
       };
     }
     switch (problemCode(reason)) {
       case 'AI_SUMMARY_NO_INPUT':
         return {
-          message: 'Công việc chưa có bình luận và chưa có ngữ cảnh Git/CI để tóm tắt.',
+          message: t('taskSummary.theTaskHasNoComments'),
           retryable: false,
         };
       case 'TASK_ARCHIVED':
         return {
-          message: 'Công việc hoặc board đã lưu trữ nên không thể tóm tắt.',
+          message: t('taskSummary.theTaskOrBoardIs'),
           retryable: false,
         };
       case 'WORKSPACE_ACCESS_DENIED':
         return {
-          message: 'Bạn không còn quyền truy cập công việc hoặc workspace này.',
+          message: t('taskSummary.youNoLongerHaveAccess'),
           retryable: false,
         };
       case 'AI_RATE_LIMITED':
       case 'RATE_LIMIT_EXCEEDED': {
         const wait = retryAfterSeconds(reason) ?? 10;
         return {
-          message: `Bạn đã dùng hết hạn mức AI. Thử lại sau ${wait} giây.`,
+          message: t('aiBoardDraft.youHaveUsedUpYour', { wait }),
           retryable: true,
         };
       }
       case 'AI_INVALID_RESPONSE':
       case 'AI_OUTPUT_INVALID':
         return {
-          message: 'AI trả về bản tóm tắt không hợp lệ. Vui lòng thử lại.',
+          message: t('taskSummary.theAiReturnedAnInvalid'),
           retryable: true,
         };
       case 'AI_PROVIDER_UNAVAILABLE':
         return {
-          message: 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau ít phút.',
+          message: t('aiBoardDraft.theAiServiceIsTemporarily'),
           retryable: true,
         };
       default:
         return {
-          message: problemMessage(reason.problem ?? { status: reason.status }, 'Không tạo được bản tóm tắt công việc.'),
+          message: t('taskSummary.couldNotSummariseTheTask'),
           retryable: reason.status >= 500 || reason.status === 429,
         };
     }
   }
-  return { message: 'Không tạo được bản tóm tắt công việc.', retryable: true };
+  return { message: t('taskSummary.couldNotSummariseTheTask'), retryable: true };
 }
 
 /**
@@ -126,7 +128,7 @@ export function TaskSummarySection({ workspaceId, taskId }: TaskSummarySectionPr
 
 function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
   const { request } = useAuth();
-  const { t } = useI18n();
+  const t = useStableT();
   const [proposal, setProposal] = useState<TaskSummaryProposal | null>(null);
   const [editable, setEditable] = useState<EditableSummary | null>(null);
   const [loading, setLoading] = useState(false);
@@ -172,12 +174,12 @@ function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
       setEditable(toEditable(data));
     } catch (reason) {
       if (controller.signal.aborted || seq !== sequenceRef.current || isAbort(reason)) return;
-      setError(mapSummaryError(reason));
+      setError(mapSummaryError(reason, t));
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
       if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
-  }, [request, taskId, toEditable, workspaceId]);
+  }, [request, taskId, toEditable, workspaceId, t]);
 
   const discardSummary = useCallback(() => {
     controllerRef.current?.abort();
@@ -424,7 +426,7 @@ function GitContextBanner({
         <span className="tabular-nums text-slate-600">{gitContext.commitCount} commit</span>
         {gitContext.prCount > 0 && (
           <span className="tabular-nums text-slate-600">
-            · {gitContext.prCount} PR ({gitContext.openPrCount} mở)
+            {t('taskSummary.prsOpen', { prCount: gitContext.prCount, openPrCount: gitContext.openPrCount })}
           </span>
         )}
       </div>

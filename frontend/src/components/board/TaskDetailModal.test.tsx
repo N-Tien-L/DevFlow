@@ -283,6 +283,36 @@ describe('TaskDetailModal', () => {
     ]);
   });
 
+  it.each([
+    ['no failed run', 'SUCCESS', 0],
+    ['a failed run', 'FAILED', 1],
+  ])('requests an AI fix only for a task with %s', async (_label, status, expected) => {
+    const posts: string[] = [];
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/gitci/') && path.includes('/activity')) {
+        return {
+          workspaceId: baseTask.workspaceId, taskId: baseTask.id, summary: null,
+          totalCommits: 0, commits: [], totalPullRequests: 0, pullRequests: [], totalCiRuns: 1,
+          ciRuns: [{
+            status, providerConclusion: null, runId: '987', runAttempt: 1, commitSha: 'a'.repeat(40),
+            repositoryId: null, repositoryName: 'devflow', failureId: null, url: null, startedAt: null, finishedAt: null,
+          }],
+        };
+      }
+      if (init?.method === 'POST' && path.includes('suggested-fix')) posts.push(path);
+      return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+    await settle();
+
+    expect(posts).toHaveLength(expected);
+  });
+
   it('keeps the task open when the comments response is missing its page envelope', async () => {
     mockAuth(async (path) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;
