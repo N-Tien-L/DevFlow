@@ -14,14 +14,14 @@
 | Identity | 10 | 0 | 0 | 1 | 2 | 13 |
 | Workspace | 5 | 0 | 0 | 3 | 0 | 8 |
 | Shell | 8 | 0 | 0 | 2 | 0 | 10 |
-| Productivity | 1 | 0 | 3 | 1 | 0 | 5 |
+| Productivity | 2 | 0 | 2 | 1 | 0 | 5 |
 | Board | 13 | 6 | 1 | 7 | 0 | 27 |
 | Task | 10 | 1 | 1 | 7 | 1 | 20 |
 | GitCI | 2 | 1 | 1 | 2 | 1 | 7 |
 | AI | 1 | 0 | 0 | 5 | 0 | 6 |
 | Notifications | 3 | 0 | 2 | 1 | 1 | 7 |
-| **Trước khi sửa** | 53 | 8 | 8 | 29 | 5 | 103 |
-| **Sau khi sửa** | 90 | 0 | 8 | 0 | 5 | 103 |
+| **Trước khi sửa** | 54 | 8 | 7 | 29 | 5 | 103 |
+| **Sau khi sửa** | 93 | 0 | 5 | 0 | 5 | 103 |
 
 ## Bảng đối chiếu
 
@@ -60,8 +60,8 @@
 
 | Mã | Màn, hành động | Trạng thái | App thật | Prototype | Ghi chú | Sau khi sửa |
 | --- | --- | --- | --- | --- | --- | --- |
-| C040 | Tìm nhanh công việc | **KHÁC HÀNH VI** | [GlobalSearch.tsx:13](../../../frontend/src/components/search/GlobalSearch.tsx#L13) | [quick-actions.tsx:20](../src/product/shell/quick-actions.tsx#L20) | Production chỉ tìm từ 3 ký tự và báo điều đó. | KHỚP |
-| C041–C042 | Deep link, Back/Forward | **KHỚP** | [App.tsx:101](../../../frontend/src/App.tsx#L101) | [routes.ts:43](../src/product/routes.ts#L43) | Task đã xóa hoặc board lưu trữ đều có thông báo. | — |
+| C040 | Tìm nhanh công việc | **KHÁC HÀNH VI** | [GlobalSearch.tsx:13](../../../frontend/src/components/search/GlobalSearch.tsx#L13) | [quick-actions.tsx:21](../src/product/shell/quick-actions.tsx#L21) | Production chỉ tìm từ 3 ký tự và báo điều đó. | KHỚP |
+| C041–C042 | Deep link, Back/Forward | **KHỚP** | [App.tsx:101](../../../frontend/src/App.tsx#L101) | [routes.ts:46](../src/product/routes.ts#L46) | Task đã xóa hoặc board lưu trữ đều có thông báo. | — |
 | C043 | Drawer di động | **KHỚP** | [WorkspaceShell.tsx:374](../../../frontend/src/components/layout/WorkspaceShell.tsx#L374) | [index.tsx:7](../src/product/shell/index.tsx#L7) | — | — |
 | C044 | Phím / vào ô lọc board | **KHỚP** | [useBoardShortcuts.ts:150](../../../frontend/src/hooks/useBoardShortcuts.ts#L150) | [Board.tsx:77](../src/Board.tsx#L77) | Lần đối chiếu đầu ghi nhầm là thiếu. | — |
 | C045 | Phím 1–4 đổi view | **KHỚP** | [useBoardShortcuts.ts:168](../../../frontend/src/hooks/useBoardShortcuts.ts#L168) | [index.tsx:241](../src/product/index.tsx#L241) | Có chặn IME và ô nhập. | — |
@@ -76,10 +76,10 @@
 | Mã | Màn, hành động | Trạng thái | App thật | Prototype | Ghi chú | Sau khi sửa |
 | --- | --- | --- | --- | --- | --- | --- |
 | C049–C050 | Việc của tôi: lọc, sắp xếp, phân trang | **KHỚP** | [MyTasksPage.tsx:23](../../../frontend/src/pages/MyTasksPage.tsx#L23) | [ProductControls.tsx:206](../src/product/board-review/ProductControls.tsx#L206) | Workspace, ưu tiên, trạng thái, hạn, 3 kiểu sắp xếp, 20/trang. Prototype lọc thêm board/nhãn, xem dòng dưới. | — |
-| C049b | Lọc theo nhãn/người ở Việc của tôi | **PROTOTYPE THỪA** | [MyTasksPage.tsx:42](../../../frontend/src/pages/MyTasksPage.tsx#L42) | [ProductControls.tsx:224](../src/product/board-review/ProductControls.tsx#L224) | API /tasks/me không nhận các bộ lọc này. | PROTOTYPE THỪA · Chờ quyết định |
+| C049b | Bộ lọc ở Việc của tôi (không có nhãn, người) | **KHỚP** | [MyTasksPage.tsx:42](../../../frontend/src/pages/MyTasksPage.tsx#L42) | [ProductControls.tsx:224](../src/product/board-review/ProductControls.tsx#L224) | Lần đối chiếu đầu ghi nhầm là thừa. Lọc theo nhãn và người chỉ có ở board. | — |
 | C051–C052 | Tiến độ và hoạt động board | **KHÁC HÀNH VI** | [BoardInsightsPanel.tsx:34](../../../frontend/src/components/board/BoardInsightsPanel.tsx#L34) | [Review.tsx:209](../src/product/board-review/Review.tsx#L209) | Production chỉ có 7/14/30 ngày. | KHỚP |
-| DASH | Dashboard tổng hợp (việc, CI, review, phân công) | **PROTOTYPE THỪA** | [App.tsx:97](../../../frontend/src/App.tsx#L97) | [DashboardViews.tsx:130](../src/sections/DashboardViews.tsx#L130) | Không có API tổng hợp toàn workspace. | PROTOTYPE THỪA · Chờ quyết định |
-| DASH2 | Hàng chờ review, đánh dấu đã xem | **PROTOTYPE THỪA** | [taskPullRequestApi.ts:3](../../../frontend/src/api/taskPullRequestApi.ts#L3) | [DashboardViews.tsx:150](../src/sections/DashboardViews.tsx#L150) | API chỉ có review theo từng PR của task. | PROTOTYPE THỪA · Chờ quyết định |
+| DASH | Dashboard tổng hợp (việc, CI, review, phân công) | **PROTOTYPE THỪA** | [App.tsx:97](../../../frontend/src/App.tsx#L97) | [DashboardViews.tsx:130](../src/sections/DashboardViews.tsx#L130) | Không có API tổng hợp toàn workspace. | PROTOTYPE THỪA · Giữ, ẩn đến khi có backend |
+| DASH2 | Hàng chờ review, đánh dấu đã xem | **PROTOTYPE THỪA** | [taskPullRequestApi.ts:3](../../../frontend/src/api/taskPullRequestApi.ts#L3) | [DashboardViews.tsx:150](../src/sections/DashboardViews.tsx#L150) | API chỉ có review theo từng PR của task. | PROTOTYPE THỪA · Giữ, ẩn đến khi có backend |
 
 ### Board
 
@@ -130,9 +130,9 @@
 | C103–C104 | Nhãn: danh mục, gán, gỡ | **KHÁC HÀNH VI** | [BoardLabelService.java:118](../../../backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelService.java#L118) | [labelsDeps.ts:82](../src/product/board-review/labelsDeps.ts#L82) | Thiếu giới hạn 50/board và 10/task. | KHỚP |
 | C105 | Loại việc và story point | **KHỚP** | [TaskDetailModal.tsx:1892](../../../frontend/src/components/board/TaskDetailModal.tsx#L1892) | [taskOps.ts:67](../src/product/board-review/taskOps.ts#L67) | — | — |
 | C106 | Phụ thuộc blocks/blocked by | **KHÁC HÀNH VI** | [TaskLinkService.java:156](../../../backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkService.java#L156) | [labelsDeps.ts:83](../src/product/board-review/labelsDeps.ts#L83) | Có chặn vòng lặp. Thiếu giới hạn 25 mỗi chiều và báo trùng. | KHỚP |
-| C107–C109 | Bình luận, mention, sửa/xóa | **KHỚP** | [TaskDetailModal.tsx:984](../../../frontend/src/components/board/TaskDetailModal.tsx#L984) | [discussion.ts:113](../src/product/board-review/discussion.ts#L113) | 5.000 ký tự, quyền tác giả/quản trị. | — |
-| REPLY | Trả lời lồng nhau trong bình luận | **PROTOTYPE THỪA** | [board.ts:238](../../../frontend/src/types/board.ts#L238) | [TaskOpsUi.tsx:1112](../src/product/board-review/TaskOpsUi.tsx#L1112) | Backend không có parentId. | PROTOTYPE THỪA · Chờ quyết định |
-| C110 | Reaction | **KHÁC HÀNH VI** | [CommentReactionsBar.tsx:19](../../../frontend/src/components/board/CommentReactionsBar.tsx#L19) | [TaskOpsUi.tsx:1069](../src/product/board-review/TaskOpsUi.tsx#L1069) | Production có 6 loại, prototype 3. | KHỚP |
+| C107–C109 | Bình luận, mention, sửa/xóa | **KHỚP** | [TaskDetailModal.tsx:984](../../../frontend/src/components/board/TaskDetailModal.tsx#L984) | [discussion.ts:110](../src/product/board-review/discussion.ts#L110) | 5.000 ký tự, quyền tác giả/quản trị. | — |
+| REPLY | Trả lời lồng nhau trong bình luận | **PROTOTYPE THỪA** | [board.ts:238](../../../frontend/src/types/board.ts#L238) | [TaskOpsUi.tsx:1092](../src/product/board-review/TaskOpsUi.tsx#L1092) | Backend không có parentId. | KHỚP · Đã bỏ khỏi prototype |
+| C110 | Reaction | **KHÁC HÀNH VI** | [CommentReactionsBar.tsx:19](../../../frontend/src/components/board/CommentReactionsBar.tsx#L19) | [TaskOpsUi.tsx:1068](../src/product/board-review/TaskOpsUi.tsx#L1068) | Production có 6 loại, prototype 3. | KHỚP |
 | C111–C113 | Checklist, theo dõi | **KHỚP** | [TaskChecklistSection.tsx:25](../../../frontend/src/components/board/TaskChecklistSection.tsx#L25) | [model.ts:9](../src/product/task-collaboration/model.ts#L9) | — | — |
 | C114–C115 | Tải lên, xem trước, tải xuống tệp | **KHỚP** | [TaskAttachmentsSection.tsx:299](../../../frontend/src/components/board/TaskAttachmentsSection.tsx#L299) | [model.ts:11](../src/product/task-collaboration/model.ts#L11) | 10 tệp, 10 MB. | — |
 | C116 | Xóa tệp đính kèm | **KHÁC HÀNH VI** | [TaskAttachmentsSection.tsx:391](../../../frontend/src/components/board/TaskAttachmentsSection.tsx#L391) | [TaskCollaborationPanel.tsx:700](../src/product/task-collaboration/TaskCollaborationPanel.tsx#L700) | Production cho mọi thành viên, prototype chỉ người tải hoặc A/O. | KHỚP |
@@ -147,7 +147,7 @@
 | C122–C125 | PR, commit, review, check trên task | **KHỚP** | [TaskPullRequestPanel.tsx:69](../../../frontend/src/components/board/TaskPullRequestPanel.tsx#L69) | [TaskGitEvidencePanel.tsx:141](../src/product/repository-review/TaskGitEvidencePanel.tsx#L141) | — | — |
 | C126 | Duyệt cụm lỗi CI | **KHÁC HÀNH VI** | [gitciApi.ts:26](../../../frontend/src/api/gitciApi.ts#L26) | [model.ts:13](../src/product/repository-review/model.ts#L13) | Prototype chặn ở trang 20, production ở 10.000. | KHỚP |
 | C127 | Gửi lỗi để gom cụm | **KHÁC HÀNH VI** | [CiFailureClustersPanel.tsx:108](../../../frontend/src/components/board/CiFailureClustersPanel.tsx#L108) | [CiFailureClustersSection.tsx:92](../src/product/repository-review/CiFailureClustersSection.tsx#L92) | Production gửi từ một lần chạy lỗi có thật, không cho gõ chữ ký và log. | KHỚP |
-| OWNER | Phân công người xử lý lỗi CI | **PROTOTYPE THỪA** | [gitciApi.ts:104](../../../frontend/src/api/gitciApi.ts#L104) | [FailureOwner.tsx:28](../src/sections/FailureOwner.tsx#L28) | GAP-041. Không có API. | PROTOTYPE THỪA · Chờ quyết định |
+| OWNER | Phân công người xử lý lỗi CI | **PROTOTYPE THỪA** | [gitciApi.ts:104](../../../frontend/src/api/gitciApi.ts#L104) | [FailureOwner.tsx:28](../src/sections/FailureOwner.tsx#L28) | GAP-041. Không có API. | PROTOTYPE THỪA · Giữ, ẩn đến khi có backend |
 | M022 | Test kết nối và ngắt kết nối kho | **CHƯA KIỂM CHỨNG** | [GitHubRepositoryOnboardingController.java:60](../../../backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java#L60) | — | API mới, chỉ OWNER. Web chưa dùng nên prototype chưa vẽ. | — |
 
 ### AI
@@ -167,11 +167,11 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | C143–C145 | Chuông, inbox, đánh dấu đọc, phân trang | **KHỚP** | [notificationApi.ts:50](../../../frontend/src/api/notificationApi.ts#L50) | [Inbox.tsx:64](../src/sections/Inbox.tsx#L64) | 4 bộ lọc giống nhau. | — |
 | C146 | Realtime và hồi phục | **CHƯA KIỂM CHỨNG** | [NotificationDropdown.tsx:29](../../../frontend/src/components/notification/NotificationDropdown.tsx#L29) | — | Prototype không có socket. | — |
-| UNREAD | Đánh dấu lại chưa đọc | **PROTOTYPE THỪA** | [notificationApi.ts:40](../../../frontend/src/api/notificationApi.ts#L40) | [Inbox.tsx:432](../src/sections/Inbox.tsx#L432) | Không có API. | PROTOTYPE THỪA · Chờ quyết định |
-| SEARCH | Tìm chữ trong inbox | **PROTOTYPE THỪA** | [notificationApi.ts:21](../../../frontend/src/api/notificationApi.ts#L21) | [Inbox.tsx:567](../src/sections/Inbox.tsx#L567) | API chỉ nhận bộ lọc và phân trang. | PROTOTYPE THỪA · Chờ quyết định |
+| UNREAD | Đánh dấu lại chưa đọc | **PROTOTYPE THỪA** | [notificationApi.ts:40](../../../frontend/src/api/notificationApi.ts#L40) | [Inbox.tsx:437](../src/sections/Inbox.tsx#L437) | Không có API. | KHỚP · Đã bỏ khỏi prototype |
+| SEARCH | Tìm chữ trong inbox | **PROTOTYPE THỪA** | [notificationApi.ts:21](../../../frontend/src/api/notificationApi.ts#L21) | [Inbox.tsx:531](../src/sections/Inbox.tsx#L531) | API chỉ nhận bộ lọc và phân trang. | PROTOTYPE THỪA · Giữ, ẩn đến khi có backend |
 | C149–C150 | Kênh nhận, giờ gửi tổng hợp, múi giờ, xem trước | **KHỚP** | [NotificationSettingsSection.tsx:45](../../../frontend/src/components/account/NotificationSettingsSection.tsx#L45) | [PreferencesPanel.tsx:192](../src/product/notifications-settings/PreferencesPanel.tsx#L192) | Có xử lý xung đột phiên bản. | — |
 | C151–C152 | Tắt thông báo task, board | **KHỚP** | [NotificationMuteMenu.tsx:15](../../../frontend/src/components/notification/NotificationMuteMenu.tsx#L15) | [NotificationMuteMenu.tsx:6](../src/product/notifications-settings/NotificationMuteMenu.tsx#L6) | — | — |
-| C153–C156 | Webhook Slack/Discord/Teams | **KHÁC HÀNH VI** | [WorkspaceWebhookSettingsPage.tsx:471](../../../frontend/src/pages/WorkspaceWebhookSettingsPage.tsx#L471) | [model.ts:800](../src/product/notifications-settings/model.ts#L800) | Thiếu giới hạn 10 đích. Kết quả gửi thử ở production không lưu lại sau khi tải trang. | KHỚP |
+| C153–C156 | Webhook Slack/Discord/Teams | **KHÁC HÀNH VI** | [WorkspaceWebhookSettingsPage.tsx:471](../../../frontend/src/pages/WorkspaceWebhookSettingsPage.tsx#L471) | [model.ts:776](../src/product/notifications-settings/model.ts#L776) | Thiếu giới hạn 10 đích. Kết quả gửi thử ở production không lưu lại sau khi tải trang. | KHỚP |
 
 ## Bản split (T-085)
 
@@ -213,3 +213,5 @@ Nếu client vẫn gọi, máy chủ trả `ROUTE_CLOSED` và app hiện thông 
 ## Công cụ demo trong prototype
 
 Nút Demo, tình huống mô phỏng và ghi chú phạm vi nằm trong `DemoOnly` ([demo-mode.tsx](../src/product/demo-mode.tsx)). Build với `VITE_DEMO_CONTROLS=false` để tắt hết. Script `tests/demo-off.mjs` kiểm 28 route ở VI và EN với bản đã tắt.
+
+Các phần thừa được giữ (Dashboard tổng hợp, hàng chờ review, phân công lỗi CI, tìm chữ trong hộp thông báo) nằm sau cờ `futureFeatures` trong cùng file. Chúng tự ẩn khi tắt công cụ demo, hoặc bật/tắt riêng bằng `VITE_FUTURE_FEATURES`.
