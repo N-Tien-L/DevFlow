@@ -48,6 +48,7 @@ class SplitGitHubWebhookActivityTest {
     private UUID repository;
     private SplitGitHubWebhookService service;
     private int deliveries;
+    private boolean authDown;
 
     @BeforeAll
     static void migrate() {
@@ -150,6 +151,16 @@ class SplitGitHubWebhookActivityTest {
         accept("pull_request", pullRequest("edited", "open", false, "T-001 Edited", SHA, 10));
     }
 
+    @Test
+    void anAuthOutageDuringTheActorLookupStillAcceptsThePullRequest() throws Exception {
+        authDown = true;
+        var merged = new LinkedHashMap<>(pullRequest("closed", "closed", true, "T-001 Work", SHA, 0));
+        merged.put("sender", Map.of("id", 7));
+        accept("pull_request", merged);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git_domain_event_outbox WHERE repository_id=?",
+                Integer.class, repository)).isEqualTo(1);
+    }
+
     private void accept(String event, Map<String, Object> body) throws Exception {
         var outcome = send("delivery-" + ++deliveries, event, body);
         assertThat(outcome.httpStatus()).as(outcome.problemCode()).isEqualTo(204);
@@ -181,6 +192,7 @@ class SplitGitHubWebhookActivityTest {
     private final class References implements GitCiScopedReadGateway {
         @Override
         public Optional<UUID> findUserIdByGitHubId(long githubId) {
+            if (authDown) throw new IllegalStateException("Owner read unavailable");
             return Optional.empty();
         }
 
