@@ -22,12 +22,14 @@ Mọi thứ riêng tư nằm trong `~/.local/state/devflow-hosted` (dưới đâ
 - [ ] **GitHub OAuth app** (tùy chọn): callback `https://app.<tên miền>/api/v1/auth/oauth/github/callback`.
 - [ ] **Khóa AI** (tùy chọn): Gemini hoặc OpenAI, có đặt giới hạn chi tiêu.
 - [ ] **GitHub App** (tùy chọn, để xem reviewer và check): [README](../scripts/split/README.md#pull-request-details-from-github).
-      Làm sau lần triển khai đầu, vì cần ID của repo đã kết nối.
+      Làm sau lần triển khai đầu, vì cần ID của repo đã kết nối. Thay cho lệnh `demo.sh` trong đó, hãy đặt `DEVFLOW_GITHUB_APP=true`
+      (log CI: `DEVFLOW_GITHUB_LOGS=true`) trong `hosted.env` rồi chạy `scripts/split/hosted.sh up`.
+- [ ] **Máy dùng để build và máy chạy hệ thống**: x86-64, Docker Engine 28 trở lên, Compose 2.30 trở lên, git, Python 3, OpenSSL 3,
+      curl và jq. Image build trên máy ARM không chạy được trên máy chủ x86-64. Cách B cần thêm `cloudflared`.
 
 Riêng cách A:
 
-- [ ] **Máy chủ** có Docker Engine 28 trở lên, Compose 2.30 trở lên, git, Python 3, OpenSSL 3.2 trở lên, curl và jq. Dùng một user
-      thuộc nhóm `docker`. SSH chỉ cho phép bằng khóa. Tường lửa của nhà cung cấp chỉ mở cổng 22 và 443.
+- [ ] **Máy chủ** có một user thuộc nhóm `docker`. SSH chỉ cho phép bằng khóa. Tường lửa của nhà cung cấp chỉ mở cổng 22 và 443.
       Cổng do Docker mở không đi qua `ufw`.
 - [ ] **DNS**: bản ghi A cho `app` và `files` trỏ về máy chủ, chế độ *DNS only* (đám mây xám). Không tạo bản ghi AAAA.
 
@@ -46,8 +48,12 @@ nano ~/.local/state/devflow-hosted/hosted.env
       ([mẫu](../deploy/split/hosted.env.example)).
 - [ ] Điền các tệp trống trong *state*`/secrets`: `auth_turnstile`, `smtp_password` và, nếu dùng, `auth_github_client` và
       `ai_provider_key`. Các tệp này chỉ đọc: chạy `chmod u+w` trước, `chmod 0444` sau.
-- [ ] **Sao chép *state*`/secrets` và *state*`/backup_key` sang một nơi an toàn khác.** Bản sao lưu không chứa chúng, và thiếu
-      chúng thì không đọc được bản sao lưu nào.
+- [ ] **Sao chép *state* sang một nơi an toàn khác**, và làm lại sau mỗi lần thay đổi. Bản sao lưu không chứa nó, và thiếu nó thì không
+      đọc được bản sao lưu nào. Tệp này chứa mọi mật khẩu, nên hãy giữ kín:
+
+```sh
+(umask 077; tar -C ~/.local/state --exclude=devflow-hosted/backups --exclude=devflow-hosted/tmp -czf ~/devflow-state.tar.gz devflow-hosted)
+```
 
 ## 3. Chứng chỉ (chỉ máy chủ)
 
@@ -110,11 +116,13 @@ SMOKE_ACCESS_TOKEN_FILE=/tmp/token scripts/split/hosted.sh probe; rm /tmp/token
 
 - [ ] Trên điện thoại: đăng nhập, mở bảng, di chuyển một thẻ trên web và thấy thẻ di chuyển, mở hộp thư.
 
-Sau khi sửa `hosted.env`, chạy lại `scripts/split/hosted.sh up`. Đổi site key của Turnstile thì phải `build` lại.
+Sau khi sửa `hosted.env` hoặc một tệp trong *state*`/secrets`, ví dụ mật khẩu SMTP mới hay repo khác cho GitHub App, chạy lại
+`scripts/split/hosted.sh up`. Lệnh này khởi động lại những dịch vụ dùng giá trị đó và ghi rõ dịch vụ nào. Đổi site key của Turnstile thì phải `build` lại.
 
 ## 7. Nâng cấp và quay lại
 
 ```sh
+scripts/split/hosted.sh status                     # ghi lại commit đang chạy: đây là <commit cũ>
 git fetch origin
 scripts/split/hosted.sh load <tệp> <mã kiểm tra>   # image của commit mới, như mục 4
 scripts/split/hosted.sh upgrade <commit mới>
@@ -122,41 +130,74 @@ scripts/split/hosted.sh probe                      # với token mới, như m�
 scripts/split/hosted.sh watch 30
 ```
 
-`upgrade` đóng ứng dụng, ghi bản sao lưu `before-<commit>-<thời gian>`, chuyển sang commit mới, chạy migration và khởi động lần lượt
-từng dịch vụ.
+`upgrade` kiểm tra cấu hình của bạn với commit mới trước. Sau đó script đóng ứng dụng, ghi bản sao lưu `<cũ>-before-<mới>-<thời gian>`,
+chuyển sang commit mới, chạy migration và khởi động lần lượt từng dịch vụ. Nếu việc sao lưu hoặc chép sang máy khác thất bại, script tự
+khởi động lại bản cũ.
 
 **Dừng và quay lại** khi `upgrade` hoặc `watch` thất bại, không đăng nhập được, có người thấy dữ liệu của workspace khác, mất sự kiện,
-hoặc realtime không hoạt động. Để đóng ứng dụng ngay: `scripts/split/hosted.sh down`. Lệnh này giữ mọi dữ liệu.
+hoặc realtime không hoạt động:
 
 ```sh
+scripts/split/hosted.sh close                      # chỉ khi phải chặn người dùng ngay. Các dịch vụ vẫn chạy
 scripts/split/hosted.sh rollback <commit cũ>
 ```
 
-`rollback` giữ nguyên dữ liệu. Script đóng các route chỉ có ở bản mới, đợi đến khi không còn sự kiện nào mà bản cũ không hiểu, rồi khởi
-động bản cũ. Nếu bị từ chối, làm theo [hướng dẫn phát lại](../scripts/split/README.md#replaying-a-quarantined-event) rồi chạy lại.
+`rollback` giữ nguyên dữ liệu. Script đóng ứng dụng, đợi đến khi không còn sự kiện nào mà bản cũ không hiểu, rồi khởi động bản cũ. Lệnh này
+cũng chạy được sau `down`.
 
-### Khi nâng cấp thất bại
+### Khi một lệnh dừng giữa chừng
 
-1. `scripts/split/hosted.sh rollback <commit cũ>`.
-2. Nếu vẫn thất bại, khôi phục bản sao lưu trước khi nâng cấp (mục 8). Những gì ghi sau thời điểm đó sẽ mất.
+Mọi lệnh thất bại giữa chừng đều kết thúc bằng một dòng: `STOPPED: <việc gì>. The app is open|closed. Next: <lệnh>` (*open*: ứng dụng đang mở,
+*closed*: đang đóng). Hãy chạy đúng lệnh sau `Next:`. Xem lại dòng này sau đó bằng `scripts/split/hosted.sh status`.
+
+- **`rollback` bị từ chối.** Bản mới vẫn được triển khai phía sau ứng dụng đã đóng, dữ liệu chưa bị thay đổi. `up` mở lại bản mới.
+  - *does not answer* (không trả lời): xem `docker ps`, rồi chạy lại lệnh.
+  - Sự kiện *unsent* hoặc *queued* (chưa gửi, đang chờ): một dịch vụ của bản mới không hoạt động. Chạy lại một lần. Nếu vẫn bị từ chối, khôi
+    phục bản sao lưu trước khi nâng cấp (mục 8). Những gì ghi sau thời điểm đó sẽ mất.
+  - Sự kiện *quarantined* (bị cách ly): liệt kê, gửi lại từng sự kiện theo đúng thứ tự này, rồi chạy lại `rollback`.
+
+```sh
+P=$(docker ps -q --filter name=devflow-hosted-postgres-1)       # nếu đặt COMPOSE_PROJECT_NAME khác thì dùng tên đó
+for db in board gitci ai notification; do echo $db; docker exec $P psql -U postgres -d devflow_$db -Atc \
+  "SELECT event_id, reason FROM split_transport_quarantine WHERE replayed_at IS NULL ORDER BY aggregate_id, sequence_number"; done
+scripts/split/hosted.sh replay <gitci|ai|notification> --event-id <id> --operator <tên bạn, không dấu> --reason <lý do, không dấu> \
+  --token-file ~/.local/state/devflow-hosted/secrets/replay_token
+```
+
+Sự kiện bị `board` cách ly thì không gửi lại được. Khi đó chỉ còn cách khôi phục.
+
+- **Bản cũ không khởi động được** sau `rollback`. Chạy lại lệnh một lần, rồi khôi phục bản sao lưu trước khi nâng cấp.
 
 ## 8. Sao lưu và khôi phục
 
 `scripts/split/hosted.sh backup` đóng ứng dụng khoảng một phút, rồi ghi các cơ sở dữ liệu và tệp đính kèm, đã mã hóa, vào *state*`/backups`.
+Trong lúc chạy, lệnh cần dung lượng đĩa trống khoảng gấp ba lần dữ liệu. Nếu thiếu, lệnh từ chối trước khi dừng bất cứ thứ gì. Bản chưa mã hóa
+chỉ nằm trong *state*`/tmp` khi lệnh đang chạy.
 
-- [ ] Chạy mỗi đêm, ví dụ bằng cron, và đặt `SPLIT_BACKUP_OFFHOST_HOOK` là script chép bản sao lưu sang máy khác. Tự xóa các bản cũ.
+- [ ] Chạy mỗi đêm, ví dụ bằng cron, và đặt `SPLIT_BACKUP_OFFHOST_HOOK` là đường dẫn đầy đủ của script chép bản sao lưu sang máy khác. Tự xóa
+      các bản cũ.
 
-Để khôi phục, trên máy chủ cũ hoặc máy chủ mới có bản sao *state* của bạn:
+Một bản sao lưu chỉ khôi phục được với đúng commit đã ghi nó. Tệp *state*`/backups/<tên>/commit` ghi commit đó. Bản sao lưu trước nâng cấp thuộc
+commit **cũ**.
 
-```sh
-git checkout --detach <commit của bản sao lưu>   # bản sao lưu trước nâng cấp thuộc commit CŨ
-scripts/split/hosted.sh down                     # nếu còn gì đang chạy
-# Giữ lại volume hỏng: đặt COMPOSE_PROJECT_NAME khác trong hosted.env, ví dụ devflow-hosted-2
-scripts/split/hosted.sh restore <tên>
-```
+Để khôi phục:
 
-Không dịch vụ nào chạy cho đến khi số dòng, tệp và quyền khớp với bản sao lưu. Các sự kiện đang chờ được gửi lại từ cơ sở dữ liệu. Hãy đăng nhập
-và mở một thẻ có tệp. Sau đó mới trỏ DNS về máy chủ, nếu là máy mới.
+1. Chỉ khi dùng **máy chủ mới**: làm mục 1 và clone repo, nhưng **không** chạy `init`. Giải nén bản sao *state* bằng
+   `mkdir -p ~/.local/state/devflow-hosted/backups && tar -C ~/.local/state -xzf devflow-state.tar.gz`, và đặt bản sao lưu vào *state*`/backups/<tên>`.
+2. Chuyển sang đúng commit: `git checkout --detach $(cat ~/.local/state/devflow-hosted/backups/<tên>/commit)`.
+3. Nạp image của commit này bằng `load`, hoặc build lại (mục 4). Trên máy chủ cũ thì image vẫn còn.
+4. Chỉ khi dùng **máy chủ mới**: nếu chứng chỉ đã chép hết hạn, lấy chứng chỉ mới (mục 3). Làm được trước khi DNS trỏ về máy này.
+5. Chỉ khi dùng **máy chủ cũ**: `scripts/split/hosted.sh down`. Sau đó đặt `COMPOSE_PROJECT_NAME` khác trong `hosted.env`, ví dụ
+   `devflow-hosted-2`. Các volume hỏng được giữ nguyên.
+6. `scripts/split/hosted.sh restore <tên>`.
+7. Đăng nhập và mở một thẻ có tệp. Với máy chủ mới, đến lúc này mới trỏ DNS về nó.
+
+Không dịch vụ nào chạy cho đến khi số dòng, tệp và quyền khớp với bản sao lưu. Các sự kiện đang chờ được gửi lại từ cơ sở dữ liệu. Nếu lệnh dừng:
+
+- *is not empty* (không trống): lần thử hỏng đã để lại volume. Đặt `COMPOSE_PROJECT_NAME` tiếp theo chưa dùng và làm lại bước 6. Khi đã khôi phục
+  xong, xóa volume của lần hỏng theo tên: `docker volume ls`, rồi `docker volume rm <tên>`.
+- *cannot be recovered: their source row was deleted*: dịch vụ nhận đã mất các sự kiện này. Chấp nhận điều đó bằng
+  `scripts/split/hosted.sh restore --resume --accept-source-loss`.
 
 ## 9. Cần theo dõi
 
@@ -211,7 +252,8 @@ Webhook của GitHub khi đó cần ngoại lệ cho `/api/v1/gitci/webhook/gith
 
 ## 11. Giới hạn
 
-- `rollback` đã được diễn tập từ phiên bản có chức năng xóa thẻ và board về phiên bản ngay trước đó. Cơ sở dữ liệu giữ các migration
+- `rollback` đã được diễn tập từ phiên bản có chức năng xóa thẻ và board, và từ phiên bản có nhật ký hoạt động gộp, về phiên bản ngay
+  trước mỗi bản. Cơ sở dữ liệu giữ các migration
   mới hơn, và những gì đã xóa vẫn mất. Trước một lần nâng cấp sau này, hãy kiểm tra rằng migration của nó chỉ thêm mới. Nếu có migration
   xóa hoặc sửa thứ mà bản cũ đang dùng, chỉ khôi phục (mục 8) mới đưa được bản cũ trở lại.
 - Ứng dụng đóng khi nâng cấp, sao lưu và khôi phục. Chỉ có một máy chủ, không có dự phòng.

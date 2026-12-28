@@ -128,8 +128,15 @@ version does not know the event: it quarantines it or leaves it in the queue.
 - `hosted_env.py` checks the settings file and the secret files, and names problems without their values.
 - A backup also stops web and storage and contains the attachments. It reports confirmed attachments without a file.
   `restore` compares names, sizes and contents with the set before any service starts.
-- `upgrade` starts consumers of a new event before its producer: Auth, Notification, GitCI, AI, Board, gateway, web. `rollback` starts
-  the older gateway first, waits until no event is unsent, queued, parked or quarantined, then starts Board before the others.
+- A set of a public host names its commit and images. `restore` refuses every other commit, because an older or newer release may not
+  know the events and the schema of the set even when its migrations are the same.
+- Plain dumps are written to `tmp` in the private directory, never to a `/tmp` in memory. Backup and restore check the free space first.
+- `up` compares the mounted files with the start of each container and restarts the services whose secret or configuration changed.
+- `upgrade` starts consumers of a new event before its producer: Auth, Notification, GitCI, AI, Board, gateway, web. `rollback` stops
+  web, waits until it has seen twice that no event is unsent, queued, parked or quarantined, then starts Board before the others. No
+  answer from PostgreSQL or RabbitMQ counts as a refusal.
+- A command that fails half-way says what is true now and names one next command. `state/current`, `upgrade`, `drained` and `restoring`
+  hold what it needs for that.
 - After a rollback the databases keep the migrations of the newer release. Flyway ignores versions above its own, so the older services
   start. On a public host `recovery.py` lists such migrations and accepts them in a backup and a restore. It still refuses a missing, changed,
   failed or older unknown one, and the demo stack accepts none.

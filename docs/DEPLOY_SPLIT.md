@@ -22,12 +22,14 @@ Everything private is in `~/.local/state/devflow-hosted` (called *state* below),
 - [ ] **GitHub OAuth app** (optional): callback `https://app.<domain>/api/v1/auth/oauth/github/callback`.
 - [ ] **AI key** (optional): Gemini or OpenAI, with a spending limit.
 - [ ] **GitHub App** (optional, for reviewers and checks): [README](../scripts/split/README.md#pull-request-details-from-github).
-      Set it up after the first deploy, because it needs the ID of a connected repository.
+      Set it up after the first deploy, because it needs the ID of a connected repository. Instead of the `demo.sh` command there,
+      set `DEVFLOW_GITHUB_APP=true` (CI logs: `DEVFLOW_GITHUB_LOGS=true`) in `hosted.env` and run `scripts/split/hosted.sh up`.
+- [ ] **The computer that builds and the one that runs the stack**: x86-64, Docker Engine 28 or newer, Compose 2.30 or newer, git,
+      Python 3, OpenSSL 3, curl and jq. Images built on an ARM computer do not run on an x86-64 server. Way B also needs `cloudflared`.
 
 For way A also:
 
-- [ ] **Server** with Docker Engine 28 or newer, Compose 2.30 or newer, git, Python 3, OpenSSL 3.2 or newer, curl and jq. Use a user
-      in the `docker` group. Allow SSH with keys only, and only ports 22 and 443 in the provider's firewall.
+- [ ] **Server** with a user in the `docker` group. Allow SSH with keys only, and only ports 22 and 443 in the provider's firewall.
       Docker opens its ports past `ufw`.
 - [ ] **DNS**: an A record for `app` and for `files` to the server, *DNS only* (grey cloud). No AAAA record.
 
@@ -46,8 +48,12 @@ nano ~/.local/state/devflow-hosted/hosted.env
       ([template](../deploy/split/hosted.env.example)).
 - [ ] Fill the empty files in *state*`/secrets`: `auth_turnstile`, `smtp_password` and, if you use them,
       `auth_github_client` and `ai_provider_key`. They are read-only: `chmod u+w` first, `chmod 0444` afterwards.
-- [ ] **Copy *state*`/secrets` and *state*`/backup_key` to another safe place.** No backup contains them, and none can be
-      read without them.
+- [ ] **Copy *state* to another safe place**, and again after each change. No backup contains it, and none can be read without it.
+      The copy holds every password, so keep it private:
+
+```sh
+(umask 077; tar -C ~/.local/state --exclude=devflow-hosted/backups --exclude=devflow-hosted/tmp -czf ~/devflow-state.tar.gz devflow-hosted)
+```
 
 ## 3. Certificate (server only)
 
@@ -110,11 +116,13 @@ SMOKE_ACCESS_TOKEN_FILE=/tmp/token scripts/split/hosted.sh probe; rm /tmp/token
 
 - [ ] On the phone: sign in, open a board, move a card on the web and see it move, open the inbox.
 
-After a change in `hosted.env`, run `scripts/split/hosted.sh up` again. A new Turnstile site key needs a new `build`.
+After a change in `hosted.env` or in a file of *state*`/secrets`, for example a new SMTP password or another GitHub App binding, run
+`scripts/split/hosted.sh up` again. It restarts the services that use it, and says which. A new Turnstile site key needs a new `build`.
 
 ## 7. Upgrade and roll back
 
 ```sh
+scripts/split/hosted.sh status                   # write the deployed commit down: this is <old commit>
 git fetch origin
 scripts/split/hosted.sh load <file> <checksum>   # images of the new commit, as in section 4
 scripts/split/hosted.sh upgrade <new commit>
@@ -122,43 +130,74 @@ scripts/split/hosted.sh probe                    # with a new token, as in secti
 scripts/split/hosted.sh watch 30
 ```
 
-`upgrade` closes the app, writes the backup `before-<commit>-<time>`, checks the new commit out, migrates and starts one
-service after another.
+`upgrade` first checks your settings against the new commit. Then it closes the app, writes the backup `<old>-before-<new>-<time>`,
+checks the new commit out, migrates and starts one service after another. If the backup or its copy to another machine fails, it
+starts the old version again.
 
 **Stop and go back** when `upgrade` or `watch` fails, sign-in fails, somebody sees data of another workspace, events get lost, or
-realtime stays away. To close the app at once: `scripts/split/hosted.sh down`. It keeps all data.
+realtime stays away:
 
 ```sh
+scripts/split/hosted.sh close                    # only if visitors must be kept out at once. The services keep running
 scripts/split/hosted.sh rollback <old commit>
 ```
 
-`rollback` keeps the data. It first closes the routes that only the new version has, waits until no event is left that the
-old version does not know, and then starts the old version. If it refuses, follow
-[the replay instructions](../scripts/split/README.md#replaying-a-quarantined-event) and repeat it.
+`rollback` keeps the data. It closes the app, waits until no event is left that the old version does not know, and then starts the old
+version. It also works after `down`.
 
-### If an upgrade fails
+### If a command stops
 
-1. `scripts/split/hosted.sh rollback <old commit>`.
-2. If that fails too, restore the backup from before the upgrade (section 8). You lose what was written after it.
+Every command that fails half-way ends with one line: `STOPPED: <what>. The app is open|closed. Next: <command>`. Run that command.
+`scripts/split/hosted.sh status` shows the same later.
+
+- **`rollback` was refused.** The new version is still deployed behind the closed app, and no data was changed. `up` opens it again.
+  - *does not answer*: look at `docker ps`, then repeat the command.
+  - *unsent* or *queued* events: a service of the new version does not work. Repeat once. If it is refused again, restore the
+    backup from before the upgrade (section 8). You lose what was written after it.
+  - *quarantined* events: list them, send each one again in this order, then repeat `rollback`.
+
+```sh
+P=$(docker ps -q --filter name=devflow-hosted-postgres-1)       # another COMPOSE_PROJECT_NAME: use that name
+for db in board gitci ai notification; do echo $db; docker exec $P psql -U postgres -d devflow_$db -Atc \
+  "SELECT event_id, reason FROM split_transport_quarantine WHERE replayed_at IS NULL ORDER BY aggregate_id, sequence_number"; done
+scripts/split/hosted.sh replay <gitci|ai|notification> --event-id <id> --operator <you> --reason <why> \
+  --token-file ~/.local/state/devflow-hosted/secrets/replay_token
+```
+
+An event quarantined by `board` cannot be sent again. Then only the restore is left.
+
+- **The old version does not start** after `rollback`. Repeat the command once, then restore the backup from before the upgrade.
 
 ## 8. Back up and restore
 
 `scripts/split/hosted.sh backup` closes the app for about a minute and writes the databases and the files, encrypted, to *state*`/backups`.
+Meanwhile it needs free disk space of about three times the data, and refuses before it stops anything when that is missing. The plain
+copies are in *state*`/tmp` only while it runs.
 
-- [ ] Run it every night, for example with cron, and set `SPLIT_BACKUP_OFFHOST_HOOK` to a script that copies the set to another
-      machine. Delete old sets yourself.
+- [ ] Run it every night, for example with cron, and set `SPLIT_BACKUP_OFFHOST_HOOK` to the full path of a script that copies the set to
+      another machine. Delete old sets yourself.
 
-To restore, on the same or on a new server with your copy of *state*:
+A set can only be restored with the commit that wrote it. *state*`/backups/<name>/commit` names it. The set from before an upgrade
+belongs to the **old** commit.
 
-```sh
-git checkout --detach <commit of the set>      # an upgrade backup belongs to the OLD commit
-scripts/split/hosted.sh down                   # if something still runs
-# Keep the damaged volumes: set another COMPOSE_PROJECT_NAME in hosted.env, for example devflow-hosted-2
-scripts/split/hosted.sh restore <name>
-```
+To restore:
 
-It starts nothing until rows, files and privileges match the set. Queued events are sent again from the databases. Sign in and
-look at a card with a file. Then point the DNS records to the server if it is a new one.
+1. **On a new server** only: do section 1 and clone the repository, but do **not** run `init`. Unpack your copy of *state* with
+   `mkdir -p ~/.local/state/devflow-hosted/backups && tar -C ~/.local/state -xzf devflow-state.tar.gz`, and put the set at *state*`/backups/<name>`.
+2. Check the commit out: `git checkout --detach $(cat ~/.local/state/devflow-hosted/backups/<name>/commit)`.
+3. Load the images of this commit, or build them (section 4). On the old server they are still there.
+4. **On a new server** only: if the copied certificate has ended, get a new one (section 3). This works before DNS points here.
+5. **On the old server** only: `scripts/split/hosted.sh down`. Then set another `COMPOSE_PROJECT_NAME` in `hosted.env`, for example
+   `devflow-hosted-2`. The damaged volumes stay as they are.
+6. `scripts/split/hosted.sh restore <name>`.
+7. Sign in and look at a card with a file. For a new server, point the DNS records to it only now.
+
+It starts nothing until rows, files and privileges match the set. Queued events are sent again from the databases. If it stops:
+
+- *is not empty*: a failed attempt left volumes. Set the next free `COMPOSE_PROJECT_NAME` and repeat step 6. When a restore has
+  worked, remove the volumes of a failed attempt by name: `docker volume ls`, then `docker volume rm <name>`.
+- *cannot be recovered: their source row was deleted*: these events are lost for the receiving service. Accept that with
+  `scripts/split/hosted.sh restore --resume --accept-source-loss`.
 
 ## 9. What to watch
 
@@ -214,7 +253,8 @@ front: the mobile app cannot pass its sign-in page.
 
 ## 11. Limits
 
-- `rollback` was rehearsed from the version that deletes cards and boards to the one before it. The databases keep the newer
+- `rollback` was rehearsed from the version that deletes cards and boards, and from the one with the combined audit log, to the one
+  before each. The databases keep the newer
   migrations, and what was deleted stays deleted. Before a later upgrade, check that its migrations only add things. If one removes
   or changes something the old version uses, only a restore (section 8) brings the old version back.
 - The app is closed during an upgrade, a backup and a restore. One server, no failover.
