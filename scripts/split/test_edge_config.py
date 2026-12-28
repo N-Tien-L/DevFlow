@@ -40,6 +40,35 @@ class EdgeTlsConfigTests(unittest.TestCase):
                     return self.conf[start : idx + 1]
         raise AssertionError(f"Unclosed location block: {header_line}")
 
+    def test_web_image_hides_exactly_the_closed_routes(self):
+        """A route that is opened later must also come back in the UI, and the other way round."""
+        root = Path(__file__).resolve().parents[2]
+        self.assertIn("ENV VITE_SPLIT_STACK=true\n", root.joinpath("frontend/Dockerfile.split").read_text(encoding="utf-8"))
+        features = {
+            "DELETE /api/v1/auth/me": "accountDeletion",
+            "DELETE /api/v1/workspaces/{workspaceId}": "workspaceDeletion",
+            "DELETE /api/v1/boards/{boardId}": "boardDeletion",
+            "DELETE /api/v1/columns/{columnId}": "columnDeletion",
+            "DELETE /api/v1/tasks/{taskId}": "taskDeletion",
+            "GET /api/v1/audit-logs": "auditLog",
+            "GET /api/v1/audit-logs/export": "auditLog",
+        }
+        # The change folder moves to archive/ when T-085 is finished.
+        changes = root / "openspec/changes"
+        design, = [*changes.glob("t-085-five-service-migration/design.md"),
+                   *changes.glob("archive/*-t-085-five-service-migration/design.md")]
+        design = design.read_text(encoding="utf-8")
+        rows = re.findall(r"^\| \w+ \| (\w+) \| `(/[^`]+)` \| (\w+) \|$", design, re.MULTILINE)
+        status = {f"{method} {path}": state for method, path, state in rows}
+        closed = {route for route, state in status.items() if state == "Closed"}
+        # Closed routes that the UI does not call: health checks and the two old webhook receivers.
+        self.assertEqual({route for route in closed - features.keys() if not route.endswith("/health")},
+                         {"POST /api/v1/gitci/webhooks/ci", "POST /api/v1/gitci/webhooks/git"})
+        self.assertIn(len(closed & {"GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export"}), (0, 2))
+        source = root.joinpath("frontend/src/config/features.ts").read_text(encoding="utf-8")
+        hidden = set(re.findall(r"'(\w+)'", source[source.index("new Set"):source.index("]);")]))
+        self.assertEqual(hidden, {feature for route, feature in features.items() if route in closed})
+
     def test_tls_only_and_security_headers(self):
         self.assertIn("listen 443 ssl;", self.conf)
         self.assertIsNone(re.search(r"\blisten\s+80\b", self.conf), "Port 80 must remain closed")

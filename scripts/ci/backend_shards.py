@@ -12,6 +12,11 @@ PG_DOMAINS = {
     "app-pg-a": {"auth", "board", "integration"},
     "app-pg-b": {"ai", "config", "gitci", "notification", "schema"},
 }
+# backend/build.gradle.kts has the same list. A project that is in no list belongs to "modules".
+SERVICE_SHARDS = {
+    "services-a": {"service-auth", "service-board"},
+    "services-b": {"service-ai", "service-gitci", "service-notification"},
+}
 PG_SUPPORT = {"CiMultiModuleTestBase", "GitCiPostgresSupport", "MultiModulePostgresSupport"}
 XML_RESULTS = "build/test-results"
 JAVA_CLASS_NAME = re.compile(r"[\w.$]+")
@@ -123,24 +128,25 @@ def verify_app(backend, shard, plan):
     return actual
 
 
-def module_reports(backend):
-    projects = [backend, *sorted(backend.iterdir())]
+def module_reports(backend, shard="modules"):
+    services = set().union(*SERVICE_SHARDS.values())
+    projects = [backend / name for name in sorted(SERVICE_SHARDS[shard])] if shard in SERVICE_SHARDS else [
+        project for project in (backend, *sorted(backend.iterdir())) if project.name not in services | {"app"}]
     for project in projects:
-        if project.name == "app":
-            continue
         directory = project / XML_RESULTS / "test"
-        if directory.is_dir() or any((project / "src/test/java").rglob("*.java")):
+        if shard in SERVICE_SHARDS or directory.is_dir() or any((project / "src/test/java").rglob("*.java")):
             yield project.name, read_results(directory)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", type=Path)
-    parser.add_argument("action", choices=["prepare", "modules", "app-h2", *PG_DOMAINS])
+    parser.add_argument("action", choices=["prepare", "modules", *SERVICE_SHARDS, "app-h2", *PG_DOMAINS])
     parser.add_argument("--plan-dir", type=Path)
     args = parser.parse_args()
+    module_shards = {"modules", *SERVICE_SHARDS}
     try:
-        plan = app_plan(args.backend / "app/src/test/java") if args.action != "modules" else {}
+        plan = app_plan(args.backend / "app/src/test/java") if args.action not in module_shards else {}
         if args.action == "prepare":
             args.plan_dir.mkdir(parents=True, exist_ok=True)
             for shard, names in plan.items():
@@ -149,7 +155,7 @@ def main():
                 (args.plan_dir / shard).write_text("\n".join(sorted(names)) + "\n", encoding="utf-8")
             return 0
 
-        reports = list(module_reports(args.backend)) if args.action == "modules" else [
+        reports = list(module_reports(args.backend, args.action)) if args.action in module_shards else [
             (args.action, verify_app(args.backend, args.action, plan))
         ]
         print("| Group | Suites | Tests | Skipped | Failed |")
