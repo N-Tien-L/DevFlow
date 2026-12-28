@@ -6,7 +6,7 @@ import { createBoardFromDraft } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, problemMessage, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { useCountdown } from '../../hooks/useCountdown';
-import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
 import {
   BOARD_DRAFT_COLUMN_CATEGORIES,
   BOARD_DRAFT_MAX_BOARD_NAME_LENGTH,
@@ -31,6 +31,7 @@ import {
   XIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { type Translate } from '../../utils/translate';
 
 export interface AiBoardDraftModalProps {
   workspaceId: string;
@@ -84,127 +85,127 @@ function generateIdempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function validateEditableDraft(draft: EditableBoardDraft): string | null {
+function validateEditableDraft(draft: EditableBoardDraft, t: Translate): string | null {
   const name = draft.boardName.trim();
-  if (!name) return 'Vui lòng nhập tên board.';
+  if (!name) return t('boardValidation.enterABoardName');
   if (name.length > BOARD_DRAFT_MAX_BOARD_NAME_LENGTH) {
-    return `Tên board không được vượt quá ${BOARD_DRAFT_MAX_BOARD_NAME_LENGTH} ký tự.`;
+    return t('aiBoardDraft.boardNamesCannotBeLonger', { boardDraftMaxBoardNameLength: BOARD_DRAFT_MAX_BOARD_NAME_LENGTH });
   }
   if (draft.columns.length < BOARD_DRAFT_MIN_COLUMNS || draft.columns.length > BOARD_DRAFT_MAX_COLUMNS) {
-    return `Board cần có từ ${BOARD_DRAFT_MIN_COLUMNS} đến ${BOARD_DRAFT_MAX_COLUMNS} cột.`;
+    return t('aiBoardDraft.aBoardNeedsToColumns', { boardDraftMinColumns: BOARD_DRAFT_MIN_COLUMNS, boardDraftMaxColumns: BOARD_DRAFT_MAX_COLUMNS });
   }
   const seenColumns = new Set<string>();
   for (let i = 0; i < draft.columns.length; i += 1) {
     const colName = draft.columns[i].name.trim();
-    if (!colName) return `Cột thứ ${i + 1} không được để trống tên.`;
+    if (!colName) return t('aiBoardDraft.columnNeedsAName', { value: i + 1 });
     if (colName.length > BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH) {
-      return `Tên cột thứ ${i + 1} không được vượt quá ${BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH} ký tự.`;
+      return t('aiBoardDraft.theNameOfColumnCannot', { value: i + 1, boardDraftMaxColumnNameLength: BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH });
     }
     const normalized = colName.toLowerCase();
     if (seenColumns.has(normalized)) {
-      return `Tên cột “${colName}” bị trùng lặp. Mỗi cột cần có tên duy nhất.`;
+      return t('aiBoardDraft.theColumnNameIsUsed', { colName });
     }
     seenColumns.add(normalized);
   }
   if (draft.tasks.length < BOARD_DRAFT_MIN_TASKS || draft.tasks.length > BOARD_DRAFT_MAX_TASKS) {
-    return `Board cần có từ ${BOARD_DRAFT_MIN_TASKS} đến ${BOARD_DRAFT_MAX_TASKS} công việc khởi đầu.`;
+    return t('aiBoardDraft.aBoardNeedsToStarter', { boardDraftMinTasks: BOARD_DRAFT_MIN_TASKS, boardDraftMaxTasks: BOARD_DRAFT_MAX_TASKS });
   }
   for (let i = 0; i < draft.tasks.length; i += 1) {
     const task = draft.tasks[i];
     const title = task.title.trim();
-    if (!title) return `Công việc thứ ${i + 1} không được để trống tiêu đề.`;
+    if (!title) return t('aiBoardDraft.taskNeedsATitle', { value: i + 1 });
     if (title.length > BOARD_DRAFT_MAX_TASK_TITLE_LENGTH) {
-      return `Tiêu đề công việc thứ ${i + 1} không được vượt quá ${BOARD_DRAFT_MAX_TASK_TITLE_LENGTH} ký tự.`;
+      return t('aiBoardDraft.theTitleOfTaskCannot', { value: i + 1, boardDraftMaxTaskTitleLength: BOARD_DRAFT_MAX_TASK_TITLE_LENGTH });
     }
     if (task.description.length > BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH) {
-      return `Mô tả công việc thứ ${i + 1} không được vượt quá ${BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH} ký tự.`;
+      return t('aiBoardDraft.theDescriptionOfTaskCannot', { value: i + 1, boardDraftMaxTaskDescriptionLength: BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH });
     }
     if (!Number.isInteger(task.columnIndex) || task.columnIndex < 0 || task.columnIndex >= draft.columns.length) {
-      return `Công việc thứ ${i + 1} đang trỏ tới cột không hợp lệ.`;
+      return t('aiBoardDraft.taskPointsToAColumn', { value: i + 1 });
     }
   }
   return null;
 }
 
-function mapGenerateError(reason: unknown): { message: string; retryAfter?: number } {
+function mapGenerateError(reason: unknown, t: Translate): { message: string; retryAfter?: number } {
   if (reason instanceof ApiError) {
     if (reason.status === 0) {
       return {
-        message: 'Yêu cầu quá thời gian chờ hoặc mất kết nối. Chưa có board nào được tạo, bạn có thể thử lại.',
+        message: t('aiBoardDraft.theRequestTimedOutOr'),
       };
     }
     if (reason.status === 401) {
-      return { message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+      return { message: t('boardBulkErrors.yourSessionHasExpiredPlease') };
     }
     switch (problemCode(reason)) {
       case 'AI_DESCRIPTION_UNPLANNABLE':
         return {
           message: problemMessage(
             reason.problem ?? { status: reason.status },
-            'Mô tả dự án chưa đủ rõ ràng để AI lập kế hoạch board. Hãy bổ sung mục tiêu hoặc tính năng chính.',
+            t('aiBoardDraft.theProjectDescriptionIsNot'),
           ),
         };
       case 'VALIDATION_ERROR':
-        return { message: 'Mô tả dự án phải có từ 1 đến 4.000 ký tự.' };
+        return { message: t('aiBoardDraft.theProjectDescriptionMustBe') };
       case 'WORKSPACE_ACCESS_DENIED':
-        return { message: 'Bạn không có quyền tạo bản nháp board trong workspace này.' };
+        return { message: t('aiBoardDraft.youDoNotHavePermission') };
       case 'AI_RATE_LIMITED':
       case AuthErrorCode.RateLimitExceeded: {
         const wait = retryAfterSeconds(reason) ?? 10;
-        return { message: `Bạn đã dùng hết hạn mức AI. Thử lại sau ${wait} giây.`, retryAfter: wait };
+        return { message: t('aiBoardDraft.youHaveUsedUpYour', { wait }), retryAfter: wait };
       }
       case 'AI_INVALID_RESPONSE':
       case 'AI_OUTPUT_INVALID':
-        return { message: 'AI trả về bản nháp không hợp lệ. Vui lòng thử lại.' };
+        return { message: t('aiBoardDraft.theAiReturnedAnInvalid') };
       case 'AI_PROVIDER_UNAVAILABLE':
-        return { message: 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau ít phút.' };
+        return { message: t('aiBoardDraft.theAiServiceIsTemporarily') };
       default:
-        return { message: 'Không tạo được bản nháp board. Vui lòng thử lại.' };
+        return { message: t('aiBoardDraft.couldNotCreateABoard') };
     }
   }
-  return { message: 'Không tạo được bản nháp board. Vui lòng thử lại.' };
+  return { message: t('aiBoardDraft.couldNotCreateABoard') };
 }
 
-function mapSaveError(reason: unknown): { message: string; retryAfter?: number; regenerateKey?: boolean } {
+function mapSaveError(reason: unknown, t: Translate): { message: string; retryAfter?: number; regenerateKey?: boolean } {
   if (reason instanceof ApiError) {
     if (reason.status === 0) {
       return {
-        message: 'Mất kết nối hoặc quá thời gian chờ khi lưu board. Bạn có thể nhấn thử lại an toàn mà không tạo trùng board.',
+        message: t('aiBoardDraft.theConnectionDroppedOrTimed'),
       };
     }
     if (reason.status === 401) {
-      return { message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+      return { message: t('boardBulkErrors.yourSessionHasExpiredPlease') };
     }
     switch (problemCode(reason)) {
       case 'IDEMPOTENCY_KEY_CONFLICT':
         return {
-          message: 'Khóa chống trùng lặp không khớp với nội dung hiện tại. Đã làm mới khóa, bạn có thể nhấn Lưu board lại.',
+          message: t('aiBoardDraft.theDuplicateProtectionKeyDid'),
           regenerateKey: true,
         };
       case 'VALIDATION_ERROR':
         return {
           message: problemMessage(
             reason.problem ?? { status: reason.status },
-            'Thông tin bản nháp chưa hợp lệ. Hãy kiểm tra lại tên board, các cột và công việc.',
+            t('aiBoardDraft.theDraftIsNotValid'),
           ),
         };
       case AuthErrorCode.RateLimitExceeded: {
         const wait = retryAfterSeconds(reason) ?? 5;
-        return { message: `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${wait} giây.`, retryAfter: wait };
+        return { message: t('boardValidation.youAreDoingThatToo', { wait }), retryAfter: wait };
       }
       case 'WORKSPACE_ACCESS_DENIED':
-        return { message: 'Bạn không còn quyền tạo board trong workspace này.' };
+        return { message: t('aiBoardDraft.youNoLongerHavePermission') };
       default:
         if (reason.status === 403) {
-          return { message: 'Bạn không còn quyền tạo board trong workspace này.' };
+          return { message: t('aiBoardDraft.youNoLongerHavePermission') };
         }
         if (reason.status === 404) {
-          return { message: 'Workspace không còn tồn tại.' };
+          return { message: t('aiBoardDraft.theWorkspaceNoLongerExists') };
         }
-        return { message: 'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.' };
+        return { message: t('aiBoardDraft.couldNotSaveTheBoard') };
     }
   }
-  return { message: 'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.' };
+  return { message: t('aiBoardDraft.couldNotSaveTheBoard') };
 }
 
 /**
@@ -225,7 +226,7 @@ export function AiBoardDraftModal(props: AiBoardDraftModalProps) {
 
 function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreated }: AiBoardDraftModalProps) {
   const { request } = useAuth();
-  const { t } = useI18n();
+  const t = useStableT();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const focusRestoredRef = useRef(false);
@@ -329,11 +330,11 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     if (generating || saving || generateWait.active) return;
     const trimmed = description.trim();
     if (!trimmed) {
-      setPromptError('Vui lòng nhập mô tả dự án trước khi tạo bản nháp.');
+      setPromptError(t('aiBoardDraft.enterAProjectDescriptionBefore'));
       return;
     }
     if (description.length > BOARD_DRAFT_MAX_DESCRIPTION_LENGTH) {
-      setPromptError(`Mô tả dự án không được vượt quá ${BOARD_DRAFT_MAX_DESCRIPTION_LENGTH.toLocaleString('vi-VN')} ký tự.`);
+      setPromptError(t('aiBoardDraft.projectDescriptionsCannotBeLonger', { count: BOARD_DRAFT_MAX_DESCRIPTION_LENGTH.toLocaleString(t('board.numberLocale')) }));
       return;
     }
 
@@ -355,14 +356,14 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       setSaveError(null);
     } catch (reason) {
       if (controller.signal.aborted || seq !== generateSeqRef.current || isAbort(reason)) return;
-      const mapped = mapGenerateError(reason);
+      const mapped = mapGenerateError(reason, t);
       setGenerateError(mapped.message);
       if (mapped.retryAfter) generateWait.start(mapped.retryAfter);
     } finally {
       if (generateControllerRef.current === controller) generateControllerRef.current = null;
       if (!controller.signal.aborted && seq === generateSeqRef.current) setGenerating(false);
     }
-  }, [description, generateWait, generating, request, saving, toEditableDraft, workspaceId]);
+  }, [description, generateWait, generating, request, saving, toEditableDraft, workspaceId, t]);
 
   const discardDraft = useCallback(() => {
     if (saving || savingRef.current) return;
@@ -379,7 +380,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
 
   const handleSave = useCallback(async () => {
     if (!draft || saving || savingRef.current || generating || saveWait.active) return;
-    const clientError = validateEditableDraft(draft);
+    const clientError = validateEditableDraft(draft, t);
     if (clientError) {
       setValidationError(clientError);
       return;
@@ -423,7 +424,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       onCreated(created);
     } catch (reason) {
       if (controller.signal.aborted || isAbort(reason)) return;
-      const mapped = mapSaveError(reason);
+      const mapped = mapSaveError(reason, t);
       if (mapped.regenerateKey) {
         idempotencyKeyRef.current = generateIdempotencyKey();
       }
@@ -436,7 +437,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       }
       if (!controller.signal.aborted) setSaving(false);
     }
-  }, [draft, generating, onCreated, request, saveWait, saving, workspaceId]);
+  }, [draft, generating, onCreated, request, saveWait, saving, workspaceId, t]);
 
   const handleFormSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
@@ -455,10 +456,10 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       if (current.columns.length >= BOARD_DRAFT_MAX_COLUMNS) return current;
       const existingLower = new Set(current.columns.map((c) => c.name.trim().toLowerCase()));
       let suffix = current.columns.length + 1;
-      let candidate = `Cột ${suffix}`;
+      let candidate = t('aiBoardDraft.column', { suffix });
       while (existingLower.has(candidate.toLowerCase())) {
         suffix += 1;
-        candidate = `Cột ${suffix}`;
+        candidate = t('aiBoardDraft.column', { suffix });
       }
       return {
         ...current,
@@ -468,7 +469,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
         ],
       };
     });
-  }, [updateDraft]);
+  }, [updateDraft, t]);
 
   const moveColumn = useCallback(
     (columnIndex: number, delta: -1 | 1) => {
@@ -646,7 +647,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                     {generating
                       ? t('ai.boardDraft.generating')
                       : generateWait.active
-                        ? `Thử lại sau ${generateWait.remaining} giây`
+                        ? t('aiBoardDraft.tryAgainInSeconds', { remaining: generateWait.remaining })
                         : draft
                           ? t('ai.boardDraft.regenerate')
                           : t('ai.boardDraft.generate')}
@@ -818,7 +819,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                           type="button"
                           disabled={saving || generating || index === 0}
                           onClick={() => moveColumn(index, -1)}
-                          aria-label={`Move column ${index + 1} up`}
+                          aria-label={t('board.moveColumnUp', { index: index + 1 })}
                           data-testid={`ai-board-draft-move-column-up-${index}`}
                           className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
                         >
@@ -828,7 +829,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                           type="button"
                           disabled={saving || generating || index === draft.columns.length - 1}
                           onClick={() => moveColumn(index, 1)}
-                          aria-label={`Move column ${index + 1} down`}
+                          aria-label={t('board.moveColumnDown', { index: index + 1 })}
                           data-testid={`ai-board-draft-move-column-down-${index}`}
                           className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
                         >
@@ -916,7 +917,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                             type="button"
                             disabled={saving || generating || index === 0}
                             onClick={() => moveTask(index, -1)}
-                            aria-label={`Move task ${index + 1} up`}
+                            aria-label={t('board.moveTaskUp', { index: index + 1 })}
                             data-testid={`ai-board-draft-move-task-up-${index}`}
                             className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
                           >
@@ -926,7 +927,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                             type="button"
                             disabled={saving || generating || index === draft.tasks.length - 1}
                             onClick={() => moveTask(index, 1)}
-                            aria-label={`Move task ${index + 1} down`}
+                            aria-label={t('board.moveTaskDown', { index: index + 1 })}
                             data-testid={`ai-board-draft-move-task-down-${index}`}
                             className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
                           >
@@ -991,7 +992,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                   {saving
                     ? t('ai.boardDraft.saving')
                     : saveWait.active
-                      ? `Thử lại sau ${saveWait.remaining} giây`
+                      ? t('aiBoardDraft.tryAgainInSeconds', { remaining: saveWait.remaining })
                       : t('ai.boardDraft.save')}
                 </span>
               </button>

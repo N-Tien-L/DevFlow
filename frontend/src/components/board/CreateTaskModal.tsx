@@ -26,6 +26,7 @@ import {
 import { AlertCircleIcon, CalendarIcon, CheckSquareIcon, PlusIcon, SparklesIcon, XIcon } from '../common/Icons';
 import { ISSUE_TYPE_LABEL, LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
+import { useI18n } from '../../i18n/I18nProvider';
 
 export interface CreateTaskModalProps {
   columns: ColumnResponse[];
@@ -45,6 +46,7 @@ export function CreateTaskModal({
   onClose,
   onCreated,
 }: CreateTaskModalProps) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -146,19 +148,19 @@ export function CreateTaskModal({
     setDescriptionError(null);
     setScheduleError(null);
 
-    const titleProblem = validateTaskTitle(title);
+    const titleProblem = validateTaskTitle(title, t);
     if (titleProblem) {
       setTitleError(titleProblem);
       titleRef.current?.focus();
       return;
     }
-    const descriptionProblem = validateTaskDescription(description);
+    const descriptionProblem = validateTaskDescription(description, t);
     if (descriptionProblem) {
       setDescriptionError(descriptionProblem);
       return;
     }
     if (!effectiveColumnId) {
-      setError('Vui lòng chọn cột chứa công việc.');
+      setError(t('createTask.selectTheColumnForThe'));
       return;
     }
 
@@ -166,7 +168,7 @@ export function CreateTaskModal({
     if (startLocal.trim()) {
       const parsed = new Date(startLocal);
       if (!Number.isFinite(parsed.getTime())) {
-        setScheduleError('Ngày bắt đầu không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.');
+        setScheduleError(t('createTask.theStartDateIsNot'));
         return;
       }
       startDate = parsed.toISOString();
@@ -176,13 +178,13 @@ export function CreateTaskModal({
     if (dueLocal.trim()) {
       const parsed = new Date(dueLocal);
       if (!Number.isFinite(parsed.getTime())) {
-        setScheduleError('Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.');
+        setScheduleError(t('boardValidation.theDueDateIsNot'));
         return;
       }
       dueDate = parsed.toISOString();
     }
 
-    const rangeProblem = validateScheduleRange(startDate, dueDate);
+    const rangeProblem = validateScheduleRange(startDate, dueDate, t);
     if (rangeProblem) {
       setScheduleError(rangeProblem);
       return;
@@ -221,22 +223,22 @@ export function CreateTaskModal({
       const errors = fieldErrors(reason);
       let handledField = false;
       if (errors.title) {
-        setTitleError(localizedFieldError('taskTitle', title));
+        setTitleError(localizedFieldError('taskTitle', title, t));
         handledField = true;
       }
       if (errors.description) {
-        setDescriptionError(localizedFieldError('taskDescription', description));
+        setDescriptionError(localizedFieldError('taskDescription', description, t));
         handledField = true;
       }
       if (problemCode(reason) === 'INVALID_DATE_RANGE') {
-        setScheduleError('Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.');
+        setScheduleError(t('boardValidation.theStartDateMustBe'));
         handledField = true;
       }
       if (problemCode(reason) === AuthErrorCode.RateLimitExceeded) {
         wait.start(retryAfterSeconds(reason) ?? 5);
       }
       if (!handledField) {
-        setError(boardCrudErrorMessage(reason, 'Không tạo được công việc. Vui lòng thử lại.'));
+        setError(boardCrudErrorMessage(reason, t('createTask.couldNotCreateTheTask'), t));
       }
     } finally {
       submittingRef.current = false;
@@ -258,14 +260,14 @@ export function CreateTaskModal({
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/85 bg-white px-5 py-4 sm:px-6">
           <div className="min-w-0 flex-1">
             <h2 id="create-task-title" className="text-lg font-bold tracking-tight text-slate-950">
-              Tạo công việc
+              {t('createTask.createTask')}
             </h2>
           </div>
           <button
             type="button"
             onClick={requestClose}
             disabled={busy}
-            aria-label="Đóng"
+            aria-label={t('common.close')}
             className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <XIcon className="size-4" />
@@ -283,20 +285,20 @@ export function CreateTaskModal({
 
             {/* Dùng mẫu (Bug / Feature / Tùy chỉnh) — T-075 */}
             {templates.length > 0 && (
-              <section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3" aria-label="Dùng mẫu công việc">
+              <section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3" aria-label={t('createTask.useATaskTemplate')}>
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-800">
                     <SparklesIcon className="size-3.5 text-indigo-600" />
-                    <span>Dùng mẫu (Bug / Feature / Tùy chỉnh)</span>
+                    <span>{t('createTask.useATemplateBugFeature')}</span>
                   </span>
                   {selectedTemplate && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700">
                       <CheckSquareIcon className="size-3" />
-                      <span>{selectedTemplate.checklistItems.length} mục checklist</span>
+                      <span>{t('createTask.checklistItems', { count: selectedTemplate.checklistItems.length })}</span>
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn mẫu công việc">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('createTask.selectATaskTemplate')}>
                   <button
                     type="button"
                     disabled={busy}
@@ -309,7 +311,7 @@ export function CreateTaskModal({
                         : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700',
                     )}
                   >
-                    Trống
+                    {t('createTask.blank')}
                   </button>
                   {templates.map((tpl) => {
                     const active = selectedTemplate?.id === tpl.id;
@@ -344,9 +346,9 @@ export function CreateTaskModal({
                 </div>
                 {selectedTemplate && (
                   <p className="mt-2 text-xs text-indigo-900/90">
-                    Đang áp dụng mẫu <strong>{selectedTemplate.name}</strong> ({ISSUE_TYPE_LABEL[selectedTemplate.defaultIssueType]} · {PRIORITY_LABEL[selectedTemplate.defaultPriority]}
+                    {t('createTask.applyingTemplate')}{' '}<strong>{selectedTemplate.name}</strong> ({ISSUE_TYPE_LABEL[selectedTemplate.defaultIssueType]} · {PRIORITY_LABEL[selectedTemplate.defaultPriority]}
                     {selectedTemplate.defaultStoryPoints !== null ? ` · ${selectedTemplate.defaultStoryPoints} SP` : ''}
-                    {selectedTemplate.checklistItems.length > 0 ? ` · Tự động tạo ${selectedTemplate.checklistItems.length} mục checklist` : ''}).
+                    {selectedTemplate.checklistItems.length > 0 ? t('createTask.createsChecklistItemsAutomatically', { count: selectedTemplate.checklistItems.length }) : ''}).
                   </p>
                 )}
               </section>
@@ -355,7 +357,7 @@ export function CreateTaskModal({
             {/* Tiêu đề */}
             <label className="block mb-4">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tiêu đề
+                {t('boardList.title')}
               </span>
               <input
                 ref={titleRef}
@@ -379,7 +381,7 @@ export function CreateTaskModal({
               )}
               <div className="mt-1.5 flex justify-end text-[11px] text-slate-500">
                 <span className="tabular-nums">
-                  {[...title].length.toLocaleString('vi-VN')} / {TASK_TITLE_MAX_LENGTH.toLocaleString('vi-VN')}
+                  {[...title].length.toLocaleString(t('board.numberLocale'))} / {TASK_TITLE_MAX_LENGTH.toLocaleString(t('board.numberLocale'))}
                 </span>
               </div>
             </label>
@@ -387,7 +389,7 @@ export function CreateTaskModal({
             {/* Cột */}
             <label className="block mb-4">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Cột
+                {t('boardList.column')}
               </span>
               <select
                 value={effectiveColumnId}
@@ -406,7 +408,7 @@ export function CreateTaskModal({
             {/* Độ ưu tiên */}
             <label className="block mb-4">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Độ ưu tiên
+                {t('createTask.priority')}
               </span>
               <select
                 value={priority}
@@ -424,7 +426,7 @@ export function CreateTaskModal({
             <div className="mb-4">
               <TaskAssigneeMultiPicker
                 id="create-task-assignees"
-                label="Người phụ trách"
+                label={t('boardList.assignee')}
                 selectedIds={assigneeIds}
                 members={workspaceMembers}
                 disabled={busy}
@@ -436,11 +438,11 @@ export function CreateTaskModal({
             <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Loại công việc
+                  {t('createTask.issueType')}
                 </span>
                 <select
                   id="create-task-issue-type"
-                  aria-label="Loại công việc"
+                  aria-label={t('createTask.issueType')}
                   value={issueType}
                   onChange={(event) => setIssueType(event.target.value as TaskIssueType)}
                   disabled={busy}
@@ -464,7 +466,7 @@ export function CreateTaskModal({
                   disabled={busy}
                   className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                 >
-                  <option value="">Chưa ước lượng</option>
+                  <option value="">{t('createTask.notEstimated')}</option>
                   {FIBONACCI_STORY_POINTS.map((points) => (
                     <option key={points} value={String(points)}>{points}</option>
                   ))}
@@ -478,7 +480,7 @@ export function CreateTaskModal({
                 <label className="block">
                   <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                     <CalendarIcon className="size-3.5 text-slate-500" />
-                    <span>Ngày bắt đầu</span>
+                    <span>{t('boardTimeline.startDate')}</span>
                   </span>
                   <input
                     id="create-task-start-input"
@@ -498,7 +500,7 @@ export function CreateTaskModal({
                 <label className="block">
                   <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                     <CalendarIcon className="size-3.5 text-slate-500" />
-                    <span>Hạn chót</span>
+                    <span>{t('createTask.dueDate')}</span>
                   </span>
                   <input
                     id="create-task-due-input"
@@ -525,7 +527,7 @@ export function CreateTaskModal({
             {/* Mô tả */}
             <label className="block mb-4">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Mô tả
+                {t('boardSettings.description')}
               </span>
               <textarea
                 rows={6}
@@ -538,7 +540,7 @@ export function CreateTaskModal({
                   setDescription(event.target.value);
                   setDescriptionError(null);
                 }}
-                placeholder="Mô tả chi tiết yêu cầu, tiêu chí nghiệm thu hoặc ghi chú kỹ thuật… Hỗ trợ Markdown (GFM)."
+                placeholder={t('createTask.requirementsAcceptanceCriteriaOrTechnical')}
                 className="font-mono-code w-full resize-y rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600"
               />
               {descriptionError && (
@@ -548,7 +550,7 @@ export function CreateTaskModal({
               )}
               <div className="mt-1.5 flex justify-end text-[11px] text-slate-500">
                 <span className="tabular-nums">
-                  {[...description].length.toLocaleString('vi-VN')} / {TASK_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')}
+                  {[...description].length.toLocaleString(t('board.numberLocale'))} / {TASK_DESCRIPTION_MAX_LENGTH.toLocaleString(t('board.numberLocale'))}
                 </span>
               </div>
             </label>
@@ -562,7 +564,7 @@ export function CreateTaskModal({
               disabled={busy}
               className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Hủy
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -570,7 +572,7 @@ export function CreateTaskModal({
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? <LoadingSpinner className="size-4 text-white" /> : <PlusIcon className="size-4" />}
-              <span>{busy ? 'Đang tạo…' : wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Tạo công việc'}</span>
+              <span>{busy ? t('column.creating') : wait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: wait.remaining }) : t('createTask.createTask')}</span>
             </button>
           </footer>
         </form>

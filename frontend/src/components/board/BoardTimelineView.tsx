@@ -43,6 +43,8 @@ import {
   XIcon,
 } from '../common/Icons';
 import { EmptyStatePanel, LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
 
 export interface BoardTimelineViewProps {
   boardId: string;
@@ -88,6 +90,8 @@ export function BoardTimelineView({
   onClearFilters,
   initialAnchorDate,
 }: BoardTimelineViewProps) {
+  const t = useStableT();
+  const { t: renderT } = useI18n();
   const { request } = useAuth();
   const [zoom, setZoom] = useState<TimelineZoom>('month');
   const [anchorDate, setAnchorDate] = useState<Date>(() => startOfLocalDay(initialAnchorDate ?? now));
@@ -116,8 +120,8 @@ export function BoardTimelineView({
   const queryFrom = useMemo(() => formatIsoDate(addLocalDays(timelineWindow.start, -1)), [timelineWindow.start]);
   const queryTo = useMemo(() => formatIsoDate(addLocalDays(timelineWindow.end, 1)), [timelineWindow.end]);
   const periodHeading = useMemo(
-    () => formatPeriodHeading(timelineWindow.start, timelineWindow.end, zoom === 'month', anchorDate),
-    [anchorDate, timelineWindow.end, timelineWindow.start, zoom],
+    () => formatPeriodHeading(timelineWindow.start, timelineWindow.end, zoom === 'month', anchorDate, renderT),
+    [anchorDate, timelineWindow.end, timelineWindow.start, zoom, renderT],
   );
 
   useEffect(() => () => {
@@ -146,7 +150,7 @@ export function BoardTimelineView({
         if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
           startLoadWait(retryAfterSeconds(reason) ?? 5);
         }
-        setError(boardCrudErrorMessage(reason, 'Không tải được dữ liệu timeline. Vui lòng thử lại.'));
+        setError(boardCrudErrorMessage(reason, t('boardTimeline.couldNotLoadTimelineData'), t));
       })
       .finally(() => {
         if (!controller.signal.aborted && sequence === fetchSequenceRef.current && activeBoardIdRef.current === requestedBoardId) {
@@ -154,7 +158,7 @@ export function BoardTimelineView({
         }
       });
     return () => controller.abort();
-  }, [boardId, queryFrom, queryTo, refreshVersion, reloadNonce, request, startLoadWait]);
+  }, [boardId, queryFrom, queryTo, refreshVersion, reloadNonce, request, startLoadWait, t]);
 
   const filtersActive = activeFilterCount(filters) > 0;
   const visibleTasks = useMemo(() => {
@@ -182,7 +186,7 @@ export function BoardTimelineView({
     if (!refreshed) {
       setEditing(null);
       setEditorError(null);
-      setEditorNotice('Công việc đang chỉnh lịch không còn nằm trong kỳ xem này hoặc đã được lưu trữ/xóa.');
+      setEditorNotice(t('boardTimeline.theTaskBeingRescheduledIs'));
       return;
     }
     if (
@@ -209,7 +213,7 @@ export function BoardTimelineView({
         originalDueIso: refreshed.dueDate,
       };
     });
-  }, [editing, savingSchedule, schedule]);
+  }, [editing, savingSchedule, schedule, t]);
 
   const editTriggerRef = useRef<HTMLButtonElement>(null);
   const editStartRef = useRef<HTMLInputElement>(null);
@@ -266,11 +270,11 @@ export function BoardTimelineView({
     } else {
       const parsed = new Date(editing.startLocal);
       if (!Number.isFinite(parsed.getTime())) {
-        setEditorError('Ngày bắt đầu không hợp lệ.');
+        setEditorError(t('boardTimeline.theStartDateIsNot'));
         return;
       }
       if (toDateTimeLocalInput(parsed.toISOString()) !== editing.startLocal) {
-        setEditorError('Thời gian bắt đầu không hợp lệ trong múi giờ hiện tại.');
+        setEditorError(t('boardTimeline.theStartTimeDoesNot'));
         return;
       }
       nextStart = parsed.toISOString();
@@ -284,17 +288,17 @@ export function BoardTimelineView({
     } else {
       const parsed = new Date(editing.dueLocal);
       if (!Number.isFinite(parsed.getTime())) {
-        setEditorError('Hạn hoàn thành không hợp lệ.');
+        setEditorError(t('boardTimeline.theDueDateIsNot'));
         return;
       }
       if (toDateTimeLocalInput(parsed.toISOString()) !== editing.dueLocal) {
-        setEditorError('Thời gian hoàn thành không hợp lệ trong múi giờ hiện tại.');
+        setEditorError(t('boardTimeline.theDueTimeDoesNot'));
         return;
       }
       nextDue = parsed.toISOString();
     }
 
-    const rangeError = validateScheduleRange(nextStart, nextDue);
+    const rangeError = validateScheduleRange(nextStart, nextDue, t);
     if (rangeError) {
       setEditorError(rangeError);
       return;
@@ -314,7 +318,7 @@ export function BoardTimelineView({
       );
       if (controller.signal.aborted || activeBoardIdRef.current !== targetBoardId) return;
       setEditing(null);
-      setEditorSuccess(`Đã cập nhật lịch cho ${updated.taskKey || updated.title}.`);
+      setEditorSuccess(t('boardTimeline.updatedTheScheduleFor', { value: updated.taskKey || updated.title }));
       onScheduleUpdated?.(updated);
       setReloadNonce((n) => n + 1);
     } catch (reason) {
@@ -325,7 +329,7 @@ export function BoardTimelineView({
       if (reason instanceof ApiError && (reason.status === 412 || reason.status === 409)) {
         setReloadNonce((n) => n + 1);
       }
-      setEditorError(boardCrudErrorMessage(reason, 'Không cập nhật được lịch công việc. Vui lòng thử lại.'));
+      setEditorError(boardCrudErrorMessage(reason, t('boardTimeline.couldNotUpdateTheTask'), t));
     } finally {
       if (mutationControllerRef.current === controller) {
         mutationControllerRef.current = null;
@@ -344,12 +348,12 @@ export function BoardTimelineView({
   const columns = schedule?.columns ?? [];
   const overloadedColumns = columns.filter((col) => col.wipExceeded);
   const displayError = loadWait.active
-    ? `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${loadWait.remaining} giây.`
+    ? t('boardCalendar.youAreDoingThatToo', { remaining: loadWait.remaining })
     : error;
 
   return (
     <section
-      aria-label="Chế độ xem Timeline (Gantt)"
+      aria-label={t('boardTimeline.timelineGanttView')}
       data-testid="board-timeline-view"
       className="space-y-3.5"
     >
@@ -358,13 +362,13 @@ export function BoardTimelineView({
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Điều hướng kỳ thời gian"
+            aria-label={t('boardTimeline.timePeriodNavigation')}
             className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
           >
             <button
               type="button"
               data-testid="timeline-prev"
-              aria-label="Kỳ trước"
+              aria-label={t('boardCalendar.previousPeriod')}
               onClick={() => setAnchorDate((current) => shiftTimelineAnchor(current, zoom, -1))}
               className="grid size-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
@@ -376,12 +380,12 @@ export function BoardTimelineView({
               onClick={() => setAnchorDate(startOfLocalDay(now))}
               className="min-h-8 rounded-lg px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              Hôm nay
+              {t('board.filters.dueToday')}
             </button>
             <button
               type="button"
               data-testid="timeline-next"
-              aria-label="Kỳ sau"
+              aria-label={t('boardCalendar.nextPeriod')}
               onClick={() => setAnchorDate((current) => shiftTimelineAnchor(current, zoom, 1))}
               className="grid size-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
@@ -399,7 +403,7 @@ export function BoardTimelineView({
           {loading && schedule && (
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" role="status">
               <LoadingSpinner className="size-3.5 text-indigo-600" />
-              <span>Đang cập nhật…</span>
+              <span>{t('boardCalendar.updating')}</span>
             </span>
           )}
         </div>
@@ -411,13 +415,13 @@ export function BoardTimelineView({
               className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200/90"
             >
               <CalendarIcon className="size-3.5 text-slate-500" />
-              <span className="tabular-nums">{schedule.unscheduledCount} công việc chưa có lịch</span>
+              <span className="tabular-nums">{t('boardCalendar.unscheduledTasks', { unscheduledCount: schedule.unscheduledCount })}</span>
             </span>
           )}
 
           <div
             role="group"
-            aria-label="Mức thu phóng timeline"
+            aria-label={t('boardTimeline.timelineZoomLevel')}
             className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
           >
             <button
@@ -432,7 +436,7 @@ export function BoardTimelineView({
                   : 'text-slate-600 hover:bg-white hover:text-slate-900',
               )}
             >
-              Tuần
+              {t('boardCalendar.week')}
             </button>
             <button
               type="button"
@@ -446,7 +450,7 @@ export function BoardTimelineView({
                   : 'text-slate-600 hover:bg-white hover:text-slate-900',
               )}
             >
-              Tháng
+              {t('boardCalendar.month')}
             </button>
           </div>
         </div>
@@ -457,9 +461,9 @@ export function BoardTimelineView({
         <div
           data-testid="timeline-wip-summary"
           className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs"
-          aria-label="Tóm tắt giới hạn WIP theo cột"
+          aria-label={t('boardTimeline.wipLimitSummaryByColumn')}
         >
-          <span className="font-bold uppercase tracking-wider text-slate-500">WIP cột:</span>
+          <span className="font-bold uppercase tracking-wider text-slate-500">{t('boardTimeline.columnWip')}</span>
           {columns.map((col) => {
             const meta = STATUS_CATEGORY_META[col.statusCategory] ?? STATUS_CATEGORY_META.TODO;
             return (
@@ -469,8 +473,8 @@ export function BoardTimelineView({
                 data-testid={col.wipExceeded ? 'timeline-wip-warning' : 'timeline-wip-pill'}
                 aria-label={
                   col.wipExceeded
-                    ? `Cột ${col.name} vượt giới hạn WIP: ${col.activeTaskCount}/${col.wipLimit} công việc`
-                    : `${col.name}: ${col.wipLimit !== null ? `${col.activeTaskCount}/${col.wipLimit}` : col.activeTaskCount} công việc`
+                    ? t('boardTimeline.columnIsOverItsWip', { name: col.name, activeTaskCount: col.activeTaskCount, wipLimit: col.wipLimit })
+                    : t('boardTimeline.tasks', { name: col.name, count: col.wipLimit !== null ? `${col.activeTaskCount}/${col.wipLimit}` : col.activeTaskCount })
                 }
                 className={clsx(
                   'tabular-nums inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset',
@@ -493,7 +497,7 @@ export function BoardTimelineView({
           })}
           {overloadedColumns.length > 0 && (
             <span className="text-[11px] font-semibold text-rose-700">
-              {overloadedColumns.length} cột vượt ngưỡng WIP
+              {t('boardTimeline.columnsOverTheirWipLimit', { count: overloadedColumns.length })}
             </span>
           )}
         </div>
@@ -510,7 +514,7 @@ export function BoardTimelineView({
           <button
             type="button"
             onClick={() => setEditorNotice(null)}
-            aria-label="Đóng thông báo"
+            aria-label={t('boardTimeline.dismissNotice')}
             className="grid size-6 place-items-center rounded-md text-amber-700 hover:bg-amber-100"
           >
             <XIcon className="size-3.5" />
@@ -527,7 +531,7 @@ export function BoardTimelineView({
           <button
             type="button"
             onClick={() => setEditorSuccess(null)}
-            aria-label="Đóng thông báo"
+            aria-label={t('boardTimeline.dismissNotice')}
             className="grid size-6 place-items-center rounded-md text-emerald-700 hover:bg-emerald-100"
           >
             <XIcon className="size-3.5" />
@@ -552,7 +556,7 @@ export function BoardTimelineView({
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition hover:bg-rose-100/70 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshIcon className="size-3.5" />
-            <span>{loadWait.active ? `Chờ ${loadWait.remaining}s` : 'Thử tải lại'}</span>
+            <span>{loadWait.active ? t('boardCalendar.waitS', { remaining: loadWait.remaining }) : t('common.reload')}</span>
           </button>
         </div>
       )}
@@ -562,7 +566,7 @@ export function BoardTimelineView({
           role="status"
           className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900"
         >
-          Hiển thị tối đa 2.000 công việc đầu tiên trong khoảng thời gian này. Hãy thu hẹp kỳ xem hoặc dùng bộ lọc.
+          {t('boardCalendar.showingTheFirst2000')}
         </div>
       )}
 
@@ -578,12 +582,12 @@ export function BoardTimelineView({
           noValidate
           data-testid="timeline-schedule-editor"
           className="rounded-2xl border border-indigo-200/90 bg-indigo-50/45 p-3.5 shadow-2xs"
-          aria-label={`Chỉnh sửa lịch công việc ${editing.task.taskKey ?? editing.task.title}`}
+          aria-label={t('boardTimeline.editScheduleOfTask', { value: editing.task.taskKey ?? editing.task.title })}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-                Chỉnh lịch nhanh
+                {t('boardTimeline.quickReschedule')}
               </p>
               <p className="truncate text-sm font-bold text-slate-900">
                 {editing.task.taskKey ? `${editing.task.taskKey} · ` : ''}{editing.task.title}
@@ -593,7 +597,7 @@ export function BoardTimelineView({
               type="button"
               onClick={closeEditor}
               disabled={savingSchedule}
-              aria-label="Đóng trình sửa lịch"
+              aria-label={t('boardTimeline.closeScheduleEditor')}
               className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-white hover:text-slate-900 disabled:opacity-50"
             >
               <XIcon className="size-4" />
@@ -609,14 +613,14 @@ export function BoardTimelineView({
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0">
               <div className="mb-1 flex items-center justify-between">
-                <label htmlFor="timeline-edit-start" className="text-xs font-semibold text-slate-700">Ngày bắt đầu</label>
+                <label htmlFor="timeline-edit-start" className="text-xs font-semibold text-slate-700">{t('boardTimeline.startDate')}</label>
                 {editing.startLocal && !savingSchedule && !editorReadOnly && (
                   <button
                     type="button"
                     onClick={() => setEditing((current) => current ? { ...current, startLocal: '' } : current)}
                     className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
                   >
-                    Xóa ngày
+                    {t('boardTimeline.clearDate')}
                   </button>
                 )}
               </div>
@@ -636,14 +640,14 @@ export function BoardTimelineView({
 
             <div className="min-w-0">
               <div className="mb-1 flex items-center justify-between">
-                <label htmlFor="timeline-edit-due" className="text-xs font-semibold text-slate-700">Hạn hoàn thành</label>
+                <label htmlFor="timeline-edit-due" className="text-xs font-semibold text-slate-700">{t('boardTaskPreview.dueDate')}</label>
                 {editing.dueLocal && !savingSchedule && !editorReadOnly && (
                   <button
                     type="button"
                     onClick={() => setEditing((current) => current ? { ...current, dueLocal: '' } : current)}
                     className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
                   >
-                    Xóa hạn
+                    {t('boardTimeline.clearDueDate')}
                   </button>
                 )}
               </div>
@@ -668,7 +672,7 @@ export function BoardTimelineView({
               disabled={savingSchedule}
               className="inline-flex min-h-9 items-center rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
-              Hủy
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -678,10 +682,10 @@ export function BoardTimelineView({
               {savingSchedule && <LoadingSpinner className="size-3.5 text-white" />}
               <span>
                 {savingSchedule
-                  ? 'Đang lưu…'
+                  ? t('workspaceSettings.saving')
                   : saveWait.active
-                    ? `Thử lại sau ${saveWait.remaining}s`
-                    : 'Lưu lịch'}
+                    ? t('boardTimeline.retryInS', { remaining: saveWait.remaining })
+                    : t('boardTimeline.saveSchedule')}
               </span>
             </button>
           </div>
@@ -692,12 +696,12 @@ export function BoardTimelineView({
       {loading && !schedule ? (
         <div
           role="status"
-          aria-label="Đang tải timeline công việc"
+          aria-label={t('boardTimeline.loadingTaskTimeline')}
           className="space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-5"
         >
           <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tải dữ liệu timeline…</span>
+            <span>{t('boardTimeline.loadingTimelineData')}</span>
           </div>
           {[0, 1, 2, 3].map((row) => (
             <div key={row} className="h-10 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" aria-hidden="true" />
@@ -708,15 +712,15 @@ export function BoardTimelineView({
           icon={<GanttChartIcon className="size-6" />}
           title={
             filtersActive
-              ? 'Không có công việc nào khớp bộ lọc trong kỳ này'
-              : 'Chưa có công việc có lịch trong kỳ này'
+              ? t('boardTimeline.noTasksMatchTheFilters')
+              : t('boardTimeline.noScheduledTasksInThis')
           }
           description={
             filtersActive
-              ? 'Hãy thử xóa bộ lọc hoặc chuyển sang kỳ thời gian khác để xem các công việc đã lên lịch.'
+              ? t('boardTimeline.tryClearingTheFiltersOr')
               : schedule && schedule.unscheduledCount > 0
-                ? `Hiện có ${schedule.unscheduledCount} công việc chưa đặt ngày bắt đầu hoặc hạn hoàn thành. Mở công việc để đặt lịch và theo dõi tiến độ tại đây.`
-                : 'Đặt ngày bắt đầu hoặc hạn hoàn thành cho công việc để theo dõi tiến độ dạng Gantt.'
+                ? t('boardTimeline.tasksHaveNoStartDate', { unscheduledCount: schedule.unscheduledCount })
+                : t('boardTimeline.setAStartDateOr')
           }
           actions={
             filtersActive ? (
@@ -725,7 +729,7 @@ export function BoardTimelineView({
                 onClick={onClearFilters}
                 className="inline-flex min-h-10 items-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
               >
-                Xóa bộ lọc
+                {t('boardCalendar.clearFilters')}
               </button>
             ) : undefined
           }
@@ -734,7 +738,7 @@ export function BoardTimelineView({
         /* Responsive Gantt Timeline Grid */
         <div
           data-testid="timeline-grid"
-          aria-label="Lịch công việc theo ngày"
+          aria-label={t('boardTimeline.taskScheduleByDay')}
           role="region"
           tabIndex={0}
           className="devflow-scroll overflow-x-auto rounded-xl border border-slate-200 bg-white"
@@ -743,7 +747,7 @@ export function BoardTimelineView({
             {/* Day Header Row */}
             <div className="grid grid-cols-[140px_minmax(0,1fr)] sm:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] border-b border-slate-200/90 bg-slate-50/90">
               <div className="sticky left-0 z-30 flex items-center border-r border-slate-200 bg-slate-50 px-2 py-2.5 text-xs font-bold text-slate-600 sm:px-3.5">
-                Công việc ({visibleTasks.length})
+                {t('boardTimeline.tasks2', { count: visibleTasks.length })}
               </div>
               <div
                 className="grid border-l border-slate-200/80"
@@ -798,9 +802,9 @@ export function BoardTimelineView({
                 const remainingBlockers = Math.max(0, task.blockedByCount - blockerKeys.length);
                 const blockerTooltip = blockerKeys.length > 0
                   ? remainingBlockers > 0
-                    ? `Đang bị chặn bởi ${blockerKeys.join(', ')} (+${remainingBlockers} công việc khác)`
-                    : `Đang bị chặn bởi ${blockerKeys.join(', ')}`
-                  : `Đang bị chặn bởi ${task.blockedByCount} công việc chưa hoàn thành`;
+                    ? t('boardTimeline.blockedByMoreTasks', { value: blockerKeys.join(', '), remainingBlockers })
+                    : t('boardTimeline.blockedBy', { value: blockerKeys.join(', ') })
+                  : t('boardTimeline.blockedByUnfinishedTasks', { blockedByCount: task.blockedByCount });
 
                 return (
                   <div
@@ -852,8 +856,8 @@ export function BoardTimelineView({
                           <button
                             type="button"
                             data-testid={`timeline-edit-schedule-${task.id}`}
-                            aria-label={`Chỉnh lịch ${task.taskKey ?? task.title}`}
-                            title="Chỉnh ngày bắt đầu / hạn hoàn thành"
+                            aria-label={t('boardTimeline.reschedule', { value: task.taskKey ?? task.title })}
+                            title={t('boardTimeline.editStartDueDate')}
                             disabled={savingSchedule}
                             onClick={(event) => openEditor(task, event.currentTarget)}
                             className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
@@ -904,7 +908,7 @@ export function BoardTimelineView({
                           left: `${leftPct}%`,
                           width: `${widthPct}%`,
                         }}
-                        title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title} (${formatShortDayMonth(span.startDay)} → ${formatShortDayMonth(span.endDay)})${overdue ? ' · Quá hạn' : ''}${task.blocked ? ` · ${blockerTooltip}` : ''}`}
+                        title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title} (${formatShortDayMonth(span.startDay)} → ${formatShortDayMonth(span.endDay)})${overdue ? t('boardCalendar.overdue') : ''}${task.blocked ? ` · ${blockerTooltip}` : ''}`}
                         className={clsx(
                           'absolute top-2 z-20 flex h-8 min-w-[26px] items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                           continuesLeft ? 'rounded-l-none [border-left-style:dashed]' : 'rounded-l-lg',

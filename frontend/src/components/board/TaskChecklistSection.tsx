@@ -21,6 +21,8 @@ import {
   XIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
 
 export const MAX_CHECKLIST_ITEMS = 50;
 
@@ -31,24 +33,24 @@ export interface TaskChecklistSectionProps {
   onProgressChange?(completed: number, total: number): void;
 }
 
-function checklistErrorMessage(reason: unknown): string {
+function checklistErrorMessage(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
   if (code === 'CHECKLIST_LIMIT_REACHED') {
-    return `Công việc đã đạt tối đa ${MAX_CHECKLIST_ITEMS} mục kiểm tra.`;
+    return t('taskChecklist.theTaskHasReachedThe', { maxChecklistItems: MAX_CHECKLIST_ITEMS });
   }
   if (code === 'TASK_ARCHIVED' || code === 'BOARD_ARCHIVED') {
-    return 'Công việc hoặc bảng đã lưu trữ nên không thể thay đổi danh sách kiểm tra.';
+    return t('taskChecklist.theTaskOrBoardIs');
   }
   if (code === 'CHECKLIST_TITLE_REQUIRED' || code === 'CHECKLIST_TITLE_TOO_LONG' || code === 'VALIDATION_FAILED') {
-    return 'Nội dung mục kiểm tra phải có từ 1 đến 255 ký tự.';
+    return t('taskAiFix.checklistItemsMustBe1');
   }
   if (code === 'RATE_LIMIT_EXCEEDED') {
-    return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+    return t('boardBulkErrors.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
   }
   if (code === 'RESOURCE_NOT_FOUND') {
-    return 'Mục kiểm tra hoặc công việc không còn tồn tại.';
+    return t('taskChecklist.theChecklistItemOrTask');
   }
-  return 'Không thể cập nhật danh sách kiểm tra. Vui lòng thử lại.';
+  return t('taskChecklist.couldNotUpdateTheChecklist');
 }
 
 function sortChecklistItems(items: TaskChecklistItem[]): TaskChecklistItem[] {
@@ -65,6 +67,7 @@ export function TaskChecklistSection({
   refreshVersion = 0,
   onProgressChange,
 }: TaskChecklistSectionProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const [items, setItems] = useState<TaskChecklistItem[]>([]);
   const itemsRef = useRef<TaskChecklistItem[]>([]);
@@ -121,14 +124,14 @@ export function TaskChecklistSection({
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setLoadError('Không tải được danh sách kiểm tra.');
+          setLoadError(t('taskChecklist.couldNotLoadTheChecklist'));
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [refreshVersion, request, taskId]);
+  }, [refreshVersion, request, taskId, t]);
 
   const completedCount = items.filter((item) => item.completed).length;
   const totalCount = items.length;
@@ -139,7 +142,7 @@ export function TaskChecklistSection({
     if (problemCode(reason) === 'RATE_LIMIT_EXCEEDED') {
       rateWait.start(retryAfterSeconds(reason) ?? 5);
     }
-    setActionError(checklistErrorMessage(reason));
+    setActionError(checklistErrorMessage(reason, t));
   };
 
   const beginMutation = () => {
@@ -162,7 +165,7 @@ export function TaskChecklistSection({
     const trimmed = newTitle.trim();
     if (!canEdit || adding || busyId !== null || rateWait.active || atCapacity) return;
     if (!trimmed || [...trimmed].length > 255) {
-      setActionError('Nội dung mục kiểm tra phải có từ 1 đến 255 ký tự.');
+      setActionError(t('taskAiFix.checklistItemsMustBe1'));
       return;
     }
     const requestTaskId = taskId;
@@ -235,7 +238,7 @@ export function TaskChecklistSection({
     if (!canEdit || busyId !== null || adding || rateWait.active) return;
     const trimmed = editDraft.trim();
     if (!trimmed || [...trimmed].length > 255) {
-      setActionError('Nội dung mục kiểm tra phải có từ 1 đến 255 ký tự.');
+      setActionError(t('taskAiFix.checklistItemsMustBe1'));
       return;
     }
     if (trimmed === item.title) {
@@ -331,13 +334,13 @@ export function TaskChecklistSection({
   return (
     <section
       className="min-w-0 border-t border-slate-200 pt-5"
-      aria-label="Danh sách công việc con"
+      aria-label={t('taskChecklist.subtaskList')}
       data-testid="task-checklist-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CheckSquareIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">Danh sách công việc con</h3>
+          <h3 className="text-sm font-bold text-slate-900">{t('taskChecklist.subtaskList')}</h3>
           <span
             data-testid="checklist-progress-count"
             className={clsx(
@@ -372,7 +375,7 @@ export function TaskChecklistSection({
       {loading && items.length === 0 && (
         <div className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
           <LoadingSpinner className="size-3.5 text-indigo-600" />
-          <span>Đang tải danh sách kiểm tra…</span>
+          <span>{t('taskChecklist.loadingChecklist')}</span>
         </div>
       )}
 
@@ -385,12 +388,12 @@ export function TaskChecklistSection({
 
       {!loading && !loadError && items.length === 0 && (
         <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-3 text-center text-xs text-slate-500">
-          Chưa có mục kiểm tra nào. Chia nhỏ công việc để theo dõi tiến độ trực tiếp trên thẻ.
+          {t('taskChecklist.noChecklistItemsYetBreak')}
         </p>
       )}
 
       {items.length > 0 && (
-        <ul className="mt-3 space-y-1.5" aria-label="Các mục kiểm tra">
+        <ul className="mt-3 space-y-1.5" aria-label={t('taskChecklist.checklistItems')}>
           {items.map((item, index) => {
             // The editor hides while read-only and returns with its draft, e.g. after a save or a connection loss.
             const isEditing = canEdit && editingId === item.id;
@@ -406,7 +409,7 @@ export function TaskChecklistSection({
                   checked={item.completed}
                   disabled={!canEdit || busyId !== null || adding || rateWait.active}
                   onChange={() => void handleToggle(item)}
-                  aria-label={`Đánh dấu hoàn thành ${item.title}`}
+                  aria-label={t('taskChecklist.markAsDone', { title: item.title })}
                   className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
                 />
 
@@ -418,7 +421,7 @@ export function TaskChecklistSection({
                         value={editDraft}
                         maxLength={255}
                         disabled={!canEdit || isBusy}
-                        aria-label="Sửa nội dung mục kiểm tra"
+                        aria-label={t('taskChecklist.editChecklistItemText')}
                         onChange={(event) => setEditDraft(event.target.value)}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -438,13 +441,13 @@ export function TaskChecklistSection({
                         onClick={() => void saveEdit(item)}
                         className="inline-flex min-h-8 items-center rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
                       >
-                        Lưu
+                        {t('boardCustomFields.save')}
                       </button>
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={cancelEdit}
-                        aria-label="Hủy sửa mục kiểm tra"
+                        aria-label={t('taskChecklist.cancelEditingChecklistItem')}
                         className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800"
                       >
                         <XIcon className="size-3.5" />
@@ -468,7 +471,7 @@ export function TaskChecklistSection({
                       type="button"
                       disabled={index === 0 || busyId !== null || adding || rateWait.active}
                       onClick={() => void handleReorder(index, index - 1)}
-                      aria-label={`Di chuyển lên ${item.title}`}
+                      aria-label={t('taskChecklist.moveUp', { title: item.title })}
                       className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       <ChevronUpIcon className="size-3.5" />
@@ -477,7 +480,7 @@ export function TaskChecklistSection({
                       type="button"
                       disabled={index === items.length - 1 || busyId !== null || adding || rateWait.active}
                       onClick={() => void handleReorder(index, index + 1)}
-                      aria-label={`Di chuyển xuống ${item.title}`}
+                      aria-label={t('taskChecklist.moveDown', { title: item.title })}
                       className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       <ChevronDownIcon className="size-3.5" />
@@ -486,7 +489,7 @@ export function TaskChecklistSection({
                       type="button"
                       disabled={busyId !== null || adding || rateWait.active}
                       onClick={() => startEdit(item)}
-                      aria-label={`Sửa ${item.title}`}
+                      aria-label={t('taskChecklist.edit', { title: item.title })}
                       className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       <EditPencilIcon className="size-3.5" />
@@ -495,7 +498,7 @@ export function TaskChecklistSection({
                       type="button"
                       disabled={busyId !== null || adding || rateWait.active}
                       onClick={() => void handleDelete(item)}
-                      aria-label={`Xóa ${item.title}`}
+                      aria-label={t('taskChecklist.delete', { title: item.title })}
                       className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       {isBusy ? <LoadingSpinner className="size-3" /> : <TrashIcon className="size-3.5" />}
@@ -519,7 +522,7 @@ export function TaskChecklistSection({
         <div className="mt-3 border-t border-slate-100 pt-3">
           {atCapacity ? (
             <p className="text-xs font-medium text-amber-800" role="status">
-              Đã đạt giới hạn tối đa {MAX_CHECKLIST_ITEMS} mục kiểm tra.
+              {t('taskChecklist.theLimitOfChecklistItems', { maxChecklistItems: MAX_CHECKLIST_ITEMS })}
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
@@ -535,8 +538,8 @@ export function TaskChecklistSection({
                     void handleAdd();
                   }
                 }}
-                aria-label="Thêm mục kiểm tra mới"
-                placeholder="Thêm mục kiểm tra mới…"
+                aria-label={t('taskChecklist.addANewChecklistItem')}
+                placeholder={t('taskChecklist.addANewChecklistItem2')}
                 className="min-h-9 min-w-0 flex-1 rounded-xl border border-slate-300/90 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
               />
               <button
@@ -546,7 +549,7 @@ export function TaskChecklistSection({
                 className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {adding ? <LoadingSpinner className="size-3.5 text-white" /> : <PlusIcon className="size-3.5" />}
-                <span>{rateWait.active ? `Chờ ${rateWait.remaining}s` : 'Thêm mục'}</span>
+                <span>{rateWait.active ? t('boardCalendar.waitS', { remaining: rateWait.remaining }) : t('ai.summary.addItem')}</span>
               </button>
             </div>
           )}

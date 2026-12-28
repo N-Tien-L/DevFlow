@@ -18,6 +18,10 @@ import {
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { buildMcpCommand, copyText, formatRemediationMarkdown } from './aiFixCommand';
 import type { FailedCiState } from './TaskGitActivitySection';
+import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
+import type { MessageKey } from '../../i18n/messages.vi';
 
 /** Successful fixes for this page session: the server charges the AI quota for every request. */
 const suggestedFixCache = new Map<string, SuggestedFix>();
@@ -39,13 +43,13 @@ export interface TaskAiFixSectionProps {
 /** Empty-state reasons for a `404 CI_SUMMARY_NOT_FOUND`, decided from the server's fixed detail text. */
 type EmptyReason = 'no-link' | 'processing' | 'summarizing' | 'terminal';
 
-const CONFIDENCE_META: Record<SuggestedFixConfidence, { label: string; className: string }> = {
-  LOW: { label: 'Thấp', className: 'bg-slate-100 text-slate-700 ring-slate-200' },
-  MEDIUM: { label: 'Trung bình', className: 'bg-amber-50 text-amber-800 ring-amber-200' },
-  HIGH: { label: 'Cao', className: 'bg-emerald-50 text-emerald-800 ring-emerald-200' },
+const CONFIDENCE_META: Record<SuggestedFixConfidence, { label: MessageKey; className: string }> = {
+  LOW: { label: 'taskAiFix.low', className: 'bg-slate-100 text-slate-700 ring-slate-200' },
+  MEDIUM: { label: 'taskAiFix.medium', className: 'bg-amber-50 text-amber-800 ring-amber-200' },
+  HIGH: { label: 'taskAiFix.high', className: 'bg-emerald-50 text-emerald-800 ring-emerald-200' },
 };
 
-const CHECKLIST_LIMIT_MESSAGE = `Công việc đã đạt tối đa 50 mục kiểm tra.`;
+const CHECKLIST_LIMIT_MESSAGE: MessageKey = 'taskAiFix.theTaskHasReachedThe';
 
 /**
  * Classifies the fixed detail strings the O2 summary read returns with `CI_SUMMARY_NOT_FOUND`
@@ -60,68 +64,68 @@ function classifyEmpty(detail: string): EmptyReason {
   return 'no-link';
 }
 
-function emptyMessage(reason: EmptyReason): { title: string; body: string; retryable: boolean } {
+function emptyMessage(reason: EmptyReason, t: Translate): { title: string; body: string; retryable: boolean } {
   switch (reason) {
     case 'processing':
       return {
-        title: 'Log lỗi CI đang được xử lý',
-        body: 'Log của lần chạy thất bại này đang được DevFlow tải và xử lý. Thử lại sau ít giây để nhận gợi ý sửa lỗi.',
+        title: t('taskAiFix.theCiFailureLogIs'),
+        body: t('taskAiFix.devflowIsDownloadingAndProcessing'),
         retryable: true,
       };
     case 'summarizing':
       return {
-        title: 'Đang tóm tắt log lỗi CI',
-        body: 'Log đã sẵn sàng và đang được AI tóm tắt. Thử lại sau ít giây để nhận gợi ý sửa lỗi.',
+        title: t('taskAiFix.summarisingTheCiFailureLog'),
+        body: t('taskAiFix.theLogIsReadyAnd'),
         retryable: true,
       };
     case 'terminal':
       return {
-        title: 'Lần chạy này sẽ không có bản tóm tắt',
-        body: 'Log lỗi CI của lần chạy này đã kết thúc ở trạng thái không thể xử lý (ví dụ hết hạn hoặc không đủ quyền đọc), nên sẽ không có bản tóm tắt cho lần chạy này.',
+        title: t('taskAiFix.thisRunWillNotHave'),
+        body: t('taskAiFix.theCiFailureLogOf'),
         retryable: false,
       };
     case 'no-link':
     default:
       return {
-        title: 'Chưa có lỗi CI nào được liên kết',
-        body: 'Công việc này chưa có lần chạy CI thất bại nào được liên kết trong DevFlow. Các lần chạy thất bại trước V39 không được ghi bổ sung, nên chỉ những lần chạy mới hơn mới xuất hiện ở đây.',
+        title: t('taskAiFix.noLinkedCiFailure'),
+        body: t('taskAiFix.thisTaskHasNoFailed'),
         retryable: false,
       };
   }
 }
 
-function mapError(reason: unknown): { message: string; retryable: boolean } {
+function mapError(reason: unknown, t: Translate): { message: string; retryable: boolean } {
   if (reason instanceof ApiError) {
     if (reason.status === 0) {
       return {
-        message: 'Yêu cầu quá thời gian chờ hoặc mất kết nối. Chưa có dữ liệu nào bị ghi, bạn có thể thử lại.',
+        message: t('taskAiFix.theRequestTimedOutOr'),
         retryable: true,
       };
     }
     switch (problemCode(reason)) {
       case 'AI_RATE_LIMITED': {
         const wait = retryAfterSeconds(reason) ?? 10;
-        return { message: `Bạn đã dùng hết hạn mức AI. Thử lại sau ${wait} giây.`, retryable: true };
+        return { message: t('aiBoardDraft.youHaveUsedUpYour', { wait }), retryable: true };
       }
       case 'AI_OUTPUT_INVALID':
-        return { message: 'AI trả về kết quả không dùng được. Thử lại để nhận gợi ý khác.', retryable: true };
+        return { message: t('taskAiFix.theAiReturnedAnUnusable'), retryable: true };
       case 'AI_PROVIDER_UNAVAILABLE':
-        return { message: 'Dịch vụ AI tạm thời không khả dụng. Thử lại sau ít phút.', retryable: true };
+        return { message: t('taskAiFix.theAiServiceIsTemporarily'), retryable: true };
       case 'MEMBERSHIP_CHECK_UNAVAILABLE':
       case 'PROJECT_DATA_UNAVAILABLE':
       case 'CI_DATA_UNAVAILABLE':
-        return { message: 'DevFlow chưa đọc được dữ liệu cần thiết cho gợi ý này. Thử lại sau ít phút.', retryable: true };
+        return { message: t('taskAiFix.devflowCouldNotReadThe'), retryable: true };
       case 'TASK_NOT_FOUND':
-        return { message: 'Không tìm thấy công việc này. Có thể nó đã bị xóa ở nơi khác.', retryable: false };
+        return { message: t('taskAiFix.taskNotFoundItMay'), retryable: false };
       case 'TASK_ARCHIVED':
-        return { message: 'Công việc đã lưu trữ nên không thể tạo checklist mới.', retryable: false };
+        return { message: t('taskAiFix.theTaskIsArchivedSo'), retryable: false };
       case 'WORKSPACE_ACCESS_DENIED':
-        return { message: 'Bạn không còn quyền truy cập workspace của công việc này.', retryable: false };
+        return { message: t('taskAiFix.youNoLongerHaveAccess'), retryable: false };
       default:
-        return { message: 'Không tải được gợi ý sửa lỗi.', retryable: true };
+        return { message: t('taskAiFix.couldNotLoadTheSuggested'), retryable: true };
     }
   }
-  return { message: 'Không tải được gợi ý sửa lỗi.', retryable: true };
+  return { message: t('taskAiFix.couldNotLoadTheSuggested'), retryable: true };
 }
 
 function isAbort(reason: unknown): boolean {
@@ -150,6 +154,7 @@ export function TaskAiFixSection({ workspaceId, taskId, canEdit, failedCi, onChe
 }
 
 function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistChanged }: TaskAiFixSectionProps) {
+  const t = useStableT();
   const { request, sessionGeneration, user } = useAuth();
   const runKey = failedCi.status === 'ready' ? failedCi.runKey : null;
   const cacheKey = runKey === null ? null : JSON.stringify([sessionGeneration, user?.id, workspaceId, taskId, runKey]);
@@ -196,12 +201,12 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         setEmpty(classifyEmpty(reason instanceof ApiError ? reason.problem?.detail ?? '' : ''));
         return;
       }
-      setError(mapError(reason));
+      setError(mapError(reason, t));
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
       if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
-  }, [cacheKey, request, taskId]);
+  }, [cacheKey, request, taskId, t]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -237,16 +242,16 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
       setProposalItems(data.items.map((text, index) => ({ id: index + 1, text, selected: true })));
     } catch (reason) {
       if (!aliveRef.current || isAbort(reason)) return;
-      setProposalError(mapError(reason).message);
+      setProposalError(mapError(reason, t).message);
     } finally {
       if (aliveRef.current) setProposalLoading(false);
     }
-  }, [request, taskId]);
+  }, [request, taskId, t]);
 
   const confirmProposal = useCallback(async () => {
     const selected = proposalItems.filter((item) => item.selected && item.text.trim().length > 0);
     if (selected.length === 0) {
-      setProposalError('Chọn ít nhất một mục để tạo checklist.');
+      setProposalError(t('taskAiFix.selectAtLeastOneItem'));
       return;
     }
     setConfirming(true);
@@ -263,7 +268,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         setProposalItems((current) => current.filter((candidate) => candidate !== item));
       } catch (reason) {
         if (!aliveRef.current) return;
-        failures.push({ text: item.text, message: checklistFailureMessage(reason) });
+        failures.push({ text: item.text, message: checklistFailureMessage(reason, t) });
       }
     }
     if (!aliveRef.current) return;
@@ -271,7 +276,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     setConfirming(false);
     // Refresh the real checklist as soon as anything was written, even when later items failed.
     if (created > 0) onChecklistChanged?.();
-  }, [onChecklistChanged, proposalItems, request, taskId]);
+  }, [onChecklistChanged, proposalItems, request, taskId, t]);
 
   const copyMcpCommand = useCallback(async () => {
     const result = await copyText(buildMcpCommand(workspaceId, taskId));
@@ -286,7 +291,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
 
   const copyMarkdown = useCallback(async () => {
     if (!fix) return;
-    const result = await copyText(formatRemediationMarkdown(fix));
+    const result = await copyText(formatRemediationMarkdown(fix, t));
     if (result.status === 'copied') {
       setMarkdownState('copied');
       setManualMarkdown(null);
@@ -294,7 +299,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     }
     setMarkdownState('manual');
     setManualMarkdown(result.text);
-  }, [fix]);
+  }, [fix, t]);
 
   const retry = () => {
     void load();
@@ -303,26 +308,26 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
   const idle = !loading && !fix && !empty && !error;
   const pending = loading || (idle && failedCi.status === 'loading');
   const shownEmpty = empty ?? (idle && noFailedRun ? 'no-link' : null);
-  const emptyState = shownEmpty ? emptyMessage(shownEmpty) : null;
+  const emptyState = shownEmpty ? emptyMessage(shownEmpty, t) : null;
   // A linked failed run exists for the remediation and for a processing/terminal attempt; "no link" has no handoff.
   const hasFailedRun = Boolean(fix) || (empty !== null && empty !== 'no-link');
 
   return (
     <section
       className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4"
-      aria-label="Gợi ý sửa lỗi CI bằng AI"
+      aria-label={t('taskAiFix.aiSuggestedCiFix')}
       data-testid="task-ai-fix-section"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
           <SparklesIcon className="size-3.5 text-indigo-500" />
-          <span>Gợi ý sửa lỗi CI</span>
+          <span>{t('taskAiFix.suggestedCiFix')}</span>
         </h3>
         <button
           type="button"
           disabled={loading || failedCi.status === 'loading' || noFailedRun}
           onClick={retry}
-          aria-label="Tải lại gợi ý sửa lỗi"
+          aria-label={t('taskAiFix.reloadSuggestedFix')}
           className="inline-flex size-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
         >
           <RefreshIcon className={clsx('size-3.5', loading && 'animate-spin motion-reduce:animate-none')} />
@@ -334,7 +339,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         {pending && (
           <div className="flex items-center gap-2 text-xs text-slate-500" role="status">
             <LoadingSpinner className="size-3.5 text-indigo-600" />
-            <span>Đang phân tích lỗi CI…</span>
+            <span>{t('taskAiFix.analysingTheCiFailure')}</span>
           </div>
         )}
 
@@ -350,7 +355,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
                     onClick={retry}
                     className="mt-1.5 font-semibold text-rose-700 underline hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                   >
-                    Thử lại
+                    {t('common.retry')}
                   </button>
                 )}
               </div>
@@ -368,7 +373,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
                 onClick={retry}
                 className="mt-1.5 font-semibold text-indigo-700 underline hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
-                Thử lại
+                {t('common.retry')}
               </button>
             )}
           </div>
@@ -378,13 +383,13 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
 
         {idle && failedCi.status === 'unavailable' && (
           <div className="rounded-xl border border-slate-200 bg-white/80 p-2.5 text-xs text-slate-600">
-            <p className="leading-5">Chưa đọc được dữ liệu Git/CI nên DevFlow không tự yêu cầu gợi ý.</p>
+            <p className="leading-5">{t('taskAiFix.gitCiDataCouldNot')}</p>
             <button
               type="button"
               onClick={retry}
               className="mt-1.5 font-semibold text-indigo-700 underline hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              Lấy gợi ý sửa lỗi
+              {t('taskAiFix.getASuggestedFix')}
             </button>
           </div>
         )}
@@ -399,21 +404,20 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
               onClick={() => void copyMcpCommand()}
               className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-xs font-semibold text-[var(--df-brand)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)]"
             >
-              Sao chép lệnh MCP
+              {t('taskAiFix.copyMcpCommand')}
             </button>
             {mcpCopyState === 'copied' && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)]" role="status">
                 <CheckCircleIcon className="size-3.5" />
-                Đã sao chép lệnh MCP
+                {t('taskAiFix.mcpCommandCopied')}
               </span>
             )}
           </div>
           <p className="text-[11px] leading-4 text-slate-500">
-            Tiện cho việc bàn giao nhanh: dán lệnh này vào một agent MCP đã kết nối DevFlow. Agent cũng có thể tự tìm
-            công việc qua <span className="font-mono-code">getMyTasks</span>, nên bước này không bắt buộc.
+            {t('taskAiFix.aQuickHandoffPasteThis')}{' '}<span className="font-mono-code">getMyTasks</span>{t('taskAiFix.soThisStepIsOptional')}
           </p>
           <p className="text-[11px] leading-4 text-slate-500">
-            Lệnh:{' '}
+            {t('taskAiFix.command')}{' '}
             <code className="font-mono-code break-all rounded bg-white px-1 py-0.5 text-slate-700">
               {buildMcpCommand(workspaceId, taskId)}
             </code>
@@ -421,11 +425,11 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
           {(mcpCopyState === 'manual' || mcpCopyState === 'failed') && manualText && (
             <div className="space-y-1">
               <p className="text-[11px] font-semibold text-amber-800">
-                Trình duyệt không cho phép ghi clipboard. Hãy sao chép thủ công lệnh dưới đây.
+                {t('taskAiFix.theBrowserDoesNotAllow')}
               </p>
               <textarea
                 readOnly
-                aria-label="Lệnh MCP cần sao chép thủ công"
+                aria-label={t('taskAiFix.mcpCommandToCopyManually')}
                 value={manualText}
                 rows={2}
                 onFocus={(event) => event.currentTarget.select()}
@@ -444,26 +448,26 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
               onClick={() => void copyMarkdown()}
               className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-xs font-semibold text-[var(--df-brand)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)]"
             >
-              Sao chép gợi ý (Markdown)
+              {t('taskAiFix.copySuggestionMarkdown')}
             </button>
             {markdownState === 'copied' && (
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)]" role="status">
                 <CheckCircleIcon className="size-3.5" />
-                Đã sao chép gợi ý
+                {t('taskAiFix.suggestionCopied')}
               </span>
             )}
           </div>
           <p className="text-[11px] leading-4 text-slate-500">
-            Bản sao ở dạng văn bản thuần: không áp dụng hay chạy bản vá tự động.
+            {t('taskAiFix.theCopyIsPlainText')}
           </p>
           {markdownState === 'manual' && manualMarkdown && (
             <div className="space-y-1">
               <p className="text-[11px] font-semibold text-amber-800">
-                Trình duyệt không cho phép ghi clipboard. Hãy sao chép thủ công phần dưới đây.
+                {t('taskAiFix.theBrowserDoesNotAllow2')}
               </p>
               <textarea
                 readOnly
-                aria-label="Gợi ý sửa lỗi cần sao chép thủ công"
+                aria-label={t('taskAiFix.suggestedFixToCopyManually')}
                 value={manualMarkdown}
                 rows={6}
                 onFocus={(event) => event.currentTarget.select()}
@@ -478,22 +482,22 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             <CheckSquareIcon className="size-3.5 text-slate-400" />
-            <span>Checklist gợi ý</span>
+            <span>{t('taskAiFix.suggestedChecklist')}</span>
           </h4>
           <button
             type="button"
             disabled={!canEdit || proposalLoading || confirming}
             onClick={() => void generateProposal()}
-            title={!canEdit ? 'Công việc đang ở trạng thái chỉ đọc.' : undefined}
+            title={!canEdit ? t('taskAiFix.theTaskIsReadOnly') : undefined}
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-800 transition hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
           >
             {proposalLoading ? <LoadingSpinner className="size-3.5" /> : <SparklesIcon className="size-3.5" />}
-            Tạo checklist AI
+            {t('taskAiFix.createAiChecklist')}
           </button>
         </div>
         {!canEdit && (
           <p className="text-[11px] leading-4 text-slate-500">
-            Công việc đang ở trạng thái chỉ đọc nên không thể tạo checklist mới.
+            {t('taskAiFix.theTaskIsReadOnly2')}
           </p>
         )}
 
@@ -509,7 +513,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         {proposal && proposalItems.length > 0 && (
           <div className="space-y-2">
             <p className="text-[11px] leading-4 text-slate-500">
-              AI chỉ đề xuất. Chọn và sửa các mục bạn muốn, sau đó xác nhận để tạo thật trong danh sách kiểm tra.
+              {t('taskAiFix.aiOnlySuggestsSelectAnd')}
             </p>
             <ul className="space-y-1.5">
               {proposalItems.map((item, index) => (
@@ -518,7 +522,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
                     type="checkbox"
                     checked={item.selected}
                     disabled={confirming}
-                    aria-label={`Chọn mục ${index + 1}`}
+                    aria-label={t('taskAiFix.selectItem', { value: index + 1 })}
                     onChange={() => setProposalItems((current) =>
                       current.map((candidate) => candidate === item ? { ...candidate, selected: !candidate.selected } : candidate))}
                     className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -528,7 +532,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
                     value={item.text}
                     disabled={confirming}
                     maxLength={255}
-                    aria-label={`Nội dung mục ${index + 1}`}
+                    aria-label={t('taskAiFix.contentOfItem', { value: index + 1 })}
                     onChange={(event) => setProposalItems((current) =>
                       current.map((candidate) => candidate === item ? { ...candidate, text: event.target.value } : candidate))}
                     className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -543,7 +547,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
               className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 disabled:opacity-45"
             >
               {confirming ? <LoadingSpinner className="size-3.5 text-white" /> : <CheckCircleIcon className="size-3.5" />}
-              Xác nhận tạo checklist
+              {t('taskAiFix.confirmChecklistCreation')}
             </button>
           </div>
         )}
@@ -562,11 +566,11 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
               {confirmResult.failures.length > 0
                 ? <AlertTriangleIcon className="size-3.5 shrink-0" />
                 : <CheckCircleIcon className="size-3.5 shrink-0" />}
-              Đã tạo {confirmResult.created} mục
+              {t('taskAiFix.createdItems', { created: confirmResult.created })}
             </p>
             {confirmResult.failures.length > 0 && (
               <>
-                <p>Không tạo được {confirmResult.failures.length} mục. Các mục này vẫn được chọn để bạn xử lý tiếp.</p>
+                <p>{t('taskAiFix.couldNotCreateItemsThey', { count: confirmResult.failures.length })}</p>
                 <ul className="space-y-1">
                   {confirmResult.failures.map((failure, index) => (
                     <li key={`${index}-${failure.text}`} className="leading-5">
@@ -581,14 +585,14 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
               onClick={() => setConfirmResult(null)}
               className="font-semibold underline hover:text-amber-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
-              Ẩn thông báo
+              {t('taskAiFix.hideNotice')}
             </button>}
           </div>
         )}
 
         {!proposal && !proposalLoading && (
           <p className="text-[11px] leading-4 text-slate-500">
-            AI tạo tối đa {AI_CHECKLIST_MAX_ITEMS} mục đề xuất. Bạn luôn là người quyết định mục nào được tạo.
+            {t('taskAiFix.aiSuggestsUpToItems', { aiChecklistMaxItems: AI_CHECKLIST_MAX_ITEMS })}
           </p>
         )}
       </div>
@@ -597,6 +601,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
 }
 
 function RemediationBody({ fix }: { fix: SuggestedFix }) {
+  const { t } = useI18n();
   const confidence = CONFIDENCE_META[fix.confidence];
   const hasDiff = fix.diff !== null && fix.diff.trim().length > 0;
 
@@ -604,10 +609,10 @@ function RemediationBody({ fix }: { fix: SuggestedFix }) {
     <div className="space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={clsx('rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset', confidence.className)}>
-          Độ tin cậy: {confidence.label}
+          {t('taskAiFix.confidence', { label: t(confidence.label) })}
         </span>
         {fix.runAttempt !== null && (
-          <span className="text-[10px] text-slate-400">Lần chạy {fix.runAttempt}</span>
+          <span className="text-[10px] text-slate-400">{t('taskAiFix.attempt', { runAttempt: fix.runAttempt })}</span>
         )}
       </div>
 
@@ -616,18 +621,18 @@ function RemediationBody({ fix }: { fix: SuggestedFix }) {
 
       {hasDiff && (
         <div className="space-y-1">
-          <p className="font-semibold text-slate-700">Bản vá đề xuất</p>
+          <p className="font-semibold text-slate-700">{t('taskAiFix.suggestedPatch')}</p>
           <pre className="max-h-64 overflow-auto rounded-xl bg-slate-900/95 p-2.5 text-[11px] leading-4 text-slate-100">
             <code className="font-mono-code whitespace-pre">{fix.diff}</code>
           </pre>
           <p className="text-[10px] text-slate-400">
-            Bản vá chỉ để tham khảo. DevFlow không tự áp dụng hay chạy nó.
+            {t('taskAiFix.thePatchIsForReference')}
           </p>
         </div>
       )}
 
       <div className="space-y-1">
-        <p className="font-semibold text-slate-700">Các bước</p>
+        <p className="font-semibold text-slate-700">{t('taskAiFix.steps')}</p>
         <ol className="list-decimal space-y-1 pl-4 leading-5 text-slate-700">
           {fix.steps.map((step, index) => (
             <li key={`${index}-${step}`} className="break-words">{step}</li>
@@ -637,7 +642,7 @@ function RemediationBody({ fix }: { fix: SuggestedFix }) {
 
       {fix.caveats.length > 0 && (
         <div className="space-y-1">
-          <p className="font-semibold text-slate-700">Lưu ý</p>
+          <p className="font-semibold text-slate-700">{t('taskAiFix.caveats')}</p>
           <ul className="list-disc space-y-1 pl-4 leading-5 text-slate-600">
             {fix.caveats.map((caveat, index) => (
               <li key={`${index}-${caveat}`} className="break-words">{caveat}</li>
@@ -649,17 +654,17 @@ function RemediationBody({ fix }: { fix: SuggestedFix }) {
   );
 }
 
-function checklistFailureMessage(reason: unknown): string {
+function checklistFailureMessage(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
-  if (code === 'CHECKLIST_LIMIT_REACHED') return CHECKLIST_LIMIT_MESSAGE;
+  if (code === 'CHECKLIST_LIMIT_REACHED') return t(CHECKLIST_LIMIT_MESSAGE);
   if (code === 'TASK_ARCHIVED' || code === 'BOARD_ARCHIVED') {
-    return 'Công việc hoặc bảng đã lưu trữ nên không thể thêm mục kiểm tra.';
+    return t('taskAiFix.theTaskOrBoardIs');
   }
   if (code === 'CHECKLIST_TITLE_REQUIRED' || code === 'CHECKLIST_TITLE_TOO_LONG' || code === 'VALIDATION_FAILED') {
-    return 'Nội dung mục kiểm tra phải có từ 1 đến 255 ký tự.';
+    return t('taskAiFix.checklistItemsMustBe1');
   }
   if (code === 'RATE_LIMIT_EXCEEDED') {
-    return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+    return t('boardBulkErrors.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
   }
-  return 'Không tạo được mục kiểm tra này.';
+  return t('taskAiFix.couldNotCreateThisChecklist');
 }

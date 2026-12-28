@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcwIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 export interface UndoToastItem {
   id: string;
@@ -23,6 +24,7 @@ const DEFAULT_UNDO_WINDOW_MS = 6_000;
  * so behavior stays deterministic under React <StrictMode>.
  */
 export function UndoToast({ item, undoing, onUndo, onDismiss }: UndoToastProps) {
+  const { t } = useI18n();
   const itemId = item?.id ?? null;
   const durationMs = item?.durationMs ?? DEFAULT_UNDO_WINDOW_MS;
   const [remainingMs, setRemainingMs] = useState(durationMs);
@@ -72,7 +74,7 @@ export function UndoToast({ item, undoing, onUndo, onDismiss }: UndoToastProps) 
             {item.label}
           </p>
           <p className="tabular-nums text-[11px] text-slate-300">
-            {undoing ? 'Đang hoàn tác thao tác…' : `Tự đóng sau ${remainingSeconds} giây`}
+            {undoing ? t('undoToast.undoing') : t('undoToast.closesInSeconds', { remainingSeconds })}
           </p>
         </div>
 
@@ -88,12 +90,12 @@ export function UndoToast({ item, undoing, onUndo, onDismiss }: UndoToastProps) 
             className="inline-flex min-h-8 items-center gap-1.5 rounded-xl bg-indigo-500 px-3 py-1 text-xs font-semibold text-white transition hover:bg-indigo-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {undoing ? <LoadingSpinner className="size-3.5 text-white" /> : <RotateCcwIcon className="size-3.5" />}
-            <span>{undoing ? 'Đang hoàn tác…' : 'Hoàn tác'}</span>
+            <span>{undoing ? t('undoToast.undoing2') : t('undoToast.undo')}</span>
           </button>
           <button
             type="button"
             disabled={undoing}
-            aria-label="Đóng thông báo hoàn tác"
+            aria-label={t('undoToast.dismissUndoNotice')}
             onClick={() => onDismiss(item.id)}
             className="grid size-8 place-items-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 disabled:opacity-40"
           >

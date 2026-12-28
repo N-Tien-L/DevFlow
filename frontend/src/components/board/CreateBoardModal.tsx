@@ -17,11 +17,12 @@ import { useCountdown } from '../../hooks/useCountdown';
 import type { BoardResponse, ColumnResponse } from '../../types/board';
 import { AlertCircleIcon, KanbanIcon, XIcon } from '../common/Icons';
 import { Badge, LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 type ColumnTemplate = 'standard' | 'empty';
 
 const PARTIAL_COLUMNS_WARNING =
-  'Đã tạo board nhưng chưa tạo đủ 4 cột mặc định. Bạn có thể thêm cột trực tiếp trên board.';
+  'createBoard.theBoardWasCreatedBut';
 
 export interface CreateBoardModalProps {
   workspaceId: string;
@@ -38,6 +39,7 @@ export interface CreateBoardModalProps {
  * instead of staying open and letting a retry create a duplicate board.
  */
 export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreated }: CreateBoardModalProps) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState('');
@@ -50,8 +52,8 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
   const [busy, setBusy] = useState(false);
   const wait = useCountdown();
 
-  const nameError = serverNameError ?? (submitted ? validateBoardName(name) : undefined);
-  const descriptionError = serverDescriptionError ?? (submitted ? validateBoardDescription(description) : undefined);
+  const nameError = serverNameError ?? (submitted ? validateBoardName(name, t) : undefined);
+  const descriptionError = serverDescriptionError ?? (submitted ? validateBoardDescription(description, t) : undefined);
   const canSubmit = !busy && !wait.active;
 
   useEffect(() => {
@@ -76,17 +78,17 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
     const errors = fieldErrors(reason);
     let handled = false;
     if (errors.name) {
-      setServerNameError(localizedFieldError('boardName', name));
+      setServerNameError(localizedFieldError('boardName', name, t));
       handled = true;
     }
     if (errors.description) {
-      setServerDescriptionError(localizedFieldError('boardDescription', description));
+      setServerDescriptionError(localizedFieldError('boardDescription', description, t));
       handled = true;
     }
     if (problemCode(reason) === AuthErrorCode.RateLimitExceeded) {
       wait.start(retryAfterSeconds(reason) ?? 5);
     }
-    if (!handled) setFailure(boardCrudErrorMessage(reason, 'Không tạo được board. Vui lòng thử lại.'));
+    if (!handled) setFailure(boardCrudErrorMessage(reason, t('createBoard.couldNotCreateTheBoard'), t));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -96,7 +98,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
     setFailure(null);
     setServerNameError(null);
     setServerDescriptionError(null);
-    if (validateBoardName(name) || validateBoardDescription(description)) return;
+    if (validateBoardName(name, t) || validateBoardDescription(description, t)) return;
 
     setBusy(true);
     try {
@@ -119,7 +121,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
         }
       }
       dialogRef.current?.close?.();
-      onCreated({ ...created, columns }, partial ? PARTIAL_COLUMNS_WARNING : undefined);
+      onCreated({ ...created, columns }, partial ? t(PARTIAL_COLUMNS_WARNING) : undefined);
     } catch (reason) {
       applyCreateFailure(reason);
     } finally {
@@ -144,17 +146,17 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="create-board-title" className="text-base font-bold tracking-tight text-slate-950 sm:text-lg">
-              Tạo board mới
+              {t('topbar.createBoardMenu')}
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Board mới sẽ nằm trong workspace <strong className="font-semibold text-slate-800">{workspaceName}</strong>.
+              {t('createBoard.theNewBoardWillBe')}{' '}<strong className="font-semibold text-slate-800">{workspaceName}</strong>.
             </p>
           </div>
           <button
             type="button"
             onClick={requestClose}
             disabled={busy}
-            aria-label="Đóng cửa sổ tạo board"
+            aria-label={t('createBoard.closeCreateBoardDialog')}
             className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <XIcon className="size-5" />
@@ -172,7 +174,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
 
             <label className="block">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tên board <span className="text-rose-600" aria-hidden="true">*</span>
+                {t('ai.boardDraft.boardNameLabel')}{' '}<span className="text-rose-600" aria-hidden="true">*</span>
               </span>
               <input
                 id="create-board-name"
@@ -187,7 +189,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
                 }}
                 aria-invalid={nameError ? true : undefined}
                 aria-describedby={nameError ? 'create-board-name-error' : undefined}
-                placeholder="VD: Sprint 12 - Nền tảng thanh toán"
+                placeholder={t('createBoard.eGSprint12Payments')}
                 className={clsx(
                   'min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-base font-semibold text-slate-950 shadow-2xs outline-none transition focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600',
                   nameError
@@ -201,7 +203,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
                     {nameError}
                   </p>
                 ) : (
-                  <span className="text-xs text-slate-500">Dùng tên mục tiêu hoặc giai đoạn của nhóm.</span>
+                  <span className="text-xs text-slate-500">{t('createBoard.useTheTeamSGoal')}</span>
                 )}
                 <span className="tabular-nums shrink-0 text-[11px] text-slate-500">
                   {[...name].length}/{BOARD_NAME_MAX_LENGTH}
@@ -210,7 +212,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Mô tả</span>
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{t('boardSettings.description')}</span>
               <textarea
                 id="create-board-description"
                 rows={4}
@@ -223,7 +225,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
                 }}
                 aria-invalid={descriptionError ? true : undefined}
                 aria-describedby={descriptionError ? 'create-board-description-error' : undefined}
-                placeholder="Mục tiêu của board, phạm vi công việc hoặc ghi chú cho nhóm (không bắt buộc)."
+                placeholder={t('createBoard.boardGoalsScopeOfWork')}
                 className={clsx(
                   'w-full resize-y rounded-xl border bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600',
                   descriptionError
@@ -237,18 +239,18 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
                     {descriptionError}
                   </p>
                 ) : (
-                  <span className="text-xs text-slate-500">Có thể bổ sung sau trong phần cài đặt board.</span>
+                  <span className="text-xs text-slate-500">{t('createBoard.youCanAddThisLater')}</span>
                 )}
                 <span className="tabular-nums shrink-0 text-[11px] text-slate-500">
-                  {[...description].length.toLocaleString('vi-VN')} /{' '}
-                  {BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')}
+                  {[...description].length.toLocaleString(t('board.numberLocale'))} /{' '}
+                  {BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString(t('board.numberLocale'))}
                 </span>
               </div>
             </label>
 
             <fieldset disabled={busy} className="space-y-2.5">
               <legend className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Cột khởi tạo
+                {t('createBoard.startingColumns')}
               </legend>
 
               <label
@@ -269,17 +271,17 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
                   className="mt-1 size-4 shrink-0 accent-indigo-600"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-slate-900">Kanban tiêu chuẩn (4 cột)</span>
+                  <span className="block text-sm font-semibold text-slate-900">{t('createBoard.standardKanban4Columns')}</span>
                   <span className="mt-0.5 block text-xs text-slate-600">
-                    Tạo sẵn quy trình làm việc từ cần làm đến hoàn thành.
+                    {t('createBoard.aReadyMadeWorkflowFrom')}
                   </span>
-                  <span className="mt-2 flex flex-wrap gap-1.5" aria-label="Các cột mặc định">
+                  <span className="mt-2 flex flex-wrap gap-1.5" aria-label={t('createBoard.defaultColumns')}>
                     {DEFAULT_KANBAN_COLUMNS.map((column) => {
                       const meta = STATUS_CATEGORY_META[column.statusCategory];
                       return (
                         <Badge key={column.statusCategory} tone={meta.tone}>
                           <span className={clsx('size-1.5 rounded-full', meta.dot)} aria-hidden="true" />
-                          <span>{column.name}</span>
+                          <span>{t(column.nameKey)}</span>
                         </Badge>
                       );
                     })}
@@ -305,8 +307,8 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
                   className="mt-1 size-4 shrink-0 accent-indigo-600"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-slate-900">Board trống</span>
-                  <span className="mt-0.5 block text-xs text-slate-600">Tự thêm cột sau theo cách riêng của bạn.</span>
+                  <span className="block text-sm font-semibold text-slate-900">{t('createBoard.emptyBoard')}</span>
+                  <span className="mt-0.5 block text-xs text-slate-600">{t('createBoard.addYourOwnColumnsLater')}</span>
                 </span>
               </label>
             </fieldset>
@@ -319,7 +321,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
               disabled={busy}
               className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Huỷ
+              {t('workspaceSettings.deleteDialogCancel')}
             </button>
             <button
               type="submit"
@@ -331,11 +333,11 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
               <span>
                 {busy
                   ? template === 'standard'
-                    ? 'Đang tạo board và các cột…'
-                    : 'Đang tạo board…'
+                    ? t('createBoard.creatingTheBoardAndColumns')
+                    : t('createBoard.creatingBoard')
                   : wait.active
-                    ? `Thử lại sau ${wait.remaining} giây`
-                    : 'Tạo board'}
+                    ? t('aiBoardDraft.tryAgainInSeconds', { remaining: wait.remaining })
+                    : t('topbar.createBoard')}
               </span>
             </button>
           </footer>

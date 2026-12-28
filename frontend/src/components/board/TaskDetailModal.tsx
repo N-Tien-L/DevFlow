@@ -54,6 +54,8 @@ import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardValidation';
 import { isFeatureAvailable } from '../../config/features';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
 
 type Draft = {
   title: string;
@@ -95,52 +97,52 @@ function sameDraft(left: Draft, right: Draft) {
     && left.dueLocal === right.dueLocal;
 }
 
-function errorText(reason: unknown) {
+function errorText(reason: unknown, t: Translate) {
   if (reason instanceof ApiError) {
     const code = problemCode(reason);
-    if (code === 'INVALID_DATE_RANGE') return 'Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.';
-    if (reason.status === 401) return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại rồi mở task.';
-    if (reason.status === 403) return 'Bạn không có quyền thay đổi công việc này.';
-    if (reason.status === 404) return 'Công việc không còn tồn tại hoặc bạn không có quyền xem.';
-    if (reason.status === 409) return 'Board đang được cập nhật hoặc đã lưu trữ. Tải lại dữ liệu trước khi thử tiếp.';
-    if (reason.status === 412) return 'Công việc đã được người khác cập nhật. Bản nháp của bạn vẫn được giữ an toàn.';
-    if (reason.status === 413) return 'Nội dung vượt giới hạn máy chủ cho phép.';
-    if (reason.status === 428) return 'Cần tải phiên bản mới nhất của công việc trước khi lưu.';
-    if (reason.status === 429) return `Bạn thao tác quá nhanh. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`;
-    if (reason.status === 0 || reason.uncertain) return 'Chưa xác định được máy chủ đã lưu hay chưa. Hãy đối soát dữ liệu trước khi gửi lại.';
-    return boardCrudErrorMessage(reason);
+    if (code === 'INVALID_DATE_RANGE') return t('boardValidation.theStartDateMustBe');
+    if (reason.status === 401) return t('taskDetail.yourSessionHasExpiredSign');
+    if (reason.status === 403) return t('taskDetail.youDoNotHavePermission');
+    if (reason.status === 404) return t('taskDetail.theTaskNoLongerExists');
+    if (reason.status === 409) return t('taskDetail.theBoardIsBeingUpdated');
+    if (reason.status === 412) return t('taskDetail.someoneElseUpdatedTheTask');
+    if (reason.status === 413) return t('taskDetail.theContentIsLargerThan');
+    if (reason.status === 428) return t('boardValidation.loadTheLatestVersionOf');
+    if (reason.status === 429) return t('boardBulkErrors.youAreDoingThatToo', { value: reason.problem?.retryAfterSeconds ?? 5 });
+    if (reason.status === 0 || reason.uncertain) return t('taskDetail.itIsUnknownWhetherThe');
+    return boardCrudErrorMessage(reason, undefined, t);
   }
   if (reason instanceof Error && reason.message) return reason.message;
-  return 'Không kết nối được máy chủ. Nội dung đang sửa vẫn được giữ.';
+  return t('taskDetail.couldNotReachTheServer');
 }
 
-function estimationErrorText(reason: unknown): string {
+function estimationErrorText(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
   if (code === 'INVALID_STORY_POINTS') {
-    return 'Story Points phải là một trong các giá trị 1, 2, 3, 5, 8, 13, 21 hoặc để trống.';
+    return t('boardValidation.storyPointsMustBe1');
   }
   if (code === 'ISSUE_TYPE_REQUIRED') {
-    return 'Loại công việc không được để trống.';
+    return t('boardValidation.theIssueTypeIsRequired');
   }
   if (code === 'INVALID_IF_MATCH') {
-    return 'Phiên bản công việc (ETag) không hợp lệ. Vui lòng tải lại công việc.';
+    return t('boardValidation.theTaskVersionEtagIs');
   }
   if (code === 'PRECONDITION_REQUIRED') {
-    return 'Cần tải phiên bản mới nhất của công việc trước khi lưu.';
+    return t('boardValidation.loadTheLatestVersionOf');
   }
   if (code === 'TASK_CHANGED') {
-    return 'Công việc đã được người khác cập nhật. Vui lòng tải lại trước khi thử tiếp.';
+    return t('boardValidation.someoneElseUpdatedTheTask');
   }
   if (code === 'TASK_ARCHIVED') {
-    return 'Công việc đã lưu trữ nên không thể thay đổi ước lượng.';
+    return t('taskDetail.theTaskIsArchivedSo');
   }
   if (code === 'BOARD_ARCHIVED') {
-    return 'Board đã lưu trữ nên không thể thay đổi ước lượng.';
+    return t('taskDetail.theBoardIsArchivedSo');
   }
   if (code === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
-    return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+    return t('boardBulkErrors.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
   }
-  return boardCrudErrorMessage(reason, 'Không cập nhật được ước lượng công việc. Vui lòng thử lại.');
+  return boardCrudErrorMessage(reason, t('taskDetail.couldNotUpdateTheTask'), t);
 }
 
 function sameSavedValues(task: TaskDetail, draft: Draft) {
@@ -259,6 +261,7 @@ export function TaskDetailModal({
   onSaved,
   onDeleted,
 }: TaskDetailModalProps) {
+  const t = useStableT();
   const { request, user, sessionGeneration } = useAuth();
   const tabsId = useId();
   const [detailTab, setDetailTab] = useState<'details' | 'pull-request'>('details');
@@ -386,7 +389,7 @@ export function TaskDetailModal({
       setRemoteUnavailable(false);
     } catch (reason) {
       if (!signal?.aborted && sequence === detailRequestSequenceRef.current) {
-        setLoadingError(errorText(reason));
+        setLoadingError(errorText(reason, t));
         if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
           if (workspaceId) removeWorkspacePullRequests(workspaceId);
           setRemoteUnavailable(true);
@@ -395,13 +398,13 @@ export function TaskDetailModal({
     } finally {
       if (!signal?.aborted && sequence === detailRequestSequenceRef.current) setLoading(false);
     }
-  }, [request, taskId, workspaceId]);
+  }, [request, taskId, workspaceId, t]);
 
   useEffect(() => {
     if (!remoteDeleted) return;
     setRemoteUnavailable(true);
-    setError('Công việc đã bị xóa hoặc bạn không còn quyền truy cập. Bản nháp đang mở sẽ không được gửi.');
-  }, [remoteDeleted]);
+    setError(t('taskDetail.theTaskWasDeletedOr'));
+  }, [remoteDeleted, t]);
 
   useEffect(() => {
     setConfirmDelete(false);
@@ -478,16 +481,16 @@ export function TaskDetailModal({
       setMembersError(null);
       void listWorkspaceMembers(request, task.workspaceId, memberQuery.trim(), 0).then((result) => {
         if (!active) return;
-        if (!Array.isArray(result?.items)) throw new Error('Không thể tải danh sách thành viên.');
+        if (!Array.isArray(result?.items)) throw new Error(t('taskDetail.couldNotLoadTheMember'));
         setMembers(result.items);
         setMemberPage(0);
         setMemberTotalPages(result.totalPages);
       }).catch((reason: unknown) => {
-        if (active) setMembersError(errorText(reason));
+        if (active) setMembersError(errorText(reason, t));
       }).finally(() => { if (active) setMembersLoading(false); });
     }, memberQuery ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [memberQuery, request, task?.workspaceId]);
+  }, [memberQuery, request, task?.workspaceId, t]);
 
   useEffect(() => {
     if (mentionQuery === null || !task?.workspaceId) {
@@ -506,7 +509,7 @@ export function TaskDetailModal({
       }).catch(() => {
         if (!active) return;
         setMentionResults([]);
-        setMentionError('Không tải được danh sách thành viên. Bạn vẫn có thể gửi bình luận.');
+        setMentionError(t('taskDetail.couldNotLoadTheMember2'));
       }).finally(() => {
         if (active) setMentionLoading(false);
       });
@@ -515,7 +518,7 @@ export function TaskDetailModal({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [mentionQuery, request, task?.workspaceId]);
+  }, [mentionQuery, request, task?.workspaceId, t]);
 
   useEffect(() => {
     let active = true;
@@ -530,14 +533,14 @@ export function TaskDetailModal({
     setCommentsError(null);
     void listTaskComments(request, taskId, 0, controller.signal).then((result: TaskCommentPage) => {
       if (!active || sequence !== commentsRequestSequenceRef.current) return;
-      if (!Array.isArray(result?.items)) throw new Error('Không thể tải bình luận. Vui lòng thử lại.');
+      if (!Array.isArray(result?.items)) throw new Error(t('taskDetail.couldNotLoadCommentsPlease'));
       setComments(result.items);
       setCommentPage(0);
       setCommentTotalPages(result.totalPages);
-    }).catch((reason: unknown) => { if (active && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason)); })
+    }).catch((reason: unknown) => { if (active && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); })
       .finally(() => { if (active && sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [remoteDeleted, remoteUnavailable, request, taskId]);
+  }, [remoteDeleted, remoteUnavailable, request, taskId, t]);
 
   useEffect(() => {
     if (remoteDeleted || remoteUnavailable) {
@@ -590,7 +593,7 @@ export function TaskDetailModal({
       if (!sameDraft(currentDraft, draftFrom(currentTask))) {
         if (latest.version !== currentTask.version) {
           setRemoteTask(latest);
-          setError('Công việc đã được cập nhật ở nơi khác. Bản nháp của bạn vẫn được giữ.');
+          setError(t('taskDetail.theTaskWasUpdatedElsewhere'));
         } else if (
           JSON.stringify(currentTask.labels) !== JSON.stringify(latest.labels)
           || currentTask.blockedByCount !== latest.blockedByCount
@@ -623,13 +626,13 @@ export function TaskDetailModal({
         const currentTask = taskRef.current;
         if (currentTask?.id === taskId) removeWorkspacePullRequests(currentTask.workspaceId);
         setRemoteUnavailable(true);
-        setError('Công việc không còn tồn tại hoặc bạn không có quyền xem. Bản nháp đang mở sẽ không được gửi.');
+        setError(t('taskDetail.theTaskNoLongerExists2'));
       } else {
-        setNotice('Không tải được phiên bản mới. Nội dung đang sửa được giữ.');
+        setNotice(t('taskDetail.couldNotLoadTheNew'));
       }
     });
     return () => controller.abort();
-  }, [detailRefreshKey, remoteDeleted, remoteUnavailable, request, task?.id, taskId]);
+  }, [detailRefreshKey, remoteDeleted, remoteUnavailable, request, task?.id, taskId, t]);
 
   useEffect(() => {
     if (!hasUnsaved) return;
@@ -714,7 +717,7 @@ export function TaskDetailModal({
       taskRef.current = updated;
       setTask(updated);
       setRemoteTask((current) => (current?.version === updated.version ? null : current));
-      setNotice('Đã cập nhật ước lượng công việc.');
+      setNotice(t('taskDetail.taskEstimateUpdated'));
       onSaved(updated);
     } catch (reason) {
       if (controller.signal.aborted) return;
@@ -732,22 +735,22 @@ export function TaskDetailModal({
           );
           if (isCurrentlyDirty) {
             setRemoteTask(latest);
-            setError('Công việc đã được cập nhật ở nơi khác. Bản nháp của bạn vẫn được giữ.');
+            setError(t('taskDetail.theTaskWasUpdatedElsewhere'));
           } else {
             taskRef.current = latest;
             setTask(latest);
             setDraft(draftFrom(latest));
             setRemoteTask(null);
             onSaved(latest);
-            setEstimationError('Công việc vừa thay đổi; phiên bản mới đã được tải lại. Vui lòng chọn lại.');
+            setEstimationError(t('taskDetail.theTaskJustChangedAnd'));
           }
         } catch {
           if (!controller.signal.aborted) {
-            setEstimationError(estimationErrorText(reason));
+            setEstimationError(estimationErrorText(reason, t));
           }
         }
       } else {
-        setEstimationError(estimationErrorText(reason));
+        setEstimationError(estimationErrorText(reason, t));
       }
     } finally {
       if (estimationControllerRef.current === controller) {
@@ -773,7 +776,7 @@ export function TaskDetailModal({
       setMembers((current) => [...current, ...result.items.filter((item) => !current.some((entry) => entry.userId === item.userId))]);
       setMemberPage(nextPage);
       setMemberTotalPages(result.totalPages);
-    } catch (reason) { setMembersError(errorText(reason)); }
+    } catch (reason) { setMembersError(errorText(reason, t)); }
     finally { setMembersLoading(false); }
   };
 
@@ -791,7 +794,7 @@ export function TaskDetailModal({
         .sort(compareComments));
       setCommentPage(nextPage);
       setCommentTotalPages(result.totalPages);
-    } catch (reason) { if (sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason)); }
+    } catch (reason) { if (sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); }
     finally { if (sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
   };
 
@@ -800,7 +803,7 @@ export function TaskDetailModal({
     if (!task || !draft || !dirty || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
     const title = draft.title.trim();
     if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
-      setError('Tiêu đề phải có 1–255 ký tự; mô tả tối đa 10.000 ký tự.');
+      setError(t('taskDetail.theTitleMustBe1'));
       return;
     }
     const originalStart = toLocalInput(task.startDate ?? null);
@@ -809,9 +812,9 @@ export function TaskDetailModal({
     else if (!draft.startLocal) startDate = null;
     else {
       const parsed = new Date(draft.startLocal);
-      if (Number.isNaN(parsed.getTime())) { setError('Ngày bắt đầu không hợp lệ.'); return; }
+      if (Number.isNaN(parsed.getTime())) { setError(t('boardTimeline.theStartDateIsNot')); return; }
       const roundTrip = toLocalInput(parsed.toISOString());
-      if (roundTrip !== draft.startLocal) { setError('Thời gian bắt đầu không hợp lệ trong múi giờ hiện tại.'); return; }
+      if (roundTrip !== draft.startLocal) { setError(t('boardTimeline.theStartTimeDoesNot')); return; }
       startDate = parsed.toISOString();
     }
     const originalDue = toLocalInput(task.dueDate);
@@ -820,12 +823,12 @@ export function TaskDetailModal({
     else if (!draft.dueLocal) dueDate = null;
     else {
       const parsed = new Date(draft.dueLocal);
-      if (Number.isNaN(parsed.getTime())) { setError('Hạn hoàn thành không hợp lệ.'); return; }
+      if (Number.isNaN(parsed.getTime())) { setError(t('boardTimeline.theDueDateIsNot')); return; }
       const roundTrip = toLocalInput(parsed.toISOString());
-      if (roundTrip !== draft.dueLocal) { setError('Thời gian này không hợp lệ trong múi giờ hiện tại.'); return; }
+      if (roundTrip !== draft.dueLocal) { setError(t('taskDetail.thisTimeDoesNotExist')); return; }
       dueDate = parsed.toISOString();
     }
-    const rangeProblem = validateScheduleRange(startDate, dueDate);
+    const rangeProblem = validateScheduleRange(startDate, dueDate, t);
     if (rangeProblem) {
       setError(rangeProblem);
       return;
@@ -837,21 +840,21 @@ export function TaskDetailModal({
         title, description: draft.description || null, priority: draft.priority,
         assigneeId: draft.assigneeIds[0] ?? null, assigneeIds: draft.assigneeIds, startDate, dueDate,
       });
-      setTask(result); setDraft(draftFrom(result)); setNotice('Đã lưu thay đổi.'); onSaved(result);
+      setTask(result); setDraft(draftFrom(result)); setNotice(t('taskDetail.changesSaved')); onSaved(result);
     } catch (reason) {
-      const message = errorText(reason);
+      const message = errorText(reason, t);
       setError(message);
       const uncertain = reason instanceof ApiError && reason.uncertain;
       if (reason instanceof ApiError && (reason.status === 412 || uncertain)) {
         try {
           const latest = await getTaskDetail(request, task.id);
           if (uncertain && sameSavedValues(latest, draft)) {
-            setTask(latest); setDraft(draftFrom(latest)); setNotice('Đã xác nhận thay đổi được lưu.'); onSaved(latest);
+            setTask(latest); setDraft(draftFrom(latest)); setNotice(t('taskDetail.theChangeWasConfirmedAs')); onSaved(latest);
           } else {
             setRemoteTask(latest);
-            if (uncertain) setError('Máy chủ có phản hồi khác với bản nháp. Nội dung đang sửa được giữ; hãy hợp nhất với phiên bản mới.');
+            if (uncertain) setError(t('taskDetail.theServerHasAResponse'));
           }
-        } catch { setError('Chưa thể xác nhận kết quả lưu. Bản nháp được giữ; tải lại dữ liệu trước khi thử lại.'); }
+        } catch { setError(t('taskDetail.theSaveCouldNotBe')); }
       }
     } finally {
       savingRef.current = false;
@@ -888,7 +891,7 @@ export function TaskDetailModal({
       if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
         deleteWait.start(retryAfterSeconds(reason) ?? 5);
       }
-      setError(boardCrudErrorMessage(reason, 'Không xóa được công việc. Vui lòng thử lại.'));
+      setError(boardCrudErrorMessage(reason, t('taskDetail.couldNotDeleteTheTask'), t));
     } finally {
       setDeleting(false);
     }
@@ -910,7 +913,7 @@ export function TaskDetailModal({
     };
     setTask(remoteTask); setDraft(merged); setRemoteTask(null);
     setError(null);
-    setNotice('Đã nạp phiên bản mới nhất và giữ nguyên các trường bạn đang sửa. Kiểm tra lại rồi nhấn Lưu.');
+    setNotice(t('taskDetail.loadedTheLatestVersionAnd'));
   };
 
   const mentionOptions = mentionResults.filter(
@@ -933,7 +936,7 @@ export function TaskDetailModal({
       return;
     }
     if (draftMentions.length >= MAX_COMMENT_MENTIONS) {
-      setCommentNotice(`Một bình luận chỉ được nhắc tối đa ${MAX_COMMENT_MENTIONS} người.`);
+      setCommentNotice(t('taskDetail.aCommentCanMentionAt', { maxCommentMentions: MAX_COMMENT_MENTIONS }));
       setMentionQuery(null);
       return;
     }
@@ -996,10 +999,10 @@ export function TaskDetailModal({
         setComments((current) => [...current.filter((comment) => comment.id !== saved.id), saved].sort(compareComments));
         pendingCommentsRefreshRef.current = true;
       }
-      setCommentDraft(''); setDraftMentions([]); setMentionQuery(null); setCommentNotice('Đã gửi bình luận.');
+      setCommentDraft(''); setDraftMentions([]); setMentionQuery(null); setCommentNotice(t('taskDetail.commentSent'));
     } catch (reason) {
-      setCommentsError(errorText(reason));
-      if (reason instanceof ApiError && reason.uncertain) setCommentNotice('Kết quả gửi chưa xác định. Tải lại bình luận trước khi gửi tiếp.');
+      setCommentsError(errorText(reason, t));
+      if (reason instanceof ApiError && reason.uncertain) setCommentNotice(t('taskDetail.itIsUnknownWhetherThe2'));
     } finally {
       sendingCommentRef.current = false;
       setSendingComment(false);
@@ -1043,9 +1046,9 @@ export function TaskDetailModal({
       setCommentPage(Math.min(pageCount - 1, Math.max(0, totalPages - 1)));
       setCommentTotalPages(totalPages);
       requestAnimationFrame(() => { if (commentsListRef.current) commentsListRef.current.scrollTop = scrollTop; });
-    } catch (reason) { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason)); }
+    } catch (reason) { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); }
     finally { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
-  }, [remoteDeleted, remoteUnavailable, request, taskId]);
+  }, [remoteDeleted, remoteUnavailable, request, taskId, t]);
 
   useEffect(() => {
     if (commentsRefreshKey === 0 || remoteDeleted || remoteUnavailable) return;
@@ -1073,7 +1076,7 @@ export function TaskDetailModal({
       }
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setError(errorText(reason));
+      setError(errorText(reason, t));
       if (reason instanceof ApiError) {
         if (reason.status === 429) archiveWait.start(retryAfterSeconds(reason) ?? 5);
         if ([404, 409, 412].includes(reason.status) || reason.uncertain) {
@@ -1114,8 +1117,8 @@ export function TaskDetailModal({
     } catch (reason) {
       if (controller.signal.aborted) return;
       setCommentActionError(reason instanceof ApiError && reason.status === 412
-        ? 'Bình luận đã thay đổi. Xem phiên bản mới trước khi thử lại.'
-        : errorText(reason));
+        ? t('taskDetail.theCommentHasChangedView')
+        : errorText(reason, t));
       if (reason instanceof ApiError && reason.status === 429) commentWait.start(retryAfterSeconds(reason) ?? 5);
       if (content === undefined) setCommentToDelete(null);
     } finally {
@@ -1190,15 +1193,15 @@ export function TaskDetailModal({
       if (controller.signal.aborted || activeTaskIdRef.current !== requestTaskId) return;
       const code = problemCode(reason);
       if (code === 'WATCHER_LIMIT_REACHED') {
-        setWatcherError('Công việc đã đạt tối đa 100 người theo dõi.');
+        setWatcherError(t('taskDetail.theTaskHasReachedThe'));
       } else if (code === 'TASK_ARCHIVED' || code === 'BOARD_ARCHIVED') {
-        setWatcherError('Công việc hoặc bảng đã lưu trữ nên không thể đổi trạng thái theo dõi.');
+        setWatcherError(t('taskDetail.theTaskOrBoardIs'));
       } else if (code === 'RATE_LIMIT_EXCEEDED' || (reason instanceof ApiError && reason.status === 429)) {
         const waitSeconds = retryAfterSeconds(reason) ?? 5;
         watcherWait.start(waitSeconds);
-        setWatcherError(`Bạn thao tác quá nhanh. Thử lại sau ${waitSeconds} giây.`);
+        setWatcherError(t('taskDetail.youAreDoingThatToo', { waitSeconds }));
       } else {
-        setWatcherError(errorText(reason));
+        setWatcherError(errorText(reason, t));
       }
     } finally {
       if (watcherControllerRef.current === controller) {
@@ -1237,22 +1240,22 @@ export function TaskDetailModal({
               {task && (task.blocked || (task.blockedByCount ?? 0) > 0) && (
                 <BlockedBadge blockedByCount={task.blockedByCount} />
               )}
-              {(task?.archived || remoteTask?.archived) && <Badge tone="warning">Đã lưu trữ</Badge>}
+              {(task?.archived || remoteTask?.archived) && <Badge tone="warning">{t('common.archived')}</Badge>}
               {isArchived && (
                 <Badge tone="warning">
                   <LockIcon className="size-3" />
-                  <span>Chỉ xem</span>
+                  <span>{t('taskDetail.viewOnly')}</span>
                 </Badge>
               )}
               {hasUnsaved && !saving && (
                 <Badge tone="warning">
                   <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-                  <span>Chưa lưu</span>
+                  <span>{t('taskDetail.unsaved')}</span>
                 </Badge>
               )}
             </div>
             <h2 id="task-detail-title" className="mt-1.5 line-clamp-3 wrap-anywhere text-base font-bold leading-snug tracking-tight text-[var(--df-ink)] sm:text-xl">
-              {task?.title ?? 'Chi tiết công việc'}
+              {task?.title ?? t('taskDetail.taskDetails')}
             </h2>
             {task?.labels && task.labels.length > 0 && (
               <div data-testid="task-detail-header-labels" className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -1282,7 +1285,7 @@ export function TaskDetailModal({
                 disabled={remoteDeleted || remoteUnavailable || (isArchived && !(watchersLoadFailed && watchers === null)) || watcherBusy || watcherWait.active || watchersLoading}
                 onClick={() => void toggleWatch()}
                 title={watchersLoadFailed && watchers === null
-                  ? 'Không tải được trạng thái theo dõi — nhấn để thử lại'
+                  ? t('taskDetail.couldNotLoadTheWatch')
                   : undefined}
                 className={clsx(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55 sm:px-3',
@@ -1300,12 +1303,12 @@ export function TaskDetailModal({
                     : <EyeIcon className="size-3.5" />}
                 <span className="sr-only sm:not-sr-only">
                   {watcherWait.active
-                    ? `Chờ ${watcherWait.remaining}s`
+                    ? t('boardCalendar.waitS', { remaining: watcherWait.remaining })
                     : watchersLoadFailed && watchers === null
-                      ? 'Thử tải theo dõi'
+                      ? t('taskDetail.retryWatchStatus')
                       : watchers?.watching
-                        ? 'Đang theo dõi'
-                        : 'Theo dõi'}
+                        ? t('taskDetail.watching')
+                        : t('taskDetail.watch')}
                 </span>
                 <span
                   data-testid="task-watcher-count"
@@ -1323,7 +1326,7 @@ export function TaskDetailModal({
               type="button"
               onClick={requestClose}
               className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              aria-label="Đóng cửa sổ chi tiết"
+              aria-label={t('taskDetail.closeTaskDetails')}
             >
               <XIcon className="size-5" />
             </button>
@@ -1335,7 +1338,7 @@ export function TaskDetailModal({
           <div className="grid min-h-72 place-items-center p-6" role="status">
             <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
               <LoadingSpinner className="size-5 text-indigo-600" />
-              <span>Đang tải chi tiết công việc…</span>
+              <span>{t('taskDetail.loadingTaskDetails')}</span>
             </div>
           </div>
         )}
@@ -1353,7 +1356,7 @@ export function TaskDetailModal({
               onClick={() => void loadTask()}
             >
               <RefreshIcon className="size-4" />
-              <span>Thử tải lại</span>
+              <span>{t('common.reload')}</span>
             </button>
           </div>
         )}
@@ -1361,7 +1364,7 @@ export function TaskDetailModal({
         {/* Task tabs */}
         {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-slate-200 px-4 sm:px-6">
-            <div role="tablist" aria-label="Chi tiết công việc" className="flex gap-4">
+            <div role="tablist" aria-label={t('taskDetail.taskDetails')} className="flex gap-4">
               {(['details', 'pull-request'] as const).map((tab) => (
                 <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
                   aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
@@ -1377,7 +1380,7 @@ export function TaskDetailModal({
                     setDetailTab(next);
                     document.getElementById(`${tabsId}-${next}`)?.focus();
                   }}>
-                  {tab === 'details' ? 'Chi tiết' : 'Pull Request'}
+                  {tab === 'details' ? t('taskDetail.details') : 'Pull Request'}
                 </button>
               ))}
             </div>
@@ -1431,7 +1434,7 @@ export function TaskDetailModal({
                           {remoteTask && (
                             <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
                               <span className="text-xs text-amber-800">
-                                Phiên bản mới <strong className="font-mono-code">v{remoteTask.version}</strong> đã sẵn sàng trên máy chủ.
+                                {t('taskDetail.newVersion')}{' '}<strong className="font-mono-code">v{remoteTask.version}</strong>{' '}{t('taskDetail.isAvailableOnTheServer')}
                               </span>
                               <button
                                 type="button"
@@ -1439,7 +1442,7 @@ export function TaskDetailModal({
                                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-amber-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                               >
                                 <RefreshIcon className="size-3.5" />
-                                <span>Nạp bản mới và giữ phần đang sửa</span>
+                                <span>{t('taskDetail.loadTheNewVersionAnd')}</span>
                               </button>
                             </div>
                           )}
@@ -1462,7 +1465,7 @@ export function TaskDetailModal({
                 <div className="min-w-0 space-y-5">
                   <label className="block">
                     <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Tiêu đề công việc
+                      {t('ai.boardDraft.taskTitlePlaceholder')}
                     </span>
                     <input
                       required
@@ -1478,9 +1481,9 @@ export function TaskDetailModal({
                   <section className="min-w-0 border-t border-slate-200 pt-5">
                     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="task-description" className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Mô tả Markdown
+                        {t('taskDetail.markdownDescription')}
                       </label>
-                      <div className="inline-flex rounded-xl bg-slate-100 p-1" role="group" aria-label="Chế độ xem mô tả">
+                      <div className="inline-flex rounded-xl bg-slate-100 p-1" role="group" aria-label={t('taskDetail.descriptionViewMode')}>
                         <button
                           type="button"
                           onClick={() => setPreview(false)}
@@ -1491,7 +1494,7 @@ export function TaskDetailModal({
                           )}
                         >
                           <EditPencilIcon className="size-3.5" />
-                          <span>Viết</span>
+                          <span>{t('taskDetail.write')}</span>
                         </button>
                         <button
                           type="button"
@@ -1503,7 +1506,7 @@ export function TaskDetailModal({
                           )}
                         >
                           <EyeIcon className="size-3.5" />
-                          <span>Xem trước</span>
+                          <span>{t('taskDetail.preview')}</span>
                         </button>
                       </div>
                     </div>
@@ -1516,20 +1519,20 @@ export function TaskDetailModal({
                         disabled={isArchived || saving}
                         value={draft.description}
                         onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                        placeholder="Mô tả chi tiết yêu cầu, tiêu chí nghiệm thu hoặc ghi chú kỹ thuật… Hỗ trợ Markdown (GFM)."
+                        placeholder={t('createTask.requirementsAcceptanceCriteriaOrTechnical')}
                         className="font-mono-code w-full resize-y rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600"
                       />
                     ) : (
                       <div
                         className="markdown-preview min-h-52 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4"
-                        aria-label="Xem trước mô tả Markdown"
+                        aria-label={t('taskDetail.markdownDescriptionPreview')}
                       >
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}
                           components={{
                             img: ({ alt }) => (
                               <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
-                                [Ảnh ngoài không được tải: {alt || 'không có mô tả'}]
+                                {t('taskDetail.externalImageNotLoaded')}{' '}{alt || t('taskDetail.noDescription')}]
                               </span>
                             ),
                             a: ({ href, children, ...props }) => (
@@ -1537,14 +1540,14 @@ export function TaskDetailModal({
                             ),
                           }}
                         >
-                          {draft.description || '*Chưa có mô tả cho công việc này.*'}
+                          {draft.description || t('taskDetail.thisTaskHasNoDescription')}
                         </ReactMarkdown>
                       </div>
                     )}
 
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span>Hỗ trợ danh sách, bảng và khối mã Markdown</span>
-                      <span className="tabular-nums">{[...draft.description].length.toLocaleString('vi-VN')} / 10.000</span>
+                      <span>{t('taskDetail.listsTablesAndMarkdownCode')}</span>
+                      <span className="tabular-nums">{[...draft.description].length.toLocaleString(t('board.numberLocale'))} / {(10000).toLocaleString(t('board.numberLocale'))}</span>
                     </div>
                   </section>
 
@@ -1596,7 +1599,7 @@ export function TaskDetailModal({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <MessageSquareIcon className="size-4 text-indigo-600" />
-                        <h3 className="text-sm font-bold text-slate-900">Bình luận</h3>
+                        <h3 className="text-sm font-bold text-slate-900">{t('taskDetail.comments')}</h3>
                         <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                           {comments.length}
                         </span>
@@ -1607,14 +1610,14 @@ export function TaskDetailModal({
                         className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
                         <RefreshIcon className={clsx('size-3.5', commentsLoading && 'animate-spin motion-reduce:animate-none')} />
-                        <span>Tải lại</span>
+                        <span>{t('common.refresh')}</span>
                       </button>
                     </div>
 
                     {commentsLoading && comments.length === 0 && (
                       <div className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
                         <LoadingSpinner className="size-3.5 text-indigo-600" />
-                        <span>Đang tải bình luận…</span>
+                        <span>{t('taskDetail.loadingComments')}</span>
                       </div>
                     )}
                     {commentsError && (
@@ -1625,7 +1628,7 @@ export function TaskDetailModal({
                     )}
                     {!commentsLoading && !commentsError && comments.length === 0 && (
                       <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-4 text-center text-xs text-slate-500">
-                        Chưa có bình luận nào. Hãy trao đổi tiến độ hoặc ghi chú cùng nhóm bên dưới.
+                        {t('taskDetail.noCommentsYetShareProgress')}
                       </p>
                     )}
 
@@ -1633,7 +1636,7 @@ export function TaskDetailModal({
                       <ul ref={commentsListRef} className="devflow-scroll mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-0.5">
                         {comments.map((comment: TaskComment) => {
                           const author = membersById.get(comment.authorId);
-                          const authorName = author?.fullName || `Thành viên ${comment.authorId.slice(0, 8)}`;
+                          const authorName = author?.fullName || t('boardList.member', { value: comment.authorId.slice(0, 8) });
                           return (
                             <li key={comment.id} className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
                               <Avatar seed={comment.authorId} name={authorName} avatarUrl={author?.avatarUrl} size="sm" className="mt-0.5" />
@@ -1641,7 +1644,7 @@ export function TaskDetailModal({
                                 <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
                                   <span className="font-semibold text-slate-900">{authorName}</span>
                                   <time dateTime={comment.createdAt} className="tabular-nums shrink-0 text-[11px] text-slate-500">
-                                    {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.createdAt))}
+                                    {new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.createdAt))}
                                   </time>
                                 </div>
                                 <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-slate-700">
@@ -1660,7 +1663,7 @@ export function TaskDetailModal({
                                   ))}
                                 </p>
                                 {comment.editedAt && (
-                                  <time className="text-xs text-slate-500" dateTime={comment.editedAt}>Đã chỉnh sửa</time>
+                                  <time className="text-xs text-slate-500" dateTime={comment.editedAt}>{t('taskDetail.edited')}</time>
                                 )}
                                 <CommentReactionsBar
                                   key={`${taskId}:${comment.id}`}
@@ -1679,7 +1682,7 @@ export function TaskDetailModal({
                                           setCommentActionError(null);
                                           setCommentEdit({ base: comment, draft: comment.content });
                                         }}>
-                                        Sửa bình luận
+                                        {t('taskDetail.editComment')}
                                       </button>
                                     )}
                                     {(moderator || user?.id === comment.authorId) && (
@@ -1689,7 +1692,7 @@ export function TaskDetailModal({
                                           setCommentActionError(null);
                                           setCommentToDelete(comment);
                                         }}>
-                                        Xóa bình luận
+                                        {t('taskDetail.deleteComment')}
                                       </button>
                                     )}
                                   </div>
@@ -1708,16 +1711,16 @@ export function TaskDetailModal({
                           <div role="status" className="text-sm text-slate-700">
                             {latestEditedComment ? (
                               <>
-                                <p className="whitespace-pre-wrap break-words">Phiên bản mới: {latestEditedComment.content}</p>
+                                <p className="whitespace-pre-wrap break-words">{t('taskDetail.newVersion2', { content: latestEditedComment.content })}</p>
                                 <button type="button" className="font-semibold text-indigo-700"
                                   onClick={() => setCommentEdit({ ...commentEdit, base: latestEditedComment })}>
-                                  Dùng phiên bản mới để lưu bản nháp
+                                  {t('taskDetail.useTheNewVersionTo')}
                                 </button>
                               </>
-                            ) : <p>Bình luận không còn trong danh sách. Bạn vẫn có thể sao chép bản nháp.</p>}
+                            ) : <p>{t('taskDetail.theCommentIsNoLonger')}</p>}
                           </div>
                         )}
-                        <textarea aria-label="Nội dung chỉnh sửa" className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                        <textarea aria-label={t('taskDetail.editedContent')} className="w-full rounded-lg border border-slate-300 p-2 text-sm"
                           value={commentEdit.draft} disabled={commentActionBusy}
                           onChange={(event) => setCommentEdit({ ...commentEdit, draft: event.target.value })} />
                         <div className="flex flex-wrap gap-3 text-sm font-semibold">
@@ -1725,19 +1728,19 @@ export function TaskDetailModal({
                             disabled={isArchived || commentActionBusy || commentWait.active || commentVersionChanged
                               || !commentEdit.draft.trim() || [...commentEdit.draft.trim()].length > 5_000}
                             onClick={() => void changeComment(commentEdit.base, commentEdit.draft.trim())}>
-                            Lưu bình luận
+                            {t('taskDetail.saveComment')}
                           </button>
-                          <button type="button" disabled={commentActionBusy} onClick={() => { setCommentEdit(null); setCommentActionError(null); }}>Hủy sửa</button>
+                          <button type="button" disabled={commentActionBusy} onClick={() => { setCommentEdit(null); setCommentActionError(null); }}>{t('taskDetail.cancelEdit')}</button>
                         </div>
                       </div>
                     )}
                     {commentToDelete && !isArchived && (
                       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 p-3 text-sm">
-                        <span>Xóa vĩnh viễn bình luận này?</span>
+                        <span>{t('taskDetail.permanentlyDeleteThisComment')}</span>
                         <button type="button" className="font-semibold text-rose-700 disabled:opacity-50"
                           disabled={commentActionBusy || commentWait.active}
-                          onClick={() => void changeComment(commentToDelete)}>Xác nhận xóa bình luận</button>
-                        <button type="button" disabled={commentActionBusy} onClick={() => setCommentToDelete(null)}>Hủy</button>
+                          onClick={() => void changeComment(commentToDelete)}>{t('taskDetail.confirmCommentDeletion')}</button>
+                        <button type="button" disabled={commentActionBusy} onClick={() => setCommentToDelete(null)}>{t('common.cancel')}</button>
                       </div>
                     )}
 
@@ -1748,7 +1751,7 @@ export function TaskDetailModal({
                         onClick={() => void loadMoreComments()}
                         className="mt-3 inline-flex min-h-8 items-center text-xs font-semibold text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
-                        Tải bình luận cũ hơn
+                        {t('taskDetail.loadOlderComments')}
                       </button>
                     )}
 
@@ -1758,7 +1761,7 @@ export function TaskDetailModal({
 
                     <div className="mt-4 border-t border-slate-100 pt-3.5">
                       <label className="block">
-                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">Viết bình luận</span>
+                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">{t('taskDetail.writeAComment')}</span>
                         <textarea
                           ref={commentInputRef}
                           rows={3}
@@ -1774,7 +1777,7 @@ export function TaskDetailModal({
                           aria-activedescendant={mentionQuery !== null && activeMention
                             ? `comment-mention-option-${activeMention.userId}`
                             : undefined}
-                          placeholder={isArchived ? 'Không thể bình luận ở chế độ chỉ xem' : 'Nhập bình luận… Gõ @ để nhắc tên đồng đội (Ctrl+Enter để gửi nhanh)'}
+                          placeholder={isArchived ? t('taskDetail.youCannotCommentInView') : t('taskDetail.writeACommentTypeTo')}
                           className="w-full rounded-xl border border-slate-300/90 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                         />
                       </label>
@@ -1782,13 +1785,13 @@ export function TaskDetailModal({
                         <ul
                           id="comment-mention-listbox"
                           role="listbox"
-                          aria-label="Gợi ý thành viên để nhắc tên"
+                          aria-label={t('taskDetail.memberMentionSuggestions')}
                           className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/5"
                         >
                           {mentionLoading && (
                             <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-slate-500" role="status">
                               <LoadingSpinner className="size-3.5 text-indigo-600" />
-                              <span>Đang tìm thành viên…</span>
+                              <span>{t('taskDetail.searchingMembers')}</span>
                             </li>
                           )}
                           {!mentionLoading && mentionError && (
@@ -1797,7 +1800,7 @@ export function TaskDetailModal({
                             </li>
                           )}
                           {!mentionLoading && !mentionError && mentionOptions.length === 0 && (
-                            <li className="px-2.5 py-2 text-xs text-slate-500">Không tìm thấy thành viên phù hợp.</li>
+                            <li className="px-2.5 py-2 text-xs text-slate-500">{t('taskDetail.noMatchingMembers')}</li>
                           )}
                           {!mentionLoading && !mentionError && mentionOptions.map((member) => (
                             <li
@@ -1817,13 +1820,13 @@ export function TaskDetailModal({
                               )}
                             >
                               <Avatar seed={member.userId} name={member.fullName} avatarUrl={member.avatarUrl} size="xs" />
-                              <span className="truncate">{member.fullName || `Thành viên ${member.userId.slice(0, 8)}`}</span>
+                              <span className="truncate">{member.fullName || t('boardList.member', { value: member.userId.slice(0, 8) })}</span>
                             </li>
                           ))}
                         </ul>
                       )}
                       {draftMentions.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Người được nhắc trong bình luận">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label={t('taskDetail.peopleMentionedInTheComment')}>
                           {draftMentions.map((mention) => (
                             <span
                               key={mention.userId}
@@ -1844,7 +1847,7 @@ export function TaskDetailModal({
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {sendingComment ? <LoadingSpinner className="size-3.5 text-white" /> : <SendIcon className="size-3.5" />}
-                          <span>{sendingComment ? 'Đang gửi…' : 'Gửi bình luận'}</span>
+                          <span>{sendingComment ? t('ciFailureClusters.sending') : t('taskDetail.sendComment')}</span>
                         </button>
                       </div>
                     </div>
@@ -1855,12 +1858,12 @@ export function TaskDetailModal({
                 <aside className="min-w-0 space-y-5 border-t border-slate-200 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
                   <div className="space-y-4">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Thuộc tính
+                      {t('taskDetail.properties')}
                     </h3>
 
                     <label className="block">
                       <span className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-700">
-                        <span>Độ ưu tiên</span>
+                        <span>{t('createTask.priority')}</span>
                       </span>
                       <select
                         disabled={isArchived || saving}
@@ -1877,11 +1880,11 @@ export function TaskDetailModal({
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="block">
                         <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-                          Loại công việc
+                          {t('createTask.issueType')}
                         </span>
                         <select
                           id="task-issue-type-select"
-                          aria-label="Loại công việc"
+                          aria-label={t('createTask.issueType')}
                           disabled={isArchived || saving || patchingEstimation || archiving || deleting || estimationWait.active}
                           value={task.issueType ?? 'TASK'}
                           onChange={(event) => void handlePatchEstimation({ issueType: event.target.value as TaskIssueType })}
@@ -1908,7 +1911,7 @@ export function TaskDetailModal({
                           }}
                           className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                         >
-                          <option value="">Chưa đặt</option>
+                          <option value="">{t('taskDetail.notSet')}</option>
                           {FIBONACCI_STORY_POINTS.map((points) => (
                             <option key={points} value={String(points)}>{points}</option>
                           ))}
@@ -1924,7 +1927,7 @@ export function TaskDetailModal({
 
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-700">Người phụ trách</span>
+                        <span className="text-xs font-semibold text-slate-700">{t('boardList.assignee')}</span>
                         <AssigneeAvatarStack
                           assigneeIds={selectedAssigneeIds}
                           membersById={membersById}
@@ -1935,23 +1938,23 @@ export function TaskDetailModal({
                         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                         <input
                           type="search"
-                          aria-label="Tìm thành viên phụ trách"
+                          aria-label={t('taskDetail.searchAssignees')}
                           disabled={isArchived || saving}
                           value={memberQuery}
                           onChange={(event) => setMemberQuery(event.target.value)}
-                          placeholder="Tìm thành viên…"
+                          placeholder={t('taskDetail.searchMembers')}
                           className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                         />
                       </div>
                       <TaskAssigneeMultiPicker
                         id="task-assignee-select"
-                        label="Chọn người phụ trách"
+                        label={t('bulkActionToolbar.selectAssignee')}
                         selectedIds={draft.assigneeIds}
                         members={members}
                         disabled={isArchived || saving || (membersLoading && members.length === 0)}
                         onChange={(nextIds) => setDraft({ ...draft, assigneeIds: nextIds })}
                       />
-                      {membersLoading && <span className="block text-xs text-slate-500" role="status">Đang tải thành viên…</span>}
+                      {membersLoading && <span className="block text-xs text-slate-500" role="status">{t('taskDetail.loadingMembers')}</span>}
                       {membersError && <span className="block text-xs text-rose-700" role="alert">{membersError}</span>}
                       {memberPage + 1 < memberTotalPages && (
                         <button
@@ -1960,7 +1963,7 @@ export function TaskDetailModal({
                           onClick={() => void loadMoreMembers()}
                           className="text-xs font-semibold text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         >
-                          Tải thêm thành viên
+                          {t('taskDetail.loadMoreMembers')}
                         </button>
                       )}
                     </div>
@@ -1969,7 +1972,7 @@ export function TaskDetailModal({
                       <div className="flex items-center justify-between gap-2">
                         <label htmlFor="task-start-input" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                           <CalendarIcon className="size-3.5 text-slate-500" />
-                          <span>Ngày bắt đầu</span>
+                          <span>{t('boardTimeline.startDate')}</span>
                         </label>
                         {!isArchived && draft.startLocal && (
                           <button
@@ -1977,7 +1980,7 @@ export function TaskDetailModal({
                             onClick={() => setDraft({ ...draft, startLocal: '' })}
                             className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 focus:outline-none focus-visible:underline"
                           >
-                            Xóa ngày
+                            {t('boardTimeline.clearDate')}
                           </button>
                         )}
                       </div>
@@ -1995,7 +1998,7 @@ export function TaskDetailModal({
                       <div className="flex items-center justify-between gap-2">
                         <label htmlFor="task-due-input" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                           <CalendarIcon className="size-3.5 text-slate-500" />
-                          <span>Hạn hoàn thành</span>
+                          <span>{t('boardTaskPreview.dueDate')}</span>
                         </label>
                         {!isArchived && draft.dueLocal && (
                           <button
@@ -2003,7 +2006,7 @@ export function TaskDetailModal({
                             onClick={() => setDraft({ ...draft, dueLocal: '' })}
                             className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 focus:outline-none focus-visible:underline"
                           >
-                            Xóa hạn
+                            {t('boardTimeline.clearDueDate')}
                           </button>
                         )}
                       </div>
@@ -2015,7 +2018,7 @@ export function TaskDetailModal({
                         onChange={(event) => setDraft({ ...draft, dueLocal: event.target.value })}
                         className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                       />
-                      <span className="block text-[11px] text-slate-500">Múi giờ: {timezone}</span>
+                      <span className="block text-[11px] text-slate-500">{t('taskDetail.timeZone', { timezone })}</span>
                     </div>
 
                     <TaskLabelPicker
@@ -2036,23 +2039,23 @@ export function TaskDetailModal({
 
                     <dl className="space-y-2.5 border-t border-slate-200/80 pt-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-slate-500">Trạng thái</dt>
+                        <dt className="text-slate-500">{t('boardTaskPreview.status')}</dt>
                         <dd><StatusCategoryBadge category={task.statusCategory} /></dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-slate-500">Phiên bản</dt>
+                        <dt className="text-slate-500">{t('taskDetail.version')}</dt>
                         <dd className="font-mono-code font-semibold text-slate-700">v{task.version}</dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-slate-500">Tạo lúc</dt>
+                        <dt className="text-slate-500">{t('taskDetail.created')}</dt>
                         <dd className="tabular-nums font-medium text-slate-700">
-                          {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(task.createdAt))}
+                          {new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium' }).format(new Date(task.createdAt))}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-slate-500">Cập nhật</dt>
+                        <dt className="text-slate-500">{t('taskDetail.updated')}</dt>
                         <dd className="tabular-nums font-medium text-slate-700">
-                          {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(task.updatedAt))}
+                          {new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(task.updatedAt))}
                         </dd>
                       </div>
                     </dl>
@@ -2089,8 +2092,8 @@ export function TaskDetailModal({
                       <LockIcon className="mt-0.5 size-4 shrink-0 text-amber-700" />
                       <p>
                         {remoteDeleted || remoteUnavailable
-                          ? 'Công việc không còn khả dụng. Bản nháp hiện có được giữ tại máy và không thể gửi.'
-                          : 'Board đang lưu trữ hoặc mất kết nối. Bạn chỉ có thể xem chi tiết cho đến khi quyền sửa được xác nhận.'}
+                          ? t('taskDetail.theTaskIsNoLonger')
+                          : t('taskDetail.theBoardIsArchivedOr')}
                       </p>
                     </div>
                   )}
@@ -2104,22 +2107,22 @@ export function TaskDetailModal({
                 {saving ? (
                   <>
                     <LoadingSpinner className="size-3.5 text-indigo-600" />
-                    <span className="text-indigo-700">Đang lưu thay đổi…</span>
+                    <span className="text-indigo-700">{t('taskDetail.savingChanges')}</span>
                   </>
                 ) : hasUnsaved ? (
                   <>
                     <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
-                    <span className="text-amber-800">Có thay đổi chưa lưu</span>
+                    <span className="text-amber-800">{t('boardSettings.unsavedChanges')}</span>
                   </>
                 ) : isArchived ? (
                   <>
                     <LockIcon className="size-3.5 text-slate-500" />
-                    <span className="text-slate-600">Chế độ chỉ xem</span>
+                    <span className="text-slate-600">{t('taskDetail.viewOnlyMode')}</span>
                   </>
                 ) : (
                   <>
                     <CheckCircleIcon className="size-3.5 text-emerald-600" />
-                    <span className="text-slate-600">Đã đồng bộ</span>
+                    <span className="text-slate-600">{t('taskDetail.synced')}</span>
                   </>
                 )}
               </div>
@@ -2130,7 +2133,7 @@ export function TaskDetailModal({
                     disabled={hasUnsaved || !!remoteTask || saving || patchingEstimation || deleting || archiving || archiveWait.active}
                     className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 px-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
                     <ArchiveIcon className="size-4" />
-                    {archiveWait.active ? `Thử lại sau ${archiveWait.remaining} giây` : 'Lưu trữ thẻ'}
+                    {archiveWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: archiveWait.remaining }) : t('taskDetail.archiveCard')}
                   </button>
                 )}
                 {!isArchived && isFeatureAvailable('taskDeletion') && (
@@ -2138,11 +2141,11 @@ export function TaskDetailModal({
                     type="button"
                     onClick={() => setConfirmDelete(true)}
                     disabled={saving || patchingEstimation || deleting || archiving || commentActionBusy || deleteWait.active}
-                    aria-label="Xóa công việc"
+                    aria-label={t('ai.boardDraft.removeTask')}
                     className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 shadow-xs transition hover:bg-rose-50 hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <TrashIcon className="size-4" />
-                    <span>{deleteWait.active ? `Thử lại sau ${deleteWait.remaining} giây` : 'Xóa'}</span>
+                    <span>{deleteWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: deleteWait.remaining }) : t('boardLabels.delete')}</span>
                   </button>
                 )}
                 <button
@@ -2151,7 +2154,7 @@ export function TaskDetailModal({
                   disabled={saving || patchingEstimation || deleting}
                   className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Đóng
+                  {t('common.close')}
                 </button>
                 <button
                   type="submit"
@@ -2159,7 +2162,7 @@ export function TaskDetailModal({
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving && <LoadingSpinner className="size-4 text-white" />}
-                  <span>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</span>
+                  <span>{saving ? t('workspaceSettings.saving') : t('workspaceSettings.save')}</span>
                 </button>
               </div>
             </footer>
@@ -2201,9 +2204,9 @@ export function TaskDetailModal({
                 <AlertTriangleIcon className="size-5" />
               </div>
               <div>
-                <h3 id="discard-title" className="text-base font-bold text-slate-950">Bỏ nội dung chưa lưu?</h3>
+                <h3 id="discard-title" className="text-base font-bold text-slate-950">{t('taskDetail.discardUnsavedChanges')}</h3>
                 <p className="mt-1.5 text-sm leading-5 text-slate-600">
-                  Các thay đổi của công việc hoặc bình luận bạn đang viết sẽ bị mất.
+                  {t('taskDetail.yourChangesToTheTask')}
                 </p>
               </div>
             </div>
@@ -2214,7 +2217,7 @@ export function TaskDetailModal({
                 onClick={dismissConfirmClose}
                 className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
-                Tiếp tục sửa
+                {t('taskDetail.keepEditing')}
               </button>
               <button
                 type="button"
@@ -2236,7 +2239,7 @@ export function TaskDetailModal({
                 }}
                 className="inline-flex min-h-10 items-center rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
-                Bỏ thay đổi
+                {t('taskDetail.discardChanges')}
               </button>
             </div>
           </section>
@@ -2268,7 +2271,7 @@ export function TaskDetailModal({
               </div>
               <div>
                 <h3 id="delete-task-title" className="text-base font-bold text-slate-950">
-                  Xóa công việc này?
+                  {t('taskDetail.deleteThisTask')}
                 </h3>
                 <p className="mt-1.5 text-sm leading-5 text-slate-600">
                   {task ? `${task.taskKey} — ${task.title}` : ''}
@@ -2283,7 +2286,7 @@ export function TaskDetailModal({
                 onClick={() => setConfirmDelete(false)}
                 className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Hủy
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -2292,7 +2295,7 @@ export function TaskDetailModal({
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs shadow-rose-600/20 transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {deleting ? <LoadingSpinner className="size-4 text-white" /> : <TrashIcon className="size-4" />}
-                <span>{deleting ? 'Đang xóa…' : 'Xóa công việc'}</span>
+                <span>{deleting ? t('boardCustomFields.deleting') : t('ai.boardDraft.removeTask')}</span>
               </button>
             </div>
           </section>

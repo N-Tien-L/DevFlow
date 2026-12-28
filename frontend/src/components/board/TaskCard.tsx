@@ -15,6 +15,7 @@ import { BlockedBadge, IssueTypeBadge, PriorityBadge, StoryPointsBadge } from '.
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { TaskGitBadges } from './TaskGitBadges';
+import { useI18n } from '../../i18n/I18nProvider';
 
 export interface TaskCardProps {
   task: TaskListItem;
@@ -45,6 +46,7 @@ export function TaskCard({
   onMoveTask,
   onOpenTask,
 }: TaskCardProps) {
+  const { t } = useI18n();
   const [showMoveMenu, setShowMoveMenu] = useState(false);
   const moveButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -105,8 +107,8 @@ export function TaskCard({
             onMouseDown={(event) => { if (showMoveMenu) event.preventDefault(); }}
             onClick={() => showMoveMenu ? closeMoveMenu(true) : setShowMoveMenu(true)}
             className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
-            aria-label={`Chuyển cột cho ${task.taskKey}`}
-            title="Chuyển cột"
+            aria-label={t('taskCard.moveToAnotherColumn', { taskKey: task.taskKey })}
+            title={t('taskCard.moveColumn')}
           >
             <ArrowRightLeftIcon className="size-4" />
           </button>
@@ -115,8 +117,8 @@ export function TaskCard({
             type="button"
             disabled={disabled}
             className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
-            aria-label={`Kéo để di chuyển ${task.title}`}
-            title={disabled ? 'Xóa bộ lọc và tải đủ cột để kéo thả' : 'Kéo để di chuyển'}
+            aria-label={t('taskCard.dragToMove', { title: task.title })}
+            title={disabled ? t('taskCard.clearFiltersAndLoadWhole') : t('taskCard.dragToMove2')}
           >
             <GripVerticalIcon className="size-4" />
           </button>
@@ -128,7 +130,7 @@ export function TaskCard({
           type="button"
           onClick={(event) => onOpenTask(task.id, event.currentTarget)}
           className="w-full rounded text-left transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
-          aria-label={`Mở chi tiết ${task.taskKey} ${task.title}`}
+          aria-label={t('taskCard.openDetailsOf', { taskKey: task.taskKey, title: task.title })}
         >
           {task.title}
         </button>
@@ -141,7 +143,7 @@ export function TaskCard({
           <BlockedBadge blockedByCount={task.blockedByCount} />
         )}
         {task.labels && task.labels.length > 0 && (
-          <ul className="contents" role="list" aria-label="Nhãn của công việc">
+          <ul className="contents" role="list" aria-label={t('boardTaskPreview.taskLabels')}>
             {task.labels.map((label) => (
               <li
                 key={label.id}
@@ -175,8 +177,8 @@ export function TaskCard({
                   ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/90'
                   : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200/70',
               )}
-              aria-label={`Hoàn thành ${checklistCompleted}/${checklistTotal} mục kiểm tra`}
-              title={`Hoàn thành ${checklistCompleted}/${checklistTotal} mục kiểm tra`}
+              aria-label={t('taskCard.checklistItemsDone', { checklistCompleted, checklistTotal })}
+              title={t('taskCard.checklistItemsDone', { checklistCompleted, checklistTotal })}
             >
               <CheckSquareIcon className="size-3" />
               <span>{checklistCompleted}/{checklistTotal}</span>
@@ -187,8 +189,8 @@ export function TaskCard({
             <span
               data-testid="task-attachment-count"
               className="tabular-nums inline-flex items-center gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-200/70"
-              title={`${task.attachmentCount} tệp đính kèm`}
-              aria-label={`${task.attachmentCount} tệp đính kèm`}
+              title={t('taskCard.attachments', { attachmentCount: task.attachmentCount })}
+              aria-label={t('taskCard.attachments', { attachmentCount: task.attachmentCount })}
             >
               <PaperclipIcon className="size-3 text-slate-500" />
               <span>{task.attachmentCount}</span>
@@ -206,13 +208,13 @@ export function TaskCard({
                       ? 'bg-emerald-50/70 text-emerald-700'
                       : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200/70',
               )}
-              title={overdue ? 'Đã quá hạn hoàn thành' : `Hạn hoàn thành: ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(dueDate)}`}
+              title={overdue ? t('taskCard.pastDue') : t('taskCard.dueDate', { value: new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium', timeStyle: 'short' }).format(dueDate) })}
             >
               <CalendarIcon className="size-3" />
               <span>
-                {new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'short' }).format(dueDate)}
+                {new Intl.DateTimeFormat(t('board.numberLocale'), { day: '2-digit', month: 'short' }).format(dueDate)}
               </span>
-              {overdue && <span className="font-bold">· Trễ</span>}
+              {overdue && <span className="font-bold">{t('taskCard.late')}</span>}
             </span>
           )}
         </div>
@@ -235,7 +237,7 @@ export function TaskCard({
           }}
         >
           <label className="sr-only" htmlFor={`move-task-${task.id}`}>
-            Chuyển {task.taskKey} đến cột
+            {t('taskCard.moveToColumn', { taskKey: task.taskKey })}
           </label>
           <select
             id={`move-task-${task.id}`}
@@ -247,7 +249,7 @@ export function TaskCard({
               closeMoveMenu(true);
             }}
           >
-            <option value="" disabled>Chọn cột đích…</option>
+            <option value="" disabled>{t('taskCard.selectDestinationColumn')}</option>
             {movableTargets.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
@@ -257,7 +259,7 @@ export function TaskCard({
           <button
             type="button"
             onClick={() => closeMoveMenu(true)}
-            aria-label="Hủy chuyển cột"
+            aria-label={t('taskCard.cancelMoving')}
             className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <XIcon className="size-3.5" />

@@ -39,6 +39,8 @@ import {
   XIcon,
 } from '../common/Icons';
 import { EmptyStatePanel, LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
 
 export interface BoardCalendarViewProps {
   boardId: string;
@@ -68,6 +70,8 @@ export function BoardCalendarView({
   onClearFilters,
   initialAnchorDate,
 }: BoardCalendarViewProps) {
+  const t = useStableT();
+  const { t: renderT } = useI18n();
   const { request } = useAuth();
   const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
   const [anchorDate, setAnchorDate] = useState<Date>(() => startOfLocalDay(initialAnchorDate ?? now));
@@ -89,8 +93,8 @@ export function BoardCalendarView({
   const queryFrom = useMemo(() => formatIsoDate(addLocalDays(grid.start, -1)), [grid.start]);
   const queryTo = useMemo(() => formatIsoDate(addLocalDays(grid.end, 1)), [grid.end]);
   const periodHeading = useMemo(
-    () => formatPeriodHeading(grid.start, grid.end, calendarMode === 'month', anchorDate),
-    [anchorDate, calendarMode, grid.end, grid.start],
+    () => formatPeriodHeading(grid.start, grid.end, calendarMode === 'month', anchorDate, renderT),
+    [anchorDate, calendarMode, grid.end, grid.start, renderT],
   );
 
   useEffect(() => {
@@ -117,7 +121,7 @@ export function BoardCalendarView({
         if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
           startLoadWait(retryAfterSeconds(reason) ?? 5);
         }
-        setError(boardCrudErrorMessage(reason, 'Không tải được dữ liệu lịch công việc. Vui lòng thử lại.'));
+        setError(boardCrudErrorMessage(reason, t('boardCalendar.couldNotLoadCalendarTasks'), t));
       })
       .finally(() => {
         if (!controller.signal.aborted && sequence === fetchSequenceRef.current && activeBoardIdRef.current === requestedBoardId) {
@@ -125,7 +129,7 @@ export function BoardCalendarView({
         }
       });
     return () => controller.abort();
-  }, [boardId, queryFrom, queryTo, refreshVersion, reloadNonce, request, startLoadWait]);
+  }, [boardId, queryFrom, queryTo, refreshVersion, reloadNonce, request, startLoadWait, t]);
 
   const filtersActive = activeFilterCount(filters) > 0;
   const filteredTasks = useMemo(
@@ -164,7 +168,7 @@ export function BoardCalendarView({
   const maxChipsPerDay = calendarMode === 'month' ? 3 : 6;
   const overloadedColumns = (schedule?.columns ?? []).filter((col) => col.wipExceeded);
   const displayError = loadWait.active
-    ? `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${loadWait.remaining} giây.`
+    ? t('boardCalendar.youAreDoingThatToo', { remaining: loadWait.remaining })
     : error;
 
   const overflowTasks = overflowDayKey ? tasksByDayKey.get(overflowDayKey) ?? [] : [];
@@ -216,7 +220,7 @@ export function BoardCalendarView({
 
   return (
     <section
-      aria-label="Chế độ xem Lịch công việc"
+      aria-label={t('boardCalendar.taskCalendarView')}
       data-testid="board-calendar-view"
       className="space-y-3.5"
     >
@@ -225,13 +229,13 @@ export function BoardCalendarView({
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Điều hướng kỳ lịch"
+            aria-label={t('boardCalendar.calendarPeriodNavigation')}
             className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
           >
             <button
               type="button"
               data-testid="calendar-prev"
-              aria-label="Kỳ trước"
+              aria-label={t('boardCalendar.previousPeriod')}
               onClick={() => setAnchorDate((current) => shiftCalendarAnchor(current, calendarMode, -1))}
               className="grid size-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
@@ -243,12 +247,12 @@ export function BoardCalendarView({
               onClick={() => setAnchorDate(startOfLocalDay(now))}
               className="min-h-8 rounded-lg px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              Hôm nay
+              {t('board.filters.dueToday')}
             </button>
             <button
               type="button"
               data-testid="calendar-next"
-              aria-label="Kỳ sau"
+              aria-label={t('boardCalendar.nextPeriod')}
               onClick={() => setAnchorDate((current) => shiftCalendarAnchor(current, calendarMode, 1))}
               className="grid size-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
@@ -266,7 +270,7 @@ export function BoardCalendarView({
           {loading && schedule && (
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" role="status">
               <LoadingSpinner className="size-3.5 text-indigo-600" />
-              <span>Đang cập nhật…</span>
+              <span>{t('boardCalendar.updating')}</span>
             </span>
           )}
         </div>
@@ -278,13 +282,13 @@ export function BoardCalendarView({
               className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200/90"
             >
               <CalendarIcon className="size-3.5 text-slate-500" />
-              <span className="tabular-nums">{schedule.unscheduledCount} công việc chưa có lịch</span>
+              <span className="tabular-nums">{t('boardCalendar.unscheduledTasks', { unscheduledCount: schedule.unscheduledCount })}</span>
             </span>
           )}
 
           <div
             role="group"
-            aria-label="Chế độ lịch"
+            aria-label={t('boardCalendar.calendarMode')}
             className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
           >
             <button
@@ -299,7 +303,7 @@ export function BoardCalendarView({
                   : 'text-slate-600 hover:bg-white hover:text-slate-900',
               )}
             >
-              Tháng
+              {t('boardCalendar.month')}
             </button>
             <button
               type="button"
@@ -313,7 +317,7 @@ export function BoardCalendarView({
                   : 'text-slate-600 hover:bg-white hover:text-slate-900',
               )}
             >
-              Tuần
+              {t('boardCalendar.week')}
             </button>
           </div>
         </div>
@@ -327,7 +331,7 @@ export function BoardCalendarView({
           className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2 text-xs font-semibold text-rose-800"
         >
           <AlertTriangleIcon className="size-4 shrink-0 text-rose-600" />
-          <span>Cảnh báo WIP vượt ngưỡng:</span>
+          <span>{t('boardCalendar.wipLimitExceeded')}</span>
           {overloadedColumns.map((col) => (
             <span
               key={col.columnId}
@@ -357,7 +361,7 @@ export function BoardCalendarView({
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition hover:bg-rose-100/70 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshIcon className="size-3.5" />
-            <span>{loadWait.active ? `Chờ ${loadWait.remaining}s` : 'Thử tải lại'}</span>
+            <span>{loadWait.active ? t('boardCalendar.waitS', { remaining: loadWait.remaining }) : t('common.reload')}</span>
           </button>
         </div>
       )}
@@ -368,7 +372,7 @@ export function BoardCalendarView({
           data-testid="calendar-truncated-banner"
           className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900"
         >
-          Hiển thị tối đa 2.000 công việc đầu tiên trong khoảng thời gian này. Hãy thu hẹp kỳ xem hoặc dùng bộ lọc.
+          {t('boardCalendar.showingTheFirst2000')}
         </div>
       )}
 
@@ -376,12 +380,12 @@ export function BoardCalendarView({
       {loading && !schedule ? (
         <div
           role="status"
-          aria-label="Đang tải lịch công việc"
+          aria-label={t('boardCalendar.loadingTaskCalendar')}
           className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5"
         >
           <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tải dữ liệu lịch…</span>
+            <span>{t('boardCalendar.loadingCalendarData')}</span>
           </div>
           <div className="grid grid-cols-7 gap-2" aria-hidden="true">
             {Array.from({ length: 14 }, (_, idx) => (
@@ -394,15 +398,15 @@ export function BoardCalendarView({
           {filtersActive && visibleTaskCountInGrid === 0 && (
             <EmptyStatePanel
               icon={<CalendarIcon className="size-6" />}
-              title="Không có công việc khớp bộ lọc trong kỳ này"
-              description="Hãy thử xóa bộ lọc hoặc chuyển sang tháng/tuần khác."
+              title={t('boardCalendar.noTasksMatchTheFilters')}
+              description={t('boardCalendar.tryClearingTheFiltersOr')}
               actions={(
                 <button
                   type="button"
                   onClick={onClearFilters}
                   className="inline-flex min-h-10 items-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
                 >
-                  Xóa bộ lọc
+                  {t('boardCalendar.clearFilters')}
                 </button>
               )}
             />
@@ -412,21 +416,21 @@ export function BoardCalendarView({
           <div
             data-testid="calendar-grid"
             role="region"
-            aria-label="Lưới lịch công việc"
+            aria-label={t('boardCalendar.taskCalendarGrid')}
             tabIndex={0}
             className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
           >
             <div className="min-w-[680px]">
               <div className="grid grid-cols-7 border-b border-slate-200/90 bg-slate-50/90">
-                {VN_WEEKDAY_LABELS.map((label, idx) => (
+                {VN_WEEKDAY_LABELS.map((day, idx) => (
                   <div
-                    key={label}
+                    key={day}
                     className={clsx(
                       'border-r border-slate-100 py-2 text-center text-xs font-bold uppercase tracking-wider last:border-r-0',
                       idx >= 5 ? 'text-[var(--df-ink-muted)]' : 'text-slate-600',
                     )}
                   >
-                    {label}
+                    {t('board.weekdays').split(',')[idx]}
                   </div>
                 ))}
               </div>
@@ -484,7 +488,7 @@ export function BoardCalendarView({
                               type="button"
                               data-testid="calendar-task-chip"
                               onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                              title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title}${assigneeNames ? ` (${assigneeNames})` : ''}${overdue ? ' · Quá hạn' : ''}`}
+                              title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title}${assigneeNames ? ` (${assigneeNames})` : ''}${overdue ? t('boardCalendar.overdue') : ''}`}
                               className={clsx(
                                 'flex w-full items-center gap-1 truncate rounded-lg border px-1.5 py-1 text-left text-[11px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                                 overdue
@@ -521,7 +525,7 @@ export function BoardCalendarView({
                             }}
                             className="w-full rounded-lg px-1.5 py-0.5 text-left text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                           >
-                            +{hiddenCount} khác
+                            {t('boardCalendar.more', { hiddenCount })}
                           </button>
                         )}
                       </div>
@@ -538,18 +542,18 @@ export function BoardCalendarView({
               ref={overflowPopoverRef}
               tabIndex={-1}
               role="dialog"
-              aria-label={`Tất cả công việc ngày ${formatShortDayMonth(overflowDayDate)}`}
+              aria-label={t('boardCalendar.allTasksOn', { value: formatShortDayMonth(overflowDayDate) })}
               data-testid="calendar-overflow-popover"
               className="rounded-2xl border border-indigo-200/90 bg-white p-4 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                 <h3 className="text-sm font-bold text-slate-900">
-                  Công việc ngày {formatShortDayMonth(overflowDayDate)}/{overflowDayDate.getFullYear()} ({overflowTasks.length})
+                  {t('boardCalendar.tasksOn', { value: formatShortDayMonth(overflowDayDate), value2: overflowDayDate.getFullYear(), count: overflowTasks.length })}
                 </h3>
                 <button
                   type="button"
                   onClick={() => closeOverflow(true)}
-                  aria-label="Đóng danh sách ngày"
+                  aria-label={t('boardCalendar.closeDayList')}
                   className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
                   <XIcon className="size-4" />

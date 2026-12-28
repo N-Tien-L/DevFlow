@@ -1,5 +1,6 @@
 import { addLocalDays, matchesBoardFilters, startOfLocalDay, startOfLocalWeek, type BoardFilterState } from './boardFilters';
 import type { BoardScheduleTaskItem, TaskListItem } from '../types/board';
+import { type Translate } from '../utils/translate';
 
 export type TimelineZoom = 'week' | 'month';
 export type CalendarMode = 'month' | 'week';
@@ -144,9 +145,13 @@ export function formatShortDayMonth(date: Date): string {
   return `${day}/${month}`;
 }
 
-export function formatPeriodHeading(start: Date, end: Date, isMonthMode: boolean, anchor: Date): string {
+export function formatPeriodHeading(start: Date, end: Date, isMonthMode: boolean, anchor: Date, t: Translate): string {
   if (isMonthMode) {
-    return `Tháng ${anchor.getMonth() + 1}, ${anchor.getFullYear()}`;
+    return t('scheduleDateUtils.text', {
+      value: anchor.getMonth() + 1,
+      value2: anchor.getFullYear(),
+      month: anchor.toLocaleString('en-US', { month: 'long' }),
+    });
   }
   const sameYear = start.getFullYear() === end.getFullYear();
   if (sameYear) {

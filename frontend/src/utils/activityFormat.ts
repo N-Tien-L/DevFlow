@@ -1,115 +1,118 @@
 import { ApiError } from '../types/board';
 import type { BoardActivityItem, WorkspaceMember } from '../types/board';
+import { type Translate, viT } from './translate';
+import type { MessageKey } from '../i18n/messages.vi';
 
 export const DELETED_USER_ID = '00000000-0000-0000-0000-000000000000';
 
-const FIELD_LABELS: Record<string, string> = {
-  title: 'tiêu đề',
-  description: 'mô tả',
-  priority: 'độ ưu tiên',
-  assigneeId: 'người phụ trách',
-  dueDate: 'hạn chót',
-  comments: 'bình luận',
-  columnId: 'cột',
-  position: 'vị trí',
-  name: 'tên',
-  statusCategory: 'nhóm trạng thái',
-  archived: 'trạng thái lưu trữ',
-  workspaceId: 'workspace',
-  issueType: 'loại công việc',
-  storyPoints: 'story points',
-  links: 'liên kết phụ thuộc',
-  checklist: 'danh sách công việc con',
-  watchers: 'người theo dõi',
-  backlogRank: 'thứ tự backlog',
-  sprints: 'sprint',
+const FIELD_LABELS: Record<string, MessageKey> = {
+  title: 'activityFormat.title',
+  description: 'activityFormat.description',
+  priority: 'activityFormat.priority',
+  assigneeId: 'activityFormat.assignee',
+  dueDate: 'activityFormat.dueDate',
+  comments: 'activityFormat.comments',
+  columnId: 'activityFormat.column',
+  position: 'activityFormat.position',
+  name: 'activityFormat.name',
+  statusCategory: 'activityFormat.statusCategory',
+  archived: 'activityFormat.archiveStatus',
+  workspaceId: 'activityFormat.workspace',
+  issueType: 'activityFormat.issueType',
+  storyPoints: 'activityFormat.storyPoints',
+  links: 'activityFormat.dependencyLinks',
+  checklist: 'activityFormat.subtaskList',
+  watchers: 'activityFormat.watchers',
+  backlogRank: 'activityFormat.backlogOrder',
+  sprints: 'activityFormat.sprint',
 };
 
 export function resolveActivityActorName(
   item: Pick<BoardActivityItem, 'actorId' | 'cause'>,
   membersById: Map<string, WorkspaceMember>,
+  t: Translate = viT,
 ): { label: string; isGit: boolean; isDeleted: boolean; avatarUrl: string | null } {
   if (item.cause === 'GIT' || item.actorId === null) {
-    return { label: 'Tự động hóa Git', isGit: true, isDeleted: false, avatarUrl: null };
+    return { label: t('activityFormat.gitAutomation'), isGit: true, isDeleted: false, avatarUrl: null };
   }
   if (item.actorId === DELETED_USER_ID) {
-    return { label: 'Người dùng đã xóa', isGit: false, isDeleted: true, avatarUrl: null };
+    return { label: t('activityFormat.deletedUser'), isGit: false, isDeleted: true, avatarUrl: null };
   }
   const member = membersById.get(item.actorId);
   if (member) {
     return { label: member.fullName, isGit: false, isDeleted: false, avatarUrl: member.avatarUrl };
   }
-  return { label: 'Thành viên workspace', isGit: false, isDeleted: false, avatarUrl: null };
+  return { label: t('activityFormat.workspaceMember'), isGit: false, isDeleted: false, avatarUrl: null };
 }
 
-export function formatChangedFields(fields: string[]): string {
+export function formatChangedFields(fields: string[], t: Translate = viT): string {
   if (!fields || fields.length === 0) return '';
-  return fields.map((field) => FIELD_LABELS[field] ?? field).join(', ');
+  return fields.map((field) => (FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : field)).join(', ');
 }
 
-export function describeActivityAction(item: BoardActivityItem, includeResource = true): string {
+export function describeActivityAction(item: BoardActivityItem, includeResource = true, t: Translate = viT): string {
   const resourceKind = item.resourceType === 'BOARD'
-    ? 'bảng'
+    ? t('activityFormat.board')
     : item.resourceType === 'COLUMN'
-      ? 'cột'
-      : 'công việc';
+      ? t('activityFormat.column')
+      : t('boardPage.task');
   const target = includeResource
     ? (item.resourceLabel ? `${resourceKind} "${item.resourceLabel}"` : resourceKind)
     : resourceKind;
 
   switch (item.action) {
     case 'CREATE':
-      return `đã tạo ${target}`;
+      return t('activityFormat.created', { target });
     case 'DELETE':
-      return `đã xóa ${target}`;
+      return t('activityFormat.deleted', { target });
     case 'ARCHIVE':
-      return `đã lưu trữ ${target}`;
+      return t('activityFormat.archived', { target });
     case 'RESTORE':
-      return `đã khôi phục ${target}`;
+      return t('activityFormat.restored', { target });
     case 'REORDER':
-      return `đã sắp xếp lại ${target}`;
+      return t('activityFormat.reordered', { target });
     case 'LINK_CREATED':
-      return `đã thêm liên kết phụ thuộc cho ${target}`;
+      return t('activityFormat.addedADependencyLinkTo', { target });
     case 'LINK_DELETED':
-      return `đã gỡ liên kết phụ thuộc khỏi ${target}`;
+      return t('activityFormat.removedADependencyLinkFrom', { target });
     case 'MOVE': {
-      const from = item.sourceColumnName ?? 'cột trước';
-      const to = item.destinationColumnName ?? 'cột mới';
+      const from = item.sourceColumnName ?? t('activityFormat.previousColumn');
+      const to = item.destinationColumnName ?? t('boardPage.newColumn');
       if (item.sourceColumnId && item.sourceColumnId === item.destinationColumnId) {
-        return `đã sắp xếp lại vị trí trong cột ${to}`;
+        return t('activityFormat.reorderedWithinColumn', { to });
       }
-      const verb = item.cause === 'GIT' ? 'tự động chuyển' : 'đã chuyển';
+      const verb = item.cause === 'GIT' ? t('activityFormat.automaticallyMoved') : t('activityFormat.moved');
       return includeResource
-        ? `${verb} ${target} từ ${from} -> ${to}`
-        : `${verb} từ ${from} -> ${to}`;
+        ? t('activityFormat.from', { verb, target, from, to })
+        : t('activityFormat.from2', { verb, from, to });
     }
     case 'UPDATE': {
-      if (item.commentOperation === 'EDIT') return includeResource ? `đã sửa bình luận trên ${target}` : 'đã sửa bình luận';
-      if (item.commentOperation === 'DELETE') return includeResource ? `đã xóa bình luận trên ${target}` : 'đã xóa bình luận';
+      if (item.commentOperation === 'EDIT') return includeResource ? t('activityFormat.editedACommentOn', { target }) : t('activityFormat.editedAComment');
+      if (item.commentOperation === 'DELETE') return includeResource ? t('activityFormat.deletedACommentOn', { target }) : t('activityFormat.deletedAComment');
       if (item.changedFields.length === 1 && item.changedFields[0] === 'comments') {
-        return includeResource ? `đã bình luận trên ${target}` : 'đã thêm bình luận';
+        return includeResource ? t('activityFormat.commentedOn', { target }) : t('activityFormat.addedAComment');
       }
-      const fieldsText = formatChangedFields(item.changedFields);
+      const fieldsText = formatChangedFields(item.changedFields, t);
       if (fieldsText) {
         return includeResource
-          ? `đã cập nhật ${fieldsText} của ${target}`
-          : `đã cập nhật ${fieldsText}`;
+          ? t('activityFormat.updatedOf', { fieldsText, target })
+          : t('activityFormat.updated', { fieldsText });
       }
-      return `đã cập nhật ${target}`;
+      return t('activityFormat.updated2', { target });
     }
     default:
-      return `đã thao tác (${item.action}) trên ${target}`;
+      return t('activityFormat.performedAnActionOn', { action: item.action, target });
   }
 }
 
-export function formatAnalyticsError(reason: unknown): string {
+export function formatAnalyticsError(reason: unknown, t: Translate = viT): string {
   if (reason instanceof ApiError) {
     if (reason.status === 429) {
       const wait = reason.problem?.retryAfterSeconds;
       return wait
-        ? `Quá nhiều yêu cầu tải dữ liệu. Vui lòng thử lại sau ${wait} giây.`
-        : 'Quá nhiều yêu cầu tải dữ liệu. Vui lòng thử lại sau ít phút.';
+        ? t('activityFormat.tooManyDataRequestsPlease', { wait })
+        : t('activityFormat.tooManyDataRequestsPlease2');
     }
   }
-  return 'Không thể tải dữ liệu tiến độ và lịch sử lúc này.';
+  return t('activityFormat.couldNotLoadProgressAnd');
 }

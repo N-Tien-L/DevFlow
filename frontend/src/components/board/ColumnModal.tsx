@@ -18,6 +18,7 @@ import type { BoardColumn, ColumnResponse, ColumnStatusCategory } from '../../ty
 import { AlertCircleIcon, AlertTriangleIcon, TrashIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import { isFeatureAvailable } from '../../config/features';
+import { useI18n } from '../../i18n/I18nProvider';
 
 const STATUS_CATEGORY_ORDER: ColumnStatusCategory[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 
@@ -37,6 +38,7 @@ export type ColumnModalProps =
     };
 
 export function ColumnModal(props: ColumnModalProps) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { mode } = props;
@@ -75,7 +77,7 @@ export function ColumnModal(props: ColumnModalProps) {
   const canSave = !busy && (mode === 'create' || hasChanges);
   const rateLimitMessage =
     rateLimited && countdown.active
-      ? `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${countdown.remaining} giây.`
+      ? t('boardCalendar.youAreDoingThatToo', { remaining: countdown.remaining })
       : null;
   const errorMessage = rateLimitMessage ?? error;
   const displayedNameError = nameError ?? serverErrors.name;
@@ -98,10 +100,10 @@ export function ColumnModal(props: ColumnModalProps) {
   const applyFailure = (reason: unknown) => {
     const rawErrors = fieldErrors(reason);
     const localizedErrors: Record<string, string> = {};
-    if (rawErrors.name) localizedErrors.name = localizedFieldError('columnName', name);
-    if (rawErrors.statusCategory) localizedErrors.statusCategory = localizedFieldError('columnStatusCategory');
+    if (rawErrors.name) localizedErrors.name = localizedFieldError('columnName', name, t);
+    if (rawErrors.statusCategory) localizedErrors.statusCategory = localizedFieldError('columnStatusCategory', undefined, t);
     if (rawErrors.wipLimit || problemCode(reason) === 'INVALID_WIP_LIMIT') {
-      localizedErrors.wipLimit = localizedFieldError('columnWipLimit', wipLimitInput);
+      localizedErrors.wipLimit = localizedFieldError('columnWipLimit', wipLimitInput, t);
     }
     setServerErrors(localizedErrors);
     if (problemCode(reason) === AuthErrorCode.RateLimitExceeded) {
@@ -111,14 +113,14 @@ export function ColumnModal(props: ColumnModalProps) {
       return;
     }
     setRateLimited(false);
-    setError(Object.keys(localizedErrors).length > 0 ? null : boardCrudErrorMessage(reason));
+    setError(Object.keys(localizedErrors).length > 0 ? null : boardCrudErrorMessage(reason, undefined, t));
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || savingRef.current) return;
-    const validation = validateColumnName(name);
-    const wipCheck = validateColumnWipLimit(wipLimitInput);
+    const validation = validateColumnName(name, t);
+    const wipCheck = validateColumnWipLimit(wipLimitInput, t);
     if (validation || wipCheck.error) {
       setNameError(validation);
       setWipError(wipCheck.error);
@@ -218,14 +220,14 @@ export function ColumnModal(props: ColumnModalProps) {
               id="column-modal-title"
               className="wrap-anywhere text-lg font-bold tracking-tight text-slate-950"
             >
-              {mode === 'create' ? 'Thêm cột mới' : `Chỉnh sửa cột “${column?.name ?? ''}”`}
+              {mode === 'create' ? t('column.addColumn') : t('column.editColumn', { value: column?.name ?? '' })}
             </h2>
           </div>
           <button
             type="button"
             onClick={requestClose}
             disabled={formBusy}
-            aria-label="Đóng cửa sổ cột"
+            aria-label={t('column.closeColumnDialog')}
             className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <XIcon className="size-5" />
@@ -246,7 +248,7 @@ export function ColumnModal(props: ColumnModalProps) {
           <div>
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
               <label htmlFor="column-name" className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tên cột
+                {t('ai.boardDraft.columnNamePlaceholder')}
               </label>
               <span className="tabular-nums text-[11px] text-slate-500">
                 {nameLength}/{COLUMN_NAME_MAX_LENGTH}
@@ -269,7 +271,7 @@ export function ColumnModal(props: ColumnModalProps) {
                   return next;
                 });
               }}
-              placeholder="Ví dụ: Đang làm, Chờ review…"
+              placeholder={t('column.forExampleInProgressIn')}
               aria-invalid={Boolean(displayedNameError)}
               aria-describedby={displayedNameError ? 'column-name-error' : undefined}
               className="min-h-11 w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-950 shadow-2xs outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600"
@@ -287,9 +289,9 @@ export function ColumnModal(props: ColumnModalProps) {
             className="min-w-0"
           >
             <legend className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Nhóm trạng thái
+              {t('column.statusCategory')}
             </legend>
-            <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Nhóm trạng thái">
+            <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('column.statusCategory')}>
               {STATUS_CATEGORY_ORDER.map((category) => {
                 const meta = STATUS_CATEGORY_META[category];
                 const checked = statusCategory === category;
@@ -330,7 +332,7 @@ export function ColumnModal(props: ColumnModalProps) {
             </div>
             {statusLocked && (
               <p id="column-status-locked" className="mt-2 text-[11px] font-medium leading-5 text-amber-800">
-                Không thể đổi nhóm trạng thái khi cột đang có công việc.
+                {t('column.theStatusCategoryCannotChange')}
               </p>
             )}
             {displayedStatusError && (
@@ -343,7 +345,7 @@ export function ColumnModal(props: ColumnModalProps) {
           <div>
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
               <label htmlFor="column-wip-limit" className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Giới hạn WIP ({COLUMN_WIP_LIMIT_MIN}–{COLUMN_WIP_LIMIT_MAX})
+                {t('column.wipLimit', { columnWipLimitMin: COLUMN_WIP_LIMIT_MIN, columnWipLimitMax: COLUMN_WIP_LIMIT_MAX })}
               </label>
               {wipLimitInput.trim() !== '' && !formBusy && (
                 <button
@@ -360,7 +362,7 @@ export function ColumnModal(props: ColumnModalProps) {
                   }}
                   className="text-[11px] font-semibold text-slate-500 transition hover:text-rose-600 focus:outline-none focus-visible:underline"
                 >
-                  Xóa giới hạn
+                  {t('column.clearLimit')}
                 </button>
               )}
             </div>
@@ -380,7 +382,7 @@ export function ColumnModal(props: ColumnModalProps) {
                   return next;
                 });
               }}
-              placeholder="Không giới hạn (để trống)"
+              placeholder={t('column.noLimitLeaveEmpty')}
               aria-invalid={Boolean(displayedWipError)}
               aria-describedby={displayedWipError ? 'column-wip-error' : 'column-wip-hint'}
               className="min-h-11 w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-950 shadow-2xs outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600"
@@ -391,7 +393,7 @@ export function ColumnModal(props: ColumnModalProps) {
               </p>
             ) : (
               <p id="column-wip-hint" className="mt-1.5 text-[11px] leading-5 text-slate-500">
-                Cảnh báo mềm khi số công việc vượt ngưỡng — không chặn kéo thả hay tạo thẻ mới.
+                {t('column.aSoftWarningWhenThe')}
               </p>
             )}
           </div>
@@ -402,16 +404,16 @@ export function ColumnModal(props: ColumnModalProps) {
               className="rounded-2xl border border-rose-200/90 bg-rose-50/70 p-3.5"
             >
               <h3 id="column-danger-title" className="text-xs font-bold uppercase tracking-wider text-rose-700">
-                Xóa cột
+                {t('ai.boardDraft.removeColumn')}
               </h3>
               <p className="mt-1 text-xs leading-5 text-rose-900/90">
-                Cột và vị trí của nó sẽ bị gỡ khỏi board. Thao tác này không thể hoàn tác.
+                {t('column.theColumnAndItsPosition')}
               </p>
 
               {hasTasks ? (
                 <>
                   <p className="mt-2 rounded-lg bg-white/85 px-2.5 py-2 text-[11px] font-medium leading-5 text-rose-800 ring-1 ring-inset ring-rose-200">
-                    Chuyển hoặc xóa toàn bộ công việc trước khi xóa cột này.
+                    {t('column.moveOrDeleteAllTasks')}
                   </p>
                   <button
                     type="button"
@@ -419,7 +421,7 @@ export function ColumnModal(props: ColumnModalProps) {
                     className="mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600/90 px-3 py-1.5 text-xs font-semibold text-white opacity-60 disabled:cursor-not-allowed"
                   >
                     <TrashIcon className="size-3.5" />
-                    <span>Xóa cột</span>
+                    <span>{t('ai.boardDraft.removeColumn')}</span>
                   </button>
                 </>
               ) : confirmDelete ? (
@@ -427,7 +429,7 @@ export function ColumnModal(props: ColumnModalProps) {
                   <p className="flex items-start gap-2 text-xs font-medium leading-5 text-rose-900">
                     <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
                     <span>
-                      Xóa cột “{column.name}”? Hành động này không thể hoàn tác.
+                      {t('column.deleteColumnThisCannotBe', { name: column.name })}
                     </span>
                   </p>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -437,7 +439,7 @@ export function ColumnModal(props: ColumnModalProps) {
                       disabled={deleting}
                       className="inline-flex min-h-9 items-center rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      Hủy
+                      {t('common.cancel')}
                     </button>
                     <button
                       type="button"
@@ -450,7 +452,7 @@ export function ColumnModal(props: ColumnModalProps) {
                       ) : (
                         <TrashIcon className="size-3.5" />
                       )}
-                      <span>{deleting ? 'Đang xóa…' : 'Xác nhận xóa cột'}</span>
+                      <span>{deleting ? t('boardCustomFields.deleting') : t('column.confirmColumnDeletion')}</span>
                     </button>
                   </div>
                 </div>
@@ -462,7 +464,7 @@ export function ColumnModal(props: ColumnModalProps) {
                   className="mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <TrashIcon className="size-3.5" />
-                  <span>Xóa cột</span>
+                  <span>{t('ai.boardDraft.removeColumn')}</span>
                 </button>
               )}
             </section>
@@ -476,7 +478,7 @@ export function ColumnModal(props: ColumnModalProps) {
             disabled={formBusy}
             className="inline-flex min-h-10 items-center rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Hủy
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
@@ -485,7 +487,7 @@ export function ColumnModal(props: ColumnModalProps) {
           >
             {saving && <LoadingSpinner className="size-4 text-white" />}
             <span>
-              {mode === 'create' ? (saving ? 'Đang tạo…' : 'Tạo cột') : saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              {mode === 'create' ? (saving ? t('column.creating') : t('column.createColumn')) : saving ? t('workspaceSettings.saving') : t('workspaceSettings.save')}
             </span>
           </button>
         </footer>
