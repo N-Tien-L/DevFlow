@@ -16,6 +16,7 @@ import {
 import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { TaskCard } from './TaskCard';
+import { isFeatureAvailable } from '../../config/features';
 
 export interface BoardColumnViewProps {
   column: BoardColumn;
@@ -168,7 +169,7 @@ export function BoardColumnView({
             onClick={() => onEditColumn(column)}
             className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             aria-label={`Chỉnh sửa cột ${column.name}`}
-            title="Chỉnh sửa hoặc xóa cột"
+            title={isFeatureAvailable('columnDeletion') ? 'Chỉnh sửa hoặc xóa cột' : 'Chỉnh sửa cột'}
           >
             <EditPencilIcon className="size-4" />
           </button>

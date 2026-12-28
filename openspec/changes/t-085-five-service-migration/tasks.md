@@ -144,7 +144,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [ ] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
   - [ ] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
   - [ ] 14.8.3 W6: Combined audit log.
-  - [ ] 14.8.4 W6: If cut: hide the buttons in the web UI, keep the routes closed and list the limitation.
+  - [x] 14.8.4 W6: If cut: hide the buttons in the web UI, keep the routes closed and list the limitation.
 - [ ] 14.9 Verify parity: compare the main specs with the split stack, stop each service in turn, run all split suites and publish the list of remaining limitations.
 
 ## 13. Verification and PR

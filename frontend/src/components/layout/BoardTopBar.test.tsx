@@ -47,6 +47,7 @@ describe('BoardTopBar', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (root) {
       act(() => root?.unmount());
       root = null;
@@ -112,6 +113,22 @@ describe('BoardTopBar', () => {
 
     expect(container?.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(accountTrigger);
+  });
+
+  it.each([['', true], ['true', false]])('links to the audit log unless the split stack keeps it closed (%s)', async (split, offered) => {
+    vi.stubEnv('VITE_SPLIT_STACK', split);
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <BoardTopBar {...baseProps} boards={[]} boardId={null} connectionStatus="connected" syncBlocked={false} />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    });
+    expect(container?.querySelector('[role="menu"] a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
+    expect(container?.querySelector('[role="menu"] a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
   });
 
   describe('onCreateBoard trigger', () => {

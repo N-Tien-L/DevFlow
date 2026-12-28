@@ -53,6 +53,7 @@ import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardValidation';
+import { isFeatureAvailable } from '../../config/features';
 
 type Draft = {
   title: string;
@@ -2119,7 +2120,7 @@ export function TaskDetailModal({
                     {archiveWait.active ? `Thử lại sau ${archiveWait.remaining} giây` : 'Lưu trữ thẻ'}
                   </button>
                 )}
-                {!isArchived && (
+                {!isArchived && isFeatureAvailable('taskDeletion') && (
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}

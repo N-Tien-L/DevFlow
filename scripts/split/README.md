@@ -75,6 +75,14 @@ scripts/split/demo.sh stop    # keeps all data
 - The recovery commands below refuse this overlay, because they check the stack
   without `--web`. They work on the private stack only.
 
+### Actions this stack does not offer
+
+Seven routes stay closed: deleting an account, a workspace, a board, a column or a task, and the
+combined audit log with its export. The web image hides these buttons and links
+(`VITE_SPLIT_STACK` in `frontend/Dockerfile.split`, list in `frontend/src/config/features.ts`), and the
+gateway refuses the routes. Tasks and boards can still be archived. The history of a board or a task is
+not affected.
+
 ## Chat webhooks
 
 Off by default. A workspace admin can then list and delete webhooks, but storing an address
