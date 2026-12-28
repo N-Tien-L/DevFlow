@@ -26,6 +26,7 @@ Thumbs.db
 # Environment & Credentials
 .env
 .env.*
+!.env.testing.example
 *.credentials.json
 .credentials.json
 

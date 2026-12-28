@@ -21,7 +21,7 @@ TOOLS = {"quick": "git tar python3 openspec", "web": "git tar node npm",
 
 def configured(folder):
     names = {key for key in os.environ if os.environ[key].strip()}
-    for filename in (".env", ".devflow-oauth.env"):
+    for filename in (".env", ".env.testing"):
         path = folder / filename
         if path.is_file():
             for line in path.read_text().splitlines():

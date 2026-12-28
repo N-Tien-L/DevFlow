@@ -12,7 +12,7 @@ class Checks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".env").write_text("export TOKEN='abc # xyz'\n")
-            (root / ".devflow-oauth.env").write_text("NAME=$(whoami)\n")
+            (root / ".env.testing").write_text("NAME=$(whoami)\n")
             self.assertEqual(live.credentials(root, "TOKEN", "NAME"), ["abc # xyz", "$(whoami)"])
             with self.assertRaises(live.Blocked):
                 live.credentials(root, "UNKNOWN")

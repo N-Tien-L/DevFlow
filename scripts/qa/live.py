@@ -34,7 +34,7 @@ class Blocked(Exception):
 
 def credentials(folder, *keys):
     values = {}
-    for name in (".env", ".devflow-oauth.env"):
+    for name in (".env", ".env.testing"):
         path = folder / name
         if path.is_file():
             for line in path.read_text().splitlines():

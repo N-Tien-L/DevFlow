@@ -5,7 +5,7 @@ directory in the checkout containing this skill. Use a local JDK 21 and Docker
 Compose. Run `docker compose ls` and check ports before choosing a deployment.
 On this workstation the main checkout is normally under ~/Projects/DevFlow.
 Use --env-dir for another trusted directory containing ignored .env and
-.devflow-oauth.env files. Do not source either file or pass secrets in arguments.
+.env.testing files. Do not source either file or pass secrets in arguments.
 Use the dedicated QA account, sandbox repository, channel and mailbox only.
 
 ## Choose checks by outcome

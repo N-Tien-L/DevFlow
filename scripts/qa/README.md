@@ -105,7 +105,7 @@ sandbox and use the report for the exact scenario and expected result.
 
 Run `python3 "$QA/preflight.py" mail --env-dir "$HOME/Projects/DevFlow"`
 with each relevant profile (oauth, github, ai, discord, mail, turnstile).
-This reads key presence in the environment, .env and .devflow-oauth.env.
+This reads key presence in the environment, .env and .env.testing.
 It never verifies credentials or grants permission. Keep secrets out of shell
 history, browser traces, shared logs, screenshots, patches and reports.
 Use dedicated test accounts and authorized destinations only.
