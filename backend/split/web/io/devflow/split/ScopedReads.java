@@ -34,6 +34,13 @@ final class ScopedReads {
     private static final Pattern EPOCH_MILLIS = Pattern.compile("[0-9]{13}");
     /** The largest page of the deadline-risk scan, which reads one row more than it evaluates. */
     static final int MAX_DUE_TASKS = 1_001;
+    /** Microseconds since 1970, the resolution of the stored timestamps. */
+    private static final Pattern EPOCH_MICROS = Pattern.compile("[0-9]{1,16}");
+    private static final Pattern AUDIT_ACTION = Pattern.compile("[A-Z][A-Z_]{0,39}");
+    /** The largest page of audit rows, which {@code WorkspaceAuditSliceQuery} also enforces. */
+    static final int MAX_AUDIT_ROWS = 500;
+    /** Stands for a filter that is not set. */
+    static final String NO_FILTER = "-";
     private static final String UUID_ARGUMENT = UUID_PATH.pattern();
     private static final Pattern UUID_LIST = Pattern.compile(
             UUID_ARGUMENT + "(," + UUID_ARGUMENT + "){0,99}");
@@ -115,8 +122,9 @@ final class ScopedReads {
             };
             case "board" -> switch (read) {
                 case "board" -> "gitci".equals(caller) || "notification".equals(caller);
-                // The only thing Auth may ask: whether a board can be the default of a workspace.
-                case "default-board" -> "auth".equals(caller);
+                // Whether a board can be the default of a workspace, and the Board rows of the combined audit log.
+                // Auth checks that the caller administers the workspace before it asks for rows.
+                case "default-board", "audit-slice" -> "auth".equals(caller);
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
                 case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts",
@@ -149,6 +157,9 @@ final class ScopedReads {
                     && path[5].compareTo(path[6]) <= 0 && path[7].matches("[1-9][0-9]{0,3}")
                     && Integer.parseInt(path[7]) <= MAX_DUE_TASKS;
         }
+        if ("audit-slice".equals(path[4])) {
+            return validAuditSlice(path);
+        }
         if (Set.of("email", "workspace", "task-titles", "ai-tasks", "task-home").contains(path[4])) {
             return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
         }
@@ -171,6 +182,20 @@ final class ScopedReads {
                 && UUID_PATH.matcher(path[6]).matches()
                 && (!references || TASK_KEYS.matcher(path[7]).matches())
                 && (!excerpt || UUID_PATH.matcher(path[7]).matches());
+    }
+
+    /** Workspace, actor, action, from, to, cutoff, the last row of the page before (time and ID), limit. */
+    private static boolean validAuditSlice(String[] path) {
+        return path.length == 14 && UUID_PATH.matcher(path[5]).matches() && unsetOr(UUID_PATH, path[6])
+                && unsetOr(AUDIT_ACTION, path[7]) && unsetOr(EPOCH_MICROS, path[8]) && unsetOr(EPOCH_MICROS, path[9])
+                && EPOCH_MICROS.matcher(path[10]).matches()
+                && unsetOr(EPOCH_MICROS, path[11]) && unsetOr(UUID_PATH, path[12])
+                && NO_FILTER.equals(path[11]) == NO_FILTER.equals(path[12])
+                && path[13].matches("[1-9][0-9]{0,2}") && Integer.parseInt(path[13]) <= MAX_AUDIT_ROWS;
+    }
+
+    private static boolean unsetOr(Pattern pattern, String argument) {
+        return NO_FILTER.equals(argument) || pattern.matcher(argument).matches();
     }
 
     private static boolean isUuidList(String read) {

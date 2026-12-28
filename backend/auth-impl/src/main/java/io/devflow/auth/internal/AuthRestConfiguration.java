@@ -66,6 +66,8 @@ import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import io.devflow.auth.internal.workspace.InvitationEmailListener;
 import io.devflow.auth.internal.workspace.InvitationEmailSender;
 import io.devflow.auth.internal.workspace.WorkspaceAccessService;
+import io.devflow.auth.internal.workspace.WorkspaceAuditController;
+import io.devflow.auth.internal.workspace.WorkspaceAuditService;
 import io.devflow.auth.internal.workspace.WorkspaceAuditWriter;
 import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.auth.internal.workspace.WorkspaceProperties;
@@ -127,6 +129,7 @@ import org.springframework.web.client.RestClient;
         WorkspaceController.class, WorkspaceService.class, WorkspaceInvitationService.class,
         WorkspaceSettingsController.class, WorkspaceSettingsService.class, WorkspaceAccessService.class,
         WorkspaceLifecycleLock.class, WorkspaceAuditWriter.class,
+        WorkspaceAuditController.class, WorkspaceAuditService.class,
         InvitationEmailSender.class, InvitationEmailListener.class,
         PersonalAccessTokenController.class, PersonalAccessTokenService.class, PersonalAccessTokenCodec.class})
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, AopAutoConfiguration.class,

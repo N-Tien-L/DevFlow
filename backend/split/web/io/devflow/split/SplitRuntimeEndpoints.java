@@ -53,6 +53,7 @@ import org.springframework.web.bind.annotation.RestController;
 public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFilter.OwnerProxy {
     private static final Duration PROXY_BUDGET = Duration.ofMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
     /** GitHub calls, password hashing and recovery codes do not fit the budget of an internal read. */
+    static final String AUDIT_EXPORT_PATH = "/api/v1/audit-logs/export";
     private static final Duration SLOW_BUDGET = Duration.ofSeconds(10);
     /** A model answer takes two provider attempts of 20 s and the access checks; the edge waits 65 s. */
     private static final Duration AI_BUDGET = Duration.ofSeconds(60);
@@ -414,6 +415,10 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         if (target == ServiceOwner.NOTIFICATION && write && path.startsWith("/api/v1/workspaces/")) {
             return SLOW_BUDGET;
         }
+        // Up to 10,000 Board rows in signed pages, and Auth's own.
+        if (target == ServiceOwner.AUTH && !write && AUDIT_EXPORT_PATH.equals(path)) {
+            return SLOW_BUDGET;
+        }
         return target == ServiceOwner.AUTH && (write || path.startsWith("/api/v1/auth/oauth/"))
                 || target == ServiceOwner.GITCI && write ? SLOW_BUDGET : PROXY_BUDGET;
     }
@@ -751,6 +756,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             if (downloads) {
                 String disposition = safeContentDisposition(upstream.headers().allValues(HttpHeaders.CONTENT_DISPOSITION));
                 if (disposition != null) downstream.header(HttpHeaders.CONTENT_DISPOSITION, disposition);
+                upstream.headers().firstValue("X-Content-Type-Options")
+                        .ifPresent(value -> downstream.header("X-Content-Type-Options", value));
             }
             return downstream.body(upstream.body());
         } catch (InterruptedException interrupted) {
