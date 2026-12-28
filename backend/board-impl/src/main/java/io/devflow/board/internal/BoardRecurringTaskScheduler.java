@@ -80,7 +80,11 @@ public class BoardRecurringTaskScheduler {
      * Where the last tick ran out of budget, or null when it saw every due schedule. Starting over each time would
      * let 100 schedules that keep failing hide all later ones. A restart only begins the round again.
      */
-    private volatile DueScheduleCandidate resumeAfter;
+    private volatile Round unfinished;
+
+    /** @param until what became due later waits for the next round, or a steady inflow would keep this one going */
+    private record Round(DueScheduleCandidate after, Instant until) {
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public BoardRecurringTaskScheduler(
@@ -136,7 +140,9 @@ public class BoardRecurringTaskScheduler {
         Instant now = referenceNow.truncatedTo(ChronoUnit.MICROS);
         int created = 0;
         var seen = new HashSet<UUID>();
-        DueScheduleCandidate cursor = resumeAfter;
+        Round round = unfinished;
+        DueScheduleCandidate cursor = round == null ? null : round.after();
+        Instant until = round == null || round.until().isAfter(now) ? now : round.until();
         boolean fromFront = cursor == null;
 
         while (created < MAX_EXECUTED_PER_TICK && seen.size() < MAX_SCANNED_PER_TICK) {
@@ -144,9 +150,9 @@ public class BoardRecurringTaskScheduler {
             List<DueScheduleCandidate> batch;
             try {
                 batch = cursor == null
-                        ? recurringRepository.findDueEnabledCandidates(now, PageRequest.of(0, pageLimit))
+                        ? recurringRepository.findDueEnabledCandidates(until, PageRequest.of(0, pageLimit))
                         : recurringRepository.findDueEnabledCandidatesAfter(
-                                now, cursor.nextRunAt(), cursor.id(), PageRequest.of(0, pageLimit));
+                                until, cursor.nextRunAt(), cursor.id(), PageRequest.of(0, pageLimit));
             } catch (RuntimeException exception) {
                 log.error("Recurring task due-schedule query failed exceptionType={}",
                         exception.getClass().getSimpleName());
@@ -155,7 +161,7 @@ public class BoardRecurringTaskScheduler {
             for (DueScheduleCandidate candidate : batch) {
                 if (!seen.add(candidate.id())) {
                     // The front has caught up with where this tick began: every due schedule had its turn.
-                    resumeAfter = null;
+                    unfinished = null;
                     return created;
                 }
                 cursor = candidate;
@@ -170,9 +176,10 @@ public class BoardRecurringTaskScheduler {
                     break;
                 }
                 fromFront = true;
+                until = now;
             }
         }
-        resumeAfter = cursor;
+        unfinished = cursor == null ? null : new Round(cursor, until);
         return created;
     }
 

@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -181,6 +182,34 @@ class BoardRecurringSplitIntegrationTest {
                 """, FOREIGN_WORKSPACE)).isEqualTo(stuck);
         assertThat(tasks(active.column())).isEqualTo(1);
         jdbc.update("DELETE FROM boards WHERE workspace_id=?", FOREIGN_WORKSPACE);
+    }
+
+    @Test
+    void schedulesThatWerePutOffComeBeforeThoseThatBecameDueSince() throws Exception {
+        UUID admin = admin();
+        var late = board(FOREIGN_USER, "Put off", FOREIGN_WORKSPACE);
+        var active = board(admin, "Busy");
+        Instant now = Instant.now();
+        schedules(late, FOREIGN_USER, "stuck", 5, now.minus(Duration.ofMinutes(120)));
+        schedules(active, admin, "first", 30, now.minus(Duration.ofMinutes(60)));
+        schedules(active, admin, "second", 60, now.minus(Duration.ofMinutes(40)));
+        UNANSWERED.set(FOREIGN_USER.toString());
+        assertThat(scheduler(owner).runDueNow(now.minus(Duration.ofMinutes(50)))).isEqualTo(25);
+        assertThat(tasks(late.column())).isZero();
+
+        UNANSWERED.set(null);
+        assertThat(scheduler(owner).runDueNow(now)).isEqualTo(25);
+        assertThat(tasks(late.column())).isEqualTo(5);
+        jdbc.update("DELETE FROM boards WHERE id IN (?, ?)", late.id(), active.id());
+        scheduler(owner).runDueNow(now);
+    }
+
+    private static void schedules(Board board, UUID author, String title, int number, Instant due) {
+        jdbc.update("""
+                INSERT INTO board_recurring_tasks (board_id, column_id, title, cadence, interval_value, next_run_at,
+                    enabled, created_by)
+                SELECT ?, ?, ? || ' ' || i, 'DAILY', 1, ?, true, ? FROM generate_series(1, ?) i
+                """, board.id(), board.column(), title, java.sql.Timestamp.from(due), author, number);
     }
 
     @Test
