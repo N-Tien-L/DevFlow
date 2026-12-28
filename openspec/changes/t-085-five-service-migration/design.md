@@ -410,8 +410,8 @@ connection of the monolith apply to every attempt.
   `http://storage.localhost:9000`, a host name apart from the application: an uploaded file cannot
   run as the application, and the application's HSTS header does not force this port to HTTPS. The
   edge policy allows that origin in `connect-src` and `img-src`, and MinIO allows CORS from the web
-  origin only. A public host needs TLS storage (for example R2); `verify_stack.py` refuses it until
-  then. Board starts without storage and attachment routes then answer 503 with nothing written.
+  origin only. On a public host (`compose.split.hosted.yml`) the files have
+  their own name on port 443 with TLS, and web passes them through the same rules. Board starts without storage and attachment routes then answer 503 with nothing written.
   Readiness does not depend on storage.
 - Signing a URL needs no call to storage, so split Board first asks storage for the bucket, after the
   membership check and outside any transaction. All five routes, list and delete included, answer 503
@@ -423,12 +423,10 @@ connection of the monolith apply to every attempt.
   can no longer be running. If the deletion took the key first, the confirm answers 503 and can be
   repeated. Deleting a task
   stays closed until W6, so its attachment cascade is not reachable in the split yet.
-- The bucket is not yet in backups. `recovery.py` covers `compose.split.yml` only, so restoring a
-  stack with attachments keeps their rows and loses the files. Missing: (1) its policy check must
-  accept the web overlay (`verify_stack.py --web`); (2) `backup` must archive the `miniodata`
-  volume while Board is stopped and add it to the manifest; (3) `restore` must fill an empty
-  `miniodata` volume before Board starts; (4) `reconcile` must report ready `task_attachments`
-  rows without an object. Until then, back up that volume by hand before relying on attachments.
+- `scripts/split/hosted.sh` backs up the bucket of a public host. `recovery.py` then checks the hosted files with
+  `verify_stack.py --hosted`, stops web and storage together with the services, adds the `miniodata` volume to the
+  encrypted set and its manifest, reports ready `task_attachments` rows without an object, and fills an empty volume
+  before any service starts. The demo stack still backs up the five databases only, so back up its volume by hand.
 - Pin image digests and config. Quiesce ingress, writers and dispatchers. Inventory
   in-flight work, broker positions and retained outbox records. Encrypt the consistent
   five-DB, config and object recovery set off-host. Restore with outbound disabled.

@@ -16,6 +16,9 @@
 # the SPA edge proxies /api and /ws. Pass --management-url only when the actuator port is
 # reachable from where the check runs (it normally is not, by design).
 #
+# --split is for the five-service stack (scripts/split/hosted.sh probe). Its gateway keeps the
+# health routes of the modules closed, so they must answer 404, and /api/v1/ai/health stays open.
+#
 # Environment:
 #   SMOKE_ACCESS_TOKEN          Pre-issued short-lived access token (required for P2 checks)
 #   SMOKE_ACCESS_TOKEN_FILE     Alternative: file containing the token (chmod 600 recommended)
@@ -46,14 +49,16 @@ FRONTEND_URL="${FRONTEND_URL:-}"
 MANAGEMENT_URL="${MANAGEMENT_URL:-}"
 PROMETHEUS_URL="${PROMETHEUS_URL:-}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-20}"
+SPLIT=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --api-url) API_URL="${2:?missing value}"; shift 2 ;;
     --frontend-url) FRONTEND_URL="${2:?missing value}"; shift 2 ;;
     --management-url) MANAGEMENT_URL="${2:?missing value}"; shift 2 ;;
+    --split) SPLIT=1; shift ;;
     --prometheus-url) PROMETHEUS_URL="${2:?missing value}"; shift 2 ;;
-    --help|-h) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -127,20 +132,35 @@ else
 fi
 
 section "P1 Health and edge"
-get /api/v1/auth/health ""
-expect_status P1-01 "auth health" 200
-if [ "$(json .status)" = "UP" ]; then pass P1-02 "auth reports UP"; else fail P1-02 "auth reports UP"; fi
+HEALTH_STATUS=200
+if [ "$SPLIT" = 1 ]; then
+  # Answered by Auth through the gateway, without an account.
+  get /api/v1/auth/providers ""
+  expect_status P1-01 "gateway and auth answer" 200
+  get /api/v1/auth/health ""
+  expect_status P1-02 "auth health stays private" 404
+  HEALTH_STATUS=404
+else
+  get /api/v1/auth/health ""
+  expect_status P1-01 "auth health" 200
+  if [ "$(json .status)" = "UP" ]; then pass P1-02 "auth reports UP"; else fail P1-02 "auth reports UP"; fi
+fi
 
 declare -A IDS=( [boards]=P1-03 [gitci]=P1-04 [ai]=P1-05 [notifications]=P1-06 )
 for pair in "boards:/api/v1/boards/health" "gitci:/api/v1/gitci/health" "ai:/api/v1/ai/health" "notifications:/api/v1/notifications/health"; do
   module="${pair%%:*}"; path="${pair#*:}"
   get "$path" ""
-  expect_status "${IDS[$module]}" "$module health" 200
+  if [ "$module" = ai ]; then
+    expect_status "${IDS[$module]}" "$module health" 200
+  else
+    expect_status "${IDS[$module]}" "$module health$([ "$SPLIT" = 0 ] || echo ' stays private')" "$HEALTH_STATUS"
+  fi
 done
 
 mgmt_get() {
   # Reads actuator through an operator-provided URL or docker exec; never mutates state.
-  if [ -n "$MANAGEMENT_URL" ]; then curl -sS --max-time "$SMOKE_TIMEOUT" -X GET "$MANAGEMENT_URL$1" 2>/dev/null
+  if [ "$SPLIT" = 1 ]; then return 1  # Each service has its own port 8081. Prometheus reads them.
+  elif [ -n "$MANAGEMENT_URL" ]; then curl -sS --max-time "$SMOKE_TIMEOUT" -X GET "$MANAGEMENT_URL$1" 2>/dev/null
   elif command -v docker >/dev/null 2>&1 && (cd "$REPO_ROOT" && docker compose ps -q backend 2>/dev/null | grep -q .); then
     (cd "$REPO_ROOT" && docker compose exec -T backend curl -sS --max-time "$SMOKE_TIMEOUT" -X GET "http://localhost:8081$1" 2>/dev/null)
   else return 1; fi
@@ -187,7 +207,8 @@ if [ -n "$FRONTEND_URL" ]; then
   else
     fail P1-11 "SPA shell is served" "HTTP $LAST_STATUS"
   fi
-  get_other "$FRONTEND_URL/api/v1/boards"
+  # The split gateway answers 404 for a list of boards, which it does not have.
+  if [ "$SPLIT" = 1 ]; then get_other "$FRONTEND_URL/api/v1/auth/me"; else get_other "$FRONTEND_URL/api/v1/boards"; fi
   if [ "$LAST_STATUS" = "401" ]; then
     pass P1-12 "edge proxies /api and keeps auth"
   else
@@ -200,8 +221,10 @@ fi
 
 if [ -n "$PROMETHEUS_URL" ]; then
   get_other "$PROMETHEUS_URL/api/v1/targets?state=active"
-  UP="$(printf '%s' "$LAST_BODY" | jq -r '[.data.activeTargets[]? | select(.labels.job=="devflow-backend" and .health=="up")] | length' 2>/dev/null)"
-  if [ "${UP:-0}" -ge 1 ]; then pass P1-13 "Prometheus target is up"; else fail P1-13 "Prometheus target is up"; fi
+  WANTED=1 JOBS='["devflow-backend"]'
+  [ "$SPLIT" = 0 ] || { WANTED=6; JOBS='["gateway","auth","board","gitci","ai","notification"]'; }
+  UP="$(printf '%s' "$LAST_BODY" | jq -r --argjson jobs "$JOBS" '[.data.activeTargets[]? | select((.labels.job | IN($jobs[])) and .health=="up")] | length' 2>/dev/null)"
+  if [ "${UP:-0}" -ge "$WANTED" ]; then pass P1-13 "Prometheus target is up"; else fail P1-13 "Prometheus target is up"; fi
 else
   skip P1-13 "Prometheus target (pass --prometheus-url)"
 fi

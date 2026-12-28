@@ -18,6 +18,7 @@ E1, E2, E3, E4 = (str(uuid.UUID(int=n)) for n in range(1, 5))
 
 class FakeStack:
     """Answers a query by the first key found in it, and keeps the database comment like PostgreSQL."""
+    hosted = False
 
     def __init__(self, running=(), leftovers=(), answers=None):
         self.running_services, self.leftovers, self.statements = list(running), list(leftovers), []
@@ -128,6 +129,18 @@ class HistoryTests(unittest.TestCase):
         with self.assertRaises(recovery.Refused):
             recovery.check_history(self.databases, self.root)
 
+    def test_only_a_public_host_may_keep_the_migrations_of_a_newer_release(self):
+        newer = {'version': '12', 'script': 'V12__later.sql', 'checksum': 5, 'success': True}
+        self.databases['gitci']['history'].append(newer)
+        with self.assertRaisesRegex(recovery.Refused, 'gitci'):
+            recovery.check_history(self.databases, self.root)
+        with mock.patch('sys.stdout'):
+            recovery.check_history(self.databases, self.root, allow_newer=True)
+        for change in ({'success': False}, {'version': '8'}):  # Failed, or slipped in below the newest known one.
+            self.databases['gitci']['history'][1] = {**newer, **change}
+            with self.subTest(change=change), self.assertRaisesRegex(recovery.Refused, 'gitci'):
+                recovery.check_history(self.databases, self.root, allow_newer=True)
+
 
 class ReconcileTests(unittest.TestCase):
     def test_only_unaccounted_confirmed_deliveries_are_missing(self):
@@ -228,7 +241,7 @@ class TargetTests(unittest.TestCase):
 
 class BackupTests(unittest.TestCase):
     def test_the_stopped_containers_start_again_without_compose(self):
-        stack = FakeStack(running=['postgres', 'web', 'gateway', 'auth'])
+        stack = FakeStack(running=['postgres', 'web', 'gateway', 'auth'], answers={'pg_database_size': '1'})
         stack.check_mounted_key = stack.settle = lambda *_: None
         stack.containers = lambda services: [name + '-id' for name in services]
         stack.start_again = lambda containers: stack.composed.append(('start_again', *sorted(containers)))
@@ -259,6 +272,130 @@ class BackupTests(unittest.TestCase):
                 mock.patch.object(recovery.subprocess, 'check_output', return_value='/p-auth-1 unhealthy\n'), \
                 self.assertRaisesRegex(recovery.Refused, 'p-auth-1'):
             recovery.Stack().start_again(['a'])
+
+
+class PublicHostTests(unittest.TestCase):
+    """Backup and restore of compose.split.hosted.yml, with everything but Docker being real."""
+    COMMIT, OTHER = 'a' * 40, 'b' * 40
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.key = self.folder / 'key'
+        self.key.write_text('k' * 40)
+        self.key.chmod(0o600)
+        (self.folder / 'gitci_key').write_text('g')
+        facts = {'history': [], 'counts': {}, 'contents': {}, 'inventory': {}, 'privileges': ''}
+        self.commit, self.allowed, self.volume = self.COMMIT, [], [b'files']
+        for name, value in (('facts', lambda *_: facts), ('_require_no_sessions', lambda *_: None),
+                            ('checkout_commit', lambda: self.commit), ('resume', mock.Mock()),
+                            ('check_history', lambda _, allow_newer=False: self.allowed.append(allow_newer)),
+                            ('object_facts', lambda _, path: {'present': True, 'objects': 1, 'sha256': Path(path).read_text(),
+                                                              'attachments_without_object': 0})):
+            patch = mock.patch.object(recovery, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for stream in ('stdout', 'stderr'):
+            patch = mock.patch('sys.' + stream)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def stack(self, hosted=True, leftovers=()):
+        test = self
+
+        class Stack(FakeStack):
+            def compose(self, *args, stdout=None, **options):
+                self.composed.append(args)
+                if 'pg_dump' in args:
+                    stdout.write(b'dump')
+                return mock.Mock(stdout=b'8\t/data' if 'du' in args else b'')
+
+            def volume_tar(self, *args, stdout=None, **_):
+                self.composed.append(('volume', args[0]))
+                if stdout:
+                    stdout.write(test.volume.pop(0))
+
+        Stack.hosted = hosted
+        stack = Stack(['postgres', *recovery.RELEASED], leftovers, {'pg_database_size': '4096'})
+        stack.secrets, stack.project = self.folder, 'p'
+        stack.check_mounted_key = stack.settle = lambda *_: None
+        stack.containers = lambda services: list(services)
+        stack.start_again = lambda containers: stack.composed.append(('start_again', *containers))
+        return stack
+
+    def backup(self, **options):
+        stack = self.stack()
+        recovery.backup(stack, self.folder / 'set', self.key, **options)
+        return stack
+
+    def restore(self, **options):
+        stack = self.stack(**options)
+        recovery.restore(stack, self.folder / 'set', self.key, False, 'operator', 'reason')
+        return stack
+
+    def test_a_backup_closes_the_door_and_the_storage_before_it_copies(self):
+        composed = self.backup().composed
+        stop = composed.index(('stop', *recovery.RELEASED))
+        self.assertLess(stop, composed.index(('volume', '-cf')))
+        self.assertIn(('start_again', *recovery.RELEASED), composed)
+        self.assertEqual((self.folder / 'set/commit').read_text(), self.COMMIT + '\n')
+
+    def test_a_set_is_only_restored_with_its_own_commit(self):
+        self.backup()
+        self.commit, self.volume = self.OTHER, [b'files']
+        with self.assertRaisesRegex(recovery.Refused, f'git checkout --detach {self.COMMIT}'):
+            self.restore()
+        self.commit = self.COMMIT
+        self.restore()
+        recovery.resume.assert_called_once()
+
+    def test_containers_of_another_release_are_not_backed_up(self):
+        stack = self.stack()
+        stack.compose = lambda *args, **_: mock.Mock(stdout=b'id')
+        with mock.patch.object(recovery.subprocess, 'check_output', return_value='devflow-split-board:0123456789ab sha256:1\n'), \
+                self.assertRaisesRegex(recovery.Refused, 'devflow-split-board:0123456789ab'):
+            recovery.release_facts(stack)
+        with mock.patch.object(recovery.subprocess, 'check_output', return_value='devflow-split-board:aaaaaaaaaaaa sha256:1\n'):
+            self.assertEqual(recovery.release_facts(stack),
+                             {'commit': self.COMMIT, 'images': {'devflow-split-board:aaaaaaaaaaaa': 'sha256:1'}})
+
+    def test_different_attachments_after_a_restore_keep_the_services_down(self):
+        self.backup()
+        self.volume = [b'other']
+        with self.assertRaisesRegex(recovery.Refused, 'attachments differ'):
+            self.restore()
+        recovery.resume.assert_not_called()
+
+    def test_the_demo_stack_accepts_no_newer_migration_and_no_attachments(self):
+        self.backup()
+        self.allowed.clear()
+        with self.assertRaisesRegex(recovery.Refused, 'hosted.sh'):
+            self.restore(hosted=False)
+        self.assertEqual(self.allowed, [False])
+
+    def test_too_little_space_stops_nothing(self):
+        with mock.patch.object(recovery.shutil, 'disk_usage', return_value=mock.Mock(free=1 << 20)):
+            stack = self.stack()
+            with self.assertRaisesRegex(recovery.Refused, 'MiB free'):
+                recovery.backup(stack, self.folder / 'set', self.key)
+            self.assertFalse([args for args in stack.composed if args[0] in ('stop', 'login')])
+            self.assertFalse((self.folder / 'set').exists())
+        self.backup()
+        with mock.patch.object(recovery.shutil, 'disk_usage', return_value=mock.Mock(free=1 << 20)):
+            stack = self.stack()
+            with self.assertRaisesRegex(recovery.Refused, 'MiB free'):
+                recovery.restore(stack, self.folder / 'set', self.key, False, 'operator', 'reason')
+            self.assertEqual(stack.composed, [])
+
+    def test_plain_dumps_stay_in_the_private_directory_and_leftovers_are_removed(self):
+        stack = self.stack()
+        stack.secrets = self.folder / 'secrets'
+        (self.folder / 'tmp/crashed').mkdir(parents=True)
+        self.addCleanup(setattr, tempfile, 'tempdir', tempfile.tempdir)
+        recovery.private_temp(stack)
+        self.assertEqual(tempfile.gettempdir(), str(self.folder / 'tmp'))
+        self.assertEqual((list((self.folder / 'tmp').iterdir()), (self.folder / 'tmp').stat().st_mode & 0o777), ([], 0o700))
 
 
 class ResumeTests(unittest.TestCase):
@@ -384,6 +521,7 @@ class OperatorCommandTests(unittest.TestCase):
             with self.subTest(command=command[0]), mock.patch.object(recovery, 'Stack') as stack, \
                     mock.patch.object(recovery, 'run', return_value=0), \
                     mock.patch.object(recovery, 'project_lock'), mock.patch.object(recovery, 'handle_signals'):
+                stack.return_value.hosted = False
                 recovery.main(command)
                 stack.return_value.check_policy.assert_called_once_with(allow_web=expected)
 
