@@ -73,11 +73,11 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   W3 opened membership changes with tests that a removal or a role change applies to the
   next protected request, socket action and delivery in every service. Keep destructive
   lifecycle operations closed until fenced contracts exist (W6).
-- Auth never calls Board for login or membership. Its only Board call is the signed
+- Auth never calls Board for login or membership. One of its two Board calls is the signed
   `default-board` read, which checks and shows the default board in workspace settings. It runs
   outside any transaction and waits at most one second. When Board gives no answer, settings
   load without the default board and saving one returns 503 with nothing written.
-  Audit aggregation stays closed until W6.
+  The other is the `audit-slice` read of the combined audit log (W6.4).
   Persist authenticated webhook receipt and work before acknowledging. Resolve task links
   off the request path. GitCI owns V38/V44 failure clustering. Optional embeddings run
   only in its worker with deterministic fallback. AI fetches only a bounded verified log
@@ -312,7 +312,7 @@ An encoded path such as `/mcp/%6Dessage` gets 403 from the route filter. The mon
   off because they invoke reference cleanup. Forbid equivalent actions in allowed edits.
   Bulk edits, automation and scheduled jobs open with their wave in §9, not before.
   Erasure (P0-1), lifecycle fencing (P0-2), account cleanup (P0-3) and the combined audit log
-  (P0-5) follow in W6 (§9). Require P0-4 authorization,
+  (P0-5) belong to W6 (§9). Require P0-4 authorization,
   P1-1 gateway smoke and process tests, P1-2 signed scope and denial evidence.
 - Offline, short-lived, audited operator job for isolated staging or restricted demo.
   Check environment and target allowlist before writes. Refuse unknown and general
@@ -540,15 +540,17 @@ quarantined events; no alert rule fires.
   cleanup transaction, and every writer of a task link skips the IDs it finds there. Two kinds of
   transaction-scoped locks order them (`RemovedTasks`):
   - A fence per workspace. Writers share it, the cleanup holds it alone. Everyone takes it before
-    any card, commit, pull request or link row. One transaction can apply all parked batches of a
-    board, so locks per card in the cleanup would be taken in rounds and could deadlock with a push,
-    which GitHub does not send again. The fence is also a single lock however large the board is.
+    any card, commit, pull request or link row, also for a push that names no card. One transaction
+    can apply all parked batches of a board, so locks per card in the cleanup would be taken in
+    rounds and could deadlock with a push, which GitHub does not send again. The fence is also a
+    single lock however large the board is.
     A completion event in AI takes it alone too, because the parked removal of the same card can
     follow in its transaction.
   - Behind the fence, writers lock their cards in key order. Two repositories that name the same
     cards also share the event sequence row of each card.
-  A webhook waits at most 2 s for the fence. Twenty batches (2,000 cards, each with a commit link)
-  were applied in about 0.2 s, and other workspaces do not wait.
+  A webhook waits at most 2 s for the fence, and other workspaces do not wait. One drain of twenty
+  batches (2,000 cards, each with a commit link) took 0.2 to 0.3 s with 20,000 stored commits, 0.8 s
+  with 200,000 and 3.4 s with a million. In the last case a webhook of that workspace answers 503.
 - **Inbox.** Existing notifications about the card stay, as in the monolith.
 
 Deploy the GitCI and AI consumers first, then Board, then the gateway. Roll back in reverse: close
@@ -584,7 +586,8 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
 
 - **Board read.** Add a private signed `audit-slice` read that only Auth may call. It wraps
   `findWorkspaceAuditSlice` with the same filters, keyset and limit of 500, and validates every
-  argument. The response has the projected fields only. Every other `BoardApi` method throws in Auth.
+  argument. The response has the projected fields only. Split Auth has no `BoardApi` at all:
+  `BoardAuditSource` offers this one read, so no other Board method can be called by mistake.
 - **No network in a transaction.** The service reads Board through its cursor inside one
   `REPEATABLE_READ` transaction today. In the split, Auth first reads the Board rows it needs, then
   opens its own `REPEATABLE_READ` transaction and merges. The monolith keeps its single
@@ -597,9 +600,22 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
   working, so the UI offers it. An access check comes before any Board read, and an export
   checks access again before it sends a byte.
 - **Budget.** Page 199 and an export read up to 10,000 Board rows in about 21 sequential calls.
-  The export route gets the 10 s budget of other exports. Measure the last page; the list route gets
-  the same budget only if it does not fit in 2 s.
-
+  The export route gets the 10 s budget of other exports. The list route keeps the normal 2 s.
+  Measured on 29 December 2026 on the complete demo stack, on a busy development machine: page 0 in
+  0.02 to 0.08 s, page 199 with 10,000 Board rows in 0.16 to 0.73 s, with 10,000 rows on each side in
+  0.24 to 0.51 s, and four of those at once in at most 0.93 s. An export of 10,000 Board rows took
+  0.20 to 0.49 s as CSV and 0.22 to 0.66 s as JSON. A Board that does not answer gives 503 after
+  1.5 s for the list and 2.0 s for the export.
+- **Memory.** Auth holds the Board rows before it takes a database connection, so the pool does not
+  limit them. Exports and list pages beyond the first nine share four slots for reads that need
+  Board rows, at most two per user. A further read waits 0.5 s and then answers 503, a page with
+  `AUDIT_LOG_BUSY`. The monolith needs no such limit.
+  Measured on 29 December 2026 on the demo stack with four users who export and open page 199 of
+  9,900 rows on each side for a minute, plus ordinary reads: Auth peaked at 482 of its 512 MiB,
+  without an OOM event. 474 MiB of that is memory of the JVM and 1 MiB page cache. The heap had
+  committed 180 of its 247 MiB, the rest needs about 290 MiB. So a full heap would not fit. Before the
+  slots were shared the peak was the same (480 MiB), because a healthy Board answers before many reads
+  overlap. The slots limit what a slow Board can pile up, not the size of the heap.
 #### W6.5 Workspace deletion
 
 The monolith erases a workspace in one transaction over all modules. The split uses a saga that
@@ -737,7 +753,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | ai | gitci | `findLinkedFailedAttemptForTask` | 1 | Optional task summary |
 | ai | gitci | `findTaskGitSummaries` | 1 | Optional task summary |
 | auth | board | `findBoard` | 1 | Default board check, `default-board` read |
-| auth | board | `findWorkspaceAuditSlice` | 1 | Closed audit |
+| auth | board | `findWorkspaceAuditSlice` | 1 | Combined audit log, `audit-slice` read |
 | board | auth | `findUsers` | 3 | Scoped actor labels |
 | board | auth | `findWorkspacesForUser` | 7 | Discovery and task permissions |
 | board | auth | `isWorkspaceMember` | 1 | Member checks |
@@ -868,7 +884,7 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 187 required, 0 optional and 10 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 189 required, 0 optional and 8 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -888,8 +904,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
-| auth | GET | `/api/v1/audit-logs` | Closed |
-| auth | GET | `/api/v1/audit-logs/export` | Closed |
+| auth | GET | `/api/v1/audit-logs` | Required |
+| auth | GET | `/api/v1/audit-logs/export` | Required |
 | auth | GET | `/api/v1/auth/health` | Closed |
 | auth | GET | `/api/v1/auth/invitations/preview` | Required |
 | auth | GET | `/api/v1/auth/me` | Required |

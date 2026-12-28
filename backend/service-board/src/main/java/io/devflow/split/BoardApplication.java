@@ -47,7 +47,7 @@ public final class BoardApplication {
             jdbc.setQueryTimeout(2);
             var realtime = realtime(jdbc, Management.meters(beans));
             beans.registerSingleton("realtimeRelay", realtime);
-            registerRest(data, beans);
+            var audit = registerRest(data, beans);
 
             String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
@@ -55,7 +55,7 @@ public final class BoardApplication {
                     && Files.isReadable(Path.of(brokerPassFile));
             // With a broker the private reads are mandatory: without the internal key this stops the startup.
             if (brokerConfigured || (internalSecretFile != null && !internalSecretFile.isBlank())) {
-                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p),
+                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> privateRead(audit, jdbc, p),
                         realtime::register));
             }
 
@@ -107,9 +107,16 @@ public final class BoardApplication {
                 "SELECT EXISTS(SELECT 1 FROM boards WHERE id=? AND workspace_id=?)", Boolean.class, board, workspace));
     }
 
-    static void registerRest(DataSource data, SingletonBeanRegistry beans) {
+    static AuditSliceReads registerRest(DataSource data, SingletonBeanRegistry beans) {
         beans.registerSingleton("boardDataSource", data);
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(BoardOwnerConfiguration.class);
+        var audit = new AuditSliceReads();
+        beans.registerSingleton("auditSliceReads", audit);
+        return audit;
+    }
+
+    static String privateRead(AuditSliceReads audit, JdbcTemplate jdbc, String[] p) {
+        return "audit-slice".equals(p[4]) ? audit.answer(p) : scopedRead(jdbc, p);
     }
 
     static String scopedRead(JdbcTemplate jdbc, String[] p) {

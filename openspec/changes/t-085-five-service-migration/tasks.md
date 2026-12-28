@@ -164,11 +164,11 @@ Each wave starts with failing gateway tests for its routes and ends with the App
     - [ ] 14.8.2.6 W6.6: Write failing tests for the private user cleanup of Board and Notification: caller, repeat, other users untouched, and a check of the Notification deletes against every user column of the schema. Then add both.
     - [ ] 14.8.2.7 W6.6: Turn the events of `AccountDeletionService` into jobs. Test two sole-owned workspaces, refusal without a job, each participant stopped, a comment in flight, old sessions, tokens and sockets, and a new registration with the same address.
     - [ ] 14.8.2.8 W6.6: Open the route, return 202 on the split and show the UI action. Check it on the demo stack and record the Git author and risk flag limitations.
-  - [ ] 14.8.3 W6.4: Combined audit log.
-    - [ ] 14.8.3.1 Write failing tests for the private `audit-slice` read: caller, arguments, keyset, limit and projected fields. Then add it to `ScopedReads` and Board.
-    - [ ] 14.8.3.2 Separate the Board read from the Auth transaction and keep the monolith tests green. Test equal timestamps, paging, lost access, a stopped, slow or badly signed Board, and that no Auth connection is held while Board answers.
-    - [ ] 14.8.3.3 Register the controller and service in Auth, open both routes, set the export budget, show the UI and its hint for a stopped Board. Replace the closed-route checks in `AuthSplitHttpIntegrationTest`.
-    - [ ] 14.8.3.4 Measure page 199 and an export of 10,000 rows. Check a mixed page, a CSV and a stopped Board on the demo stack, then update the limitations.
+  - [x] 14.8.3 W6.4: Combined audit log.
+    - [x] 14.8.3.1 Write failing tests for the private `audit-slice` read: caller, arguments, keyset, limit and projected fields. Then add it to `ScopedReads` and Board.
+    - [x] 14.8.3.2 Separate the Board read from the Auth transaction and keep the monolith tests green. Test equal timestamps, paging, lost access, a stopped, slow or badly signed Board, and that no Auth connection is held while Board answers.
+    - [x] 14.8.3.3 Register the controller and service in Auth, open both routes, set the export budget, show the UI and its hint for a stopped Board. Replace the closed-route checks in `AuthSplitHttpIntegrationTest`.
+    - [x] 14.8.3.4 Measure page 199 and an export of 10,000 rows. Check a mixed page, a CSV and a stopped Board on the demo stack, then update the limitations.
   - [x] 14.8.4 W6: If cut: hide the buttons in the web UI, keep the routes closed and list the limitation.
 - [x] 14.9 Verify parity: compare the main specs with the split stack, stop each service in turn, run all split suites and publish the list of remaining limitations. Result: `docs/SPLIT_STACK_LIMITATIONS.md`, 28 December 2026.
 

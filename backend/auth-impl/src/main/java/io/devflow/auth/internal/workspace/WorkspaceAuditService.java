@@ -9,6 +9,7 @@ import io.devflow.auth.api.AuditLogPageResponse;
 import io.devflow.auth.internal.entity.WorkspaceSecurityAuditEventEntity;
 import io.devflow.auth.internal.exception.AuditExportBusyException;
 import io.devflow.auth.internal.exception.AuditExportLimitExceededException;
+import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.exception.InvalidAuditFilterException;
 import io.devflow.auth.internal.exception.InvalidExportFormatException;
 import io.devflow.auth.internal.exception.InvalidExportParameterException;
@@ -16,7 +17,6 @@ import io.devflow.auth.internal.repository.WorkspaceSecurityAuditEventRepository
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.UuidOrder;
-import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardAuditActorKind;
 import io.devflow.board.api.BoardAuditProjectionItem;
 import io.devflow.board.api.WorkspaceAuditSlice;
@@ -30,15 +30,20 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -77,10 +82,19 @@ public class WorkspaceAuditService {
             "TASK_REORDERED", "TASK_MOVED", "TASK_LINK_CREATED", "TASK_LINK_DELETED",
             "TASK_COMMENT_EDITED", "TASK_COMMENT_DELETED");
 
+    /**
+     * Deep list pages and exports that may read remote Board rows at once, up to {@link #MAX_EXPORT_ROWS} each. No
+     * database connection is taken before such a read, so the pool does not limit the memory for them.
+     */
+    static final int MAX_REMOTE_DEEP_READS = 4;
+    /** Two and not one, because a page that somebody already left can still be read for a moment. */
+    static final int MAX_REMOTE_DEEP_READS_PER_USER = 2;
+    private static final long DEEP_READ_WAIT_MS = 500;
+
     private static final Logger log = LoggerFactory.getLogger(WorkspaceAuditService.class);
 
     private final WorkspaceSecurityAuditEventRepository securityAuditRepository;
-    private final BoardApi boardApi;
+    private final BoardAuditSource boardAuditSource;
     private final WorkspaceAccessService accessService;
     private final RateLimiterService rateLimiterService;
     private final PlatformTransactionManager transactionManager;
@@ -88,17 +102,18 @@ public class WorkspaceAuditService {
     private final Clock clock;
     private final Set<UUID> activeExports = ConcurrentHashMap.newKeySet();
     private final Semaphore globalExportSlots = new Semaphore(MAX_GLOBAL_EXPORTS);
+    private final DeepReads remoteDeepReads = new DeepReads();
 
     public WorkspaceAuditService(
             WorkspaceSecurityAuditEventRepository securityAuditRepository,
-            BoardApi boardApi,
+            BoardAuditSource boardAuditSource,
             WorkspaceAccessService accessService,
             RateLimiterService rateLimiterService,
             PlatformTransactionManager transactionManager,
             ObjectMapper objectMapper,
             Clock clock) {
         this.securityAuditRepository = securityAuditRepository;
-        this.boardApi = boardApi;
+        this.boardAuditSource = boardAuditSource;
         this.accessService = accessService;
         this.rateLimiterService = rateLimiterService;
         this.transactionManager = transactionManager;
@@ -124,7 +139,66 @@ public class WorkspaceAuditService {
 
         int offset = page * PAGE_SIZE;
         int maxRows = offset + PAGE_SIZE + 1;
-        List<AuditEntry> merged = repeatableReadTemplate().execute(status -> merge(filter, maxRows));
+        if (maxRows <= BATCH_SIZE || !boardAuditSource.remote() || !needsBoard(filter)) {
+            return readPage(filter, page, maxRows);
+        }
+        if (!remoteDeepReads.acquire(actorId)) {
+            throw new AuthProblemException(HttpStatus.SERVICE_UNAVAILABLE, "AUDIT_LOG_BUSY",
+                    "The audit log is busy. Please retry shortly.");
+        }
+        try {
+            return readPage(filter, page, maxRows);
+        } finally {
+            remoteDeepReads.release(actorId);
+        }
+    }
+
+    /** The slots for deep pages and exports. One user never holds all of them. */
+    private static final class DeepReads {
+        private final ReentrantLock lock = new ReentrantLock();
+        private final Condition released = lock.newCondition();
+        private final Map<UUID, Integer> byUser = new HashMap<>();
+        private int total;
+
+        boolean acquire(UUID user) {
+            long left = TimeUnit.MILLISECONDS.toNanos(DEEP_READ_WAIT_MS);
+            lock.lock();
+            try {
+                while (total == MAX_REMOTE_DEEP_READS
+                        || byUser.getOrDefault(user, 0) == MAX_REMOTE_DEEP_READS_PER_USER) {
+                    if (left <= 0) {
+                        return false;
+                    }
+                    left = released.awaitNanos(left);
+                }
+                total++;
+                byUser.merge(user, 1, Integer::sum);
+                return true;
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                return false;
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        void release(UUID user) {
+            lock.lock();
+            try {
+                total--;
+                byUser.computeIfPresent(user, (id, held) -> held == 1 ? null : held - 1);
+                // Not everybody who waits can use the slot, so all of them look.
+                released.signalAll();
+            } finally {
+                lock.unlock();
+            }
+        }
+    }
+
+    private AuditLogPageResponse readPage(AuditFilter filter, int page, int maxRows) {
+        int offset = page * PAGE_SIZE;
+        BoardCursor boardRows = boardRows(filter, maxRows);
+        List<AuditEntry> merged = repeatableReadTemplate().execute(status -> merge(filter, boardRows, maxRows));
         if (merged == null) {
             merged = List.of();
         }
@@ -169,7 +243,7 @@ public class WorkspaceAuditService {
                 throw new AuditExportBusyException(HttpStatus.SERVICE_UNAVAILABLE,
                         "Audit export capacity is temporarily full. Please retry shortly.", 5L);
             }
-            PreparedExport prepared = prepareExport(filter, format);
+            PreparedExport prepared = prepareExportInSlot(actorId, filter, format);
             recheckLiveAccess(actorId, workspaceId);
             final boolean releaseGlobal = globalHeld;
             AtomicBoolean released = new AtomicBoolean(false);
@@ -190,9 +264,26 @@ public class WorkspaceAuditService {
         }
     }
 
+    /** The finished file is much smaller than its rows, so the slot is free again before it is sent. */
+    private PreparedExport prepareExportInSlot(UUID actorId, AuditFilter filter, String format) {
+        if (!boardAuditSource.remote() || !needsBoard(filter)) {
+            return prepareExport(filter, format);
+        }
+        if (!remoteDeepReads.acquire(actorId)) {
+            throw new AuditExportBusyException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Audit export capacity is temporarily full. Please retry shortly.", 5L);
+        }
+        try {
+            return prepareExport(filter, format);
+        } finally {
+            remoteDeepReads.release(actorId);
+        }
+    }
+
     private PreparedExport prepareExport(AuditFilter filter, String format) {
+        BoardCursor boardRows = boardRows(filter, MAX_EXPORT_ROWS + 1);
         PreparedExport prepared = repeatableReadTemplate().execute(status -> {
-            List<AuditEntry> rows = merge(filter, MAX_EXPORT_ROWS + 1);
+            List<AuditEntry> rows = merge(filter, boardRows, MAX_EXPORT_ROWS + 1);
             if (rows == null) {
                 rows = List.of();
             }
@@ -270,13 +361,27 @@ public class WorkspaceAuditService {
         out.write(bytes, 0, bytes.length);
     }
 
-    private List<AuditEntry> merge(AuditFilter filter, int maxRows) {
+    private static boolean needsBoard(AuditFilter filter) {
+        return filter.source() != AuditEventSource.AUTH
+                && (filter.action() == null || BOARD_ACTIONS.contains(filter.action()));
+    }
+
+    /** The Board side of the merge, or {@code null} if the filter excludes Board. Call it outside a transaction. */
+    private BoardCursor boardRows(AuditFilter filter, int maxRows) {
+        if (!needsBoard(filter)) {
+            return null;
+        }
+        BoardCursor cursor = new BoardCursor(filter, maxRows);
+        if (boardAuditSource.remote()) {
+            cursor.readAll();
+        }
+        return cursor;
+    }
+
+    private List<AuditEntry> merge(AuditFilter filter, BoardCursor boardCursor, int maxRows) {
         boolean authEnabled = filter.source() != AuditEventSource.BOARD
                 && (filter.action() == null || AUTH_ACTIONS.contains(filter.action()));
-        boolean boardEnabled = filter.source() != AuditEventSource.AUTH
-                && (filter.action() == null || BOARD_ACTIONS.contains(filter.action()));
         AuthCursor authCursor = authEnabled ? new AuthCursor(filter, maxRows) : null;
-        BoardCursor boardCursor = boardEnabled ? new BoardCursor(filter, maxRows) : null;
         List<AuditEntry> result = new ArrayList<>(Math.min(maxRows, 1024));
         while (result.size() < maxRows) {
             AuditEntry auth = authCursor == null ? null : authCursor.peek();
@@ -600,6 +705,16 @@ public class WorkspaceAuditService {
             }
         }
 
+        /** Reads every row the merge can need, so that {@link #peek} calls Board no more. */
+        private void readAll() {
+            List<BoardAuditProjectionItem> all = new ArrayList<>();
+            while (loadNext()) {
+                all.addAll(batch);
+            }
+            batch = all;
+            index = 0;
+        }
+
         private boolean accepts(BoardAuditProjectionItem item) {
             if (filter.action() != null && !filter.action().equals(item.action())) {
                 return false;
@@ -634,7 +749,7 @@ public class WorkspaceAuditService {
             String boardAction = filter.action() != null && BOARD_ACTIONS.contains(filter.action())
                     ? filter.action()
                     : null;
-            WorkspaceAuditSlice slice = boardApi.findWorkspaceAuditSlice(new WorkspaceAuditSliceQuery(
+            WorkspaceAuditSlice slice = boardAuditSource.read(new WorkspaceAuditSliceQuery(
                     filter.workspaceId(),
                     filter.actorId(),
                     boardAction,

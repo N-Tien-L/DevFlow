@@ -10,7 +10,6 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 | What | Why | What the user sees |
 |---|---|---|
 | Deleting a workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
-| Combined audit log and its export | Needs a merged read over the services (W6, deferred) | The link is hidden |
 | MCP | Closed until `MCP_APPROVED_USERS` names accounts | 401, as for an unknown token |
 
 ## 2. Needs configuration or an outside account
@@ -36,6 +35,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   itself; use "Redeliver" in the webhook settings.
 - If Board or Auth stays down for more than about 15 s, events that need it go to quarantine. An operator replays them
   with `scripts/split/replay.sh`, AI events per task and in order.
+- While Board is down, the audit log and its export answer 503 instead of a partial list. The filter for workspace
+  administration still works.
 - If GitCI or AI cannot remove its references to a deleted card in five attempts, they stay there until an operator
   replays the event. The card itself is gone from the board. No alert fires; Grafana shows the quarantined event.
 - An AI task summary answers 503 when Auth cannot give the authors' names. The monolith uses a general label.
@@ -50,12 +51,18 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written.
 - Deleting a board with 2,000 cards and files takes about 0.9 s. A much larger board can pass the 2 s budget and
   answer 503, with nothing deleted.
+- At most four reads of the audit log run at once in the whole Auth service, and two per user, counting exports and
+  pages beyond the ninth that show Board events. Another one can answer 503; try again.
+- While GitCI removes the links of a large deleted board, the webhooks of that workspace wait for it, at most 2 s. With
+  about a million stored commits this can take longer. Those webhooks then answer 503; use "Redeliver".
 - A Git event does not move a card into a column that already has 1,000 cards. The monolith tries again for a while; the
   split records `SKIPPED_TARGET_FULL` at once, so the next event of the card is not held up.
 - A GitHub sign-in that takes more than 10 s ends with an error in JSON instead of the sign-in page.
 
 **Behaviour**
 
+- The audit log reads Board and Auth one after the other, not in one snapshot. An event that is recorded during those
+  moments can be missing from a page and appear after a refresh.
 - Deleting a task or a board is final in Board at once. GitCI and AI remove their links, flags and completion figures a
   moment later, or after they start again. The monolith does it in one transaction.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.

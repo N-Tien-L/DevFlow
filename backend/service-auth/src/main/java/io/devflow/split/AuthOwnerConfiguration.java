@@ -9,6 +9,7 @@ import io.devflow.auth.internal.security.JwtAuthenticationEntryPoint;
 import io.devflow.auth.internal.security.JwtProperties;
 import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.workspace.BoardAuditSource;
 import io.devflow.auth.internal.workspace.DefaultBoardCheck;
 import io.devflow.split.auth.AsymmetricSplitJwtVerifier;
 import io.devflow.split.auth.LiveInternalAuthDecisionService;
@@ -105,12 +106,23 @@ class AuthOwnerConfiguration {
 
     @Bean
     DefaultBoardCheck authDefaultBoardCheck(Environment env, AuthMetrics metrics) {
+        return new BoardReadsDefaultBoardCheck(boardReads(env), AuthOwnerConfiguration::currentDeadline, metrics);
+    }
+
+    @Bean
+    BoardAuditSource authBoardAuditSource(Environment env, AuthMetrics metrics) {
+        return new BoardReadsAuditSource(boardReads(env), AuthOwnerConfiguration::currentDeadline, metrics);
+    }
+
+    private static ScopedReads boardReads(Environment env) {
         String keyFile = env.getProperty("devflow.split.internal-secret-file",
                 System.getenv("SPLIT_INTERNAL_SECRET_FILE"));
-        var reads = new ScopedReads("auth", SplitRuntimeEndpoints.loadInternalHmacKey(keyFile), owner ->
+        return new ScopedReads("auth", SplitRuntimeEndpoints.loadInternalHmacKey(keyFile), owner ->
                 env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083"));
-        return new BoardReadsDefaultBoardCheck(reads,
-                () -> requestDeadline(RequestContextHolder.currentRequestAttributes()), metrics);
+    }
+
+    private static Instant currentDeadline() {
+        return requestDeadline(RequestContextHolder.currentRequestAttributes());
     }
 
     private static Instant requestDeadline(RequestAttributes attributes) {
@@ -139,7 +151,8 @@ class AuthOwnerConfiguration {
                     throws ServletException, IOException {
                 response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
                 String path = request.getRequestURI();
-                long maxSeconds = !"GET".equals(request.getMethod()) || path.startsWith(AUTH + "/oauth/") ? 10 : 2;
+                long maxSeconds = !"GET".equals(request.getMethod()) || path.startsWith(AUTH + "/oauth/")
+                        || SplitRuntimeEndpoints.AUDIT_EXPORT_PATH.equals(path) ? 10 : 2;
                 var envelope = endpoints.verifyGateway(request, Instant.now().plusSeconds(maxSeconds));
                 if (envelope.status() != 200) {
                     problem(request, response, mapper, envelope.status(), envelope.code());
@@ -193,7 +206,8 @@ class AuthOwnerConfiguration {
                 }
             }
         });
-        registration.addUrlPatterns(AUTH, AUTH + "/*", "/api/v1/workspaces/*");
+        registration.addUrlPatterns(AUTH, AUTH + "/*", "/api/v1/workspaces/*",
+                "/api/v1/audit-logs", "/api/v1/audit-logs/*");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }

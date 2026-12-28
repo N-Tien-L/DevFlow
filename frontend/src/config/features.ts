@@ -7,13 +7,11 @@ declare global {
 /** Features whose routes the gateway of the split stack keeps closed. */
 export type SplitClosedFeature =
   | 'accountDeletion'
-  | 'workspaceDeletion'
-  | 'auditLog';
+  | 'workspaceDeletion';
 
 const CLOSED_IN_SPLIT: ReadonlySet<SplitClosedFeature> = new Set<SplitClosedFeature>([
   'accountDeletion',
   'workspaceDeletion',
-  'auditLog',
 ]);
 
 /**

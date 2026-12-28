@@ -524,7 +524,7 @@ class RestrictedRouteEnforcementFilterTest {
                 assertEquals(List.of("PATCH", "return=profile%20data", "Bearer test", "application/json",
                         "correlation-1", "null", "{\"name\":\"DevFlow\"}"), received.get());
 
-                var closed = client.send(HttpRequest.newBuilder(uri.resolve("/api/v1/audit-logs?workspaceId=test"))
+                var closed = client.send(HttpRequest.newBuilder(uri.resolve("/api/v1/auth/health?workspaceId=test"))
                         .GET().build(), HttpResponse.BodyHandlers.ofString());
                 assertEquals(404, closed.statusCode());
                 assertEquals("ROUTE_CLOSED", MAPPER.readTree(closed.body()).path("code").asText());
