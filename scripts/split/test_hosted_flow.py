@@ -25,6 +25,8 @@ case "$args" in
     *'down') rm -f "$FAKE/web" ;;
     *'--status running web') [[ ! -e "$FAKE/web" ]] || echo web-id ;;
     *'exec -T rabbitmq'*) cat "$FAKE/queues" ;;
+    *"to_regclass('split_erasure_jobs')"*) cat "$FAKE/erasure_table" ;;
+    *'FROM split_erasure_jobs'*) cat "$FAKE/erasure_jobs" ;;
     *'to_regclass'*) echo 1 ;;
     *'status = '*) cat "$FAKE/pending" ;;
     *'split_transport_quarantine'*) cat "$FAKE/held" ;;
@@ -72,7 +74,7 @@ class Flow(unittest.TestCase):
         for name, content in (('docker', DOCKER), ('sleep', '#!/bin/sh\n')):
             (self.fake / 'bin' / name).write_text(content)
             (self.fake / 'bin' / name).chmod(0o755)
-        self.answer(log='', broken='', pending='0\n', held='0\n', record='', containers='', web='', volumes='volume\n', mounts='[]',
+        self.answer(log='', broken='', pending='0\n', held='0\n', record='', containers='', web='', volumes='volume\n', erasure_table='0\n', erasure_jobs='', mounts='[]',
                     queues='devflow.split.q.ai\t0\ndevflow.split.q.board\t0\n')
         self.git('init', '-q')
         self.old = self.commit('old')
@@ -220,6 +222,24 @@ class RollbackTests(Flow):
         self.works('rollback', self.old)
         self.assertRegex(self.log(), f'{self.new} compose .*up -d --wait --wait-timeout 160 postgres rabbitmq')
         self.assertRegex(self.log(), f'{self.new} compose .*up -d --no-deps .*board')
+
+    def test_open_erasures_are_a_warning_and_never_a_refusal(self):
+        for table, jobs, broken, expected in (('0', '', '', None), ('1', '0', '', None), ('1', '3', '', 'WARNING: 3 deletion(s)'),
+                                              ('1', '', '', 'WARNING: it is unknown'), ('1', '3', 'devflow_auth', 'WARNING: it is unknown')):
+            with self.subTest(table=table, jobs=jobs, broken=broken):
+                self.at(self.new, deployed=self.new)
+                self.answer(erasure_table=table + '\n', erasure_jobs=jobs + '\n', broken=broken + '\n')
+                output = self.works('rollback', self.old)
+                self.assertIn(expected, output) if expected else self.assertNotIn('WARNING', output)
+                self.assertEqual(self.current(), self.old)
+
+    def test_an_older_release_that_can_erase_gets_no_warning(self):
+        (self.repo / 'backend/service-auth').mkdir(parents=True)
+        (self.repo / 'backend/service-auth/V78.sql').write_text('CREATE TABLE split_erasure_jobs')
+        self.old, self.new = self.commit('can erase'), self.commit('newer')
+        self.at(self.new, deployed=self.new)
+        self.answer(erasure_table='1\n', erasure_jobs='3\n')
+        self.assertNotIn('WARNING', self.works('rollback', self.old))
 
     def test_a_missing_broker_stops_the_rollback(self):
         self.answer(broken='postgres rabbitmq\n')

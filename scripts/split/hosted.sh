@@ -493,6 +493,20 @@ wait_until_drained() {
     return 1
 }
 
+# An older release without erasure keeps the open jobs but does not run them. That is no reason to stay on a broken release.
+warn_open_erasures() {
+    local found open
+    if git grep -q split_erasure_jobs "$1" -- backend/service-auth; then return 0; fi
+    if found=$(sql auth "SELECT count(*) FROM pg_class WHERE oid = to_regclass('split_erasure_jobs')") && number "$found"; then
+        (( found == 1 )) || return 0
+        if open=$(sql auth 'SELECT count(*) FROM split_erasure_jobs') && number "$open"; then
+            (( open == 0 )) || say "WARNING: $open deletion(s) of a workspace or an account are not finished. $1 does not finish them. Their data stay until you upgrade again"
+            return 0
+        fi
+    fi
+    say 'WARNING: it is unknown whether deletions of workspaces or accounts are unfinished'
+}
+
 rollback() {
     clean_checkout
     load_settings  # Not check: a new release that fails it is a reason to go back.
@@ -523,6 +537,7 @@ rollback() {
         recovery reopen
         stack up -d --no-deps redis minio auth board gitci ai notification gateway || say "Not every service of $newer started"
         wait_until_drained || exit 1
+        warn_open_erasures "$target"
         note drained "$now $target"
     fi
     switch_to "$target"
