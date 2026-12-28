@@ -756,6 +756,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             if (downloads) {
                 String disposition = safeContentDisposition(upstream.headers().allValues(HttpHeaders.CONTENT_DISPOSITION));
                 if (disposition != null) downstream.header(HttpHeaders.CONTENT_DISPOSITION, disposition);
+                upstream.headers().firstValue("X-Content-Type-Options")
+                        .ifPresent(value -> downstream.header("X-Content-Type-Options", value));
             }
             return downstream.body(upstream.body());
         } catch (InterruptedException interrupted) {

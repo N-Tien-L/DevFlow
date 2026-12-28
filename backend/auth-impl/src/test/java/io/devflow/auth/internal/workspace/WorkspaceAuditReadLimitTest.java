@@ -57,6 +57,55 @@ class WorkspaceAuditReadLimitTest {
     }
 
     @Test
+    void oneUserLeavesSlotsForTheOthers() throws Exception {
+        var started = new CountDownLatch(WorkspaceAuditService.MAX_REMOTE_DEEP_READS_PER_USER);
+        var fourth = new CountDownLatch(WorkspaceAuditService.MAX_REMOTE_DEEP_READS);
+        var service = service(new BlockingSource(true, started, fourth));
+        UUID eager = UUID.randomUUID();
+        try (var threads = Executors.newCachedThreadPool()) {
+            var deep = new ArrayList<CompletableFuture<?>>();
+            try {
+                for (int i = 0; i < WorkspaceAuditService.MAX_REMOTE_DEEP_READS_PER_USER; i++) {
+                    deep.add(CompletableFuture.supplyAsync(() -> list(service, eager, "BOARD", LAST_PAGE), threads));
+                }
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> list(service, eager, "BOARD", LAST_PAGE))
+                        .isInstanceOfSatisfying(AuthProblemException.class,
+                                busy -> assertThat(busy.getCode()).isEqualTo("AUDIT_LOG_BUSY"));
+                while (deep.size() < WorkspaceAuditService.MAX_REMOTE_DEEP_READS) {
+                    deep.add(CompletableFuture.supplyAsync(() -> list(service, LAST_PAGE), threads));
+                }
+                assertThat(fourth.await(5, TimeUnit.SECONDS)).as("the others read").isTrue();
+            } finally {
+                release.countDown();
+            }
+            for (var page : deep) page.get(5, TimeUnit.SECONDS);
+        }
+        list(service, eager, "BOARD", LAST_PAGE);
+    }
+
+    @Test
+    void aDeepPageWithoutBoardRowsNeedsNoSlot() throws Exception {
+        var started = new CountDownLatch(WorkspaceAuditService.MAX_REMOTE_DEEP_READS);
+        var service = service(new BlockingSource(true, started));
+        try (var threads = Executors.newCachedThreadPool()) {
+            var deep = new ArrayList<CompletableFuture<?>>();
+            try {
+                for (int i = 0; i < WorkspaceAuditService.MAX_REMOTE_DEEP_READS; i++) {
+                    deep.add(CompletableFuture.supplyAsync(() -> list(service, LAST_PAGE), threads));
+                }
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                list(service, UUID.randomUUID(), "AUTH", LAST_PAGE);
+                service.list(UUID.randomUUID(), UUID.randomUUID().toString(), null, null,
+                        "WORKSPACE_SETTINGS_UPDATED", null, null, null, LAST_PAGE);
+            } finally {
+                release.countDown();
+            }
+            for (var page : deep) page.get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void aFailedReadGivesItsSlotBack() {
         var service = service(new BoardAuditSource() {
             @Override
@@ -93,7 +142,11 @@ class WorkspaceAuditReadLimitTest {
     }
 
     private static Object list(WorkspaceAuditService service, String page) {
-        return service.list(UUID.randomUUID(), UUID.randomUUID().toString(), "BOARD", null, null, null, null, null, page);
+        return list(service, UUID.randomUUID(), "BOARD", page);
+    }
+
+    private static Object list(WorkspaceAuditService service, UUID user, String source, String page) {
+        return service.list(user, UUID.randomUUID().toString(), source, null, null, null, null, null, page);
     }
 
     private static WorkspaceAuditService service(BoardAuditSource source) {
@@ -104,16 +157,16 @@ class WorkspaceAuditReadLimitTest {
 
     private final class BlockingSource implements BoardAuditSource {
         private final boolean remote;
-        private final CountDownLatch started;
+        private final CountDownLatch[] started;
 
-        BlockingSource(boolean remote, CountDownLatch started) {
+        BlockingSource(boolean remote, CountDownLatch... started) {
             this.remote = remote;
             this.started = started;
         }
 
         @Override
         public WorkspaceAuditSlice read(WorkspaceAuditSliceQuery query) {
-            started.countDown();
+            for (var latch : started) latch.countDown();
             try {
                 assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
             } catch (InterruptedException stopped) {
