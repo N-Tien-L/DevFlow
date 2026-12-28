@@ -143,7 +143,7 @@ makes every stored address unreadable, and the admins have to enter them again.
 - A message whose outcome is unknown, for example after a crash while posting, is not sent
   again.
 
-Not tried against the real services yet.
+Tried against the real Discord. Slack and Teams have not been tried yet.
 
 ## Real email
 
@@ -197,7 +197,7 @@ The token goes to `api.github.com` only. The archive comes from
 `results-receiver.actions.githubusercontent.com`, over HTTPS and without the token. Any
 other host, a private address, an archive over 8 MiB, 200 files or 32 MiB unpacked, and
 one that grows more than 100 times are refused. A download may take 20 seconds.
-Repositories without a line keep the local folder. Not tried against the real GitHub yet.
+Repositories without a line keep the local folder. Tried with a real failed GitHub Actions run.
 
 ## Signed GitCI smoke
 
