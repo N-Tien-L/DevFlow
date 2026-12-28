@@ -1,7 +1,7 @@
 # Resolution of the T-085 review (#151–#179)
 
-Written on 28 December 2026. It answers the review in `docs/reviews/2026-12-28-t085/README.md` on branch
-`feature/T-085-p0-review-evidence` (commit `490b0041`). That file and its data are the baseline and were not changed.
+Written on 28 December 2026. It answers the review in [README.md](README.md) (merged with #180;
+read at commit `490b0041`). That file and its data are the baseline and were not changed.
 
 - Checked against `develop` at `f5c2b5b5` (#179), the main specs and the T-085 change.
 - Fixed on `fix/T-085-review-findings`. The commits below are those of the branch; the merge squashes them.
@@ -114,6 +114,8 @@ The tests of the review and the tests of their classes that were run with them: 
   key from the ID. The fourth counted its own database polling as an open transaction, a race that `f5c2b5b5` has too. Both were
   corrected, and every module touched since then was run again. In that run one gateway test failed to start because its port was taken; the
   gateway suite then passed.
+- The first full CI run found two mistakes of this branch, both corrected: the stack check still expected the old number of Board
+  migrations, and a new webhook test took its own open transaction for one of the application on a slow machine.
 - Vitest 920 of 920 in both modes, lint and the split build passed.
 - `scripts/ci` 15 of 15, `scripts/split` 118 of 118, `openspec validate --all --strict` 46 of 46.
 - An independent review of the branch found nothing blocking and seven smaller points. Five were
