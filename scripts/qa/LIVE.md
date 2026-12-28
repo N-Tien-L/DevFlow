@@ -13,7 +13,7 @@ Use the dedicated QA account, sandbox repository, channel and mailbox only.
 ```bash
 python3 "$QA/live.py" web
 python3 "$QA/live.py" lab
-python3 "$QA/live.py" oauth
+python3 "$QA/live.py" oauth turnstile
 python3 "$QA/live.py" github discord mail --sandbox OWNER/REPO
 python3 "$QA/live.py" device --mobile-dir /path/to/DevFlow-mobile --expo-apk /path/to/trusted-go.apk
 ```
@@ -33,14 +33,8 @@ Record these separately. Keep the deployment and live test evidence out of Git.
   ~/.local/state/devflow-lan-smoke/playwright/node_modules. For a fresh install
   use a private npm directory, install playwright and its Chromium binary,
   then set QA_NODE_MODULES to that directory's node_modules.
-* oauth invokes the installed private devflow-local GitHub smoke launcher using
-  its dedicated profile, registered LAN callback and default account directory.
-  Check the configured LAN origin is reachable and owned by the test deployment
-  first. Verify callback, exchange, linked account, logout and protected redirect.
-  If unavailable, use a dedicated test profile on the approved staging origin
-  with the same assertions. Pause for a human challenge. Never disable Turnstile
-  for live verification. Check server acceptance, expired/reused token rejection
-  and retry on the intended domain. Keep real credentials away from fixture labs.
+* oauth and turnstile use the disposable Auth HTTP test fixture described below.
+  Use --existing-lan only to select the older private OAuth launcher.
 * github reads the sandbox Actions list, discord reads webhook metadata, mail
   authenticates to Brevo over STARTTLS and opens Gmail IMAP read-only. These
   checks send no messages. The GitHub sandbox slug is in B-05 of the report.
@@ -79,3 +73,92 @@ access and actual delivery separately. Remove only this run's data, hooks,
 temporary tokens, tunnels, reverse rules, emulator and lab. If interrupted,
 check the printed lab path and use cleanup.sh on that exact directory. Verify
 the named project is gone. Retain sanitized evidence and disclose leftovers.
+
+## Authentication with real providers
+
+Use JDK 21, Docker for Testcontainers, Python requests, npm, Playwright Chromium
+and Orca. Run from a trusted committed revision. The runner edits only a private
+archive of the Auth integration fixture. It removes stub endpoint overrides,
+builds the split frontend, starts Auth and Gateway with fresh PostgreSQL and
+Redis on random ports, and destroys the temporary files after the test.
+The fixture uses test data for board reads. No second Compose stack is needed.
+
+* oauth uses the registered HTTPS origin from the private LAN stack.env, or
+  --oauth-origin https://HOST. Use the dedicated Playwright test profile.
+  The QA browser maps only this callback host to loopback port 28443 and pins
+  the ephemeral certificate key. GitHub still uses normal public TLS.
+  The fixture binds the GitHub identity returned by the sandbox token's /user
+  endpoint. Use --sandbox TEST_HANDLE/REPO to specify the login instead.
+  The callback, exchange, linked handle, logout and redirect must all pass.
+  If GitHub asks for login, consent or MFA, complete it in the dedicated profile.
+* turnstile uses the real staging site key and matching server secret from the
+  QA env directory. Allow localhost in the test widget. Missing and invalid
+  tokens must return 400 BOT_CHALLENGE_FAILED. Orca opens the built app on
+  localhost:39120 and submits the fixture form only after the widget is ready.
+  Complete any interactive challenge in that tab. Success requires both login
+  and the fixture workspace via the API. No token values belong in reports.
+
+The temporary Java harnesses depend on the checked-out test source layout.
+Check fixture setup errors after refactors. Never run them in the main checkout
+by manually editing application files. Run the tooling tests from repo root
+with `python3 -m unittest discover -s scripts/qa`.
+
+## Notification delivery
+
+Both commands below send real test alerts. Check the authorized sandbox and
+recipients first. Never use production credentials or a shared user profile.
+
+```bash
+python3 "$QA/live.py" notifications --receivers-only --send-test
+python3 "$QA/live.py" notifications --send-test --sandbox OWNER/REPO --run-id ID \
+  --mobile-dir /path/to/DevFlow-mobile --expo-apk /path/to/trusted-go.apk
+```
+
+**Receiver scope** uses the Notification service integration fixtures and a
+fresh PostgreSQL database for each worker. It supplies synthetic CI events,
+real Discord and Brevo destinations, and reads only new sender-matched messages
+from the test Gmail inbox. Expect a SENT chat delivery, SENT email outbox and
+a message matching the generated task ID and CI category. The test links
+point to a fixture. Discord SENT is provider acceptance only. This mode
+does not test GitHub ingestion, Gemini, clients or the scheduled daily digest.
+
+**Split scope** needs an idle Compose slot and a failed sandbox Actions run
+with retained logs and a commit message mentioning the generated task key
+(see B-05). The runner reads the GitHub run and signs local ping, push and
+workflow events for a disposable repository binding. It repeats the completed
+delivery ID to check deduplication. No public tunnel is opened. This is a
+replay, not proof of a new GitHub-originated webhook. Verify READY logs,
+one live Gemini summary matching the inbox, a single Discord delivery,
+the web bell before and after reload, and the task-specific alert in Gmail.
+With --mobile-dir, the Expo QA emulator also checks the inbox text and
+requires one CI card. Without it Android is NOT RUN. For a fresh external
+webhook, Discord UI, digest or reconnect test, follow the additional Group B
+steps in README.md and record them separately.
+
+For both scopes require TEST_EMAIL and TEST_EMAIL_ADDRESS to match the same
+test Gmail inbox. Check mail, discord, github and ai profiles with preflight.py.
+Use the ordinary local JDK and a recent Compose v2. Evidence records the scope
+and per-step results. A blocked split run cannot be closed by a receiver pass.
+
+## Reference run on 2026-12-28
+
+The following observations apply to the integration environment, not production.
+Auth and Gateway passed GitHub callback, exchange, linked account, logout and
+protected redirect. Cloudflare rejected absent and invalid challenges and
+accepted a real widget login that returned the user's workspace.
+
+After #181, the split lab replayed the B-05 sandbox run twice with the same
+delivery ID. The final clean run on the #182 code through c9d46ff0 observed
+READY log retrieval, COMPLETE AI work, LLM source, one CI item and matching
+text in Chromium before and after reload. The Discord and SMTP workers each
+reported SENT with one attempt. Gmail contained the matching task link.
+An earlier fresh run ended at a generic assertion with insufficient evidence
+to attribute the failure. The runner now polls for enrichment and records
+the individual states rather than assuming completion after five seconds.
+
+Mobile commit a73cba4 reproduced B-06 with two CI cards. An isolated copy
+with [the proposed mobile patch](../../docs/reviews/2026-12-28-t085/mobile-fixes.patch)
+showed one CI card, count 1 and matching summary on the same lab. The clean
+rerun also passed with the patched copy. This does not establish that the
+mobile repository has integrated the patch. B-09, daily digest, Discord UI
+and a new externally delivered webhook were outside this run.
