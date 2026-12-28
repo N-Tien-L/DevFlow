@@ -1,5 +1,7 @@
 # 01 · DevFlow — quyết định trước design freeze
 
+> **Cập nhật 28/12/2026.** Số liệu và kết luận dưới đây đo tại `91d6d5c1`. Kết quả kiểm lại với develop hiện tại nằm ở [13-DEVELOP_PARITY](13-DEVELOP_PARITY.md).
+
 **NO-GO cho freeze toàn sản phẩm và thay frontend.** Có thể tiếp tục dùng Direction C và các bố cục đã duyệt làm nền cho phần còn thiếu. Quyết định cần chốt trước là cách vào sản phẩm, quyền thật, xử lý xung đột task, lifecycle sprint, đường vào chat và ranh giới dữ liệu CI/dashboard.
 
 ## Mốc kiểm tra · 22/12/2026

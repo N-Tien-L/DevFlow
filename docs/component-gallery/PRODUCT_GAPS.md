@@ -1,5 +1,7 @@
 # Từ prototype đến DevFlow
 
+> **Cập nhật 28/12/2026.** Bảng này phản ánh ngày 16/12. Đối chiếu mới nằm ở [13-DEVELOP_PARITY](audit/13-DEVELOP_PARITY.md).
+
 Đối chiếu tĩnh tại nhánh `feature/devflow-redesign-c` ngày 16/12/2026. Căn cứ vào [sản phẩm](../PRODUCT_SPEC.md), [kiến trúc](../ARCHITECTURE.md), [kế hoạch](../IMPLEMENTATION_PLAN.md), [router](../../frontend/src/App.tsx) và các tệp dưới đây. Chưa chạy ứng dụng thật, gọi API hay thay đổi hợp đồng. Không tạo ticket.
 
 - **Đã có** nghĩa là tìm thấy luồng nghiệp vụ tương ứng trong ứng dụng. Layout, phím tắt và cách diễn đạt có thể khác.

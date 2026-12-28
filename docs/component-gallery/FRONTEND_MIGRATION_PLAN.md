@@ -1,5 +1,7 @@
 # Kế hoạch di trú frontend DevFlow từ Component Gallery
 
+> **Cập nhật 28/12/2026.** Kế hoạch viết trước PR-0 đến PR-5. Phần còn phải chuyển xem ở [13-DEVELOP_PARITY](audit/13-DEVELOP_PARITY.md).
+
 **Trạng thái** · Kế hoạch cho phiên triển khai tiếp theo. Dùng [quyết định component](COMPONENT_DECISIONS.md) và [token](DESIGN_SYSTEM.md). Task Detail đã chốt bản gốc A. Tiến độ đã chốt [B · Vừa sprint](http://127.0.0.1:4180/#sprint). Khi tích hợp, dùng biên sprint thực, giữ các chế độ tuần, tháng và chỉnh lịch. Đã chốt Calendar tháng, với danh sách việc dưới lưới trên điện thoại.
 
 **Đầu vào P0 sau duyệt 8/8** · Đối chiếu từng hành động với route, API, quyền và sự kiện hiện có. P3 giữ nguyên luồng AI và checklist, tách [phân công lỗi CI](FAILURE_OWNERSHIP.md) thành đề xuất riêng. P4 đối chiếu dữ liệu Dashboard C với phạm vi board. P5 kiểm tra bộ lọc và đánh dấu lại chưa đọc trong Inbox, phân quyền OWNER/ADMIN/MEMBER và tuỳ chọn cá nhân trong Cài đặt. Không đưa bộ đổi vai và nút phát sự kiện mẫu vào sản phẩm.
