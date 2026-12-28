@@ -17,6 +17,12 @@ branch. Draft PRs use the same selection as ordinary PRs. Agent checks validate
 syntax and run the unit tests of scripts/qa and scripts/smoke, without starting local
 services or contacting model providers.
 
+A merge into develop holds the files that the PR already tested. tested.py proves
+this from the GitHub API: one squash commit on the previous tip, the same tree as the
+PR head, a head that contains develop, and a successful latest run. Then only the jobs
+that write a cache for later PRs run: the Gradle shards, the static split stage, and the
+frontend job when package-lock.json changed. Any doubt or API error runs the full selection.
+
 PR title and body edits leave in-flight runs alone and receive a non-required
 metadata check. Base changes run full CI against the new base. Pushes each get
 their own concurrency group.

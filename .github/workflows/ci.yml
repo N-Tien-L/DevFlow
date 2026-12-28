@@ -31,11 +31,17 @@ jobs:
         !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       backend: ${{ steps.scope.outputs.backend }}
       frontend: ${{ steps.scope.outputs.frontend }}
       spec: ${{ steps.scope.outputs.spec }}
       split: ${{ steps.scope.outputs.split }}
+      stages: ${{ steps.scope.outputs.stages }}
+      tested: ${{ steps.scope.outputs.tested }}
       tools: ${{ steps.scope.outputs.tools }}
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +52,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          # A merge into develop repeats only what fills the caches. See scripts/ci/tested.py.
+          MERGED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+          GH_TOKEN: ${{ github.token }}
           FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event.action == 'edited' }}
         run: |
           python3 -m unittest discover -s scripts/ci
@@ -96,7 +105,8 @@ jobs:
       fail-fast: false
       matrix:
         # Independent stages. Together they cover all of check.sh and the Gate A smoke.
-        stage: [static, rehearse, rehearse-pgvector, gate-a]
+        # scope.py lists them. After a merge only static runs, which writes the cache.
+        stage: ${{ fromJSON(needs.changes.outputs.stages) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -240,7 +250,10 @@ jobs:
               ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
               ($selected == "false" and .[$job].result == "skipped"); .) and
             (.["split"] as $split | .changes.outputs.split as $selected |
+              (if .changes.outputs.tested == "true" then ["static"]
+               else ["static", "rehearse", "rehearse-pgvector", "gate-a"] end) as $stages |
               ($selected == "true" and $split.result == "success" and
-                all(("static", "rehearse", "rehearse-pgvector", "gate-a") as $stage | $split.outputs[$stage] == "ok"; .)) or
+                (.changes.outputs.stages | fromjson) == $stages and
+                all($stages[] as $stage | $split.outputs[$stage] == "ok"; .)) or
               ($selected == "false" and $split.result == "skipped"))
           ' <<< "$RESULTS"
