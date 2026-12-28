@@ -51,6 +51,15 @@ add_chat_secret() {
     mv -f "$1/chat_webhook_key.new" "$1/chat_webhook_key"
 }
 
+# compose.split.metrics.yml mounts it. An existing password stays.
+add_grafana_secret() {
+    [[ -s "$1/grafana_admin_password" ]] && return
+    rm -f "$1/grafana_admin_password.new"
+    openssl rand -hex 24 > "$1/grafana_admin_password.new"
+    chmod 0444 "$1/grafana_admin_password.new"
+    mv -f "$1/grafana_admin_password.new" "$1/grafana_admin_password"
+}
+
 new_auth_secrets() {
     local dir=$1
     openssl genpkey -algorithm ED25519 -outform DER -out "$dir/auth_jwt_private"
