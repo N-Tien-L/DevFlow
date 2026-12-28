@@ -22,11 +22,13 @@ import {
 } from '../types/audit';
 import { ApiError } from '../types/board';
 import { DELETED_USER_ID, formatChangedFields } from '../utils/activityFormat';
+import { fieldsToInstant, instantToFields, type DateTimeFields } from '../utils/localDateRange';
 import { auditActionLabel, auditActorLabel, auditResourceLabel, auditSourceLabel, memberChoices } from '../utils/auditFormat';
 
 const MAX_PAGE = 199;
 /** The choice that opens the ID field; never sent to the server. */
 const ACTOR_BY_ID = 'by-id';
+const EMPTY_FIELDS: DateTimeFields = { date: '', time: '' };
 
 const ALL_ACTIONS = [...AUDIT_AUTH_ACTIONS, ...AUDIT_BOARD_ACTIONS] as const;
 const ACTION_SET = new Set<string>(ALL_ACTIONS);
@@ -138,6 +140,17 @@ function exportErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t'])
   return t('audit.exportErrorGeneric');
 }
 
+/** Fields nobody touched keep the exact bound of a shared link, which may have seconds the fields cannot show. */
+function boundToApply(fields: DateTimeFields, applied: string, bound: 'from' | 'to'): string {
+  if (!fields.date) return '';
+  const shown = instantToFields(applied, bound);
+  return shown.date === fields.date && shown.time === fields.time ? applied : fieldsToInstant(fields, bound) ?? '';
+}
+
+function isInverted(from: string, to: string): boolean {
+  return Date.parse(from) > Date.parse(to);
+}
+
 function listErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): string {
   if (
     hasProblemCode(reason, 'INVALID_AUDIT_FILTER')
@@ -185,10 +198,11 @@ export default function WorkspaceAuditLogPage() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportCooldownSeconds, setExportCooldownSeconds] = useState(0);
 
-  // Local draft values for text inputs; applied to the URL on submit so shared links carry them.
+  // Local draft values for the text, date and time inputs; applied to the URL on submit so shared links carry them.
   const [actorDraft, setActorDraft] = useState(actor);
-  const [fromDraft, setFromDraft] = useState(from);
-  const [toDraft, setToDraft] = useState(to);
+  const [fromDraft, setFromDraft] = useState(() => instantToFields(from, 'from'));
+  const [toDraft, setToDraft] = useState(() => instantToFields(to, 'to'));
+  const [rangeError, setRangeError] = useState<'audit.rangeInverted' | 'audit.timeNeedsDate' | null>(null);
   const [actorByIdOpen, setActorByIdOpen] = useState(false);
 
   // Names are read only after the log itself could be read, and again for every new snapshot of it: an older list
@@ -233,8 +247,8 @@ export default function WorkspaceAuditLogPage() {
     setRefreshing(false);
     setExportError(null);
     setActorDraft('');
-    setFromDraft('');
-    setToDraft('');
+    setFromDraft(EMPTY_FIELDS);
+    setToDraft(EMPTY_FIELDS);
     setState({ kind: 'forbidden', message });
   }, [clearExportCooldown]);
 
@@ -297,8 +311,9 @@ export default function WorkspaceAuditLogPage() {
 
   useEffect(() => {
     setActorDraft(actor);
-    setFromDraft(from);
-    setToDraft(to);
+    setFromDraft(instantToFields(from, 'from'));
+    setToDraft(instantToFields(to, 'to'));
+    setRangeError(null);
   }, [actor, from, to]);
 
   const updateParams = useCallback((mutate: (next: URLSearchParams) => void, replace = false) => {
@@ -365,7 +380,7 @@ export default function WorkspaceAuditLogPage() {
         revokeAccess();
         return;
       }
-      setState({ kind: 'error', message: listErrorMessage(reason, t), boardUnavailable: isBoardUnavailable(reason) });
+      setState({ kind: 'error', message: isInverted(from, to) ? t('audit.rangeInverted') : listErrorMessage(reason, t), boardUnavailable: isBoardUnavailable(reason) });
     }).finally(() => {
       if (listControllerRef.current === controller) listControllerRef.current = null;
       if (active && !controller.signal.aborted && currentScope.current === requestScope && listRequestSeqRef.current === seq) {
@@ -409,21 +424,33 @@ export default function WorkspaceAuditLogPage() {
   }
 
   function submitTextFilters() {
+    if ([fromDraft, toDraft].some(({ date, time }) => time && !date)) {
+      setRangeError('audit.timeNeedsDate');
+      return;
+    }
+    const nextFrom = boundToApply(fromDraft, from, 'from');
+    const nextTo = boundToApply(toDraft, to, 'to');
+    if (isInverted(nextFrom, nextTo)) {
+      setRangeError('audit.rangeInverted');
+      return;
+    }
+    setRangeError(null);
     changeFilter((next) => {
       if (actorDraft.trim()) next.set('actor', actorDraft.trim());
       else next.delete('actor');
-      if (fromDraft.trim()) next.set('from', fromDraft.trim());
+      if (nextFrom) next.set('from', nextFrom);
       else next.delete('from');
-      if (toDraft.trim()) next.set('to', toDraft.trim());
+      if (nextTo) next.set('to', nextTo);
       else next.delete('to');
     });
   }
 
   function clearFilters() {
+    setRangeError(null);
     setActorByIdOpen(false);
     setActorDraft('');
-    setFromDraft('');
-    setToDraft('');
+    setFromDraft(EMPTY_FIELDS);
+    setToDraft(EMPTY_FIELDS);
     updateParams((next) => {
       ['source', 'actor', 'action', 'from', 'to', 'cutoff', 'page'].forEach((name) => next.delete(name));
     });
@@ -578,7 +605,7 @@ export default function WorkspaceAuditLogPage() {
           </div>
 
           <form
-            className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1.35fr)]"
             onSubmit={(event) => { event.preventDefault(); submitTextFilters(); }}
           >
             <label className="block min-w-0 text-xs font-semibold">
@@ -625,26 +652,40 @@ export default function WorkspaceAuditLogPage() {
                 )}
               </select>
             </label>
-            <label className="block min-w-0 text-xs font-semibold">
-              {t('audit.fromLabel')}
-              <input
-                value={fromDraft}
-                onChange={(event) => setFromDraft(event.target.value)}
-                placeholder="2026-01-01T00:00:00Z"
-                aria-label={t('audit.fromLabel')}
-                className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
-              />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold">
-              {t('audit.toLabel')}
-              <input
-                value={toDraft}
-                onChange={(event) => setToDraft(event.target.value)}
-                placeholder="2026-12-31T23:59:59Z"
-                aria-label={t('audit.toLabel')}
-                className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
-              />
-            </label>
+            {([
+              { bound: 'from' as const, label: t('audit.fromLabel'), fields: fromDraft, setFields: setFromDraft, applied: from },
+              { bound: 'to' as const, label: t('audit.toLabel'), fields: toDraft, setFields: setToDraft, applied: to },
+            ]).map(({ bound, label, fields, setFields, applied }) => (
+              <fieldset key={bound} className="min-w-0 text-xs" title={applied ? utcTitle(applied) : undefined}>
+                <legend className="font-semibold">{label}</legend>
+                <div className="mt-1 grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-1.5">
+                  {(['date', 'time'] as const).map((part) => (
+                    <input
+                      key={part}
+                      type={part}
+                      value={fields[part]}
+                      min={part === 'date' ? '2000-01-01' : undefined}
+                      max={part === 'date' ? '9999-12-30' : undefined}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setRangeError(null);
+                        setFields((current) => ({ ...current, [part]: value }));
+                      }}
+                      aria-label={t(part === 'date' ? 'audit.dateOf' : 'audit.timeOf', { bound: label })}
+                      aria-invalid={rangeError ? true : undefined}
+                      aria-describedby={rangeError ? 'audit-range-error audit-range-hint' : 'audit-range-hint'}
+                      className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2 text-sm aria-invalid:border-[var(--destructive)]"
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+            <div className="text-xs sm:col-span-2 lg:col-span-4">
+              {rangeError && <p id="audit-range-error" role="alert" className="mb-1 font-semibold text-[var(--destructive)]">{t(rangeError)}</p>}
+              <p id="audit-range-hint" className="text-[var(--df-ink-muted)]">
+                {t('audit.rangeHint', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone })}
+              </p>
+            </div>
             {actorChoice === ACTOR_BY_ID && (
               <label className="block min-w-0 text-xs font-semibold sm:col-span-2 lg:col-span-4">
                 {t('audit.actorIdLabel')}

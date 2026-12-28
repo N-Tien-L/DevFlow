@@ -891,6 +891,71 @@ describe('WorkspaceAuditLogPage', () => {
     expect(urls.some((url) => parseUrl(url).get('workspaceId') === WS_2)).toBe(true);
   });
 
+  describe('time range', () => {
+    const originalZone = process.env.TZ;
+    beforeEach(() => { process.env.TZ = 'Asia/Ho_Chi_Minh'; });
+    afterEach(() => {
+      if (originalZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalZone;
+    });
+    const field = (label: string) => container!.querySelector<HTMLInputElement>(`input[aria-label^="${label}"]`)!;
+    const enter = async (values: Record<string, string>) => {
+      await act(async () => { for (const [label, value] of Object.entries(values)) setInputValue(field(label), value); });
+      await act(async () => buttonWithText('Áp dụng bộ lọc')?.click());
+      await settle();
+    };
+    function serve() {
+      const requestMock = vi.fn(async (path: string) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse({ cutoff: parseUrl(path).get('cutoff') ?? CUTOFF });
+        throw new Error(`Unexpected request ${path}`);
+      });
+      mockAuth({ request: requestMock });
+      mountContainer();
+      return requestMock;
+    }
+
+    it('sends whole days of the user as UTC and shows them again', async () => {
+      const requestMock = serve();
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(container?.textContent).toMatch(/Theo giờ trên máy của bạn \(Asia\/(Ho_Chi_Minh|Saigon)\)/);
+      await enter({ 'Từ thời điểm: ngày': '2026-12-01', 'Đến thời điểm: ngày': '2026-12-02' });
+      const sent = parseUrl(logCalls(requestMock).at(-1)!);
+      expect(sent.get('from')).toBe('2026-11-30T17:00:00Z');
+      expect(sent.get('to')).toBe('2026-12-02T16:59:59.999999Z');
+      expect(parseUrl(currentUrl).get('to')).toBe('2026-12-02T16:59:59.999999Z');
+      expect(field('Đến thời điểm: ngày').value).toBe('2026-12-02');
+      expect(field('Đến thời điểm: giờ').value).toBe('');
+    });
+
+    it('keeps the exact bounds of a shared link when only another field changes', async () => {
+      serve();
+      await renderAt(`/workspaces/${WS_1}/audit-logs?from=2026-12-01T03:04:05Z&to=2026-12-02T10:11:12Z`);
+      expect(field('Từ thời điểm: ngày').value).toBe('2026-12-01');
+      expect(field('Từ thời điểm: giờ').value).toBe('10:04');
+      await enter({ 'Đến thời điểm: giờ': '18:00' });
+      expect(parseUrl(currentUrl).get('from')).toBe('2026-12-01T03:04:05Z');
+      expect(parseUrl(currentUrl).get('to')).toBe('2026-12-02T11:00:59.999999Z');
+    });
+
+    it('explains a start after the end and a time without a day, and sends nothing', async () => {
+      const requestMock = serve();
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      const before = logCalls(requestMock).length;
+      await enter({ 'Từ thời điểm: ngày': '2026-12-05', 'Đến thời điểm: ngày': '2026-12-04' });
+      expect(container?.querySelector('[role="alert"]')?.textContent).toContain('Thời điểm bắt đầu đang sau thời điểm kết thúc');
+      expect(field('Từ thời điểm: ngày').getAttribute('aria-invalid')).toBe('true');
+
+      await enter({ 'Từ thời điểm: ngày': '', 'Từ thời điểm: giờ': '10:00' });
+      expect(container?.querySelector('[role="alert"]')?.textContent).toContain('Hãy chọn ngày');
+      expect(logCalls(requestMock)).toHaveLength(before);
+      expect(parseUrl(currentUrl).has('from')).toBe(false);
+
+      await enter({ 'Từ thời điểm: ngày': '2026-12-04', 'Từ thời điểm: giờ': '' });
+      expect(container?.querySelector('[role="alert"]')).toBeNull();
+      expect(parseUrl(currentUrl).get('from')).toBe('2026-12-03T17:00:00Z');
+    });
+  });
+
   describe('people', () => {
     const BINH = '22222222-2222-4222-8222-222222222222';
     const GONE = '33333333-3333-4333-8333-333333333333';
