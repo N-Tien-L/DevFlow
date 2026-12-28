@@ -311,8 +311,8 @@ An encoded path such as `/mcp/%6Dessage` gets 403 from the route filter. The mon
   domain writes, grants or outgoing effects on denial. Keep task/board hard deletes
   off because they invoke reference cleanup. Forbid equivalent actions in allowed edits.
   Bulk edits, automation and scheduled jobs open with their wave in §9, not before.
-  Defer erasure (P0-1), lifecycle fencing (P0-2), account cleanup (P0-3) and cross-store
-  audit snapshot/export (P0-5) to separate changes. Require P0-4 authorization,
+  Erasure (P0-1), lifecycle fencing (P0-2), account cleanup (P0-3) and the combined audit log
+  (P0-5) follow in W6 (§9). Require P0-4 authorization,
   P1-1 gateway smoke and process tests, P1-2 signed scope and denial evidence.
 - Offline, short-lived, audited operator job for isolated staging or restricted demo.
   Check environment and target allowlist before writes. Refuse unknown and general
@@ -459,7 +459,7 @@ expected counts in the same PR as the code, so the matrix never claims an unserv
 | W3 | Accounts and workspaces: registration, verification, password recovery, workspace create and update, invitations, members, ownership transfer, PATs, web GitHub link and unlink | 20 |
 | W4 | A real AI provider, the AI routes and chat streaming | 6 optional |
 | W5 | Public signed GitHub webhook, GitCI clusters, outbox operations and secret rotation, notification email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs | 8 GitCI + 6 Notification |
-| W6 | Deferrable: delete workspace, account, board, column and task. Combined audit log and export | 7 |
+| W6 | Planned as W6.1 to W6.6 below, deferrable: delete workspace, account, board, column and task. Combined audit log and export | 7 |
 
 W1 to W5 open 115 of the 126 rows that are Closed or Optional. The four closed owner `health`
 rows stay closed because probes are private. W6 covers the other seven.
@@ -485,6 +485,166 @@ rows stay closed because probes are private. W6 covers the other seven.
   run in parallel if one session at a time edits the route matrix, gateway and Compose files.
 - If time runs out, cut from the end of the order: W6 first, then the least visible W5 items.
   Record each cut as a known limitation. Never cut authorization, durability or restore checks.
+
+#### W6.1 Column deletion
+
+`DELETE /api/v1/columns/{columnId}` changes Board data only. Board, GitCI, AI and Notification
+exchange no event for it, and it needs no migration.
+
+- Reuse `ColumnController` and `BoardManagementService.deleteColumn` unchanged. Both runners
+  execute the same code: lock the board, check access again, refuse an archived board
+  (`BOARD_ARCHIVED`) or a column that holds any card, archived ones included
+  (`COLUMN_NOT_EMPTY`), delete its recurring tasks, close the position gap and write the audit row.
+- `BoardOwnerAccess` already resolves the workspace from `columnId`. Auth decides before the
+  transaction opens. A missing or expired decision answers 503 and rolls back everything.
+- The board row lock is what protects cards. `tasks.column_id` is `ON DELETE CASCADE`, so a writer
+  that puts a card into a column without that lock could lose the card. Every such writer,
+  including `BoardGitEventConsumer`, must take the lock first.
+- `COLUMN_DELETED` leaves through the realtime relay after the commit. A lost hint does not undo
+  the deletion; the reconnect refetch corrects the view.
+- An automation rule that targets the deleted column stays and records
+  `FAILED / COLUMN_NOT_FOUND`, as in the monolith.
+- The web UI counts active cards and the server counts archived cards too. The
+  `COLUMN_NOT_EMPTY` message must therefore mention archived cards, which have to be restored and
+  moved first. This applies to both runners.
+
+Roll back by closing the route and hiding the control. No data needs repair.
+
+#### W6.2 Task deletion
+
+`DELETE /api/v1/tasks/{taskId}` deletes the card in Board at once. GitCI and AI clean up later
+through `task.references_removed`. The monolith does all of it in one transaction and can roll it
+back; the split cannot, so a committed deletion is final and cleanup is retried until it succeeds.
+
+- **Board.** Reuse `TaskManagementService.deleteTask`. Register `TaskReferenceLifecycle`, whose
+  absence makes the method answer 404 today, and route its event to `BoardTaskOutbox`. The
+  deletion, audit row, attachment deletion records and outbox rows share one transaction. The
+  existing worker removes the files later. An archived card still answers 409 `TASK_ARCHIVED`.
+- **Event.** Classify `task.references_removed` as a distributed outbox event from Board to GitCI
+  and AI. The payload is `taskIds` only, with 1 to 100 IDs. For one card the aggregate is that
+  card, so the event follows every earlier event of the card in the AI stream.
+- **AI.** The existing consumer deletes the deadline-risk flags and completion rows of the IDs. A
+  scan that read the card just before can still store a flag. Notification drops its alert,
+  because the card is gone, and the daily purge deletes the flag.
+- **GitCI.** This is its first broker consumer. It needs the receipt, cursor, parked and retry
+  tables that the other consumers have, and a bound queue. It removes commit, pull request and
+  failed-run links and recomputes the single-task mirrors, as `GitTaskReferenceCleanup` does.
+- **Pending Git events stay.** `GitTaskReferenceCleanup` also deletes `git_domain_event_outbox`
+  rows. The split must not: `split_transport_deliveries` would keep a delivery without its source,
+  and `GitCiOutboxRelayWorker` would claim that row again and again and block every later Git
+  event. Board already ignores events of a missing card, and Notification drops them.
+- **Late links.** A webhook resolves cards at Board before its own transaction, so it can hold the
+  ID of a card that is deleted meanwhile. GitCI stores each removed ID in a tombstone table in the
+  cleanup transaction. Both the cleanup and every writer of a task link take the same
+  transaction-scoped lock per card, in ID order, and the writer skips IDs with a tombstone.
+- **Inbox.** Existing notifications about the card stay, as in the monolith.
+
+Deploy the GitCI and AI consumers first, then Board, then the gateway. Roll back in reverse: close
+the route first and keep the consumers until no delivery is pending.
+
+#### W6.3 Board deletion
+
+`DELETE /api/v1/boards/{boardId}` reuses `BoardManagementService.deleteBoard` and the event and
+consumers of W6.2. An archived board can be deleted, and archived cards go with it.
+
+- **Batches.** `TaskReferenceLifecycle.removeBoard` already reads the card IDs in batches of 100.
+  Each batch is one `task.references_removed` event whose aggregate is the board. One event per
+  card would need about five statements per card inside the request budget. A board without
+  cards sends no event.
+- **Order.** These events are not ordered with the earlier events of each card. AI therefore stores
+  removed IDs in a tombstone table too, in the cleanup transaction, and ignores later card events
+  for them. This also covers an old event that an operator replays.
+- **Budget.** Measure a board with 2,000 cards and attachments before opening the route. If it does
+  not fit the normal 2 s budget with margin, give this route a longer budget, as exports have. The
+  Auth decision must still be valid at the commit. Past the budget everything rolls back.
+- **Board IDs elsewhere.** The default board of a workspace in Auth and the board of a repository
+  in GitCI are soft references that the monolith does not clear either. They can name a deleted
+  board. The UI must cope with it; clearing them would need a new event and is out of scope.
+
+#### W6.4 Combined audit log
+
+`GET /api/v1/audit-logs` and `/export` stay in Auth and reuse `WorkspaceAuditController` and
+`WorkspaceAuditService`. They need no event and no migration.
+
+- **Board read.** Add a private signed `audit-slice` read that only Auth may call. It wraps
+  `findWorkspaceAuditSlice` with the same filters, keyset and limit of 500, and validates every
+  argument. The response has the projected fields only. Every other `BoardApi` method throws in Auth.
+- **No network in a transaction.** The service reads Board through its cursor inside one
+  `REPEATABLE_READ` transaction today. In the split, Auth first reads the Board rows it needs, then
+  opens its own `REPEATABLE_READ` transaction and merges. The monolith keeps its single
+  transaction, so the order sits behind a small seam in `auth-impl`.
+- **Consistency.** Two databases have no common snapshot. The `cutoff` of Auth keeps newer rows
+  out, but a row that commits while the sources are read can be present or missing. This
+  replaces the single-transaction rule of `workspace-settings-and-audit-log` for the split only.
+- **Outage.** A failed, late or badly signed Board answer is 503 `AUDIT_SOURCE_UNAVAILABLE`, never
+  a partial list. The filter for workspace administration does not read Board and keeps
+  working, so the UI offers it. An access check comes before any Board read, and an export
+  checks access again before it sends a byte.
+- **Budget.** Page 199 and an export read up to 10,000 Board rows in about 21 sequential calls.
+  The export route gets the 10 s budget of other exports. Measure the last page; the list route gets
+  the same budget only if it does not fit in 2 s.
+
+#### W6.5 Workspace deletion
+
+The monolith erases a workspace in one transaction over all modules. The split uses a saga that
+Auth coordinates. A committed deletion is final; there is no cancel.
+
+- **Auth first.** After the checks of `WorkspaceDeletionService` (owner, exact name, rate limit),
+  one Auth transaction deletes the workspace, members, invitations and Auth audit rows and stores an
+  erasure job. The answer is 202. Every access decision reads those tables, so access ends with
+  that commit. A "being deleted" flag would have to be added to each of these queries.
+- **Job.** It holds the workspace ID, one confirmation per participant (Board, GitCI, AI,
+  Notification), the attempt count and the next attempt. A worker in Auth claims it with a lease,
+  so a restart continues it and two containers do not run it at once.
+- **Participant call.** A private signed `POST`, only for Auth, names the workspace. Each owner
+  erases its rows in its own transactions, may be called any number of times and answers success
+  only when nothing is left. Auth keeps no transaction open during a call. The call needs its own
+  budget, because it is not a user request.
+- **Second pass.** A request that was allowed just before the deletion can still write after the
+  first pass. Auth calls every participant again after the longest request budget has passed. The
+  job is complete when all four confirm the second pass. Auth then writes the 90-day receipt, which
+  names nobody, and deletes the job.
+- **Late events.** AI and Notification store the workspace ID as a tombstone in the erasure
+  transaction. Their consumers acknowledge a later event of that workspace without effect. Board
+  ignores Git events of missing cards.
+- **Beyond the monolith code.** AI also deletes `split_ai_ci_summary_jobs`, Notification
+  `split_ci_summary_projection`, and GitCI `split_ci_task_failed_intents`. Deleting `repositories`
+  cascades to the GitCI outboxes, so the same transaction must delete their pending
+  `split_transport_deliveries`. Otherwise the relay blocks as described in W6.2.
+- **Files.** Board queues them for deletion in its erasure transaction, as in the monolith.
+- **Failure.** Retry without end, with a growing delay of at most 5 minutes. Expose the number of
+  open jobs and the age of the oldest, and log a warning with the participant, never the
+  workspace name.
+
+Deploy the participants first, then Auth, then the gateway. To roll back, close the route and keep
+Auth and the participants until no job is open.
+
+#### W6.6 Account deletion
+
+`DELETE /api/v1/auth/me` reuses `AccountDeletionService` and the saga of W6.5. The checks stay:
+password or GitHub reauthentication, rate limit, and 409 while the user owns a workspace with
+other members.
+
+- **Auth.** One transaction deletes the account, its sessions, tokens, identities, memberships and
+  sole-owned workspaces, and anonymizes the Auth audit rows. The service already publishes
+  `workspace.deleted` and `user.account_deleted` inside it. In the split a local listener turns
+  them into one workspace job per sole-owned workspace and one user job. The answer is 202.
+- **Participants of a user job.** Board and Notification. A private signed call names the user, with
+  the rules of the workspace call, including the second pass for requests that were in flight.
+- **Board.** Reuse the user cleanup of `AccountCleanupProcessor`: unassign, delete personal rows and
+  replace the user by `DeletedUser.ID` elsewhere, audit rows included. Until it has run, comments and
+  audit rows still hold the user ID, but Auth no longer gives a name for it.
+- **Notification.** The monolith relies on six foreign keys to `users`, which the split does not
+  have. Delete explicitly from `notifications`, `notification_preferences` (its channels
+  cascade), `notification_mutes`, `notification_receipts`, `notification_digest_runs` and
+  `notification_device_tokens`. Also delete the unsent `notification_email_outbox` rows of the
+  user and replace `chat_webhook_destinations.created_by` by `DeletedUser.ID`. A test must compare
+  this list with every user column of the schema, because a forgotten table causes no error.
+- **Late events.** No tombstone is needed. Notification asks Auth for membership before it stores
+  an alert, and a deleted user is a member of nothing.
+- **Kept, as in the monolith.** GitCI keeps the author names and emails that Git commits carry. AI
+  keeps a deadline-risk flag with the user ID until its purge, four days after the due date.
+  `docs/SPLIT_STACK_LIMITATIONS.md` must name both as privacy limitations.
 
 ### Migration sequence
 

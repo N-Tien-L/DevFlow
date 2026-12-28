@@ -6,7 +6,7 @@ no route and changes no Appendix D row. It needs owner approval before any code.
 **Verdict.** All waves W1 to W5 fit before a feature freeze on **Friday 1 January, 22:00** if two
 sessions each run about 7 hours a day and the owner's inputs arrive on time. W1 to W4 plus W5.1 to
 W5.3 are the baseline. Chat webhooks, MCP and the deadline-risk scan (W5.4 to W5.6) come last and are
-cut first. W6 is deferred. Section 6 has the numbers behind this.
+cut first. W6 was deferred at first and is planned since 28 December. Section 6 has the numbers behind this.
 
 Terms: a **slice** is one PR. A **token** is the right to edit one group of shared files
 (section 5). **S6** is the standard test set in section 3.
@@ -458,11 +458,13 @@ the outbox accepts.
 | Screen | Bell of the assignee |
 | Risk | Medium. The read spans workspaces, so it needs its own narrow operation |
 
-### W6. Deferred (7 routes)
+### W6. Deletion and combined audit log (7 routes)
 
 Deletion of accounts, workspaces, boards, columns and tasks, and the combined audit log with export.
-Each needs erasure and fencing across five databases. This is not planned before the defense. The
-UI must hide or disable these actions. W1.1 lists the affected buttons.
+The owner decided on 28 December 2026 to build W6 before the defense. Code starts after the current
+test and fix session has merged. Order: column (W6.1, design section 9), task and board, combined
+audit log, workspace, account. Design section 9 has them as W6.1 to W6.6. The order may stop after any slice
+except that account deletion needs the saga of the workspace slice. Until a slice passes, the UI hides its action. W1.1 lists the affected buttons.
 
 ## 4. W1.1 in detail
 
@@ -651,7 +653,7 @@ provider, and one unexpected problem in W1.2 are.
 
 ## 7. Cut order and demo levels
 
-Cut from the top. W6 is already out. Never cut access checks, the outbox, restore checks or tests.
+Cut from the top. Slices of W6 that are not started go before all of them. Never cut access checks, the outbox, restore checks or tests.
 
 | Order | Cut | Lost | Saved |
 |---:|---|---|---:|
