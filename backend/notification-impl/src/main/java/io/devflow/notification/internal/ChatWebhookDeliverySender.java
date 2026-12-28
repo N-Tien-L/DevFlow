@@ -28,7 +28,9 @@ class ChatWebhookDeliverySender {
         BREAKER_OPEN,
         DESTINATION_DISABLED,
         DESTINATION_GONE,
-        KEY_UNAVAILABLE
+        KEY_UNAVAILABLE,
+        /** Split Notification only: Auth or Board could not say whether the message may still be sent. */
+        OWNER_UNAVAILABLE
     }
 
     /** One attempt's result, carrying the transport outcome when a call actually happened. */
@@ -120,12 +122,17 @@ class ChatWebhookDeliverySender {
         }
         long started = System.nanoTime();
         var attempt = breakers.execute(destination.id(), () -> client.post(destination.platform(), target,
-                payload, System.nanoTime() + ChatWebhookHttpClient.RESPONSE_TIMEOUT.toNanos()));
+                payload, System.nanoTime() + testLimit().toNanos()));
         Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
         if (!attempt.permitted()) {
             return new Result(Kind.BREAKER_OPEN, null, elapsed);
         }
         return new Result(kind(attempt.outcome()), attempt.outcome(), elapsed);
+    }
+
+    /** The longest that a test message may take, because somebody waits for the answer. */
+    Duration testLimit() {
+        return ChatWebhookHttpClient.RESPONSE_TIMEOUT;
     }
 
     /** Classifies one transport outcome into the worker's closed decision set. */
@@ -151,7 +158,7 @@ class ChatWebhookDeliverySender {
             case PERMANENT -> "failed";
             case BREAKER_OPEN -> "breaker_open";
             case DESTINATION_DISABLED, DESTINATION_GONE -> "cancelled";
-            case KEY_UNAVAILABLE -> "retry";
+            case KEY_UNAVAILABLE, OWNER_UNAVAILABLE -> "retry";
         };
     }
 

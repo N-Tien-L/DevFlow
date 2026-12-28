@@ -34,8 +34,8 @@ scripts/split/demo.sh stop    # keeps all data
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
   Neither can open connections to the internet. Only `auth` joins the `egress` network, and `gitci` when you turn on
-  the log download below. Only `ai` joins `ai-egress`, which is internal by default. `verify_stack.py --web` refuses
-  anything else, and refuses the base stack with any of it.
+  the log download below. Only `ai` joins `ai-egress` and only `notification` joins `chat-egress`, which are internal
+  by default. `verify_stack.py --web` refuses anything else, and refuses the base stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
@@ -44,7 +44,8 @@ scripts/split/demo.sh stop    # keeps all data
   delivery set `DEVFLOW_MAIL_HOST`, `DEVFLOW_MAIL_PORT` and `DEVFLOW_MAIL_STARTTLS=true`;
   a server that needs a login also needs a reviewed secret for `MAIL_PASSWORD_FILE`.
 - Alert emails and digests always go to the same inbox, also when Auth uses a real mail
-  server: `notification` joins the `mail` network but not `egress`. Set
+  server: `notification` joins the `mail` network but not `egress`. See
+  [Chat webhooks](#chat-webhooks) for its other way out. Set
   `DEVFLOW_ALERT_MAIL_HOST=` (empty) to send none. They then stay queued.
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
@@ -70,6 +71,34 @@ scripts/split/demo.sh stop    # keeps all data
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
 - The recovery commands below refuse this overlay, because they check the stack
   without `--web`. They work on the private stack only.
+
+## Chat webhooks
+
+Off by default. A workspace admin can then list and delete webhooks, but storing an address
+or sending a test message answers 503 `WEBHOOK_SECRET_STORAGE_UNAVAILABLE`, and no message is
+queued. To let Notification post to Slack, Discord and Teams from the demo stack:
+
+```sh
+scripts/split/demo.sh stop
+DEVFLOW_CHAT_WEBHOOKS=true scripts/split/demo.sh up    # keep the variable for the other commands
+```
+
+This gives `notification` the key file `chat_webhook_key` and opens `chat-egress` together.
+`verify_stack.py` refuses one without the other. `demo.sh` creates the key once. Losing it
+makes every stored address unreadable, and the admins have to enter them again.
+
+- The host decides the platform: `hooks.slack.com`, the four Discord hosts, and Teams hosts
+  below `webhook.office.com`, `logic.azure.com` and `environment.api.powerplatform.com`. HTTPS
+  on port 443 only.
+- Every address of the host must be public. The connection uses the address that was checked,
+  and redirects are not followed.
+- A message is tried up to 5 times within 24 hours. At most 500 wait per webhook, and later
+  ones are dropped and counted. After five failures in a row a webhook pauses for a while
+  without stopping others.
+- A message whose outcome is unknown, for example after a crash while posting, is not sent
+  again.
+
+Not tried against the real services yet.
 
 ## CI logs from GitHub
 
@@ -188,6 +217,7 @@ persistent project.
 | `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
+| `CHAT_WEBHOOK_KEY_FILE` | Notification only. File with one base64 key of 32 bytes. Empty by default, which keeps chat webhooks unavailable. An unusable file does the same and writes one error to the log |
 | `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |
 | `DB_POOL_SIZE` | Positive, capped by the owner's approved maximum. Minimum idle is one |
 

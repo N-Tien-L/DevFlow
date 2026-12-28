@@ -203,3 +203,24 @@ asks for embeddings. The cluster routes carry the workspace in the query or the 
 The relay marks an event `FAILED` when one destination is `QUARANTINED`. A requeue resets
 the event and only those deliveries, in one transaction. Consumers wait for a missing
 sequence number, so later events of the same task arrive after the requeue.
+
+## Chat webhooks
+
+`ChatWebhookOwnerConfiguration` lists the beans. One setting turns the feature on: the key
+file `CHAT_WEBHOOK_KEY_FILE`. Without a usable key, storing an address and test messages answer 503,
+nothing is queued and the delivery job is not registered. Listing, disabling, deleting and
+the retention job always work.
+
+The routes ask Auth live for the caller's roles, and again right before an address is stored.
+`NotificationSplitConsumer` asks Board for the title only when a webhook of the workspace wants
+the event. It then queues the rendered text in its own transaction, once per event and webhook.
+At most 500 messages wait per webhook.
+
+`ChatWebhookOwnerJobs` starts up to four workers, one per webhook with due messages. Before each
+post a worker asks Auth whether the workspace exists and Board whether the task is still active,
+then marks the message as posting. A marker that is still there after a crash ends as `FAILED`,
+because nobody knows whether the message arrived. An owner that does not answer costs no attempt.
+A message ends after 5 attempts or 24 hours.
+
+Tests use `ChatReceiver`, a local TLS server. It replaces only the DNS answer and the final
+connect address, so the real address check, host list and limits run.

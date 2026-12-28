@@ -28,6 +28,10 @@ export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
 # Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
 export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
 export DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=${DEVFLOW_STORAGE_PORT:-9000}
+# Lets Notification post to Slack, Discord and Teams. See "Chat webhooks" in README.md.
+if [[ "${DEVFLOW_CHAT_WEBHOOKS:-false}" == true ]]; then
+    export DEVFLOW_CHAT_WEBHOOKS_OFFLINE=false DEVFLOW_CHAT_WEBHOOK_KEY_FILE=/run/secrets/chat_webhook_key
+fi
 overlays=(-f compose.split.yml -f compose.split.web.yml)
 # Real CI logs need a token file that you create first. See "CI logs from GitHub" in README.md.
 [[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
@@ -71,6 +75,7 @@ up() {
     done
     create_credentials
     add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
+    add_chat_secret "$SPLIT_SECRETS"
     if [[ ! -e "$SPLIT_SECRETS/replay_token" ]]; then
         openssl rand -hex 32 > "$SPLIT_SECRETS/replay_token"
         chmod 0444 "$SPLIT_SECRETS/replay_token"

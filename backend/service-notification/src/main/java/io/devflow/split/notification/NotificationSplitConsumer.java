@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.notification.api.NotificationResponse;
+import io.devflow.notification.internal.ChatWebhookQueue;
 import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
@@ -49,6 +50,7 @@ public final class NotificationSplitConsumer {
     private final InboxPush inboxPush;
     private final Set<String> handledEventTypes;
     private final boolean queuesEmail;
+    private final ChatWebhookQueue chat;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** Called once per new inbox item, after its transaction commits. */
@@ -102,6 +104,19 @@ public final class NotificationSplitConsumer {
             InboxPush inboxPush,
             Set<String> handledEventTypes,
             boolean queuesEmail) {
+        this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, handledEventTypes, queuesEmail,
+                null);
+    }
+
+    private NotificationSplitConsumer(
+            DataSource notificationDataSource,
+            JdbcSplitTransportStore transportStore,
+            NotificationScopedReadGateway scopedReadGateway,
+            AlertPush push,
+            InboxPush inboxPush,
+            Set<String> handledEventTypes,
+            boolean queuesEmail,
+            ChatWebhookQueue chat) {
         this.push = push;
         this.inboxPush = inboxPush;
         this.notificationDataSource = notificationDataSource;
@@ -109,6 +124,13 @@ public final class NotificationSplitConsumer {
         this.scopedReadGateway = scopedReadGateway;
         this.handledEventTypes = Set.copyOf(handledEventTypes);
         this.queuesEmail = queuesEmail;
+        this.chat = chat;
+    }
+
+    /** The same consumer, which also queues messages for the chat webhooks of the event's workspace. */
+    public NotificationSplitConsumer withChat(ChatWebhookQueue queue) {
+        return new NotificationSplitConsumer(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush,
+                handledEventTypes, queuesEmail, queue);
     }
 
     public void stop() {
@@ -170,12 +192,16 @@ public final class NotificationSplitConsumer {
         Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
         Map<SplitEventEnvelope, Audience> audiences = new HashMap<>();
         payloads.put(envelope, validated);
-        audiences.put(envelope, resolveAudience(scopedReadGateway.within(PREFLIGHT_BUDGET), envelope, validated));
+        Map<SplitEventEnvelope, ChatWebhookQueue.Alert> chats = new HashMap<>();
+        var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
+        audiences.put(envelope, resolveAudience(reads, envelope, validated));
+        chats.put(envelope, resolveChat(reads, envelope));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
             var parkedPayload = validatePayload(parked);
             payloads.put(parked, parkedPayload);
-            audiences.put(parked, resolveAudience(
-                    scopedReadGateway.within(PREFLIGHT_BUDGET), parked, parkedPayload));
+            var parkedReads = scopedReadGateway.within(PREFLIGHT_BUDGET);
+            audiences.put(parked, resolveAudience(parkedReads, parked, parkedPayload));
+            chats.put(parked, resolveChat(parkedReads, parked));
         }
         List<Alert> alerts = new ArrayList<>();
         var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
@@ -191,6 +217,10 @@ public final class NotificationSplitConsumer {
             }
             String summary = pipelineId == null ? null
                     : NotificationCiSummaryProjection.lock(conn, env.workspaceId(), pipelineId);
+            var message = chats.get(env);
+            if (message != null) {
+                chat.queue(conn, message, now);
+            }
             var audience = audiences.get(env);
             for (Recipient recipient : audience.recipients()) {
                 var alert = persistInboxItem(
@@ -204,6 +234,31 @@ public final class NotificationSplitConsumer {
         alerts.stream().filter(alert -> alert.notification() != null).forEach(alert -> push.push(
                 alert.eventType(), alert.recipient(), alert.board(), alert.notification()));
         return outcome;
+    }
+
+    /** What the chat webhooks of the workspace get, or null when none wants this event or its task is gone. */
+    private ChatWebhookQueue.Alert resolveChat(NotificationScopedReadGateway reads, SplitEventEnvelope envelope) {
+        if (chat == null || !chat.wanted(notificationDataSource, envelope.eventType(), envelope.workspaceId())) {
+            return null;
+        }
+        UUID workspace = envelope.workspaceId();
+        UUID task = envelope.aggregateId();
+        UUID board = reads.activeBoardId(workspace, task).orElse(null);
+        if (board == null) {
+            return null;
+        }
+        boolean pullRequest = envelope.eventType().startsWith("git.pr_");
+        return new ChatWebhookQueue.Alert(envelope.eventType(), envelope.eventId(), envelope.correlationId(), workspace,
+                board, task, reads.taskTitle(workspace, task).orElse(null),
+                pullRequest ? text(envelope, "repo") : null, pullRequest ? text(envelope, "prUrl") : null);
+    }
+
+    private static String text(SplitEventEnvelope envelope, String field) {
+        try {
+            return MAPPER.readTree(envelope.payloadJson()).path(field).textValue();
+        } catch (JsonProcessingException alreadyValidated) {
+            return null;
+        }
     }
 
     /** The stored item, and the text for the phone or null when only the inbox may show it. */
