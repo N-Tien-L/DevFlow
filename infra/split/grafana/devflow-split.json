@@ -114,7 +114,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -146,7 +150,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 0.1
+          }
         },
         "overrides": []
       },
@@ -178,7 +186,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -210,7 +222,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },
@@ -242,7 +256,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -283,7 +301,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1048576
+          }
         },
         "overrides": []
       },
@@ -324,7 +346,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops"
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -356,7 +382,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -397,7 +427,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -447,7 +481,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
@@ -488,7 +526,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 1
+          }
         },
         "overrides": []
       },
