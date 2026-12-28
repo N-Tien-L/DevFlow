@@ -9,7 +9,7 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 
 | What | Why | What the user sees |
 |---|---|---|
-| Deleting a task, column, board, workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
+| Deleting a task, board, workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
 | Combined audit log and its export | Needs a merged read over the services (W6, deferred) | The link is hidden |
 | MCP | Closed until `MCP_APPROVED_USERS` names accounts | 401, as for an unknown token |
 

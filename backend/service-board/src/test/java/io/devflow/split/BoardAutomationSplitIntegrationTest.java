@@ -875,6 +875,102 @@ class BoardAutomationSplitIntegrationTest {
         assertThat(executions(board)).containsExactly("FAILED PERMISSION_CHECK_UNAVAILABLE 0");
     }
 
+    @Test
+    void aGitMoveAheadOfAColumnDeletionKeepsTheColumnAndItsCard() throws Exception {
+        var board = board("Git move first");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        UUID task = task(board, "Pushed");
+
+        var answers = gitMoveAndColumnDeletion(board, doing, task, true);
+
+        assertThat(answers.deletion().statusCode()).isEqualTo(409);
+        assertThat(json(answers.deletion()).path("code").asText()).isEqualTo("COLUMN_NOT_EMPTY");
+        assertThat(column(task)).isEqualTo(doing);
+        assertThat(answers.receipt()).isEqualTo("APPLIED");
+        assertThat(events(task, "task.status_changed")).isEqualTo(1);
+    }
+
+    @Test
+    void aColumnDeletionAheadOfAGitMoveLeavesTheCardWhereItWas() throws Exception {
+        var board = board("Column deletion first");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        UUID task = task(board, "Pushed");
+
+        var answers = gitMoveAndColumnDeletion(board, doing, task, false);
+
+        assertThat(answers.deletion().statusCode()).isEqualTo(204);
+        assertThat(count("SELECT count(*) FROM columns WHERE id=?", doing)).isZero();
+        assertThat(column(task)).isEqualTo(board.todo());
+        assertThat(answers.receipt()).isEqualTo("SKIPPED_TARGET_MISSING");
+        assertThat(events(task, "task.status_changed")).isZero();
+    }
+
+    private record MoveAndDeletion(HttpResponse<String> deletion, String receipt) {}
+
+    /** Both wait for the board, one after the other, so PostgreSQL lets them go on in that order. */
+    private static MoveAndDeletion gitMoveAndColumnDeletion(Board board, UUID column, UUID task, boolean gitFirst)
+            throws Exception {
+        var consumer = BoardApplication.gitConsumer(runtime, owner, HINTS::add);
+        var push = git("git.commit_linked", task, 1);
+        CompletableFuture<ConsumerDeliveryOutcome> move;
+        CompletableFuture<HttpResponse<String>> deletion;
+        try (var connection = runtime.getConnection()) {
+            connection.setAutoCommit(false);
+            new JdbcTemplate(new SingleConnectionDataSource(connection, true))
+                    .queryForList("SELECT id FROM boards WHERE id=? FOR UPDATE", board.id());
+            java.util.function.Supplier<CompletableFuture<ConsumerDeliveryOutcome>> git =
+                    () -> CompletableFuture.supplyAsync(() -> {
+                        try {
+                            return consumer.consume(push, Instant.now());
+                        } catch (java.sql.SQLException failed) {
+                            throw new IllegalStateException(failed);
+                        }
+                    });
+            var delete = request("DELETE", "/api/v1/columns/" + column, board.admin(), null, Map.of());
+            if (gitFirst) {
+                move = git.get();
+                awaitWaiting(1);
+                deletion = HTTP.sendAsync(delete, HttpResponse.BodyHandlers.ofString());
+            } else {
+                deletion = HTTP.sendAsync(delete, HttpResponse.BodyHandlers.ofString());
+                awaitWaiting(1);
+                move = git.get();
+            }
+            awaitWaiting(2);
+            connection.commit();
+        }
+        assertThat(move.get(10, java.util.concurrent.TimeUnit.SECONDS))
+                .isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        var answer = deletion.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        return new MoveAndDeletion(answer, jdbc.queryForObject(
+                "SELECT outcome FROM board_git_event_receipts WHERE event_id=?", String.class, push.eventId()));
+    }
+
+    private static void awaitWaiting(int expected) throws Exception {
+        long end = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(1500);
+        int waiting = 0;
+        while (waiting < expected && System.nanoTime() < end) {
+            waiting = jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'"
+                    + " AND datname=current_database()", Integer.class);
+            Thread.sleep(5);
+        }
+        assertThat(waiting).as("transactions that wait for the board").isEqualTo(expected);
+    }
+
+    @Test
+    void aRuleThatTargetsADeletedColumnStaysAndRecordsTheFailure() throws Exception {
+        var board = board("Rule target gone");
+        UUID gone = column(board, "Gone", "IN_PROGRESS");
+        UUID rule = createRule(board, "TASK_CREATED", Map.of(), "MOVE_TO_COLUMN", Map.of("columnId", gone));
+
+        call("DELETE", "/api/v1/columns/" + gone, board.admin(), null, 204);
+
+        assertThat(count("SELECT count(*) FROM board_automation_rules WHERE id=?", rule)).isEqualTo(1);
+        UUID task = task(board, "Created later");
+        assertThat(column(task)).isEqualTo(board.todo());
+        assertThat(executions(board)).containsExactly("FAILED COLUMN_NOT_FOUND 0");
+    }
+
     private static SplitEventEnvelope git(String type, UUID task, long sequence) {
         return new SplitEventEnvelope(UUID.randomUUID(), type, 1, Instant.now().plusSeconds(sequence), UUID.randomUUID(),
                 UUID.randomUUID(), WORKSPACE, task, "gitci", "board", sequence,

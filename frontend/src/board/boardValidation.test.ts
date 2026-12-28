@@ -46,7 +46,9 @@ describe('boardValidation', () => {
   });
 
   it('maps RFC 7807 ProblemDetail codes and uncertain errors cleanly', () => {
-    expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'COLUMN_NOT_EMPTY' }))).toContain('còn công việc');
+    const notEmpty = boardCrudErrorMessage(new ApiError('raw', 409, { code: 'COLUMN_NOT_EMPTY' }));
+    expect(notEmpty).toContain('còn công việc');
+    expect(notEmpty).toContain('lưu trữ');
     expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'BOARD_ARCHIVED' }))).toContain('lưu trữ');
     expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'COLUMN_LIMIT_REACHED' }))).toContain('100 cột');
     expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'TASK_LIMIT_REACHED' }))).toContain('giới hạn');

@@ -2723,6 +2723,163 @@ class BoardSplitHttpIntegrationTest {
     }
 
     @Test
+    void deletingAnEmptyColumnClosesTheGapAndTouchesNothingElse() throws Exception {
+        UUID member = UUID.randomUUID();
+        var kept = featureBoard("Column deletion", WORKSPACE, member);
+        var other = featureBoard("Untouched board", WORKSPACE, member);
+        UUID doomed = UUID.fromString(createColumn(kept.boardPath() + "/columns", "Doomed", "IN_PROGRESS", member));
+        UUID last = UUID.fromString(createColumn(kept.boardPath() + "/columns", "Last", "DONE", member));
+        for (UUID column : List.of(doomed, last)) {
+            featureCall("POST", kept.boardPath() + "/recurring-tasks", USER,
+                    Map.of("columnId", column, "cadence", "DAILY", "intervalValue", 1, "title", "Stand-up"), 201);
+        }
+        var untouched = boardRows(other.boardId());
+        var card = jdbc.queryForMap("SELECT * FROM tasks WHERE id=?", kept.taskId());
+        long events = outboxRows();
+        int hints = HINTS.size();
+
+        featureCall("DELETE", "/api/v1/columns/" + doomed, member, null, 204);
+
+        assertThat(jdbc.queryForList("SELECT id FROM columns WHERE board_id=? ORDER BY \"position\"", UUID.class,
+                kept.boardId())).containsExactly(kept.columnId(), last);
+        assertThat(jdbc.queryForList("SELECT \"position\" FROM columns WHERE board_id=? ORDER BY \"position\"",
+                Integer.class, kept.boardId())).containsExactly(0, 1);
+        assertThat(jdbc.queryForList("SELECT column_id FROM board_recurring_tasks WHERE board_id=?", UUID.class,
+                kept.boardId())).containsExactly(last);
+        assertThat(jdbc.queryForMap("SELECT * FROM tasks WHERE id=?", kept.taskId())).isEqualTo(card);
+        assertThat(jdbc.queryForList("SELECT action || ' ' || resource_type || ' ' || actor_id FROM board_audit_events"
+                + " WHERE resource_id=? AND action='DELETE'", String.class, doomed))
+                .containsExactly("DELETE COLUMN " + member);
+        assertThat(outboxRows()).isEqualTo(events);
+        assertThat(HINTS.subList(hints, HINTS.size())).singleElement().satisfies(hint -> {
+            assertThat(hint.type().name()).isEqualTo("COLUMN_DELETED");
+            assertThat(hint.boardId()).isEqualTo(kept.boardId());
+        });
+        assertThat(boardRows(other.boardId())).isEqualTo(untouched);
+        // A repeated click finds nothing.
+        rejectFeature("DELETE", "/api/v1/columns/" + doomed, member, null, 404, "RESOURCE_NOT_FOUND");
+    }
+
+    @Test
+    void aColumnWithCardsOrOnAnArchivedBoardStays() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Column refusal", WORKSPACE, member);
+        UUID empty = UUID.fromString(createColumn(fixture.boardPath() + "/columns", "Empty", "DONE", member));
+        String column = "/api/v1/columns/" + fixture.columnId();
+
+        var before = boardRows(fixture.boardId());
+        var refused = featureJson("DELETE", column, member, null, 409);
+        assertThat(refused.path("code").asText()).isEqualTo("COLUMN_NOT_EMPTY");
+        assertThat(refused.path("detail").asText()).contains("archived");
+        assertThat(boardRows(fixture.boardId())).isEqualTo(before);
+
+        call(gateway, "PUT", fixture.taskPath() + "/archive", member, null, etag(fixture.taskPath(), member), 200);
+        before = boardRows(fixture.boardId());
+        rejectFeature("DELETE", column, member, null, 409, "COLUMN_NOT_EMPTY");
+        assertThat(boardRows(fixture.boardId())).isEqualTo(before);
+
+        jdbc.update("UPDATE boards SET is_archived=true WHERE id=?", fixture.boardId());
+        before = boardRows(fixture.boardId());
+        rejectFeature("DELETE", "/api/v1/columns/" + empty, member, null, 409, "BOARD_ARCHIVED");
+        assertThat(boardRows(fixture.boardId())).isEqualTo(before);
+        assertThat(hintCount(fixture.boardId(), "COLUMN_DELETED")).isZero();
+    }
+
+    @Test
+    void columnDeletionNeedsASessionAccessAndALiveDecision() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Column access", WORKSPACE, member);
+        UUID empty = UUID.fromString(createColumn(fixture.boardPath() + "/columns", "Empty", "DONE", member));
+        assertDeletionRefused(fixture.boardId(), "/api/v1/columns/" + empty, "/api/v1/columns/" + UUID.randomUUID(),
+                member);
+    }
+
+    /** No session, no access, no such resource, Auth down and a decision that expires behind the board lock. */
+    private static void assertDeletionRefused(UUID board, String path, String missing, UUID member) throws Exception {
+        var before = boardRows(board);
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE);
+        long events = outboxRows();
+        int hints = HINTS.size();
+
+        call(gateway, "DELETE", path, null, null, null, 401);
+        String unknown = call(gateway, "DELETE", missing, member, null, null, 404).body();
+        for (UUID denied : List.of(OUTSIDER, FOREIGN_USER)) {
+            assertThat(json(call(gateway, "DELETE", path, denied, null, null, 404)).path("code"))
+                    .isEqualTo(JSON.readTree(unknown).path("code"));
+        }
+        ACCESS_AVAILABLE.set(false);
+        try {
+            call(gateway, "DELETE", path, member, null, null, 503);
+        } finally {
+            ACCESS_AVAILABLE.set(true);
+        }
+        SESSION_REVOKED.set(true);
+        try {
+            call(gateway, "DELETE", path, member, null, null, 401);
+        } finally {
+            SESSION_REVOKED.set(false);
+        }
+        assertThat(deleteBehindBoardLock(board, path, member).statusCode()).isEqualTo(503);
+
+        assertThat(boardRows(board)).isEqualTo(before);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE)).isEqualTo(audits);
+        assertThat(outboxRows()).isEqualTo(events);
+        assertThat(HINTS).hasSize(hints);
+    }
+
+    /** Sends the request to the owner with a two second deadline and holds the board until that has passed. */
+    private static HttpResponse<String> deleteBehindBoardLock(UUID board, String path, UUID actor) throws Exception {
+        try (var lock = POSTGRES.createConnection("")) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.prepareStatement("SELECT id FROM boards WHERE id=? FOR UPDATE")) {
+                statement.setObject(1, board);
+                statement.executeQuery().close();
+            }
+            Instant deadline = Instant.now().plusSeconds(2);
+            var headers = Map.of("Authorization", "Bearer " + actor);
+            var request = HttpRequest.newBuilder(URI.create(base(owner) + path)).DELETE();
+            headers.forEach(request::header);
+            RequestSignature.sign(KEY, "gateway", "DELETE", path, deadline, "127.0.0.1",
+                    name -> headers.containsKey(name) ? List.of(headers.get(name)) : List.of(), new byte[0])
+                    .forEach(request::header);
+            var pending = HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
+            boolean waiting = false;
+            while (Instant.now().isBefore(deadline)) {
+                waiting |= jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'",
+                        Long.class) > 0;
+                Thread.sleep(25);
+            }
+            lock.rollback();
+            assertThat(waiting).as("the deletion waited for the board").isTrue();
+            return pending.get(6, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Every row of the board in every table that names it, a column, or a task of it. */
+    private static Map<String, Object> boardRows(UUID board) {
+        var rows = new LinkedHashMap<String, Object>();
+        rows.put("boards", jdbc.queryForList("SELECT * FROM boards WHERE id=?", board));
+        for (String table : jdbc.queryForList("""
+                SELECT table_name FROM information_schema.columns
+                WHERE table_schema='public' AND column_name='board_id' ORDER BY table_name
+                """, String.class)) {
+            rows.put(table, jdbc.queryForList("SELECT t::text FROM " + table + " t WHERE board_id=? ORDER BY 1",
+                    String.class, board));
+        }
+        rows.put("tasks", jdbc.queryForList("SELECT t::text FROM tasks t WHERE column_id IN "
+                + "(SELECT id FROM columns WHERE board_id=?) ORDER BY 1", String.class, board));
+        for (String table : jdbc.queryForList("""
+                SELECT table_name FROM information_schema.columns
+                WHERE table_schema='public' AND column_name='task_id' ORDER BY table_name
+                """, String.class)) {
+            rows.put(table + " by task", jdbc.queryForList("SELECT t::text FROM " + table + " t WHERE task_id IN "
+                    + "(SELECT id FROM tasks WHERE column_id IN (SELECT id FROM columns WHERE board_id=?)) ORDER BY 1",
+                    String.class, board));
+        }
+        return rows;
+    }
+
+    @Test
     void rollsBackTaskAndAuditWhenOutboxInsertFails() throws Exception {
         UUID columnId = UUID.fromString(createColumn("/api/v1/boards/" + BOARD + "/columns", "Rollback", "TODO"));
         long auditCount = count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE);
