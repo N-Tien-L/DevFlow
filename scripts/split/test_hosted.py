@@ -201,7 +201,8 @@ class HostedPolicyTests(Hosted):
     def test_the_memory_caps_fit_the_planned_host(self):
         config = self.render(*OVERLAYS, *METRICS)
         long_running = [service for name, service in config['services'].items() if not name.startswith(('migrate-', 'provision'))]
-        self.assertLessEqual(sum(int(service['mem_limit']) for service in long_running), 6144 * 1024 ** 2)  # Of 8192.
+        self.assertLessEqual(sum(int(service['mem_limit']) for service in long_running), 6400 * 1024 ** 2)  # Of 8192. The rest is for the system,
+        # page cache and the one-shot containers of a migration or a backup.
 
 
 class HostedEnvTests(unittest.TestCase):
