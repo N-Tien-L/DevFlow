@@ -147,8 +147,8 @@ final class ScopedReads {
                     && ENCODED_PIPELINE_ID.matcher(path[7]).matches();
         }
         if ("member-names".equals(path[4])) {
-            return path.length == 8 && UUID_PATH.matcher(path[5]).matches() && UUID_PATH.matcher(path[6]).matches()
-                    && UUID_LIST.matcher(path[7]).matches();
+            return path.length == 9 && UUID_PATH.matcher(path[5]).matches() && UUID_PATH.matcher(path[6]).matches()
+                    && UUID_PATH.matcher(path[7]).matches() && UUID_LIST.matcher(path[8]).matches();
         }
         if (isUuidList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()

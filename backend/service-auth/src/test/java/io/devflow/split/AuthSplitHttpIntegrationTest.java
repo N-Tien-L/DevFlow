@@ -2328,7 +2328,7 @@ class AuthSplitHttpIntegrationTest {
 
             for (var wrong : List.of(List.of(ai, live), List.of(gatewayReads, spaces),
                     List.of(new ScopedReads("board", gatewayKey, name -> origin), spaces),
-                    List.of(gatewayReads, "member-names/" + shared + "/" + mcpUser + "/" + mcpUser))) {
+                    List.of(gatewayReads, "member-names/" + token + "/" + mcpUser + "/" + shared + "/" + mcpUser))) {
                 org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
                         () -> ((ScopedReads) wrong.get(0)).get("auth", (String) wrong.get(1)), wrong.get(1).toString());
             }
@@ -2336,16 +2336,18 @@ class AuthSplitHttpIntegrationTest {
             jdbc.update("UPDATE users SET full_name = 'Plain Name' WHERE id = ?", mcpUser);
             jdbc.update("UPDATE users SET full_name = 'someone@example.test' WHERE id = ?", unapproved.id());
             UUID stranger = UUID.randomUUID();
-            var names = JSON.readTree(ai.get("auth", "member-names/" + shared + "/" + mcpUser + "/" + mcpUser + ","
+            var names = JSON.readTree(ai.get("auth", "member-names/" + token + "/" + mcpUser + "/" + shared + "/" + mcpUser + ","
                     + unapproved.id() + "," + stranger));
             assertEquals("Plain Name", names.path(mcpUser.toString()).asText());
             assertTrue(names.path(unapproved.id().toString()).isNull(), "a name like an address was sent");
             assertTrue(names.has(stranger.toString()) && names.path(stranger.toString()).isNull());
-            assertEquals("null", ai.get("auth", "member-names/" + foreign + "/" + mcpUser + "/" + unapproved.id()));
+            assertEquals("null", ai.get("auth", "member-names/" + token + "/" + mcpUser + "/" + foreign + "/" + unapproved.id()));
 
             // Another person's token, a token nobody approved, and each way a token ends.
             assertEquals("false", gatewayReads.get("auth", "mcp-token/" + foreignToken + "/" + mcpUser));
             assertEquals("null", ai.get("auth", "mcp-workspaces/" + foreignToken + "/" + mcpUser));
+            assertEquals("null", ai.get("auth", "member-names/" + foreignToken + "/" + mcpUser + "/" + shared + "/"
+                    + mcpUser));
             assertEquals("false", gatewayReads.get("auth", "mcp-token/" + foreignToken + "/" + unapproved.id()));
             assertEquals("null", ai.get("auth", "mcp-workspaces/" + foreignToken + "/" + unapproved.id()));
             for (String[] change : new String[][] {
@@ -2359,6 +2361,8 @@ class AuthSplitHttpIntegrationTest {
                 try {
                     assertEquals("false", gatewayReads.get("auth", live), change[0]);
                     assertEquals("null", ai.get("auth", spaces), change[0]);
+                    assertEquals("null", ai.get("auth", "member-names/" + token + "/" + mcpUser + "/" + shared + "/"
+                            + mcpUser), change[0]);
                 } finally {
                     jdbc.update(change[1]);
                 }

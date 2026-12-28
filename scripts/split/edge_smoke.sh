@@ -197,7 +197,7 @@ mcp_expect() {  # label, expected status, actual
     [[ "$3" == "$2" ]] || { echo "FAIL MCP, $1: got $3, expected $2" >&2; return 1; }
 }
 mcp_expect 'stream with a session token' 401 "$(mcp_status "$edge_access" /sse)"
-mcp_expect 'stream with a token in the address' 401 "$(edge -o /dev/null -w '%{http_code}' "$origin/sse?access_token=wrong")"
+mcp_expect 'stream with a token in the address' 401 "$(edge -o /dev/null -w '%{http_code}' "$origin/sse?access_token=$access_token")"
 edge -N --max-time 90 -H "@"<(echo "Authorization: Bearer $access_token") "$origin/sse" > "$mcp_stream" 2>/dev/null &
 mcp_pid=$!
 mcp_wait 'data:/mcp/message?sessionId=' 10

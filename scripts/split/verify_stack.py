@@ -122,7 +122,7 @@ healthchecks = {
     'minio': ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:9000/minio/health/ready'],
     'gateway': readiness, **{owner: readiness for owner in owners}}
 user_id = r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'
-mcp_users = re.compile(rf'(\*|{user_id}(,{user_id})*)?')
+mcp_users = re.compile(rf'\s*(\*|{user_id}(\s*,\s*{user_id})*)?\s*', re.IGNORECASE)
 
 
 def reviewed_mount(name, mount):

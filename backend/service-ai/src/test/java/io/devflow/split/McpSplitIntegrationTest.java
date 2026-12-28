@@ -412,9 +412,18 @@ class McpSplitIntegrationTest {
             var third = call(client, client.token);
             assertThat(third.statusCode()).isEqualTo(429);
             assertThat(third.headers().firstValue("Retry-After")).isPresent();
+            assertThat(callsInAi()).as("both calls hold a thread of AI").isEqualTo(2);
             assertThat(waiting).allSatisfy(answer -> assertThat(answer.get()).isEqualTo(503));
+            for (int i = 0; i < 20 && callsInAi() > 0; i++) McpTestStack.pause(100);
+            assertThat(callsInAi()).as("AI ends them by itself").isZero();
             assertThat(call(client, client.token).statusCode()).as("the places are free again").isEqualTo(503);
         }
+    }
+
+    private static long callsInAi() {
+        return Thread.getAllStackTraces().values().stream().filter(stack -> java.util.Arrays.stream(stack).anyMatch(
+                frame -> frame.getClassName().equals(AiMcpStreams.class.getName())
+                        && frame.getMethodName().equals("interruptAt"))).count();
     }
 
     private int status(McpTestStack.Client client) {
@@ -453,6 +462,18 @@ class McpSplitIntegrationTest {
         }
         assertThat(stack.aiMeter("devflow.ai.mcp.tool", "tool", "queryProject", "outcome", "success")).isEqualTo(1);
         assertThat(stack.aiMeter("devflow.ai.mcp.tool", "tool", "queryProject", "outcome", "forbidden")).isEqualTo(2);
+    }
+
+    @Test
+    void oneQuestionPaysForTwoProviderCallsAtMost() throws Exception {
+        stack.providerAnswer = "not json";
+        stack.start(data, true);
+        UUID project = stack.workspace("Unusable answers", alice);
+        stack.task(project, "Write release notes", "TODO", null, alice);
+        try (var client = stack.connect(stack.token(alice))) {
+            client.call("queryProject", question(project, "What is the launch budget?"));
+            assertThat(stack.providerCalls).hasValue(2);
+        }
     }
 
     @Test

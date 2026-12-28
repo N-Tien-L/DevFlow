@@ -142,8 +142,8 @@ final class AiMcpReads implements BoardApi, AuthApi, WorkspaceReads {
     private void readNames(Call call, UUID workspaceId, List<UUID> users) {
         for (int from = 0; from < users.size(); from += SplitAuthHeaders.MAX_BATCH_IDS) {
             var batch = users.subList(from, Math.min(users.size(), from + SplitAuthHeaders.MAX_BATCH_IDS));
-            Map<?, ?> names = AiOwnerReads.parse(get(call, "auth", "member-names/" + workspaceId + "/"
-                    + call.caller.userId() + "/" + batch.stream().map(UUID::toString).collect(Collectors.joining(","))),
+            Map<?, ?> names = AiOwnerReads.parse(get(call, "auth", "member-names/" + call.caller.tokenId() + "/"
+                    + call.caller.userId() + "/" + workspaceId + "/" + batch.stream().map(UUID::toString).collect(Collectors.joining(","))),
                     Map.class);
             if (names == null || names.size() != batch.size()) throw new IllegalStateException("Owner read unavailable");
             for (UUID user : batch) {

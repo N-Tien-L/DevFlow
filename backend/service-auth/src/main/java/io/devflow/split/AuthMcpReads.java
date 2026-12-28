@@ -43,7 +43,11 @@ final class AuthMcpReads {
     }
 
     /** One entry for each requested user. The names go on to a model, so one like an address is left out. */
-    static String names(MembershipReads memberships, UUID workspace, UUID actor, List<UUID> users) {
+    static String names(JdbcTemplate jdbc, McpApproval approval, MembershipReads memberships, UUID token, UUID actor,
+            UUID workspace, List<UUID> users) {
+        if (!live(jdbc, approval, token, actor)) {
+            return "null";
+        }
         return memberships.memberNames(actor, workspace, users).map(found -> {
             var names = new LinkedHashMap<String, String>();
             for (UUID user : users) {

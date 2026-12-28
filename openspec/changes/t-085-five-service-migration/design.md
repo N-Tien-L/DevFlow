@@ -269,7 +269,7 @@ heartbeat, at most 10 s later. Until then only its own token can still post to i
 
 | Event | Next request or tool call | Open stream |
 |---|---|---|
-| Token revoked or expired, account disabled or no longer approved | Refused at once with 401, as in the monolith | Ends within about 5 s, or 7 s when Auth is slow. The monolith leaves it open |
+| Token revoked or expired, account disabled or no longer approved | Refused at once with 401, as in the monolith | Ends within about 5 s, or 7 s when Auth is slow. With many streams and a slow Auth it can take about 20 s, because 32 are checked at once. The monolith leaves it open |
 | Member leaves the workspace | Refused at once. An answer older than 2 s is checked again before it leaves | Stays open, because it belongs to the person and not to a workspace |
 | Auth down | 503, no tool runs | Carries heartbeats only and ends after 30 s |
 | Gateway or AI restarts | New sign-in and a new session | Ends |
@@ -286,7 +286,7 @@ heartbeat, at most 10 s later. Until then only its own token can still post to i
 | Time for one message | 60 s (`message-budget`) | 503 |
 | Provider calls of one `queryProject` | 2 | "No information" answer or `UNAVAILABLE` |
 | Heartbeat | Every 10 s from AI (`heartbeat`). The gateway ends a stream after 45 s without a byte (`silence`), Nginx after 60 s | Stream ends |
-| Client that stops reading | 30 s in Nginx | Stream ends |
+| Client that stops reading | 30 s in Nginx once a write is blocked. Heartbeats alone rarely block, so an idle stream ends at the idle limit | Stream ends |
 | Session without a message, longest stream | 2 h (`devflow.ai.mcp.session-idle-ttl`), 12 h (`lifetime`). The monolith allows 7 idle days | Stream ends |
 
 An encoded path such as `/mcp/%6Dessage` gets 403 from the route filter. The monolith answers 404.

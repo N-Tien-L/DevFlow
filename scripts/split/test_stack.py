@@ -132,6 +132,7 @@ class DeployPolicyTests(unittest.TestCase):
         first, second = '0b8f3c1e-52aa-4f0e-9d0e-2f1f2a6f1c11', 'b1e9b6a2-7f0c-4a63-8a55-0d9b1f0f7e22'
         self.assertEqual('', self.config['services']['auth']['environment']['MCP_APPROVED_USERS'])
         for value, reviewed in (('', True), ('*', True), (first, True), (f'{first},{second}', True),
+                                (f' {first.upper()} , {second} ', True), (' * ', True),
                                 ('everybody', False), (f'{first},*', False), (f'{first},', False), ('synthetic', False)):
             with self.subTest(value=value):
                 config = copy.deepcopy(self.config)

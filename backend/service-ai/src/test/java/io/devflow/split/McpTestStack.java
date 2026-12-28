@@ -400,9 +400,10 @@ final class McpTestStack implements AutoCloseable {
                 yield json(own);
             }
             case "member-names" -> {
-                if (!members.getOrDefault(first, List.of()).contains(second)) yield "null";
+                UUID workspace = UUID.fromString(path[7]);
+                if (!live(first, second) || !members.getOrDefault(workspace, List.of()).contains(second)) yield "null";
                 var found = new LinkedHashMap<String, String>();
-                for (String id : path[7].split(",")) found.put(id, names.get(UUID.fromString(id)));
+                for (String id : path[8].split(",")) found.put(id, names.get(UUID.fromString(id)));
                 yield json(found);
             }
             default -> throw new IllegalArgumentException(path[4]);

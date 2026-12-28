@@ -45,8 +45,9 @@ public final class AuthApplication {
                     UUID.fromString(path[5]), UUID.fromString(path[6])));
             case "mcp-workspaces" -> AuthMcpReads.workspaces(jdbc, approval,
                     UUID.fromString(path[5]), UUID.fromString(path[6]));
-            case "member-names" -> AuthMcpReads.names(memberships, UUID.fromString(path[5]), UUID.fromString(path[6]),
-                    Arrays.stream(path[7].split(",")).map(UUID::fromString).distinct().toList());
+            case "member-names" -> AuthMcpReads.names(jdbc, approval, memberships, UUID.fromString(path[5]),
+                    UUID.fromString(path[6]), UUID.fromString(path[7]),
+                    Arrays.stream(path[8].split(",")).map(UUID::fromString).distinct().toList());
             case "member" -> jdbc.queryForObject("""
                     SELECT EXISTS(SELECT 1 FROM workspace_members m JOIN users u ON u.id=m.user_id
                     WHERE m.workspace_id=? AND m.user_id=? AND u.status='ACTIVE')
