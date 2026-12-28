@@ -26,6 +26,27 @@ const FIELD_LABELS: Record<string, MessageKey> = {
   watchers: 'activityFormat.watchers',
   backlogRank: 'activityFormat.backlogOrder',
   sprints: 'activityFormat.sprint',
+  sprintId: 'activityFormat.sprint',
+  assigneeIds: 'activityFormat.assignee',
+  labels: 'activityFormat.labels',
+  attachments: 'activityFormat.attachments',
+  customFields: 'activityFormat.customFields',
+  defaultBoardId: 'activityFormat.defaultBoard',
+  role: 'activityFormat.role',
+  automationRules: 'activityFormat.automationRules',
+  recurringTasks: 'activityFormat.recurringTasks',
+  taskTemplates: 'activityFormat.taskTemplates',
+  filterPresets: 'activityFormat.filterPresets',
+  tags: 'activityFormat.labels',
+  tagMappings: 'activityFormat.labels',
+  board: 'activityFormat.board',
+  boardId: 'activityFormat.board',
+  columns: 'activityFormat.column',
+  task: 'boardPage.task',
+  tasks: 'boardPage.task',
+  color: 'activityFormat.color',
+  scope: 'activityFormat.scope',
+  deleted: 'activityFormat.deletionState',
 };
 
 export function resolveActivityActorName(
@@ -48,7 +69,7 @@ export function resolveActivityActorName(
 
 export function formatChangedFields(fields: string[], t: Translate = translate): string {
   if (!fields || fields.length === 0) return '';
-  return fields.map((field) => (FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : field)).join(', ');
+  return [...new Set(fields.map((field) => (Object.hasOwn(FIELD_LABELS, field) ? t(FIELD_LABELS[field]) : field)))].join(', ');
 }
 
 export function describeActivityAction(item: BoardActivityItem, includeResource = true, t: Translate = translate): string {

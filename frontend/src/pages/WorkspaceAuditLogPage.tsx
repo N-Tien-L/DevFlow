@@ -11,6 +11,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SecondaryButton, linkClass } from '../components/auth/FormControls';
 import { Badge, LoadingSpinner } from '../components/common/UiPrimitives';
+import { useMemberDirectory } from '../hooks/useMemberDirectory';
 import { useI18n } from '../i18n/I18nProvider';
 import {
   AUDIT_AUTH_ACTIONS,
@@ -20,8 +21,12 @@ import {
   type AuditLogPageResponse,
 } from '../types/audit';
 import { ApiError } from '../types/board';
+import { DELETED_USER_ID, formatChangedFields } from '../utils/activityFormat';
+import { auditActionLabel, auditActorLabel, auditResourceLabel, auditSourceLabel, memberChoices } from '../utils/auditFormat';
 
 const MAX_PAGE = 199;
+/** The choice that opens the ID field; never sent to the server. */
+const ACTOR_BY_ID = 'by-id';
 
 const ALL_ACTIONS = [...AUDIT_AUTH_ACTIONS, ...AUDIT_BOARD_ACTIONS] as const;
 const ACTION_SET = new Set<string>(ALL_ACTIONS);
@@ -184,6 +189,15 @@ export default function WorkspaceAuditLogPage() {
   const [actorDraft, setActorDraft] = useState(actor);
   const [fromDraft, setFromDraft] = useState(from);
   const [toDraft, setToDraft] = useState(to);
+  const [actorByIdOpen, setActorByIdOpen] = useState(false);
+
+  // Names are read only after the log itself could be read, and again for every new snapshot of it: an older list
+  // would call somebody who has just joined a former member.
+  const [names, setNames] = useState({ scope: '', version: 0 });
+  const members = useMemberDirectory(request, workspaceId, scope, names.scope === scope ? names.version : 0);
+  const memberOptions = useMemo(() => memberChoices(members), [members]);
+  const actorIsListed = actor === '' || actor === DELETED_USER_ID || members.byId.has(actor);
+  const actorChoice = actorByIdOpen || !actorIsListed ? ACTOR_BY_ID : actor;
 
   const listControllerRef = useRef<AbortController | null>(null);
   const listRequestSeqRef = useRef(0);
@@ -335,6 +349,9 @@ export default function WorkspaceAuditLogPage() {
       lastAppliedRef.current = `${keyWithoutCutoff}|${data.cutoff}`;
       setRefreshing(false);
       setState({ kind: 'ready', data, filterKey: keyWithoutCutoff });
+      setNames((current) => (current.scope === requestScope && cutoff
+        ? current
+        : { scope: requestScope, version: current.version + 1 }));
       if (!cutoff && data.cutoff) {
         // Persisting the server-minted cutoff updates the current history entry without adding a duplicate.
         updateParams((next) => {
@@ -381,6 +398,16 @@ export default function WorkspaceAuditLogPage() {
     });
   }
 
+  function selectActor(choice: string) {
+    setActorByIdOpen(choice === ACTOR_BY_ID);
+    setActorDraft('');
+    if (choice === ACTOR_BY_ID && !actor) return;
+    changeFilter((next) => {
+      if (choice && choice !== ACTOR_BY_ID) next.set('actor', choice);
+      else next.delete('actor');
+    });
+  }
+
   function submitTextFilters() {
     changeFilter((next) => {
       if (actorDraft.trim()) next.set('actor', actorDraft.trim());
@@ -393,6 +420,7 @@ export default function WorkspaceAuditLogPage() {
   }
 
   function clearFilters() {
+    setActorByIdOpen(false);
     setActorDraft('');
     setFromDraft('');
     setToDraft('');
@@ -555,13 +583,23 @@ export default function WorkspaceAuditLogPage() {
           >
             <label className="block min-w-0 text-xs font-semibold">
               {t('audit.actorLabel')}
-              <input
-                value={actorDraft}
-                onChange={(event) => setActorDraft(event.target.value)}
-                placeholder={t('audit.actorPlaceholder')}
+              <select
+                value={actorChoice}
+                onChange={(event) => selectActor(event.target.value)}
                 aria-label={t('audit.actorLabel')}
                 className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
-              />
+              >
+                <option value="">{t('audit.actorAll')}</option>
+                {memberOptions.length > 0 && (
+                  <optgroup label={t('audit.actorMembers')}>
+                    {memberOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                  </optgroup>
+                )}
+                <optgroup label={t('audit.actorOthers')}>
+                  <option value={DELETED_USER_ID}>{t('audit.actorDeleted')}</option>
+                  <option value={ACTOR_BY_ID}>{t('audit.actorById')}</option>
+                </optgroup>
+              </select>
             </label>
             <label className="block min-w-0 text-xs font-semibold">
               {t('audit.actionLabel')}
@@ -577,12 +615,12 @@ export default function WorkspaceAuditLogPage() {
                 <option value="">{t('audit.allActions')}</option>
                 {source !== 'BOARD' && (
                   <optgroup label={t('audit.authActionsGroup')}>
-                    {AUDIT_AUTH_ACTIONS.map((item) => <option key={item} value={item}>{item}</option>)}
+                    {AUDIT_AUTH_ACTIONS.map((item) => <option key={item} value={item}>{auditActionLabel(item, t)}</option>)}
                   </optgroup>
                 )}
                 {source !== 'AUTH' && (
                   <optgroup label={t('audit.boardActionsGroup')}>
-                    {AUDIT_BOARD_ACTIONS.map((item) => <option key={item} value={item}>{item}</option>)}
+                    {AUDIT_BOARD_ACTIONS.map((item) => <option key={item} value={item}>{auditActionLabel(item, t)}</option>)}
                   </optgroup>
                 )}
               </select>
@@ -607,6 +645,20 @@ export default function WorkspaceAuditLogPage() {
                 className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
               />
             </label>
+            {actorChoice === ACTOR_BY_ID && (
+              <label className="block min-w-0 text-xs font-semibold sm:col-span-2 lg:col-span-4">
+                {t('audit.actorIdLabel')}
+                <input
+                  value={actorDraft}
+                  onChange={(event) => setActorDraft(event.target.value)}
+                  placeholder="00000000-0000-0000-0000-000000000000"
+                  aria-label={t('audit.actorIdLabel')}
+                  aria-describedby="audit-actor-id-hint"
+                  className="mt-1 min-h-10 w-full max-w-md rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
+                />
+                <span id="audit-actor-id-hint" className="mt-1 block font-normal text-[var(--df-ink-muted)]">{t('audit.actorIdHint')}</span>
+              </label>
+            )}
             <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
               <button
                 type="submit"
@@ -705,7 +757,7 @@ export default function WorkspaceAuditLogPage() {
             {data.items.length === 0 ? (
               <p className="p-4 text-sm text-[var(--df-ink-muted)]">{t('audit.empty')}</p>
             ) : (
-              <table className="w-full min-w-[960px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[900px] border-collapse text-left text-xs">
                 <caption className="sr-only">{t('audit.tableCaption')}</caption>
                 <thead className="border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] text-[var(--df-ink-secondary)]">
                   <tr>
@@ -713,23 +765,39 @@ export default function WorkspaceAuditLogPage() {
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colSource')}</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colAction')}</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colResourceType')}</th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colResourceId')}</th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colActorKind')}</th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colActorId')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.actorLabel')}</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colChangedFields')}</th>
+                    <th scope="col" className="w-64 px-3 py-2.5 font-semibold">{t('audit.colDetails')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--df-border)]">
                   {data.items.map((item) => (
-                    <tr key={item.id}>
+                    <tr key={item.id} className="align-top">
                       <td className="whitespace-nowrap px-3 py-2.5" title={utcTitle(item.occurredAt)}>{formatEventTime(item.occurredAt, locale)}</td>
-                      <td className="px-3 py-2.5"><Badge tone={item.source === 'AUTH' ? 'info' : 'neutral'}>{item.source}</Badge></td>
-                      <td className="px-3 py-2.5 font-mono-code">{item.action}</td>
-                      <td className="px-3 py-2.5">{item.resourceType}</td>
-                      <td className="break-all px-3 py-2.5">{item.resourceId ?? '—'}</td>
-                      <td className="px-3 py-2.5">{item.actorKind}</td>
-                      <td className="break-all px-3 py-2.5">{item.actorId ?? '—'}</td>
-                      <td className="break-all px-3 py-2.5">{item.changedFields.length > 0 ? item.changedFields.join(', ') : '—'}</td>
+                      <td className="px-3 py-2.5"><Badge tone={item.source === 'AUTH' ? 'info' : 'neutral'}>{auditSourceLabel(item.source, t)}</Badge></td>
+                      <td className="px-3 py-2.5 font-semibold" title={item.action}>{auditActionLabel(item.action, t)}</td>
+                      <td className="px-3 py-2.5" title={item.resourceId ?? undefined}>{auditResourceLabel(item, members, t)}</td>
+                      <td className="px-3 py-2.5" title={item.actorKind === 'USER' ? item.actorId ?? undefined : undefined}>{auditActorLabel(item, members, t)}</td>
+                      <td className="break-words px-3 py-2.5">{formatChangedFields(item.changedFields, t) || '—'}</td>
+                      <td className="px-3 py-2.5">
+                        <details>
+                          <summary className="cursor-pointer font-semibold text-[var(--df-brand)]">{t('audit.colDetails')}</summary>
+                          <dl className="mt-2 space-y-1.5 [&_dd]:break-all [&_dd]:font-mono-code [&_dt]:text-[var(--df-ink-muted)]">
+                            <div><dt>{t('audit.detailCode')}</dt><dd>{item.action}</dd></div>
+                            {item.resourceId && <div><dt>{t('audit.colResourceId')}</dt><dd>{item.resourceId}</dd></div>}
+                            {item.actorKind === 'USER' && item.actorId && <div><dt>{t('audit.actorIdLabel')}</dt><dd>{item.actorId}</dd></div>}
+                          </dl>
+                          {item.actorId && item.actorId !== actor && (
+                            <button
+                              type="button"
+                              onClick={() => selectActor(item.actorId ?? '')}
+                              className="mt-2 min-h-9 rounded-lg border border-[var(--df-border)] px-2.5 font-semibold hover:bg-[var(--df-surface-subtle)]"
+                            >
+                              {t('audit.filterByActor')}
+                            </button>
+                          )}
+                        </details>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

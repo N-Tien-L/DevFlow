@@ -112,6 +112,11 @@ function parseUrl(path: string) {
   return new URLSearchParams(path.split('?')[1] ?? '');
 }
 
+/** The page also reads the member names; these are the calls for the log itself. */
+function logCalls(mock: { mock: { calls: unknown[][] } }) {
+  return mock.mock.calls.map(([path]) => String(path)).filter((path) => path.startsWith('/api/v1/audit-logs?'));
+}
+
 function pageResponse(overrides: Record<string, unknown> = {}) {
   return {
     items: ITEMS,
@@ -180,10 +185,12 @@ describe('WorkspaceAuditLogPage', () => {
     expect(parseUrl(first).has('page')).toBe(false);
     expect(parseUrl(first).get('cutoff')).toBeNull();
 
-    expect(container?.textContent).toContain('WORKSPACE_SETTINGS_UPDATED');
-    expect(container?.textContent).toContain('TASK_MOVED');
-    expect(container?.textContent).toContain('SYSTEM_GIT');
-    expect(container?.textContent).toContain('defaultBoardId, name');
+    const cells = Array.from(container!.querySelectorAll('tbody tr')).map((row) =>
+      Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent));
+    expect(cells[0].slice(1, 6)).toEqual(['Quản trị workspace', 'Cập nhật cài đặt workspace', 'Workspace', 'Chưa rõ tên', 'board mặc định, tên']);
+    expect(cells[1].slice(1, 6)).toEqual(['Hoạt động board', 'Chuyển công việc', 'Công việc', 'Hệ thống', '—']);
+    // An action this build does not know stays visible as its code.
+    expect(cells[2][2]).toBe('<img src=x onerror="alert(1)">');
     expect(container?.textContent).toContain('Dữ liệu đến');
     expect(container?.querySelector('[data-testid="audit-cutoff"]')?.getAttribute('title')).toBe('2026-12-16 10:11:12.123 UTC');
     expect(container?.querySelector('[data-testid="audit-page-limit-banner"]')?.textContent).toContain('Đã đạt giới hạn 200 trang');
@@ -234,7 +241,7 @@ describe('WorkspaceAuditLogPage', () => {
     const afterSource = parseUrl(currentUrl);
     expect(afterSource.get('source')).toBe('AUTH');
     expect(afterSource.get('page')).toBeNull();
-    const sourceCall = String(requestMock.mock.calls[requestMock.mock.calls.length - 1][0]);
+    const sourceCall = logCalls(requestMock).at(-1)!;
     expect(parseUrl(sourceCall).get('source')).toBe('AUTH');
     expect(parseUrl(sourceCall).get('page')).toBeNull();
     expect(parseUrl(sourceCall).get('cutoff')).toBeNull();
@@ -248,7 +255,7 @@ describe('WorkspaceAuditLogPage', () => {
     });
     await settle();
     const actionSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="Hành động"]')!;
-    const actionBefore = requestMock.mock.calls.length;
+    const actionBefore = logCalls(requestMock).length;
     await act(async () => {
       setInputValue(actionSelect, 'TASK_MOVED');
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -256,7 +263,7 @@ describe('WorkspaceAuditLogPage', () => {
     await settle();
     expect(parseUrl(currentUrl).get('action')).toBe('TASK_MOVED');
     expect(parseUrl(currentUrl).get('cutoff')).toBe(CUTOFF);
-    const actionCall = String(requestMock.mock.calls[actionBefore][0]);
+    const actionCall = logCalls(requestMock)[actionBefore];
     expect(parseUrl(actionCall).get('action')).toBe('TASK_MOVED');
     expect(parseUrl(actionCall).get('cutoff')).toBeNull();
 
@@ -272,7 +279,7 @@ describe('WorkspaceAuditLogPage', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
     await settle();
-    const refreshCall = String(requestMock.mock.calls[requestMock.mock.calls.length - 1][0]);
+    const refreshCall = logCalls(requestMock).at(-1)!;
     expect(parseUrl(refreshCall).get('page')).toBeNull();
     expect(parseUrl(refreshCall).get('cutoff')).toBeNull();
     expect(parseUrl(currentUrl).get('page')).toBeNull();
@@ -292,9 +299,9 @@ describe('WorkspaceAuditLogPage', () => {
       `/workspaces/${WS_1}/audit-logs?source=BOARD&action=TASK_MOVED&actor=u-9&from=2026-12-01T00:00:00Z&to=2026-12-10T00:00:00Z&cutoff=2026-12-15T00%3A00%3A00Z&page=2`,
     );
 
-    expect(requestMock.mock.calls.length).toBeGreaterThanOrEqual(1);
-    for (const [rawPath] of requestMock.mock.calls) {
-      const params = parseUrl(String(rawPath));
+    expect(logCalls(requestMock).length).toBeGreaterThanOrEqual(1);
+    for (const path of logCalls(requestMock)) {
+      const params = parseUrl(path);
       expect(params.get('workspaceId')).toBe(WS_1);
       expect(params.get('source')).toBe('BOARD');
       expect(params.get('action')).toBe('TASK_MOVED');
@@ -306,7 +313,7 @@ describe('WorkspaceAuditLogPage', () => {
     }
     expect(container?.querySelector<HTMLSelectElement>('select[aria-label="Nhóm sự kiện"], [role="group"] button[aria-pressed="true"]')?.textContent).toContain('Hoạt động board');
     expect(container?.querySelector<HTMLSelectElement>('select[aria-label="Hành động"]')?.value).toBe('TASK_MOVED');
-    expect(container?.textContent).toContain('Trang 3 / 200');
+    expect(container?.textContent).toContain('Trang 3');
   });
 
   it('shows a validation error for malformed URL filter values instead of fetching an unfiltered feed', async () => {
@@ -882,5 +889,106 @@ describe('WorkspaceAuditLogPage', () => {
     await settle();
     await settle();
     expect(urls.some((url) => parseUrl(url).get('workspaceId') === WS_2)).toBe(true);
+  });
+
+  describe('people', () => {
+    const BINH = '22222222-2222-4222-8222-222222222222';
+    const GONE = '33333333-3333-4333-8333-333333333333';
+    const DELETED = '00000000-0000-0000-0000-000000000000';
+    const member = (userId: string, fullName: string) => ({ userId, fullName, avatarUrl: null, role: 'MEMBER' });
+    const row = (id: string, actorKind: string, actorId: string | null) => ({ ...ITEMS[1], id, actorKind, actorId });
+    const items = [
+      row('BOARD:1', 'USER', BINH), row('BOARD:2', 'USER', GONE), row('BOARD:3', 'DELETED_USER', DELETED),
+      { ...ITEMS[0], action: 'WORKSPACE_MEMBER_ROLE_CHANGED', resourceType: 'MEMBER', resourceId: BINH, actorId: GONE },
+    ];
+    const actorSelect = () => container!.querySelector<HTMLSelectElement>('select[aria-label="Người thực hiện"]')!;
+    const idField = () => container!.querySelector<HTMLInputElement>('input[aria-label="Mã người thực hiện"]');
+    const actors = () => Array.from(container!.querySelectorAll('tbody tr')).map((entry) => entry.querySelectorAll('td')[4].textContent);
+    const choose = async (value: string) => {
+      await act(async () => { setInputValue(actorSelect(), value); });
+      await settle();
+    };
+
+    function serve(memberPages: () => { items: unknown[]; totalPages: number }[]) {
+      const requestMock = vi.fn(async (path: string) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse({ items, cutoff: parseUrl(path).get('cutoff') ?? CUTOFF });
+        if (path.startsWith(`/api/v1/auth/workspaces/${WS_1}/members?`)) {
+          const page = Number(parseUrl(path).get('page'));
+          return { ...memberPages()[page], page, size: 20, totalElements: 2 };
+        }
+        throw new Error(`Unexpected request ${path}`);
+      });
+      mockAuth({ request: requestMock });
+      mountContainer();
+      return requestMock;
+    }
+
+    it('names members from every page, former members and deleted accounts, and keeps the ID in the details', async () => {
+      serve(() => [{ items: [member('u-1', 'An')], totalPages: 2 }, { items: [member(BINH, 'Bình')], totalPages: 2 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+
+      expect(actors()).toEqual(['Bình', 'Thành viên cũ', 'Tài khoản đã xoá', 'Thành viên cũ']);
+      const last = container!.querySelectorAll('tbody tr')[3].querySelectorAll('td');
+      expect(last[3].textContent).toBe('Thành viên: Bình');
+      expect(last[4].getAttribute('title')).toBe(GONE);
+      expect(last[6].querySelector('details')?.textContent).toContain(GONE);
+    });
+
+    it('does not call anybody a former member when the member list is not complete', async () => {
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 99 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(actors()).toEqual(['Chưa rõ tên', 'Chưa rõ tên', 'Tài khoản đã xoá', 'Chưa rõ tên']);
+    });
+
+    it('reads the names again with a new snapshot, so that a new member gets a name', async () => {
+      let list = [member('u-1', 'An')];
+      serve(() => [{ items: list, totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(actors()[0]).toBe('Thành viên cũ');
+      list = [...list, member(BINH, 'Bình')];
+      await act(async () => buttonWithText('Tải log mới nhất')?.click());
+      await settle();
+      expect(actors()[0]).toBe('Bình');
+    });
+
+    it('filters by a chosen member and tells people with the same name apart', async () => {
+      const requestMock = serve(() => [{ items: [member('u-1', 'Bình'), member(BINH, 'Bình')], totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(Array.from(actorSelect().options).map((option) => option.textContent)).toEqual([
+        'Mọi người', 'Bình (22222222)', 'Bình (u-1)', 'Tài khoản đã xoá', 'Thành viên cũ (nhập mã)…',
+      ]);
+      expect(idField()).toBeNull();
+
+      await choose(BINH);
+      expect(parseUrl(currentUrl).get('actor')).toBe(BINH);
+      expect(actorSelect().value).toBe(BINH);
+      expect(requestMock.mock.calls.some(([path]) => path.startsWith('/api/v1/audit-logs?') && parseUrl(path).get('actor') === BINH)).toBe(true);
+
+      await choose('');
+      expect(parseUrl(currentUrl).has('actor')).toBe(false);
+    });
+
+    it('still finds a former member, by ID or from an event', async () => {
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+
+      await choose('by-id');
+      expect(parseUrl(currentUrl).has('actor')).toBe(false);
+      await act(async () => { setInputValue(idField()!, GONE); });
+      await act(async () => buttonWithText('Áp dụng bộ lọc')?.click());
+      await settle();
+      expect(parseUrl(currentUrl).get('actor')).toBe(GONE);
+      expect(idField()?.value).toBe(GONE);
+
+      await act(async () => buttonWithText('Xoá bộ lọc')?.click());
+      await settle();
+      expect(parseUrl(currentUrl).has('actor')).toBe(false);
+      expect(idField()).toBeNull();
+
+      await act(async () => buttonWithText('Chỉ xem người này', container!.querySelectorAll('tbody tr')[1])?.click());
+      await settle();
+      expect(parseUrl(currentUrl).get('actor')).toBe(GONE);
+      expect(idField()?.value).toBe(GONE);
+    });
   });
 });
