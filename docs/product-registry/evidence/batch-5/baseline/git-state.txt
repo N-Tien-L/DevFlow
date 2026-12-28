@@ -1,0 +1,92 @@
+pwd=/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype
+branch=feature/devflow-ui-prototype
+HEAD=1882cb94066bdf7a251b9a5e0447ef9c1e0a0770
+origin/develop=91d6d5c1f8c4d4921d3f214111c8d407b7891747
+=== git status --short ===
+ M .agents/rules/product-registry.md
+ M AGENTS.md
+ M docs/component-gallery/src/App.tsx
+ M docs/component-gallery/src/Board.tsx
+ M docs/component-gallery/src/components/kibo-ui/kanban/index.tsx
+ M docs/component-gallery/src/fixtures.ts
+ M docs/component-gallery/src/gallery.tsx
+ M docs/component-gallery/src/main.tsx
+ M docs/component-gallery/src/product/Demo.tsx
+ M docs/component-gallery/src/product/contract.ts
+ M docs/component-gallery/src/product/identity/contract.ts
+ M docs/component-gallery/src/product/identity/session.tsx
+ M docs/component-gallery/src/product/index.tsx
+ M docs/component-gallery/src/product/routes.ts
+ M docs/component-gallery/src/product/shell/index.tsx
+ M docs/component-gallery/src/product/shell/navigation.tsx
+ M docs/component-gallery/src/product/shell/quick-actions.tsx
+ M docs/component-gallery/src/product/workflows/index.tsx
+ M docs/component-gallery/src/sections/KiboCalendar.tsx
+ M docs/component-gallery/src/sections/SprintReview.tsx
+ M docs/component-gallery/src/sections/TableSection.tsx
+ M docs/component-gallery/src/sections/TaskDetail.tsx
+ M docs/component-gallery/src/sections/WorkspaceSettings.tsx
+ M docs/component-gallery/src/theme.tsx
+ M docs/component-gallery/tests/board.mjs
+ M docs/component-gallery/tests/product-harness.mjs
+ M docs/component-gallery/tests/product-journeys.mjs
+ M docs/component-gallery/tests/review-axe.mjs
+ M docs/component-gallery/tests/table.mjs
+ M docs/component-gallery/tests/triage-matrix.mjs
+ M docs/product-registry/CHANGELOG.md
+ M docs/product-registry/DESIGN_DECISIONS.md
+ M docs/product-registry/FEATURE_REGISTRY.md
+ M docs/product-registry/GAP_BACKLOG.md
+ M docs/product-registry/IMPLEMENTATION_MATRIX.md
+ M docs/product-registry/INTERACTION_REGISTRY.md
+ M docs/product-registry/PRODUCT_MAP.md
+ M docs/product-registry/README.md
+ M docs/product-registry/SCREEN_REGISTRY.md
+ M docs/product-registry/VERIFICATION_REPORT.md
+ M docs/product-registry/data/capabilities.json
+ M docs/product-registry/data/decisions.json
+ M docs/product-registry/data/gaps.json
+ M docs/product-registry/data/interactions.json
+ M docs/product-registry/data/metadata.json
+ M docs/product-registry/data/screens.json
+ M docs/product-registry/schemas/capability.schema.json
+ M docs/product-registry/schemas/decision.schema.json
+ M docs/product-registry/schemas/gap.schema.json
+ M docs/product-registry/schemas/interaction.schema.json
+ M docs/product-registry/schemas/metadata.schema.json
+ M docs/product-registry/schemas/screen.schema.json
+ M docs/product-registry/scripts/check-stale.mjs
+ M docs/product-registry/scripts/generate.mjs
+ M docs/product-registry/scripts/lib.mjs
+ M docs/product-registry/scripts/query.mjs
+ M docs/product-registry/scripts/validate.mjs
+?? .commandcode/
+?? docs/component-gallery/src/product/board-review/
+?? docs/component-gallery/src/product/workspace/
+?? docs/component-gallery/tests/batch-2-browser.mjs
+?? docs/component-gallery/tests/batch-2-gallery.mjs
+?? docs/component-gallery/tests/batch-2-model.mjs
+?? docs/component-gallery/tests/batch-2-workspace-prototype.mjs
+?? docs/component-gallery/tests/batch-3-board.mjs
+?? docs/component-gallery/tests/batch-3-gallery.mjs
+?? docs/component-gallery/tests/batch-3-history.mjs
+?? docs/component-gallery/tests/batch-3-model.mjs
+?? docs/component-gallery/tests/batch-3-product-board.mjs
+?? docs/component-gallery/tests/batch-3-product.mjs
+?? docs/component-gallery/tests/batch-4-e2e.mjs
+?? docs/component-gallery/tests/batch-4-model.mjs
+?? docs/component-gallery/tests/batch-4-product.mjs
+?? docs/product-registry/BATCH_2_PROMPT.md
+?? docs/product-registry/BATCH_3_PROMPT.md
+?? docs/product-registry/BATCH_4_PROMPT.md
+?? docs/product-registry/BATCH_5_PROMPT.md
+?? docs/product-registry/OWNER_APPROVALS.md
+?? docs/product-registry/UI_ASSET_REGISTRY.md
+?? docs/product-registry/data/routes.json
+?? docs/product-registry/data/ui-assets.json
+?? docs/product-registry/evidence/
+?? docs/product-registry/schemas/common.schema.json
+?? docs/product-registry/schemas/route.schema.json
+?? docs/product-registry/schemas/ui-asset.schema.json
+?? docs/product-registry/scripts/test.mjs
+?? evidence/

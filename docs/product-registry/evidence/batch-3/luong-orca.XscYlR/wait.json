@@ -1,0 +1,11 @@
+{
+  "id": "0c920b31-70d5-4b15-936e-83f260a0867a",
+  "ok": true,
+  "result": {
+    "selector": "[data-dashboard=\"c\"]",
+    "waited": "selector"
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

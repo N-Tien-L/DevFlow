@@ -1,0 +1,13 @@
+PASS morning (5 steps)
+PASS planning (4 steps)
+keyboard-search-settings Switch board and workspace without leaking tasks, notices or filters locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('main').getByText(/No notifications yet/i).first() to be visible[22m
+
+FAIL keyboard-search-settings (1 steps)
+PASS keyboard-reduced-motion (1 steps)
+PASS touch (2 steps)
+PASS recovery (2 steps)
+PASS deep-links (1 steps)
+/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-3/product-final/journeys-umRjB1/summary.json
+exit=1

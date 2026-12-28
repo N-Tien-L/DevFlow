@@ -1,0 +1,44 @@
+✔ 019 · column mutations are atomic and WIP is advisory (2.734751ms)
+✔ 020 · archive is read-only, restore is flag-only, delete repairs routing (0.622797ms)
+✔ 021 · presets scope permissions and updates preserve filter and order (0.866869ms)
+✔ 022 · partial batch, replay, permission change, retry, and server limits (0.40208ms)
+✔ 017 · assigned active tasks span two boards and support date bounds and paging (4.859278ms)
+✔ 018 · activity and drill-down use one board and distinguish absent source (0.419473ms)
+✖ 021 · a saved multi-label preset uses OR within labels and AND across criteria (0.88357ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 6
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13.546302
+
+✖ failing tests:
+
+test at docs/component-gallery/tests/batch-3-model.mjs:91:1
+✖ 021 · a saved multi-label preset uses OR within labels and AND across criteria (0.88357ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      'board',
+      'ai',
+  +   'board'
+    ]
+  
+      at TestContext.<anonymous> (file:///home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-3-model.mjs:96:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Array],
+    expected: [Array],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit=1

@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevFlow — Frontend Layout &amp; Component Wireframe Preview (2026-12-15)</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --brand: #4f46e5;
+      --brand-bg: #eef2ff;
+      --ai: #7c3aed;
+      --ai-bg: #f5f3ff;
+      --ai-border: #c4b5fd;
+      --crud: #059669;
+      --crud-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(#cbd5e1 1px, transparent 1px) 0 0 / 20px 20px,
+        var(--bg);
+      min-height: 100vh;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+    }
+    .brand-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .seg {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg button, .toggle-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .seg button.active {
+      background: var(--brand);
+      color: #fff;
+      box-shadow: 0 1px 2px rgba(79,70,229,0.25);
+    }
+    .toggle-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .toggle-btn.ai-on {
+      border-color: var(--ai);
+      background: var(--ai-bg);
+      color: var(--ai);
+    }
+
+    /* Main Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: calc(100vh - 55px);
+    }
+    @media (max-width: 960px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: rgba(255,255,255,0.92);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px 32px;
+      overflow-y: auto;
+    }
+    .group-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--subtle);
+      margin: 14px 8px 6px;
+    }
+    .group-title:first-child { margin-top: 2px; }
+    .nav-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+    .nav-item:hover { background: var(--surface-alt); border-color: var(--border); }
+    .nav-item.active {
+      background: var(--brand-bg);
+      border-color: #c7d2fe;
+      color: var(--brand);
+    }
+    .nav-route {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--subtle);
+      font-weight: 500;
+    }
+    .pill-ai {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--ai-bg);
+      color: var(--ai);
+      border: 1px solid var(--ai-border);
+      white-space: nowrap;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .swatch { width: 11px; height: 11px; border-radius: 3px; border: 1.5px solid; }
+
+    /* Content */
+    .content { padding: 20px 24px 48px; min-width: 0; }
+
+    /* Overview Grid */
+    .overview-section { margin-bottom: 28px; }
+    .overview-section h2 {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 16px;
+    }
+    .screen-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .screen-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--brand);
+      box-shadow: 0 8px 20px rgba(15,23,42,0.08);
+    }
+    .screen-card-head {
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .screen-card-title { font-size: 13px; font-weight: 800; }
+    .screen-card-route { font-family: var(--mono); font-size: 11px; color: var(--brand); }
+    .screen-card-body {
+      padding: 12px;
+      flex: 1;
+      background: #fcfdff;
+    }
+
+    /* Wireframe Primitives */
+    .wf-frame {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 10px;
+      background: var(--surface);
+      position: relative;
+    }
+    .wf-box {
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--surface-alt);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .wf-box.shell-zone { border-color: #93c5fd; background: #eff6ff; color: #1e40af; }
+    .wf-box.crud-zone { border-color: #6ee7b7; background: var(--crud-bg); color: #065f46; }
+    .wf-box.ai-zone { border-color: var(--ai-border); background: var(--ai-bg); color: #5b21b6; }
+    .wf-box.warn-zone { border-color: #fcd34d; background: var(--warn-bg); color: #92400e; }
+    .wf-box.danger-zone { border-color: #fca5a5; background: var(--danger-bg); color: #991b1b; }
+    .wf-box.gap-zone {
+      border: 1.5px dashed #a855f7;
+      background: repeating-linear-gradient(-45deg, #faf5ff, #faf5ff 6px, #f3e8ff 6px, #f3e8ff 12px);
+      color: #6b21a8;
+      display: none;
+    }
+    body.show-ai-highlight .wf-box.ai-zone {
+      border-color: var(--ai);
+      box-shadow: 0 0 0 2px rgba(124,58,237,0.22);
+    }
+    body.show-ai-highlight .wf-box.gap-zone { display: block; }
+
+    .wf-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(15,23,42,0.07);
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .wf-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .wf-col { display: flex; flex-direction: column; gap: 7px; }
+    .wf-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .wf-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .wf-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .wf-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .wf-chip.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+    .wf-chip.crud { background: var(--crud-bg); color: #065f46; border-color: #6ee7b7; }
+    .wf-chip.ai { background: var(--ai-bg); color: var(--ai); border-color: var(--ai-border); }
+    .wf-chip.danger { background: var(--danger-bg); color: #991b1b; border-color: #fca5a5; }
+    .wf-chip.warn { background: var(--warn-bg); color: #92400e; border-color: #fcd34d; }
+    .wf-input {
+      height: 28px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      color: var(--subtle);
+    }
+    .wf-textarea {
+      min-height: 48px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--subtle);
+    }
+    .wf-label { font-size: 11px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+    .wf-desc { font-size: 11px; color: var(--muted); line-height: 1.45; margin: 0; }
+
+    /* Inspector Mode */
+    .inspector-header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .inspector-stage {
+      background: var(--surface);
+      border: 2px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 18px;
+      margin: 0 auto;
+      transition: max-width 0.2s ease;
+      box-shadow: 0 10px 30px rgba(15,23,42,0.06);
+    }
+    .inspector-stage.mobile { max-width: 395px; }
+    .inspector-stage.mobile .wf-grid-4,
+    .inspector-stage.mobile .wf-grid-3,
+    .inspector-stage.mobile .wf-grid-2,
+    .inspector-stage.mobile .wf-split { grid-template-columns: 1fr !important; }
+    .wf-split { display: grid; grid-template-columns: 1.55fr 1fr; gap: 12px; }
+    .wf-board-split { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
+    .wf-board-split > * { min-width: 0; }
+    .wf-board-split .wf-desc, .wf-board-split .wf-label { overflow-wrap: anywhere; }
+    .screen-card .wf-board-split { grid-template-columns: minmax(0, 1fr); }
+    .inspector-stage.mobile .wf-board-split { grid-template-columns: minmax(0, 1fr) !important; }
+    .meta-strip {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    /* Real App Screenshot Section (below each wireframe) */
+    .real-section {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1.5px dashed var(--border);
+    }
+    body.hide-real .real-section { display: none; }
+    .real-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .real-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .real-badge.live {
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #6ee7b7;
+    }
+    .real-badge.missing {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+    .real-shot-wrap {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #e2e8f0;
+      position: relative;
+      cursor: zoom-in;
+    }
+    .real-shot-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      object-fit: cover;
+      object-position: top center;
+    }
+    .screen-card .real-shot-wrap img {
+      max-height: 210px;
+    }
+    .inspector-stage .real-shot-wrap img {
+      max-height: none;
+    }
+    .real-zoom-hint {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .missing-box {
+      border: 2px dashed #fca5a5;
+      border-radius: 10px;
+      background: repeating-linear-gradient(-45deg, #fef2f2, #fef2f2 8px, #fff5f5 8px, #fff5f5 16px);
+      padding: 18px 14px;
+      text-align: center;
+      color: #991b1b;
+    }
+    .missing-box strong {
+      display: block;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+    .missing-box p {
+      margin: 0;
+      font-size: 11.5px;
+      color: #7f1d1d;
+      line-height: 1.45;
+    }
+
+    /* Fullscreen Image Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      max-width: min(1320px, 96vw);
+      max-height: 94vh;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .lightbox-inner img {
+      max-width: 100%;
+      max-height: calc(94vh - 46px);
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: #fff;
+    }
+  </style>
+</head>
+<body class="show-ai-highlight">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">D</span>
+      <span>DevFlow · Frontend Layout Wireframe Preview</span>
+      <span class="nav-route">(39 màn hình thật + 2 khung planned · 9 nhóm · Wireframe + Ảnh thật)</span>
+    </div>
+    <div class="controls">
+      <div class="seg" role="tablist" aria-label="Chế độ xem">
+        <button id="btn-overview" class="active" type="button">Tổng quan (41 khung)</button>
+        <button id="btn-inspector" type="button">Chi tiết từng trang</button>
+      </div>
+      <div class="seg" id="viewport-seg" style="display:none;" aria-label="Kích thước khung">
+        <button id="btn-desktop" class="active" type="button">Desktop 1280px</button>
+        <button id="btn-mobile" type="button">Mobile 375px</button>
+      </div>
+      <button id="btn-real-toggle" class="toggle-btn ai-on" type="button">▣ Bản thật (Real): BẬT</button>
+      <button id="btn-ai-toggle" class="toggle-btn ai-on" type="button">✦ Highlight AI &amp; Điểm trống AI: BẬT</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="content">
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:#eff6ff;border-color:#93c5fd"></span> Navigation / Shell</span>
+        <span class="legend-item"><span class="swatch" style="background:#f8fafc;border-color:#cbd5e1"></span> Layout / Form / Card</span>
+        <span class="legend-item"><span class="swatch" style="background:#ecfdf5;border-color:#6ee7b7"></span> Board CRUD (Mới thêm)</span>
+        <span class="legend-item"><span class="swatch" style="background:#f5f3ff;border-color:#7c3aed"></span> AI hiện có</span>
+        <span class="legend-item"><span class="swatch" style="background:#f3e8ff;border-color:#a855f7;border-style:dashed"></span> Gợi ý chỗ gắn AI khi redesign</span>
+        <span class="legend-item"><span class="swatch" style="background:#fffbeb;border-color:#fcd34d"></span> Realtime / Cảnh báo</span>
+        <span class="legend-item"><span class="swatch" style="background:#fef2f2;border-color:#fca5a5"></span> Danger Zone</span>
+      </div>
+      <div id="stage"></div>
+    </main>
+  </div>
+
+  <script>
+    const SCREENS = [
+      // ============================================================
+      // 1. AUTH & ONBOARDING
+      // ============================================================
+      {
+        id: 'login',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'LoginPage',
+        route: '/login',
+        file: 'pages/LoginPage.tsx',
+        ai: false,
+        shot: 'shots-v2/login.jpg',
+        summary: 'Đăng nhập Email/Password (+ GitHub OAuth khi bật) với returnTo, 5 loại alert phiên, khối "Email chưa xác minh" và rate-limit countdown.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <span class="wf-tag">&lt;AuthLayout /&gt; · nền grid + brand + card 448px</span>
+            <div class="wf-box shell-zone wf-col"><span class="wf-tag">Brand row</span> BrandMark · DevFlow · "Điều phối công việc cho đội phát triển" <span class="wf-chip">Kanban · Git/CI · AI</span></div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Alerts phiên (chỉ 1 hiển thị)</span>
+              <div class="wf-desc">passwordReset · accountDeleted · expired · githubUnlinked · ?error=CODE</div>
+            </div>
+            <div class="wf-box"><span class="wf-tag">&lt;GitHubSignIn /&gt;</span> "Continue with GitHub" + divider "hoặc dùng email" — chỉ khi /auth/providers bật</div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Form</span>
+              <div class="wf-input">&lt;TextField label="Email" /&gt; ban@congty.vn</div>
+              <div class="wf-input">&lt;PasswordField label="Mật khẩu" /&gt; toggle Hiện/Ẩn</div>
+              <div class="wf-row" style="justify-content:flex-end;"><span class="wf-chip">Quên mật khẩu? → /forgot-password</span></div>
+              <span class="wf-chip primary">Đăng nhập / Đang đăng nhập… / Thử lại sau {n} giây</span>
+            </div>
+            <div class="wf-box warn-zone"><span class="wf-tag">Chỉ khi 401 EMAIL_NOT_VERIFIED</span> Cảnh báo email chưa xác minh + &lt;ResendVerification /&gt;</div>
+            <div class="wf-box wf-desc">Ghi chú: "Phiên đăng nhập được lưu trong tab hiện tại…" · Footer: Chưa có tài khoản? Tạo tài khoản mới</div>
+          </div>`
+      },
+      {
+        id: 'register',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'RegisterPage',
+        route: '/register',
+        file: 'pages/RegisterPage.tsx',
+        ai: false,
+        shot: 'shots-v2/register.jpg',
+        summary: 'Hai màn: form đăng ký (PasswordChecklist + Turnstile + lỗi 409) và màn "Kiểm tra hộp thư" với gửi lại xác minh.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <span class="wf-tag">Màn A · title="Tạo tài khoản"</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">&lt;TextField label="Email công việc" /&gt; an.nguyen@congty.vn</div>
+              <div class="wf-input">&lt;PasswordField label="Mật khẩu" max=72 /&gt;</div>
+              <div class="wf-box"><span class="wf-tag">&lt;PasswordChecklist /&gt;</span> 0/4 · 8–72 ký tự · chữ hoa · chữ thường · chữ số · cảnh báo 72 byte</div>
+              <div class="wf-box warn-zone"><span class="wf-tag">&lt;TurnstileField /&gt;</span> "Kiểm tra bảo mật" (chỉ khi có VITE_TURNSTILE_SITE_KEY)</div>
+              <span class="wf-chip primary">Tạo tài khoản / Đang tạo tài khoản…</span>
+              <div class="wf-desc">Lỗi 409: "Email này đã có tài khoản." + link Đăng nhập</div>
+            </div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Màn B · title="Kiểm tra hộp thư"</span>
+              <div class="wf-desc">"Chúng tôi đã gửi liên kết xác minh tới {email}" + &lt;ResendVerification /&gt; + "Dùng email khác"</div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'verify-email',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'EmailVerificationPage',
+        route: '/verify-email?token=…',
+        file: 'pages/EmailVerificationPage.tsx',
+        ai: false,
+        shot: 'shots-v2/verify-email-no-token.jpg',
+        summary: '5 trạng thái xác minh email; token đọc một lần rồi xoá khỏi address bar (Referrer-Policy no-referrer).',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <span class="wf-tag">&lt;AuthLayout /&gt; · không có form đăng nhập</span>
+            <div class="wf-grid-2">
+              <div class="wf-box"><span class="wf-tag">verifying</span> "Đang xác minh email" · spinner "Đang kiểm tra liên kết xác minh…"</div>
+              <div class="wf-box crud-zone"><span class="wf-tag">verified</span> "Email đã được xác minh" + nút Mở DevFlow / Đăng nhập</div>
+              <div class="wf-box warn-zone"><span class="wf-tag">expired (410)</span> "Liên kết đã hết hạn" + ResendVerification có ô email</div>
+              <div class="wf-box danger-zone"><span class="wf-tag">invalid (400 / không token)</span> "Liên kết không hợp lệ" + ResendVerification</div>
+              <div class="wf-box"><span class="wf-tag">retryable (mạng/5xx)</span> "Chưa xác minh được" + nút Thử lại</div>
+            </div>
+            <div class="wf-box wf-desc">Footer (mọi state trừ verified): Đã xác minh trước đó? Đăng nhập</div>
+          </div>`
+      },
+      {
+        id: 'forgot-password',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'ForgotPasswordPage',
+        route: '/forgot-password',
+        file: 'pages/ForgotPasswordPage.tsx',
+        ai: false,
+        shot: 'shots-v2/forgot-password.jpg',
+        summary: 'Gửi liên kết đặt lại mật khẩu; màn xác nhận cố tình trung tính để không tiết lộ email có tồn tại.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <span class="wf-tag">Màn A · title="Quên mật khẩu"</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">&lt;TextField label="Email tài khoản" /&gt;</div>
+              <div class="wf-box warn-zone"><span class="wf-tag">&lt;TurnstileField /&gt;</span> Bắt buộc khi bật bot protection</div>
+              <span class="wf-chip primary">Gửi liên kết đặt lại</span>
+            </div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Màn B · title="Kiểm tra hộp thư"</span>
+              <div class="wf-desc">"Nếu {email} có tài khoản DevFlow, chúng tôi đã gửi liên kết…" · "Liên kết có thời hạn và chỉ dùng được một lần"</div>
+              <span class="wf-chip">Gửi lại hoặc dùng email khác</span>
+            </div>
+          </div>`
+      },
+      {
+        id: 'reset-password',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'ResetPasswordPage',
+        route: '/reset-password?token=…',
+        file: 'pages/ResetPasswordPage.tsx',
+        ai: false,
+        shot: 'shots-v2/reset-password-no-token.jpg',
+        summary: 'Đặt mật khẩu mới + 4 màn kết thúc (invalid / expired / unconfirmed / không tìm thấy liên kết). Thành công → /login kèm notice.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <span class="wf-tag">Form · title="Đặt mật khẩu mới"</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">&lt;PasswordField label="Mật khẩu mới" /&gt; + PasswordChecklist</div>
+              <div class="wf-input">&lt;PasswordField label="Nhập lại mật khẩu mới" /&gt;</div>
+              <span class="wf-chip primary">Đặt lại mật khẩu</span>
+            </div>
+            <div class="wf-grid-2">
+              <div class="wf-box danger-zone"><span class="wf-tag">invalid</span> "Liên kết không hợp lệ" + Yêu cầu liên kết mới</div>
+              <div class="wf-box warn-zone"><span class="wf-tag">expired</span> "Liên kết đã hết hạn"</div>
+              <div class="wf-box warn-zone"><span class="wf-tag">unconfirmed</span> "Chưa xác nhận được kết quả" (2xx nhưng body lỗi) → signOut</div>
+              <div class="wf-box danger-zone"><span class="wf-tag">no-token</span> "Không tìm thấy liên kết" (tải lại trang làm mất token)</div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'invitation',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'InvitationAcceptPage',
+        route: '/invitations/accept?token=…',
+        file: 'pages/InvitationAcceptPage.tsx',
+        ai: false,
+        shot: 'shots-v2/invitation-no-token.jpg',
+        summary: '5 trạng thái lời mời; token giữ trong memory để sống qua vòng /login → quay lại; có nhánh emailMismatch.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <div class="wf-grid-2">
+              <div class="wf-box"><span class="wf-tag">!ready</span> "Đang kiểm tra phiên đăng nhập…"</div>
+              <div class="wf-box danger-zone"><span class="wf-tag">no token</span> "Không tìm thấy lời mời"</div>
+              <div class="wf-box"><span class="wf-tag">chưa đăng nhập</span> "Bạn được mời tham gia workspace" + Đăng nhập để chấp nhận / Tạo tài khoản mới</div>
+              <div class="wf-box crud-zone"><span class="wf-tag">đã chấp nhận</span> "Đã tham gia workspace" + dl Workspace/Mã định danh/Vai trò + Mở workspace ngay</div>
+            </div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">đã đăng nhập, chờ xác nhận</span>
+              <div class="wf-desc">Card user (Avatar + tên + email) · nút "Chấp nhận lời mời" · lỗi invalid/expired/emailMismatch/rateLimited/uncertain/failed · emailMismatch có nút "Đăng xuất để đổi tài khoản"</div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'github-callback',
+        group: 'Auth & Onboarding (7 trang)',
+        name: 'GitHubCallbackPage',
+        route: '/oauth/github/callback#code=…',
+        file: 'pages/GitHubCallbackPage.tsx',
+        ai: false,
+        shot: 'shots-v2/github-callback.jpg',
+        summary: 'Một state duy nhất: spinner "Đang hoàn tất đăng nhập…". Handoff code trong fragment, đổi lấy session rồi chuyển trang.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:460px;margin:0 auto;">
+            <span class="wf-tag">&lt;AuthLayout /&gt; · không form, không footer</span>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">title="Đang đăng nhập bằng GitHub"</span>
+              <div class="wf-desc">"Vui lòng đợi trong giây lát." · spinner + "Đang hoàn tất đăng nhập…"</div>
+            </div>
+            <div class="wf-box wf-desc">Thiếu code → /login?error=OAUTH_HANDOFF_INVALID · Lỗi → /login?error={problemCode} · Thành công → takeOAuthReturnTo() ?? /workspaces</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 2. WORKSPACE, ACCOUNT & GIT
+      // ============================================================
+      {
+        id: 'workspaces',
+        group: 'Workspace, Account & Git (5 trang)',
+        name: 'WorkspaceSelectionPage',
+        route: '/workspaces',
+        file: 'pages/WorkspaceSelectionPage.tsx',
+        ai: false,
+        shot: 'shots-v2/workspaces.jpg',
+        summary: 'Danh sách workspace của user: skeleton, empty, tìm nhanh (≥4 workspace), card có RoleBadge và link thành viên.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">&lt;AuthLayout wide /&gt; · max-w-3xl</span>
+            <div class="wf-box shell-zone wf-row" style="justify-content:space-between;">
+              <div><span class="wf-tag">Header</span> "Chọn workspace" + chip user (tên · email)</div>
+              <span class="wf-chip primary">+ Tạo workspace → /workspaces/new</span>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">States</span><div class="wf-desc">skeleton 4 ô pulse · error + "Thử tải lại" · empty "Bạn chưa thuộc workspace nào" + "Tạo workspace đầu tiên"</div></div>
+            <div class="wf-input">Tìm nhanh workspace… (chỉ hiện khi ≥ 4 workspace)</div>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-row" style="justify-content:space-between;">
+                <div><span class="wf-tag">Workspace Card</span><div class="wf-label">DevFlow Core Engineering</div><span class="wf-chip">devflow-core-…</span> <span class="wf-chip primary">Chủ sở hữu</span></div>
+                <span>→</span>
+              </div>
+              <div class="wf-box wf-row" style="justify-content:space-between;">
+                <div><span class="wf-tag">Workspace Card</span><div class="wf-label">Mobile App 2026</div><span class="wf-chip">mobile-app-2026</span> <span class="wf-chip">Thành viên</span></div>
+                <span>→</span>
+              </div>
+            </div>
+            <div class="wf-box wf-desc">Mỗi card có link phụ "Thành viên và lời mời" → /workspaces/:id/members · Footer: Tạo workspace mới · Tài khoản · Đăng xuất</div>
+          </div>`
+      },
+      {
+        id: 'workspace-new',
+        group: 'Workspace, Account & Git (5 trang)',
+        name: 'WorkspaceCreatePage',
+        route: '/workspaces/new',
+        file: 'pages/WorkspaceCreatePage.tsx',
+        ai: false,
+        shot: 'shots-v2/workspace-new.jpg',
+        summary: 'Tạo workspace (≤100 ký tự) → điều hướng thẳng /boards?workspace=<id>. Có nhánh lỗi WORKSPACE_LIMIT_REACHED và "chưa rõ đã tạo hay chưa".',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:480px;margin:0 auto;">
+            <span class="wf-tag">&lt;AuthLayout /&gt;</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">&lt;TextField label="Tên workspace" max=100 autoFocus /&gt;</div>
+              <div class="wf-row" style="justify-content:space-between;"><span class="wf-desc">"Dùng tên dự án hoặc tên đội ngũ của bạn."</span><span class="wf-desc">0/100</span></div>
+              <span class="wf-chip primary">Tạo workspace</span>
+              <div class="wf-desc">Lỗi: WORKSPACE_LIMIT_REACHED · rate limit · "Chưa rõ workspace đã được tạo hay chưa do mất kết nối"</div>
+            </div>
+            <div class="wf-box wf-desc">Footer: ← Quay lại danh sách workspace</div>
+          </div>`
+      },
+      {
+        id: 'workspace-members',
+        group: 'Workspace, Account & Git (5 trang)',
+        name: 'WorkspaceManagementPage',
+        route: '/workspaces/:workspaceId/members',
+        file: 'pages/WorkspaceManagementPage.tsx',
+        ai: false,
+        shot: 'shots-v2/workspace-members.jpg',
+        summary: 'Mời thành viên, danh sách thành viên có search + phân trang, đổi vai trò, xoá, chuyển owner, thu hồi lời mời. Trước đây bị vẽ sai là MISSING.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">&lt;AuthLayout wide /&gt; · title="Thành viên workspace"</span>
+            <div class="wf-box wf-col"><span class="wf-tag">Form mời (chỉ OWNER/ADMIN)</span><div class="wf-row"><div class="wf-input" style="flex:1">email@team.dev</div><span class="wf-chip">MEMBER / ADMIN</span><span class="wf-chip primary">Mời</span></div></div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Section "Thành viên"</span>
+              <div class="wf-input">Tìm thành viên</div>
+              <div class="wf-row" style="justify-content:space-between;"><div>Avatar · Tien Lam Demo · <span class="wf-chip primary">Chủ sở hữu</span></div><div class="wf-row"><span class="wf-chip">Thăng Admin</span><span class="wf-chip">Chuyển owner</span><span class="wf-chip danger">Xoá</span></div></div>
+              <div class="wf-desc">Phân trang: Trang trước / Trang sau (chỉ khi totalPages &gt; 1)</div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Section "Lời mời đang chờ"</span><div class="wf-desc">email + RoleBadge + nút Thu hồi · hiện tiêu đề kể cả khi rỗng (không có empty state)</div></div>
+            <div class="wf-box danger-zone"><span class="wf-tag">Dialog xác nhận</span> "Xác nhận thao tác?" · Đổi vai trò / Thu hồi lời mời / Xoá khỏi workspace / Chuyển quyền owner · Huỷ / Xác nhận</div>
+          </div>`
+      },
+      {
+        id: 'repositories',
+        group: 'Workspace, Account & Git (5 trang)',
+        name: 'RepositoryConnectionsPage',
+        route: '/workspaces/:workspaceId/repositories',
+        file: 'pages/RepositoryConnectionsPage.tsx',
+        ai: false,
+        shot: 'shots-v2/repositories.jpg',
+        summary: 'Đăng ký repository GitHub, nhận webhook secret một lần, theo dõi sức khoẻ delivery, xoay secret.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Trang riêng · không BoardTopBar, không BoardSubNav</span>
+            <div class="wf-box shell-zone wf-row" style="justify-content:space-between;"><div>eyebrow "Git &amp; CI" · h1 "Kết nối GitHub repository"</div><span class="wf-chip">Về board</span></div>
+            <div class="wf-box"><span class="wf-tag">Chip workspace</span> Workspace · DevFlow Core Engineering · RoleBadge</div>
+            <div class="wf-box wf-col"><span class="wf-tag">Form đăng ký (OWNER/ADMIN)</span><div class="wf-row"><div class="wf-input" style="flex:1">devflow/app</div><span class="wf-chip">Chọn board</span><span class="wf-chip primary">Kết nối</span></div></div>
+            <div class="wf-box warn-zone wf-col"><span class="wf-tag">SecretPanel · chỉ hiện 1 lần</span><div class="wf-desc">Secret + Payload URL + "Đã lưu, ẩn secret" + 4 bước thiết lập trên GitHub + cảnh báo secret cũ còn hiệu lực</div></div>
+            <div class="wf-box wf-col"><span class="wf-tag">Danh sách kết nối</span><div class="wf-desc">Card: tên repo · badge Chờ ping/Đã xác minh/Có lỗi gần đây · Lần gửi gần nhất · Lỗi xác thực 24h · Callback URL · Xoay secret · Mở trên GitHub</div></div>
+            <div class="wf-box wf-desc">Banner chỉ-xem khi là MEMBER · empty "Chưa có repository nào được kết nối trong workspace này."</div>
+          </div>`
+      },
+      {
+        id: 'account',
+        group: 'Workspace, Account & Git (5 trang)',
+        name: 'AccountPage',
+        route: '/account',
+        file: 'pages/AccountPage.tsx',
+        ai: true,
+        shot: 'shots-v2/account.jpg',
+        summary: '4 section: Hồ sơ · Tài khoản liên kết · Personal access token (MCP) · Xoá tài khoản. PAT UI đã có thật (trước đây vẽ là MISSING).',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">&lt;AuthLayout /&gt; · title="Tài khoản"</span>
+            <div class="wf-box"><span class="wf-tag">1 · Hồ sơ</span> Avatar lg · fullName · email</div>
+            <div class="wf-box wf-col"><span class="wf-tag">2 · Tài khoản liên kết &lt;ConnectedAccounts /&gt;</span><div class="wf-desc">GitHub: Đã liên kết @login / Chưa liên kết · Liên kết GitHub · Huỷ liên kết (confirm inline, chặn nếu là phương thức cuối)</div></div>
+            <div class="wf-box ai-zone wf-col"><span class="wf-tag">3 · Personal access token (MCP) &lt;PersonalAccessTokenSection /&gt;</span>
+              <div class="wf-row"><div class="wf-input" style="flex:1">Tên token</div><span class="wf-chip">30/90/365 ngày · Không hết hạn</span><span class="wf-chip primary">Tạo token</span></div>
+              <div class="wf-desc">Khối secret 1 lần: token + "Sao chép token" + "Sao chép MCP snippet" + JSON mcpServers.devflow</div>
+              <div class="wf-desc">Danh sách: tên · tiền tố · ngày tạo · hạn · lần dùng cuối · Thu hồi</div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">3b · Notification preferences (từ T-062)</span><div class="wf-desc">Bảng Delivery by activity (Assignments / Comments / Mentions / CI failures / Deadline risks) × In-app/Email · Daily digest schedule (Time zone + Daily send time) · Save preferences · Preview daily digest</div></div>
+            <div class="wf-box danger-zone wf-col"><span class="wf-tag">4 · Xoá tài khoản &lt;DeleteAccountDialog /&gt;</span><div class="wf-desc">4 gạch đầu dòng hậu quả · xác nhận bằng mật khẩu hoặc GitHub · chặn khi còn là owner workspace có thành viên khác</div></div>
+            <div class="wf-box wf-desc">Footer: Quay lại danh sách workspace · Đăng xuất</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 3. BOARD — 4 CHẾ ĐỘ XEM
+      // ============================================================
+      {
+        id: 'board-empty-ws',
+        group: 'Board — 4 chế độ xem (6 khung)',
+        name: 'BoardPage · Empty Workspace',
+        route: '/boards (chưa thuộc workspace nào)',
+        file: 'pages/BoardPage.tsx',
+        ai: false,
+        summary: 'Trạng thái chưa có workspace, hoặc workspace chưa có board nào — kèm RoleBadge và 3 CTA.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">&lt;BoardTopBar /&gt;</span>
+            <div class="wf-box shell-zone wf-desc">Brand · workspace select · board select · Tạo board · sync pill · NotificationBell · account menu</div>
+            <div class="wf-box wf-col"><span class="wf-tag">EmptyStatePanel · "Bạn chưa thuộc workspace nào"</span>
+              <div class="wf-desc">"Tạo workspace đầu tiên cho nhóm phát triển của bạn, hoặc mở liên kết lời mời từ quản trị viên để tham gia dự án."</div>
+              <div class="wf-row"><span class="wf-chip primary">Tạo workspace mới</span><span class="wf-chip">Mở trang quản lý workspace</span></div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Biến thể · "Workspace này chưa có board nào"</span><div class="wf-desc">"Vai trò của bạn:" RoleBadge · CTA: Tạo board mới · Chọn workspace khác · Tạo workspace mới</div></div>
+          </div>`
+      },
+      {
+        id: 'board-empty-cols',
+        group: 'Board — 4 chế độ xem (6 khung)',
+        name: 'BoardPage · Empty Board (0 cột)',
+        route: '/boards/:boardId',
+        file: 'pages/BoardPage.tsx',
+        ai: false,
+        summary: 'Board chưa có cột: mời tạo cột đầu tiên hoặc tạo nhanh bộ 4 cột Kanban; có biến thể board đang lưu trữ.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">&lt;BoardTopBar /&gt; + title header + BoardSubNav + filter bar</span>
+            <div class="wf-box wf-col"><span class="wf-tag">EmptyStatePanel · "Board này chưa có cột nào"</span>
+              <div class="wf-desc">"Khi board có các cột trạng thái (Cần làm, Đang làm, Hoàn thành…), công việc sẽ xuất hiện tại đây."</div>
+              <div class="wf-row"><span class="wf-chip primary">Tạo cột đầu tiên</span><span class="wf-chip">Tạo nhanh 4 cột mặc định</span></div>
+            </div>
+            <div class="wf-box warn-zone"><span class="wf-tag">Biến thể archived</span> "Board đang lưu trữ nên chưa thể thêm cột. Mở 'Cài đặt board' để khôi phục board trước khi tạo cột mới."</div>
+          </div>`
+      },
+      {
+        id: 'board-active',
+        group: 'Board — 4 chế độ xem (6 khung)',
+        name: 'BoardPage · Kanban',
+        route: '/boards/:boardId',
+        file: 'pages/BoardPage.tsx',
+        ai: true,
+        shot: 'shots-v2/board-kanban.jpg',
+        summary: 'Màn chính. Topbar 2 tầng + title header + BoardSubNav 4 tab + toolbar 9 control + filter bar 4 dòng + Kanban track.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">1 · &lt;BoardTopBar /&gt; (sticky)</span>
+            <div class="wf-box shell-zone wf-row" style="justify-content:space-between;">
+              <div class="wf-row"><span>DevFlow</span><span class="wf-chip">Workspace select</span><span class="wf-chip primary">Chủ sở hữu</span><span class="wf-chip">Board select</span><span class="wf-chip">+ Tạo board</span></div>
+              <div class="wf-row"><span class="wf-chip crud">● Realtime</span><span class="wf-chip">🔔 1</span><span class="wf-chip">Tien Lam Demo ▾</span></div>
+            </div>
+            <span class="wf-tag">2 · Title header (stacked ở mọi width)</span>
+            <div class="wf-box wf-col">
+              <div class="wf-row" style="justify-content:space-between;"><div class="wf-label">Nền tảng thanh toán</div><span class="wf-chip">Board notifications ▾</span></div>
+              <div class="wf-desc">Board demo cho sprint hiện tại · badge "Đã lưu trữ · Chỉ xem" khi archived</div>
+              <div class="wf-row"><span class="wf-chip primary">Bảng Kanban</span><span class="wf-chip">Backlog &amp; Sprint</span><span class="wf-chip">Báo cáo nâng cao</span><span class="wf-chip">Tự động hóa</span></div>
+              <div class="wf-row">
+                <span class="wf-chip">Kanban | Danh sách | Timeline | Lịch</span>
+                <span class="wf-chip">3/10 hoàn thành ▬▬</span>
+                <span class="wf-chip">4 cột · 10 công việc</span>
+                <span class="wf-chip">Tiến độ &amp; Hoạt động</span>
+                <span class="wf-chip">Thẻ đã lưu trữ</span>
+                <span class="wf-chip">Nhãn 5</span>
+                <span class="wf-chip">Trường tùy chỉnh</span>
+                <span class="wf-chip">Xuất dữ liệu ▾</span>
+                <span class="wf-chip">Cài đặt board</span>
+              </div>
+            </div>
+            <span class="wf-tag">3 · Filter bar</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">🔍 Tìm theo mã (T-048) hoặc tiêu đề…</div>
+              <div class="wf-row"><span class="wf-chip">Việc của tôi</span><span class="wf-chip">Mọi người phụ trách</span><span class="wf-chip">Mọi độ ưu tiên</span><span class="wf-chip">Mọi hạn hoàn thành</span><span class="wf-chip">Mọi loại</span><span class="wf-chip">Đang bị chặn</span></div>
+              <div class="wf-row"><span class="wf-chip">● ai</span><span class="wf-chip">● backend</span><span class="wf-chip">● bug</span><span class="wf-chip">● ci</span><span class="wf-chip">● frontend</span></div>
+              <div class="wf-row"><span class="wf-desc">Bộ lọc đã lưu:</span><span class="wf-chip">BẢNG Bug khẩn cấp ×</span><span class="wf-chip">CÁ NHÂN Việc của tôi tuần này ×</span><span class="wf-chip primary">+ Lưu bộ lọc</span></div>
+              <div class="wf-desc">"Đang hiển thị 10/10 công việc khớp lọc · kéo thả tạm khóa khi đang lọc."</div>
+            </div>
+            <span class="wf-tag">4 · Kanban track</span>
+            <div class="wf-grid-4">
+              <div class="wf-box wf-col"><span class="wf-tag">Cột Cần làm · 3 · WIP</span><div class="wf-desc">▬ xanh lá · "Đã tải 3/3" · pill WIP khi vượt ngưỡng</div><div class="wf-box" style="background:#fff">T-001 · Cao · FEATURE · 5 pts · Thiết kế API thanh toán VNPay · 1/3 · 23 thg 12 · Chuyển cột</div><div class="wf-box" style="background:#fff">T-002 · Khẩn cấp · BUG · Blocked</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Cột Đang làm · 2</span><div class="wf-box" style="background:#fff">T-004 · Cao · CHORE · 8 pts</div><div class="wf-box" style="background:#fff">T-005 · Thấp · TASK · 1 pts</div><span class="wf-chip">+ Thêm công việc</span></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Cột Chờ duyệt · 2</span><div class="wf-box" style="background:#fff">T-006 · Trung bình · FEATURE</div><div class="wf-box" style="background:#fff">T-007 · BUG · 1 pts</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Cột Hoàn thành · 3</span><div class="wf-box" style="background:#fff">T-008 · 13 pts · Timeline &amp; calendar</div><div class="wf-box" style="background:#fff">T-009 · 8 pts</div></div>
+            </div>
+            <div class="wf-box ai-zone"><span class="wf-tag">AI overlay toàn cục</span> ✦ Trợ lý AI (dưới-phải) + 🔍 Tìm kiếm Ctrl K (dưới-trái)</div>
+            <div class="wf-box warn-zone"><span class="wf-tag">Trạng thái sync</span> Realtime · Ngoại tuyến · Mất đồng bộ · Đang đồng bộ… · Kết nối lại… — pill trên topbar + unified bar dưới filter</div>
+          </div>`
+      },
+      {
+        id: 'board-list-view',
+        group: 'Board — 4 chế độ xem (6 khung)',
+        name: 'BoardPage · Danh sách (List view)',
+        route: '/boards/:boardId (tab "Danh sách")',
+        file: 'components/board/BoardListView.tsx',
+        ai: false,
+        shot: 'shots-v2/board-list-view.jpg',
+        summary: 'Bảng 9 cột sortable + chọn nhiều để mở BulkActionToolbar; có banner "chưa tải đầy đủ" và 3 empty state.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">BoardViewSwitcher · tab "Danh sách"</span>
+            <div class="wf-box warn-zone"><span class="wf-tag">Banner (khi cột chưa tải đủ)</span> "Một số cột chưa tải đầy đủ dữ liệu nên kết quả bảng có thể chưa trọn vẹn." + nút "Tải tiếp {name}"</div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Table header (sortable, aria-sort)</span>
+              <div class="wf-row"><span class="wf-chip">☐</span><span class="wf-chip">Mã ⇅</span><span class="wf-chip">Tiêu đề ⇅</span><span class="wf-chip">Cột ⇅</span><span class="wf-chip">Ưu tiên ⇅</span><span class="wf-chip">Người phụ trách ⇅</span><span class="wf-chip">Loại ⇅</span><span class="wf-chip">Điểm ⇅</span><span class="wf-chip">Hạn ⇅</span></div>
+              <div class="wf-row"><span class="wf-chip">☐</span><span>T-001</span><span>Thiết kế API thanh toán VNPay · 1/3 · ● ai ● backend</span><span class="wf-chip">Cần làm</span><span class="wf-chip">Cao</span><span>Tien Lam Demo (Tôi)</span><span class="wf-chip">FEATURE</span><span>5 pts</span><span>19/12/2026</span></div>
+              <div class="wf-row"><span class="wf-chip">☐</span><span>T-002</span><span>Sửa lỗi panic… · Blocked</span><span class="wf-chip">Cần làm</span><span class="wf-chip">Khẩn cấp</span><span>Tien Lam Demo</span><span class="wf-chip">BUG</span><span>2 pts</span><span>17/12/2026</span></div>
+            </div>
+            <div class="wf-box crud-zone wf-col"><span class="wf-tag">&lt;BulkActionToolbar /&gt; (chỉ ở list view)</span><div class="wf-desc">"Đã chọn {n} công việc" · Di chuyển sang cột… · Giao cho… · Độ ưu tiên… · Lưu trữ · Bỏ chọn · dải feedback thành công một phần · giới hạn 50</div></div>
+            <div class="wf-box wf-col"><span class="wf-tag">Empty states</span><div class="wf-desc">"Chưa tìm thấy công việc phù hợp trong phần dữ liệu đã tải." / "Không có công việc nào khớp bộ lọc hiện tại." / "Bảng này chưa có công việc nào." + Xoá bộ lọc</div></div>
+          </div>`
+      },
+      {
+        id: 'board-timeline',
+        group: 'Board — 4 chế độ xem (6 khung)',
+        name: 'BoardPage · Timeline (Gantt)',
+        route: '/boards/:boardId (tab "Timeline")',
+        file: 'components/board/BoardTimelineView.tsx',
+        ai: false,
+        shot: 'shots-v2/board-timeline.jpg',
+        summary: 'Gantt theo tuần/tháng, có dải WIP, chip "chưa có lịch", editor chỉnh lịch nhanh và cảnh báo truncated 2.000 công việc.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Thanh điều hướng kỳ</span>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><div class="wf-row"><span class="wf-chip">‹ Kỳ trước</span><span class="wf-chip">Hôm nay</span><span class="wf-chip">Kỳ sau ›</span><span class="wf-label">Tháng 12, 2026</span></div><div class="wf-row"><span class="wf-chip">📅 5 công việc chưa có lịch</span><span class="wf-chip">Tuần</span><span class="wf-chip primary">Tháng</span></div></div>
+            <div class="wf-box wf-col"><span class="wf-tag">Dải WIP theo cột</span><div class="wf-row"><span class="wf-chip">● Cần làm 3</span><span class="wf-chip">● Đang làm 2</span><span class="wf-chip">● Chờ duyệt 2</span><span class="wf-chip">● Hoàn thành 3</span><span class="wf-chip danger">1 cột vượt ngưỡng WIP</span></div></div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Lưới Gantt</span>
+              <div class="wf-desc">Cột meta 260px (taskKey · cột · BlockedBadge · tiêu đề · avatar · bút chỉnh lịch) + track ngày (hôm nay tím, cuối tuần xám) + bar công việc + milestone ◆ + chấm quá hạn</div>
+              <div class="wf-box" style="background:#fff">T-001 Cần làm · Thiết kế API thanh toán VNPay ——— ◆ 19/12</div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Editor "Chỉnh lịch nhanh"</span><div class="wf-row"><div class="wf-input" style="flex:1">Ngày bắt đầu</div><div class="wf-input" style="flex:1">Hạn hoàn thành</div><span class="wf-chip">Huỷ</span><span class="wf-chip primary">Lưu lịch</span></div></div>
+            <div class="wf-box wf-desc">Empty: "Chưa có công việc có lịch trong kỳ này" / "Không có công việc nào khớp bộ lọc trong kỳ này" · Banner truncated khi &gt; 2.000</div>
+          </div>`
+      },
+      {
+        id: 'board-calendar',
+        group: 'Board — 4 chế độ xem (6 khung)',
+        name: 'BoardPage · Lịch (Calendar)',
+        route: '/boards/:boardId (tab "Lịch")',
+        file: 'components/board/BoardCalendarView.tsx',
+        ai: false,
+        shot: 'shots-v2/board-calendar.jpg',
+        summary: 'Lịch tháng/tuần bắt đầu Thứ 2, chip công việc theo trạng thái, popover "tất cả công việc trong ngày", cảnh báo WIP.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Điều hướng + chế độ</span>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><div class="wf-row"><span class="wf-chip">‹</span><span class="wf-chip">Hôm nay</span><span class="wf-chip">›</span><span class="wf-label">Tháng 12, 2026</span></div><div class="wf-row"><span class="wf-chip">📅 5 công việc chưa có lịch</span><span class="wf-chip primary">Tháng</span><span class="wf-chip">Tuần</span></div></div>
+            <div class="wf-box warn-zone"><span class="wf-tag">Cảnh báo WIP</span> "Cảnh báo WIP vượt ngưỡng: Đang làm (3/2)"</div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Lưới lịch (T2 → CN)</span>
+              <div class="wf-grid-4">
+                <div class="wf-box" style="background:#fff"><span class="wf-tag">15 · hôm nay</span><div class="wf-desc">không có việc</div></div>
+                <div class="wf-box" style="background:#fff"><span class="wf-tag">17</span><div class="wf-desc">T-002 Sửa lỗi panic khi upload…</div></div>
+                <div class="wf-box" style="background:#fff"><span class="wf-tag">19</span><div class="wf-desc">T-001 Thiết kế API thanh toán…</div></div>
+                <div class="wf-box" style="background:#fff"><span class="wf-tag">20</span><div class="wf-desc">T-006 Hiển thị PR review… · +2 khác</div></div>
+              </div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Popover "+n khác"</span><div class="wf-desc">role=dialog · "Công việc ngày {dd/MM}/{yyyy} ({n})" · danh sách chip · nút đóng</div></div>
+          </div>`
+      },
+
+      // ============================================================
+      // 4. BOARD — TRANG CON
+      // ============================================================
+      {
+        id: 'backlog',
+        group: 'Board · Trang con (3 trang)',
+        name: 'BacklogSprintPage',
+        route: '/boards/:boardId/backlog',
+        file: 'pages/BacklogSprintPage.tsx',
+        ai: false,
+        shot: 'shots-v2/backlog.jpg',
+        summary: 'Sprint planning: tối đa 1 sprint ACTIVE/board, sắp xếp Product Backlog bằng LexoRank, 2 modal (tạo/sửa sprint, hoàn thành sprint).',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Header sticky riêng · ← Bảng Kanban / {board} · Backlog &amp; Sprint + BoardSubNav + Làm mới</span>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Section "Quản lý Sprint"</span>
+              <div class="wf-desc">"Mỗi board chỉ chạy tối đa 1 sprint tại một thời điểm để giữ tập trung phạm vi." + nút "+ Tạo sprint mới"</div>
+              <div class="wf-box crud-zone wf-col">
+                <div class="wf-row" style="justify-content:space-between;"><div><span class="wf-label">Sprint 12 — Thanh toán</span> <span class="wf-chip">Đang chạy</span></div><div class="wf-row"><span class="wf-chip">0/5 thẻ · 0/19 pts</span><span class="wf-chip">Sửa</span><span class="wf-chip primary">Hoàn thành sprint</span></div></div>
+                <div class="wf-desc">📅 2026-12-08 → 2026-12-21 · Goal: "Hoàn thành luồng checkout VNPay" · progress bar 0%</div>
+                <div class="wf-box" style="background:#fff">T-001 · FEATURE · Thiết kế API thanh toán VNPay · Cần làm · Cao · 5 pts · Đưa về Backlog</div>
+                <div class="wf-desc">"Còn 5 công việc chưa hoàn thành trong sprint hiện tại."</div>
+              </div>
+              <div class="wf-desc">Toggle "Sprint đã hoàn thành (n)" · Empty: "Chưa có sprint nào đang chạy hoặc trong kế hoạch."</div>
+            </div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Section "Product Backlog"</span>
+              <div class="wf-desc">"Kéo thả hoặc dùng nút Lên/Xuống để sắp xếp thứ tự ưu tiên theo LexoRank." · chip "5 công việc · 30 story points"</div>
+              <div class="wf-row"><span class="wf-chip">⠿</span><span>#1</span><span>T-006</span><span class="wf-chip">FEATURE</span><span>Hiển thị PR review và CI checks trong task detail</span><span class="wf-chip">Chờ duyệt</span><span class="wf-chip">↑</span><span class="wf-chip">↓</span><span class="wf-chip">+ Đưa vào sprint…</span></div>
+            </div>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col"><span class="wf-tag">Modal · Tạo/Chỉnh sửa sprint</span><div class="wf-desc">Tên sprint (≤120) · Mục tiêu (≤1.000) · Ngày bắt đầu · Ngày kết thúc · validate "Ngày kết thúc phải sau hoặc trùng với ngày bắt đầu." · Hủy / Tạo sprint</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Modal · Hoàn thành sprint</span><div class="wf-desc">Tóm tắt {done} xong / {unfinished} chưa xong · radio "Chuyển về Product Backlog" | "Chuyển sang Sprint kế tiếp" + select sprint đích · Huỷ / Xác nhận hoàn thành</div></div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'reports',
+        group: 'Board · Trang con (3 trang)',
+        name: 'BoardReportsPage',
+        route: '/boards/:boardId/reports',
+        file: 'pages/BoardReportsPage.tsx + components/board/ReportCharts.tsx',
+        ai: false,
+        shot: 'shots-v2/reports.jpg',
+        summary: '4 khối báo cáo SVG thuần: Burndown, Cycle/Lead time, CFD, Workload — kèm filter 4 control và ngưỡng quá tải.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Header sticky riêng · BoardSubNav activeTab="reports"</span>
+            <div class="wf-box wf-col"><span class="wf-tag">Bộ lọc báo cáo (grid 1→2→4)</span>
+              <div class="wf-row"><span class="wf-chip">Khoảng thời gian: 7/14/30/60/90 ngày</span><span class="wf-chip">Phạm vi Sprint: Toàn board / từng sprint</span><span class="wf-chip">Ngưỡng quá tải: 5 việc</span><span class="wf-chip">Story points tối đa: 13</span><span class="wf-chip primary">Áp dụng</span></div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Sprint Burndown</span><div class="wf-desc">"So sánh tiến độ tiêu thụ story points và công việc thực tế với đường cháy lý tưởng." · toggle Story Points | Số công việc · legend Đường lý tưởng (Ideal) / Còn lại thực tế (Actual)</div></div>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col"><span class="wf-tag">Cycle Time</span><div class="wf-desc">"Thời gian từ khi bắt đầu Đang làm (IN_PROGRESS) đến Hoàn thành (DONE)." · KPI Trung bình / Trung vị (P50) / P85 · histogram</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Lead Time</span><div class="wf-desc">"Tổng thời gian từ lúc tạo công việc đến khi Hoàn thành (DONE)." · 3 KPI + histogram</div></div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Cumulative Flow Diagram (CFD)</span><div class="wf-desc">Stacked area 4 lớp: Cần làm / Đang làm / Chờ duyệt / Hoàn thành · "giúp phát hiện nút thắt cổ chai"</div></div>
+            <div class="wf-box wf-col"><span class="wf-tag">Phân bổ khối lượng công việc (Workload)</span><div class="wf-desc">Alert "Phát hiện {n} thành viên đang quá tải" · KPI Tổng việc đang mở / Chưa giao / Thành viên quá tải · card từng member + 2 progress bar + badge Quá tải</div></div>
+            <div class="wf-box wf-desc">Empty riêng cho từng chart · 1 API fail ⇒ cả trang error (Promise.all)</div>
+          </div>`
+      },
+      {
+        id: 'automation',
+        group: 'Board · Trang con (3 trang)',
+        name: 'BoardAutomationPage',
+        route: '/boards/:boardId/automation',
+        file: 'pages/BoardAutomationPage.tsx',
+        ai: true,
+        shot: 'shots-v2/automation.jpg',
+        summary: '3 tab: Quy tắc tự động (trigger → action + lịch sử thực thi), Mẫu công việc, Công việc định kỳ. Toàn bộ form là inline panel, không modal.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Header sticky riêng · BoardSubNav activeTab="automation"</span>
+            <div class="wf-box warn-zone"><span class="wf-tag">Banner chỉ xem</span> "Bạn đang ở chế độ chỉ xem (Thành viên). Chỉ Quản trị viên hoặc Chủ sở hữu…"</div>
+            <div class="wf-box wf-row"><span class="wf-chip primary">Quy tắc tự động (1)</span><span class="wf-chip">Mẫu công việc (3)</span><span class="wf-chip">Công việc định kỳ (1)</span></div>
+            <div class="wf-box wf-col">
+              <span class="wf-tag">Tab 1 · Quy tắc tự động (Butler-lite)</span>
+              <div class="wf-desc">"Tự động phản ứng theo sự kiện trên board (tối đa 50 quy tắc, bảo vệ chống lặp vô hạn)." + "+ Tạo quy tắc mới"</div>
+              <div class="wf-row" style="justify-content:space-between;"><div><span class="wf-label">Chuyển Review -&gt; Ưu tiên Cao</span> <span class="wf-chip crud">Đang bật</span></div><div class="wf-row"><span class="wf-chip">Tắt</span><span class="wf-chip">✎</span><span class="wf-chip danger">🗑</span></div></div>
+              <div class="wf-desc">Mô tả động: "Khi chuyển vào cột cụ thể: Chờ duyệt → Đặt độ ưu tiên: Cao"</div>
+              <div class="wf-box crud-zone wf-col"><span class="wf-tag">Form inline (không modal)</span><div class="wf-row"><div class="wf-input" style="flex:1">Tên quy tắc</div><span class="wf-chip">☑ Kích hoạt ngay</span></div><div class="wf-row"><div class="wf-input" style="flex:1">Điều kiện (Nếu): 6 trigger</div><div class="wf-input" style="flex:1">Hành động (Thì): 5 action</div></div></div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Lịch sử thực thi (50 lượt mới nhất)</span>
+              <div class="wf-row"><span class="wf-chip">Thời gian</span><span class="wf-chip">Quy tắc</span><span class="wf-chip">Độ sâu</span><span class="wf-chip">Trạng thái</span><span class="wf-chip">Chi tiết</span></div>
+              <div class="wf-desc">Trạng thái: Thành công / Chặn giới hạn đệ quy / Thất bại · Chi tiết map mã: MAX_DEPTH_EXCEEDED, CYCLE_DETECTED, TASK_LIMIT_REACHED, TASK_LABEL_LIMIT_REACHED…</div>
+            </div>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col"><span class="wf-tag">Tab 2 · Mẫu công việc</span><div class="wf-desc">"Gồm 2 mẫu mặc định (Bug / Feature) và tối đa 30 mẫu tùy chỉnh kèm checklist tự động khi tạo thẻ." · grid card md:2 · form inline (Tên mẫu, Loại, Ưu tiên, Story Points, Mô tả Markdown, Checklist ≤20 dòng)</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Tab 3 · Công việc định kỳ</span><div class="wf-desc">"Tự động tạo thẻ định kỳ hàng ngày, hàng tuần hoặc hàng tháng…" · form inline (Tiêu đề, Cột tạo mới, Chu kỳ, Khoảng lặp, Ngày trong tuần/tháng, Gắn mẫu, Ưu tiên, Loại, Người phụ trách, Lần chạy kế tiếp, Bật lịch)</div></div>
+            </div>
+            <div class="wf-box gap-zone"><span class="wf-tag">Điểm trống</span> Tab "Mẫu công việc" không có empty state — grid trống hoàn toàn nếu chưa có template.</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 5. CÔNG VIỆC CỦA TÔI
+      // ============================================================
+      {
+        id: 'my-tasks',
+        group: 'Công việc của tôi (1 trang)',
+        name: 'MyTasksPage',
+        route: '/my-tasks',
+        file: 'pages/MyTasksPage.tsx',
+        ai: false,
+        shot: 'shots-v2/my-tasks.jpg',
+        summary: 'Mọi thẻ được giao cho user trên tất cả board, lọc theo 6 tiêu chí, phân trang 20, click mở board kèm ?task=.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Header thường (không sticky, không topbar, không BoardSubNav)</span>
+            <div class="wf-box shell-zone wf-row" style="justify-content:space-between;"><span>← Bảng Kanban / Công việc của tôi</span><span class="wf-desc">🔍 Nhấn Ctrl K để tìm nhanh mọi thẻ</span></div>
+            <div class="wf-box wf-col"><span class="wf-tag">Bộ lọc (grid 1→2→4)</span>
+              <div class="wf-row"><span class="wf-chip">Workspace: Tất cả</span><span class="wf-chip">Độ ưu tiên: Mọi ưu tiên</span><span class="wf-chip">Trạng thái: Mọi trạng thái</span><span class="wf-chip">Sắp xếp: Hạn hoàn thành / Tăng dần</span></div>
+              <div class="wf-row"><div class="wf-input" style="flex:1">Hạn từ ngày</div><div class="wf-input" style="flex:1">Hạn đến ngày</div><span class="wf-chip">Xoá bộ lọc</span></div>
+            </div>
+            <div class="wf-box wf-desc">"5 công việc · Tien Lam Demo" · "Trang 1/1"</div>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><div><span class="wf-chip">T-002</span> <span class="wf-label">Sửa lỗi panic khi upload ảnh lớn hơn 10MB</span><div class="wf-desc">Nền tảng thanh toán · DevFlow Core Engineering · 📅 17/12/2026</div></div><div class="wf-row"><span class="wf-chip">Cần làm</span><span class="wf-chip danger">Khẩn cấp</span></div></div>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><div><span class="wf-chip">T-001</span> <span class="wf-label">Thiết kế API thanh toán VNPay</span><div class="wf-desc">Nền tảng thanh toán · DevFlow Core Engineering · 📅 19/12/2026</div></div><div class="wf-row"><span class="wf-chip">Cần làm</span><span class="wf-chip">Cao</span></div></div>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col"><span class="wf-tag">Empty · chưa có việc</span><div class="wf-desc">"Bạn chưa có công việc nào" · "Các thẻ được giao cho bạn trên mọi bảng sẽ xuất hiện ở đây."</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Empty · không khớp lọc</span><div class="wf-desc">"Không có công việc phù hợp" · "Thử bỏ một vài bộ lọc hoặc chọn workspace khác."</div></div>
+            </div>
+            <div class="wf-box wf-desc">Phân trang: Trang trước / {page+1}/{totalPages} / Trang sau</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 6. MODALS, DRAWERS, OVERLAYS
+      // ============================================================
+      {
+        id: 'modal-create-board',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'CreateBoardModal',
+        route: 'Dialog · BoardPage',
+        file: 'components/board/CreateBoardModal.tsx',
+        ai: false,
+        shot: 'shots-v2/create-board-modal.jpg',
+        summary: 'Tạo board mới với tùy chọn 4 cột Kanban mặc định hoặc board trống; có cảnh báo tạo board xong nhưng thiếu cột.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:520px;margin:0 auto;">
+            <span class="wf-tag">&lt;dialog class="devflow-dialog"&gt; CreateBoardModal</span>
+            <div class="wf-box shell-zone wf-row" style="justify-content:space-between;"><span>Header: Tạo board mới · "Board mới sẽ nằm trong workspace {name}."</span><span>×</span></div>
+            <div class="wf-box wf-col">
+              <div class="wf-input">Tên board * (0/255)</div>
+              <div class="wf-textarea">Mô tả (0/10.000)</div>
+              <div class="wf-grid-2">
+                <div class="wf-box crud-zone"><span class="wf-tag">Radio · chọn sẵn</span> Kanban tiêu chuẩn (4 cột) · chip Cần làm / Đang làm / Chờ duyệt / Hoàn thành</div>
+                <div class="wf-box"><span class="wf-tag">Radio</span> Board trống</div>
+              </div>
+            </div>
+            <div class="wf-box wf-row" style="justify-content:flex-end;"><span class="wf-chip">Huỷ</span><span class="wf-chip primary">Tạo board</span></div>
+          </div>`
+      },
+      {
+        id: 'modal-board-settings',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'BoardSettingsModal',
+        route: 'Dialog · BoardPage',
+        file: 'components/board/BoardSettingsModal.tsx',
+        ai: false,
+        shot: 'shots-v2/board-settings-modal.jpg',
+        summary: '3 section: thông tin board, lưu trữ/khôi phục, và vùng nguy hiểm yêu cầu gõ đúng tên board để xoá.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:620px;margin:0 auto;">
+            <span class="wf-tag">&lt;dialog&gt; BoardSettingsModal · title "Cài đặt board" + tên board</span>
+            <div class="wf-box wf-col"><span class="wf-tag">1 · Thông tin board</span><div class="wf-input">Tên board (19/255)</div><div class="wf-textarea">Mô tả (30/10.000)</div><div class="wf-row" style="justify-content:flex-end;"><span class="wf-desc">Có thay đổi chưa lưu</span><span class="wf-chip primary">Lưu thay đổi</span></div></div>
+            <div class="wf-box wf-col"><span class="wf-tag">2 · Lưu trữ / Khôi phục board</span><div class="wf-desc">"Board lưu trữ không nhận thay đổi mới nhưng vẫn giữ toàn bộ cột và công việc."</div><span class="wf-chip">🗄 Lưu trữ board</span></div>
+            <div class="wf-box danger-zone wf-col"><span class="wf-tag">3 · Vùng nguy hiểm — Xoá board</span><div class="wf-desc">"Nhập chính xác tên board **Nền tảng thanh toán** để xác nhận"</div><div class="wf-input">ô xác nhận tên</div><span class="wf-chip danger">Xoá board vĩnh viễn</span></div>
+          </div>`
+      },
+      {
+        id: 'modal-column',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'ColumnModal',
+        route: 'Dialog · BoardPage',
+        file: 'components/board/ColumnModal.tsx',
+        ai: false,
+        shot: 'shots-v2/column-modal.jpg',
+        summary: 'Tạo/sửa cột: tên, nhóm trạng thái (khoá khi có việc), giới hạn WIP cảnh báo mềm, và xoá cột có xác nhận.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:520px;margin:0 auto;">
+            <span class="wf-tag">Eyebrow "Cột Kanban" / "Chỉnh sửa cột" · title "Thêm cột mới"</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">Tên cột (0/100) · "Ví dụ: Đang làm, Chờ review…"</div>
+              <div class="wf-grid-2"><span class="wf-chip">● Cần làm</span><span class="wf-chip">● Đang làm</span><span class="wf-chip">● Chờ duyệt</span><span class="wf-chip">● Hoàn thành</span></div>
+              <div class="wf-desc">"Không thể đổi nhóm trạng thái khi cột đang có công việc."</div>
+              <div class="wf-input">Giới hạn WIP (1–500) · "Không giới hạn (để trống)"</div>
+              <div class="wf-desc">"Cảnh báo mềm khi số công việc vượt ngưỡng — không chặn kéo thả hay tạo thẻ mới."</div>
+            </div>
+            <div class="wf-box danger-zone wf-col"><span class="wf-tag">Chỉ khi edit · "Xóa cột"</span><div class="wf-desc">Cột có việc → nút disabled + "Chuyển hoặc xóa toàn bộ công việc trước khi xóa cột này." · Không có việc → confirm inline "Xóa cột "{name}"?"</div></div>
+            <div class="wf-box wf-row" style="justify-content:flex-end;"><span class="wf-chip">Hủy</span><span class="wf-chip primary">Tạo cột</span></div>
+          </div>`
+      },
+      {
+        id: 'modal-create-task',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'CreateTaskModal',
+        route: 'Dialog · cột Kanban',
+        file: 'components/board/CreateTaskModal.tsx',
+        ai: true,
+        shot: 'shots-v2/create-task-modal.jpg',
+        summary: 'Tạo công việc trong cột: dùng mẫu (Bug/Feature/tùy chỉnh), ưu tiên, assignee, loại, story points, ngày, mô tả Markdown.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:560px;margin:0 auto;">
+            <span class="wf-tag">&lt;dialog&gt; title "Tạo công việc" · "Thêm công việc mới vào cột bạn chọn."</span>
+            <div class="wf-box ai-zone wf-col"><span class="wf-tag">DÙNG MẪU (BUG / FEATURE / TÙY CHỈNH)</span>
+              <div class="wf-row"><span class="wf-chip primary">Trống</span><span class="wf-chip">Bug Report BUG</span><span class="wf-chip">Feature Request FEATURE</span><span class="wf-chip">Triển khai bản phát hành</span></div>
+              <div class="wf-desc">"Đang áp dụng mẫu {name} (TASK · HIGH · 5 SP · Tự động tạo 3 mục checklist)."</div>
+            </div>
+            <div class="wf-box wf-col">
+              <div class="wf-input">Tiêu đề * (0/255)</div>
+              <div class="wf-row"><span class="wf-chip">Cột: Cần làm</span><span class="wf-chip">Độ ưu tiên: Trung bình</span><span class="wf-chip">Người phụ trách: Chưa giao</span></div>
+              <div class="wf-row"><span class="wf-chip">Loại: Task</span><span class="wf-chip">Story Points: Chưa ước lượng</span></div>
+              <div class="wf-row"><div class="wf-input" style="flex:1">Ngày bắt đầu</div><div class="wf-input" style="flex:1">Hạn chót</div></div>
+              <div class="wf-textarea">Mô tả (Markdown)</div>
+            </div>
+            <div class="wf-box wf-row" style="justify-content:flex-end;"><span class="wf-chip">Hủy</span><span class="wf-chip primary">+ Tạo công việc</span></div>
+          </div>`
+      },
+      {
+        id: 'modal-task-detail',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'TaskDetailModal · tab Chi tiết',
+        route: 'Dialog · ?task=<id>',
+        file: 'components/board/TaskDetailModal.tsx',
+        ai: true,
+        shot: 'shots-v2/task-detail.jpg',
+        summary: '2 tab. Tab Chi tiết: cột trái 6 section (tiêu đề, mô tả Markdown, checklist, phụ thuộc, tệp đính kèm, bình luận), cột phải Thuộc tính + Git/CI + Lịch sử hoạt động.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Header sticky · taskKey · StatusCategoryBadge · PriorityBadge · IssueTypeBadge · StoryPointsBadge · BlockedBadge · Đã lưu trữ · Chỉ xem · Chưa lưu</span>
+            <div class="wf-row" style="justify-content:space-between;"><span class="wf-label">Thiết kế API thanh toán VNPay</span><span class="wf-row"><span class="wf-chip">👁 Đang theo dõi 1</span><span class="wf-chip">×</span></span></div>
+            <div class="wf-row"><span class="wf-chip primary">Chi tiết</span><span class="wf-chip">Pull Request</span><span class="wf-chip">Task notifications ▾</span></div>
+            <div class="wf-board-split">
+              <div class="wf-col">
+                <div class="wf-box wf-col"><span class="wf-tag">Tiêu đề công việc</span><div class="wf-input">Thiết kế API thanh toán VNPay</div></div>
+                <div class="wf-box wf-col"><span class="wf-tag">Mô tả Markdown · toggle Viết / Xem trước</span><div class="wf-textarea">## Mục tiêu … (140/10.000)</div></div>
+                <div class="wf-box crud-zone wf-col"><span class="wf-tag">&lt;TaskChecklistSection /&gt; · 1/3 · 33%</span><div class="wf-desc">☑ Tạo endpoint tạo URL thanh toán · ☐ Xử lý IPN callback · ☐ Viết test tích hợp · thêm mục mới · giới hạn 100 mục</div></div>
+                <div class="wf-box wf-col"><span class="wf-tag">&lt;TaskDependenciesSection /&gt; · "Phụ thuộc (Dependencies)"</span><div class="wf-desc">Bị chặn bởi (Blocked by) / Đang chặn (Blocks) · thêm liên kết (direction + task) · lỗi cycle/self/duplicate</div></div>
+                <div class="wf-box wf-col"><span class="wf-tag">&lt;TaskAttachmentsSection /&gt; · "Tệp đính kèm"</span><div class="wf-desc">Dropzone "Kéo thả tệp vào đây hoặc chọn từ máy" · quota workspace · preview ảnh · tải xuống/xoá</div></div>
+                <div class="wf-box wf-col"><span class="wf-tag">Bình luận</span><div class="wf-desc">Item: avatar + tên + thời gian + mention highlight · sửa/xoá (author hoặc ADMIN/OWNER) · "Tải bình luận cũ hơn"</div><div class="wf-textarea">Nhập bình luận… Gõ @ để nhắc tên (Ctrl+Enter để gửi nhanh) · 0/5.000</div></div>
+              </div>
+              <div class="wf-col">
+                <div class="wf-box wf-col"><span class="wf-tag">Thuộc tính</span>
+                  <div class="wf-desc">Độ ưu tiên · Loại công việc + Story Points · Người phụ trách (search + select) · Ngày bắt đầu · Hạn hoàn thành (Múi giờ: Asia/Saigon) · Nhãn · Trường tùy chỉnh</div>
+                  <div class="wf-desc">Metadata: Trạng thái · Phiên bản v1 · Tạo lúc · Cập nhật</div>
+                </div>
+                <div class="wf-box wf-col"><span class="wf-tag">Hoạt động Git &amp; CI</span><div class="wf-desc">CI Pipelines (n) · Pull Requests (n) · Commits (n) · empty "Chưa có commit, Pull Request hoặc lần chạy CI nào liên kết với công việc này."</div></div>
+                <div class="wf-box wf-col"><span class="wf-tag">Lịch sử hoạt động</span><div class="wf-desc">Timeline dot (indigo = Git actor, slate = người) · "Xem thêm lịch sử"</div></div>
+                <div class="wf-box warn-zone"><span class="wf-tag">Read-only notice</span> "Board đang lưu trữ, đồng bộ hoặc mất kết nối. Bạn chỉ có thể xem chi tiết…"</div>
+              </div>
+            </div>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><span class="wf-desc">Đã đồng bộ / Có thay đổi chưa lưu / Đang lưu thay đổi…</span><div class="wf-row"><span class="wf-chip">Lưu trữ thẻ</span><span class="wf-chip danger">Xóa</span><span class="wf-chip">Đóng</span><span class="wf-chip primary">Lưu thay đổi</span></div></div>
+            <div class="wf-grid-2">
+              <div class="wf-box danger-zone"><span class="wf-tag">alertdialog "Bỏ nội dung chưa lưu?"</span> "Các thay đổi… sẽ bị mất." · Tiếp tục sửa / Bỏ thay đổi</div>
+              <div class="wf-box danger-zone"><span class="wf-tag">alertdialog "Xóa công việc này?"</span> "{taskKey} — {title}" · Hủy / Xóa công việc</div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'modal-task-detail-pr',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'TaskDetailModal · tab Pull Request',
+        route: 'Dialog · tab "Pull Request"',
+        file: 'components/board/TaskPullRequestPanel.tsx',
+        ai: true,
+        shot: 'shots-v2/task-detail-pull-request.jpg',
+        summary: 'Chọn PR liên kết, xem review + CI checks của PR (T-061), có phân trang và retry riêng.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:720px;margin:0 auto;">
+            <span class="wf-tag">Tab "Pull Request" trong TaskDetailModal</span>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><span class="wf-chip">Chọn PR: #123 · repo · title</span><span class="wf-chip">Tải lại Pull Request</span></div>
+            <div class="wf-box wf-col"><span class="wf-tag">Reviews &amp; Checks (T-061)</span><div class="wf-desc">Danh sách review (approved / changes requested / commented) + CI checks (success / failure / pending) · "Thử tải lại đánh giá và checks"</div></div>
+            <div class="wf-box wf-col"><span class="wf-tag">States</span><div class="wf-desc">"Chưa có Pull Request liên kết." · "Danh sách Pull Request đã hết hạn. Hãy tải lại để tiếp tục." · "Pull Request không còn khả dụng." · Trang trước / Trang {n} / Trang sau</div></div>
+          </div>`
+      },
+      {
+        id: 'modal-labels',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'BoardLabelsModal',
+        route: 'Dialog · toolbar "Nhãn"',
+        file: 'components/board/BoardLabelsModal.tsx',
+        ai: false,
+        shot: 'shots-v2/labels-modal.jpg',
+        summary: 'Quản lý nhãn dùng chung: thêm/sửa/xoá, chọn màu; tối đa 50 nhãn/board và 10 nhãn/công việc.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:560px;margin:0 auto;">
+            <span class="wf-tag">&lt;dialog&gt; title "Nhãn của bảng"</span>
+            <div class="wf-box wf-desc">"Nhãn dùng chung cho mọi thành viên. Tối đa 50 nhãn mỗi bảng và 10 nhãn mỗi công việc."</div>
+            <div class="wf-box wf-col">
+              <div class="wf-row" style="justify-content:space-between;"><span>● ai <span class="wf-desc">#8B5CF6</span></span><span class="wf-row"><span class="wf-chip">✎</span><span class="wf-chip">🗑</span></span></div>
+              <div class="wf-row" style="justify-content:space-between;"><span>● backend <span class="wf-desc">#6366F1</span></span><span class="wf-row"><span class="wf-chip">✎</span><span class="wf-chip">🗑</span></span></div>
+              <div class="wf-row" style="justify-content:space-between;"><span>● bug <span class="wf-desc">#EF4444</span></span><span class="wf-row"><span class="wf-chip">✎</span><span class="wf-chip">🗑</span></span></div>
+            </div>
+            <div class="wf-box wf-row"><div class="wf-input" style="flex:1">Ví dụ: Backend</div><span class="wf-chip">🎨</span><span class="wf-chip primary">+ Thêm</span></div>
+            <div class="wf-box danger-zone"><span class="wf-tag">Xác nhận xoá (inline)</span> "Xóa nhãn này khỏi mọi công việc?" · Xóa / Hủy</div>
+          </div>`
+      },
+      {
+        id: 'modal-custom-fields',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'BoardCustomFieldsModal',
+        route: 'Dialog · toolbar "Trường tùy chỉnh"',
+        file: 'components/board/BoardCustomFieldsModal.tsx',
+        ai: false,
+        shot: 'shots-v2/custom-fields-modal.jpg',
+        summary: 'Định nghĩa metadata bổ sung (Văn bản/Số/Lựa chọn/Ngày), tối đa 20 trường; chỉ ADMIN/OWNER sửa được.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:620px;margin:0 auto;">
+            <span class="wf-tag">&lt;dialog&gt; title "Trường tùy chỉnh của bảng" · "Tối đa 20 trường."</span>
+            <div class="wf-box warn-zone"><span class="wf-tag">Thông báo quyền</span> "Chỉ Quản trị viên (ADMIN) hoặc Chủ sở hữu (OWNER) mới có thể thêm, sửa hoặc xóa trường tùy chỉnh."</div>
+            <div class="wf-box wf-col">
+              <div class="wf-row" style="justify-content:space-between;"><div><span class="wf-label">Môi trường</span> <span class="wf-chip">Lựa chọn</span></div><div class="wf-row"><span class="wf-chip">Production</span><span class="wf-chip">Staging</span><span class="wf-chip">Local</span><span class="wf-chip">✎</span><span class="wf-chip">🗑</span></div></div>
+              <div class="wf-row" style="justify-content:space-between;"><div><span class="wf-label">Ngân sách</span> <span class="wf-chip">Số</span></div><span class="wf-row"><span class="wf-chip">✎</span><span class="wf-chip">🗑</span></span></div>
+              <div class="wf-row" style="justify-content:space-between;"><div><span class="wf-label">Ngày triển khai</span> <span class="wf-chip">Ngày</span></div><span class="wf-row"><span class="wf-chip">✎</span><span class="wf-chip">🗑</span></span></div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Thêm trường mới (3/20)</span>
+              <div class="wf-row"><div class="wf-input" style="flex:1">Ví dụ: Môi trường, Ngân sách, Ngày triển khai…</div><span class="wf-chip">Văn bản / Số / Lựa chọn / Ngày</span><span class="wf-chip">☐ Bắt buộc</span></div>
+              <span class="wf-chip primary">+ Thêm trường</span>
+            </div>
+          </div>`
+      },
+      {
+        id: 'drawer-archived',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'ArchivedCardsDrawer',
+        route: 'Drawer · toolbar "Thẻ đã lưu trữ"',
+        file: 'components/board/ArchivedCardsDrawer.tsx',
+        ai: false,
+        shot: 'shots-v2/archived-drawer.jpg',
+        summary: 'Drawer phải liệt kê thẻ đã lưu trữ, có phân trang và khôi phục từng thẻ.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">&lt;dialog&gt; drawer phải full-height · max-w-md</span>
+            <div class="wf-box shell-zone wf-row" style="justify-content:space-between;"><span class="wf-label">Thẻ đã lưu trữ</span><span class="wf-chip">Đóng</span></div>
+            <div class="wf-box wf-desc">"Chưa có thẻ đã lưu trữ." (ảnh thật) · loading "Đang tải kho lưu trữ…" · lỗi + Thử lại</div>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><div><span class="wf-label">Tiêu đề thẻ</span><div class="wf-desc">T-012 · 12/12/2026</div></div><span class="wf-chip primary">Khôi phục</span></div>
+            <div class="wf-box wf-desc">Footer: Trang trước / Trang {n}/{total} / Trang sau</div>
+          </div>`
+      },
+      {
+        id: 'overlay-export-menu',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'BoardExportMenu',
+        route: 'Popover · toolbar "Xuất dữ liệu"',
+        file: 'components/board/BoardExportMenu.tsx',
+        ai: false,
+        shot: 'shots-v2/export-menu.jpg',
+        summary: 'Xuất CSV (UTF-8 an toàn công thức, kèm trường tùy chỉnh) hoặc PDF (báo cáo tiến độ), tuỳ chọn gồm cả thẻ đã lưu trữ.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:340px;">
+            <span class="wf-tag">Popover role=menu · aria "Tùy chọn xuất dữ liệu bảng"</span>
+            <div class="wf-box wf-col">
+              <div class="wf-row"><span>📄</span><div><span class="wf-label">Xuất CSV (.csv)</span><div class="wf-desc">"UTF-8 an toàn công thức, kèm trường tùy chỉnh"</div></div></div>
+              <div class="wf-row"><span>📕</span><div><span class="wf-label">Xuất PDF (.pdf)</span><div class="wf-desc">"Báo cáo tiến độ và danh sách công việc để in"</div></div></div>
+              <div class="wf-row"><span class="wf-chip">☐</span><span>Bao gồm thẻ đã lưu trữ</span></div>
+            </div>
+            <div class="wf-box wf-desc">Lỗi inline: tham số không hợp lệ · 404 board · rate limit · offline</div>
+          </div>`
+      },
+      {
+        id: 'overlay-ai-chat',
+        group: 'Modals & Drawers (11 khung)',
+        name: 'ChatPanel · Trợ lý AI',
+        route: 'Global overlay · App.tsx',
+        file: 'components/ChatPanel.tsx + components/chat/*',
+        ai: true,
+        shot: 'shots-v2/chat-response.jpg',
+        summary: 'Drawer AI toàn cục: streaming STOMP, 6 trạng thái kết nối, gợi ý câu hỏi, và TaskProposalCard tạo task 1-click.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Launcher nổi dưới-phải "✦ Trợ lý AI" (mọi route đã đăng nhập)</span>
+            <div class="wf-box ai-zone wf-col">
+              <div class="wf-row" style="justify-content:space-between;"><span class="wf-label">Trợ lý AI DevFlow</span><span class="wf-row"><span class="wf-chip crud">Sẵn sàng</span><span class="wf-chip">⟳</span><span class="wf-chip">×</span></span></div>
+              <div class="wf-desc">Context: "Workspace DevFlow Core Engineering · Board Nền tảng thanh toán"</div>
+              <div class="wf-box" style="background:#fff"><span class="wf-tag">Empty state</span> "Hỏi gì về dự án cũng được" · "Gợi ý câu hỏi" · 3 prompt mẫu</div>
+              <div class="wf-box" style="background:#fff">Bong bóng user (phải, slate-900) → câu trả lời assistant (MarkdownRenderer)</div>
+              <div class="wf-box ai-zone" style="background:#fff"><span class="wf-tag">&lt;TaskProposalCard /&gt;</span> "Gợi ý {n} task" · chọn cột · input tiêu đề · "Xem chi tiết" · "+ Tạo task"</div>
+              <div class="wf-input">Hỏi về dự án hoặc nhờ chia task… · 0/2000 · Enter để gửi, Shift+Enter xuống dòng</div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Trạng thái kết nối</span><div class="wf-desc">Chưa kết nối · Đang kết nối… · Đang kết nối lại… · Sẵn sàng · Mất mạng · Mất kết nối (+ nút Kết nối lại)</div></div>
+            <div class="wf-box warn-zone"><span class="wf-tag">Lỗi stream</span> AI_RATE_LIMITED · AI_CHAT_BUSY · AI_OUTPUT_INVALID · PROJECT_DATA_UNAVAILABLE · timeout 90s · "Mất kết nối khi trợ lý đang trả lời."</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 7. OVERLAY TOÀN CỤC
+      // ============================================================
+      {
+        id: 'overlay-global-search',
+        group: 'Overlay toàn cục (3 khung)',
+        name: 'GlobalSearch (Ctrl K)',
+        route: 'Global overlay · App.tsx',
+        file: 'components/search/GlobalSearch.tsx',
+        ai: false,
+        shot: 'shots-v2/global-search-results.jpg',
+        summary: 'Tìm thẻ trên mọi board của workspace: debounce 250ms, tối thiểu 3 ký tự, điều hướng bằng phím, phân trang 20.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Launcher nổi dưới-trái "Tìm kiếm · Ctrl K" → dialog max-w-2xl</span>
+            <div class="wf-box wf-col">
+              <div class="wf-input">🔍 Tìm theo mã T-###, tiêu đề hoặc mô tả…</div>
+              <div class="wf-row"><span class="wf-chip">Workspace: DevFlow Core Engineering</span><span class="wf-desc">Tìm trên mọi bảng của workspace này</span></div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Kết quả (role=listbox)</span>
+              <div class="wf-desc">Gợi ý "Nhập ít nhất 3 ký tự…" · loading "Đang tìm kiếm…" · empty "Không tìm thấy thẻ nào khớp "{query}"."</div>
+              <div class="wf-row" style="justify-content:space-between;"><div><span class="wf-chip">T-001</span> <span class="wf-label">Thiết kế API thanh toán VNPay</span><div class="wf-desc">Nền tảng thanh toán · 19/12/2026</div></div><div class="wf-row"><span class="wf-chip">Cần làm</span><span class="wf-chip">Cao</span></div></div>
+              <div class="wf-desc">Footer: "1 kết quả · Trang 1/1" · Trước / Sau</div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'overlay-notifications',
+        group: 'Overlay toàn cục (3 khung)',
+        name: 'NotificationBell + Dropdown',
+        route: 'BoardTopBar (chỉ BoardPage)',
+        file: 'components/notification/*',
+        ai: true,
+        shot: 'shots-v2/notifications-dropdown.jpg',
+        summary: 'Chuông có badge chưa đọc, dropdown 20 item lazy-load, đánh dấu đã đọc optimistic, icon theo loại sự kiện.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Chỉ mount trong &lt;BoardTopBar /&gt; → không có trên trang khác</span>
+            <div class="wf-box wf-row" style="justify-content:space-between;"><span>🔔 badge {n} / 99+ · aria "Thông báo ({n} chưa đọc)"</span><span class="wf-desc">Mobile: fixed inset-x-3 top-16 · Desktop: w-96 dưới chuông</span></div>
+            <div class="wf-box wf-col">
+              <div class="wf-row" style="justify-content:space-between;"><span class="wf-label">Thông báo</span><span class="wf-row"><span class="wf-chip danger">1 mới</span><span class="wf-chip">Đánh dấu tất cả đã đọc</span></span></div>
+              <div class="wf-row"><span>⏰</span><div><span class="wf-label">Deadline at risk</span><div class="wf-desc">"Your task has a deadline risk. Open the task to review it." · 24 phút trước</div></div></div>
+              <div class="wf-desc">Icon theo type: ci.failure_summarized · risk.deadline_flagged · task.created · task.status_changed · task.comment_mentioned · task.commented · git.pr_opened · git.pr_merged</div>
+            </div>
+            <div class="wf-box wf-desc">Empty "Bạn chưa có thông báo nào" · "Xem thêm thông báo" · lỗi + Thử tải lại</div>
+          </div>`
+      },
+      {
+        id: 'overlay-account-menu',
+        group: 'Overlay toàn cục (3 khung)',
+        name: 'Account menu (BoardTopBar)',
+        route: 'BoardTopBar · role=menu',
+        file: 'components/layout/BoardTopBar.tsx',
+        ai: false,
+        shot: 'shots-v2/account-menu.jpg',
+        summary: 'Menu tài khoản 8 mục, gồm lối vào Công việc của tôi, Kết nối GitHub, Tài khoản và Đăng xuất.',
+        render: () => `
+          <div class="wf-frame wf-col" style="max-width:340px;">
+            <span class="wf-tag">Menu neo dưới avatar · aria "Menu tài khoản và workspace"</span>
+            <div class="wf-box wf-col">
+              <div class="wf-row"><span class="wf-chip">TD</span><div><span class="wf-label">Tien Lam Demo</span><div class="wf-desc">demo.owner@devflow.dev</div></div></div>
+              <div class="wf-row"><span class="wf-chip">DevFlow Core Engineering…</span><span class="wf-chip primary">Chủ sở hữu</span></div>
+            </div>
+            <div class="wf-box wf-col">
+              <div class="wf-desc">▦ Tất cả workspace</div>
+              <div class="wf-desc">🗓 Công việc của tôi</div>
+              <div class="wf-desc">+ Tạo board mới</div>
+              <div class="wf-desc">+ Tạo workspace mới</div>
+              <div class="wf-desc">⌥ Kết nối GitHub</div>
+              <div class="wf-desc">👤 Tài khoản</div>
+            </div>
+            <div class="wf-box wf-desc" style="color:#b91c1c;">↪ Đăng xuất</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 8. TRẠNG THÁI & BIẾN THỂ
+      // ============================================================
+      {
+        id: 'state-board-offline',
+        group: 'Trạng thái & biến thể (3 khung)',
+        name: 'BoardPage · Ngoại tuyến / Mất đồng bộ',
+        route: '/boards/:boardId',
+        file: 'hooks/useBoardSync.ts + pages/BoardPage.tsx',
+        ai: false,
+        summary: 'Board khoá chỉnh sửa khi mất realtime; pill topbar + unified bar; drag/ghi chú bị chặn nhưng vẫn đọc được.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Sync pill trên BoardTopBar</span>
+            <div class="wf-row"><span class="wf-chip crud">● Realtime</span><span class="wf-chip warn">● Ngoại tuyến</span><span class="wf-chip danger">● Mất đồng bộ</span><span class="wf-chip">● Đang đồng bộ…</span><span class="wf-chip">● Kết nối lại…</span></div>
+            <div class="wf-box warn-zone wf-col"><span class="wf-tag">Unified status bar (role=status aria-live=polite)</span>
+              <div class="wf-desc">"Mất kết nối mạng · đang hiển thị dữ liệu gần nhất (chỉ đọc)." · "Không thể kết nối đồng bộ realtime · đang hiển thị dữ liệu đã tải gần nhất." + nút "Kết nối lại"</div>
+              <div class="wf-desc">"Đang kết nối lại realtime · dữ liệu đang chờ đối soát." · "Đang chờ thời điểm thử đồng bộ tiếp theo…"</div>
+            </div>
+            <div class="wf-box wf-col"><span class="wf-tag">Hệ quả lên UI</span><div class="wf-desc">Kéo thả khoá · nút Nhãn/Trường tùy chỉnh/Xuất dữ liệu/Cài đặt board disabled · card tooltip "Xóa bộ lọc và tải đủ cột để kéo thả"</div></div>
+            <div class="wf-box warn-zone"><span class="wf-tag">Git/CI degraded</span> "… Đang giữ dữ liệu Git/CI gần nhất." + "Thử tải lại Git/CI"</div>
+          </div>`
+      },
+      {
+        id: 'state-empty-columns',
+        group: 'Trạng thái & biến thể (3 khung)',
+        name: 'Cột trống · 4 biến thể',
+        route: '/boards/:boardId',
+        file: 'components/board/BoardColumnView.tsx',
+        ai: false,
+        summary: 'Cột trống có 4 câu khác nhau tuỳ đang lọc / chưa tải hết / đã tải đủ, và 1 biến thể lỗi tải cột.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Trạng thái trong thân cột</span>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col"><span class="wf-tag">Không lọc</span><div class="wf-desc">"Chưa có công việc" · "Kéo thả thẻ vào cột {name}" / "Các công việc mới sẽ hiển thị tại đây"</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Có lọc, có việc bị ẩn</span><div class="wf-desc">"Không khớp bộ lọc hiện tại" · "Đang ẩn {n} công việc trong cột này" + Xoá bộ lọc</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Có lọc, chưa tải hết</span><div class="wf-desc">"Chưa tải hết cột này" · "Chưa thể kết luận không có công việc khớp lọc."</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">Có lọc, đã tải đủ</span><div class="wf-desc">"Cột chưa có công việc" · "Không có thẻ nào trong {name}"</div></div>
+            </div>
+            <div class="wf-box danger-zone"><span class="wf-tag">Lỗi tải cột</span> card rose + "Thử tải lại" · subtitle "Đã tải {loaded}/{total} · tạm khóa kéo thả"</div>
+            <div class="wf-box wf-desc">Paging: "Tải tiếp {n} công việc" / "Đang tải thêm…" · WIP: pill "{active}/{limit}" hoặc cảnh báo rose (chỉ cảnh báo, không chặn)</div>
+          </div>`
+      },
+      {
+        id: 'state-dark-mode',
+        group: 'Trạng thái & biến thể (3 khung)',
+        name: 'Dark mode (prefers-color-scheme)',
+        route: 'Toàn app · index.css:58',
+        file: 'index.css + 127 class dark:*',
+        ai: false,
+        shot: 'shots-v2/mobile-board.jpg',
+        summary: 'App theo theme OS, không có toggle trong UI. Mọi surface dùng class dark:; ảnh dưới là bản mobile của board.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Cơ chế</span>
+            <div class="wf-box wf-col"><div class="wf-desc">@media (prefers-color-scheme: dark) trong index.css + 127 chỗ dùng dark:* (bg-slate-950, dark:bg-slate-900/95…). Không có nút chuyển theme; đổi theo OS.</div></div>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col" style="background:#f4f6fa;"><span class="wf-tag">Light</span><div class="wf-desc">canvas #f4f6fa · surface #fff · ink #0f172a</div></div>
+              <div class="wf-box wf-col" style="background:#0f172a;color:#e2e8f0;"><span class="wf-tag" style="color:#c4b5fd;">Dark</span><div class="wf-desc" style="color:#cbd5e1;">canvas slate-950 · surface slate-900 · text slate-100</div></div>
+            </div>
+            <div class="wf-box wf-desc">Khi polish: cần quyết định có thêm theme toggle hay chỉ theo OS.</div>
+          </div>`
+      },
+
+      // ============================================================
+      // 9. MISSING / PLANNED
+      // ============================================================
+      {
+        id: 'missing-ai-risk-triage',
+        group: 'Chưa có UI · Planned (2 khung)',
+        name: 'AI Risk & CI Triage Center',
+        route: 'MISSING · chưa có route/panel riêng',
+        file: 'MISSING (backend AI đã có)',
+        ai: true,
+        missing: true,
+        missingReason: 'Chưa có trang riêng. Hiện năng lực này nằm rải rác: KPI "Cần chú ý" trong BoardInsightsPanel, notification type risk.deadline_flagged / ci.failure_summarized, và CiFailureClustersPanel trong TaskDetailModal (task git activity).',
+        summary: 'Đề xuất bề mặt chuyên biệt để xem ngay rủi ro deadline và cụm lỗi CI thay vì chỉ nhận thông báo.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Proposed AI Surface · Risk &amp; CI Triage</span>
+            <div class="wf-grid-2">
+              <div class="wf-box ai-zone wf-col"><span class="wf-tag">Deadline Risk List (T-037)</span><div class="wf-label">Task có nguy cơ trễ hạn</div><div class="wf-desc">Nguồn dữ liệu đã có: ai_deadline_risk_flags + job quét mỗi giờ. Hiện chỉ đẩy notification.</div></div>
+              <div class="wf-box ai-zone wf-col"><span class="wf-tag">CI Failure Summaries (T-031) + Clusters (T-059)</span><div class="wf-label">Tóm tắt nguyên nhân lỗi CI</div><div class="wf-desc">Đã có panel CiFailureClustersPanel trong task detail; thiếu bề mặt board-level.</div></div>
+            </div>
+          </div>`
+      },
+      {
+        id: 'planned-t077',
+        group: 'Chưa có UI · Planned (2 khung)',
+        name: 'T-077 · i18n VI/EN, Presence, Reactions, Shortcuts',
+        route: 'Chưa merge · PR #91 (CONFLICTING)',
+        file: 'feature/T-077-ux-polish-i18n-shortcuts-presence',
+        ai: false,
+        missing: true,
+        missingReason: 'Code đã xong trên nhánh feature/T-077 (I18nProvider, messages.vi/en, BoardPresenceBar, CommentReactionsBar, KeyboardShortcutsHelpModal, useBoardShortcuts) và checklist AC trên Trello đã tick, nhưng PR #91 chưa merge vào develop nên KHÔNG nằm trong bản đang chạy.',
+        summary: 'Không vẽ vào preview hiện tại; giữ đây để khi merge thì bổ sung 4 khung tương ứng.',
+        render: () => `
+          <div class="wf-frame wf-col">
+            <span class="wf-tag">Sẽ thêm khi PR #91 merge</span>
+            <div class="wf-grid-2">
+              <div class="wf-box wf-col"><span class="wf-tag">I18nProvider</span><div class="wf-desc">Chuyển VI ⇄ EN, message catalog theo locale</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">BoardPresenceBar</span><div class="wf-desc">Avatar thành viên đang xem board qua STOMP</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">CommentReactionsBar</span><div class="wf-desc">Emoji reaction trên comment task</div></div>
+              <div class="wf-box wf-col"><span class="wf-tag">KeyboardShortcutsHelpModal</span><div class="wf-desc">Bảng phím tắt toàn cục, không chặn input/textarea</div></div>
+            </div>
+          </div>`
+      },
+    ];
+
+    let mode = 'overview'; // 'overview' | 'inspector'
+    let activeId = 'board-active';
+    let viewport = 'desktop'; // 'desktop' | 'mobile'
+    let aiHighlight = true;
+    let showReal = true;
+
+    const sidebarEl = document.getElementById('sidebar');
+    const stageEl = document.getElementById('stage');
+    const btnOverview = document.getElementById('btn-overview');
+    const btnInspector = document.getElementById('btn-inspector');
+    const viewportSeg = document.getElementById('viewport-seg');
+    const btnDesktop = document.getElementById('btn-desktop');
+    const btnMobile = document.getElementById('btn-mobile');
+    const btnRealToggle = document.getElementById('btn-real-toggle');
+    const btnAiToggle = document.getElementById('btn-ai-toggle');
+
+    function renderRealPreview(screen) {
+      if (screen.missing) {
+        return `
+          <div class="real-section">
+            <div class="real-head">
+              <span>Bản thật trong app hiện tại</span>
+              <span class="real-badge missing">MISSING</span>
+            </div>
+            <div class="missing-box">
+              <strong>MISSING — CHƯA CÓ TRONG APP HIỆN TẠI</strong>
+              <p>${screen.missingReason}</p>
+            </div>
+          </div>`;
+      }
+      const src = screen.shot || `shots/${screen.id}.png`;
+      return `
+        <div class="real-section">
+          <div class="real-head">
+            <span>Bản thật trong app hiện tại (localhost:3000)</span>
+            <span class="real-badge live">● LIVE</span>
+          </div>
+          <div class="real-shot-wrap" data-lightbox-src="${src}" data-lightbox-title="${screen.name} (${screen.route})">
+            <img src="${src}" alt="Ảnh thực tế của ${screen.name}" loading="lazy" />
+            <span class="real-zoom-hint">Click để phóng to</span>
+          </div>
+        </div>`;
+    }
+
+    function wireLightboxes(container) {
+      container.querySelectorAll('[data-lightbox-src]').forEach((wrap) => {
+        wrap.addEventListener('click', (event) => {
+          event.stopPropagation();
+          openLightbox(wrap.dataset.lightboxSrc, wrap.dataset.lightboxTitle);
+        });
+      });
+    }
+
+    // Lightbox modal
+    const lightboxEl = document.createElement('div');
+    lightboxEl.className = 'lightbox';
+    lightboxEl.innerHTML = `
+      <div class="lightbox-inner">
+        <div class="lightbox-bar">
+          <span id="lightbox-title"></span>
+          <button type="button" class="toggle-btn" id="lightbox-close">Đóng (Esc)</button>
+        </div>
+        <img id="lightbox-img" src="" alt="" />
+      </div>`;
+    document.body.appendChild(lightboxEl);
+    function openLightbox(src, title) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-title').textContent = title;
+      lightboxEl.classList.add('open');
+    }
+    function closeLightbox() { lightboxEl.classList.remove('open'); }
+    document.getElementById('lightbox-close').addEventListener('click', closeLightbox);
+    lightboxEl.addEventListener('click', (event) => { if (event.target === lightboxEl) closeLightbox(); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLightbox(); });
+
+    function renderSidebar() {
+      const groups = [...new Set(SCREENS.map((s) => s.group))];
+      sidebarEl.innerHTML = groups.map((group) => {
+        const items = SCREENS.filter((s) => s.group === group).map((s) => `
+          <button type="button" class="nav-item ${mode === 'inspector' && activeId === s.id ? 'active' : ''}" data-id="${s.id}">
+            <div>
+              <div>${s.name}</div>
+              <div class="nav-route">${s.route}</div>
+            </div>
+            ${s.missing ? '<span class="real-badge missing">MISSING</span>' : s.ai ? '<span class="pill-ai">✦ AI</span>' : ''}
+          </button>
+        `).join('');
+        return `<div class="group-title">${group}</div>${items}`;
+      }).join('');
+
+      sidebarEl.querySelectorAll('.nav-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeId = btn.dataset.id;
+          mode = 'inspector';
+          render();
+        });
+      });
+    }
+
+    function renderStage() {
+      btnOverview.classList.toggle('active', mode === 'overview');
+      btnInspector.classList.toggle('active', mode === 'inspector');
+      viewportSeg.style.display = mode === 'inspector' ? 'inline-flex' : 'none';
+      btnDesktop.classList.toggle('active', viewport === 'desktop');
+      btnMobile.classList.toggle('active', viewport === 'mobile');
+
+      if (mode === 'overview') {
+        const groups = [...new Set(SCREENS.map((s) => s.group))];
+        stageEl.innerHTML = groups.map((group) => {
+          const cards = SCREENS.filter((s) => s.group === group).map((s) => `
+            <article class="screen-card" data-id="${s.id}">
+              <div class="screen-card-head">
+                <div>
+                  <div class="screen-card-title">${s.name}</div>
+                  <div class="screen-card-route">${s.route}</div>
+                </div>
+                ${s.missing ? '<span class="real-badge missing">MISSING</span>' : s.ai ? '<span class="pill-ai">✦ Có AI</span>' : '<span class="wf-tag">UI</span>'}
+              </div>
+              <div class="screen-card-body">
+                <p class="wf-desc" style="margin-bottom:10px;">${s.summary}</p>
+                ${s.render()}
+                ${renderRealPreview(s)}
+              </div>
+            </article>
+          `).join('');
+          return `<section class="overview-section"><h2>${group}</h2><div class="grid">${cards}</div></section>`;
+        }).join('');
+
+        stageEl.querySelectorAll('.screen-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            activeId = card.dataset.id;
+            mode = 'inspector';
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+        });
+        wireLightboxes(stageEl);
+        return;
+      }
+
+      const screen = SCREENS.find((s) => s.id === activeId) || SCREENS[0];
+      const idx = SCREENS.findIndex((s) => s.id === screen.id);
+      const prev = SCREENS[(idx - 1 + SCREENS.length) % SCREENS.length];
+      const next = SCREENS[(idx + 1) % SCREENS.length];
+
+      stageEl.innerHTML = `
+        <div class="inspector-header">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:17px;">${screen.name}</strong>
+              <span class="wf-chip">${screen.route}</span>
+              <span class="wf-tag">frontend/src/${screen.file}</span>
+              ${screen.ai ? '<span class="pill-ai">✦ Có thành phần AI</span>' : ''}
+            </div>
+            <p class="wf-desc" style="margin-top:6px;">${screen.summary}</p>
+          </div>
+          <div class="wf-row">
+            <button type="button" class="toggle-btn" id="btn-prev">← ${prev.name}</button>
+            <button type="button" class="toggle-btn" id="btn-next">${next.name} →</button>
+          </div>
+        </div>
+        <div class="inspector-stage ${viewport === 'mobile' ? 'mobile' : ''}">
+          ${screen.render()}
+          ${renderRealPreview(screen)}
+        </div>
+      `;
+
+      document.getElementById('btn-prev').addEventListener('click', () => { activeId = prev.id; render(); });
+      document.getElementById('btn-next').addEventListener('click', () => { activeId = next.id; render(); });
+      wireLightboxes(stageEl);
+    }
+
+    function render() {
+      renderSidebar();
+      renderStage();
+    }
+
+    btnOverview.addEventListener('click', () => { mode = 'overview'; render(); });
+    btnInspector.addEventListener('click', () => { mode = 'inspector'; render(); });
+    btnDesktop.addEventListener('click', () => { viewport = 'desktop'; render(); });
+    btnMobile.addEventListener('click', () => { viewport = 'mobile'; render(); });
+    btnRealToggle.addEventListener('click', () => {
+      showReal = !showReal;
+      document.body.classList.toggle('hide-real', !showReal);
+      btnRealToggle.classList.toggle('ai-on', showReal);
+      btnRealToggle.textContent = showReal ? '▣ Bản thật (Real): BẬT' : '▣ Bản thật (Real): TẮT';
+    });
+    btnAiToggle.addEventListener('click', () => {
+      aiHighlight = !aiHighlight;
+      document.body.classList.toggle('show-ai-highlight', aiHighlight);
+      btnAiToggle.classList.toggle('ai-on', aiHighlight);
+      btnAiToggle.textContent = aiHighlight ? '✦ Highlight AI & Điểm trống AI: BẬT' : '✦ Highlight AI & Điểm trống AI: TẮT';
+    });
+
+    render();
+  </script>
+</body>
+</html>

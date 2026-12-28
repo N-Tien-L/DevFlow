@@ -1,0 +1,105 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/node_modules/.tmp/batch-3-build.UWiuG9
+
+vite v6.4.6 building for production...
+transforming...
+✓ 5719 modules transformed.
+rendering chunks...
+computing gzip size...
+node_modules/.tmp/batch-3-build.UWiuG9/index.html                                     0.42 kB │ gzip:   0.29 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/index-B6vkOu9T.css                    540.05 kB │ gzip:  80.23 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/check-TzpViTor.js                       0.16 kB │ gzip:   0.16 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/chevron-down-CD6cKsjh.js                0.16 kB │ gzip:   0.16 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/chevron-left-CC01bLgR.js                0.16 kB │ gzip:   0.17 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/chevron-right-BAOji_4u.js               0.16 kB │ gzip:   0.16 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/arrow-left-0Tjwciv5.js                  0.20 kB │ gzip:   0.18 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/arrow-up-right-MZ9kfXNA.js              0.20 kB │ gzip:   0.18 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/git-branch-kY5U0D7i.js                  0.26 kB │ gzip:   0.22 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/copy-CMSTR5iy.js                        0.27 kB │ gzip:   0.23 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/list-checks-DStyafG9.js                 0.31 kB │ gzip:   0.21 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/folder-open-DGm5znGM.js                 0.33 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/users-DRLvPYfl.js                       0.34 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/circle-exclamation-point-D53miYyu.js    0.34 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/arrow-right-DgH6JP8S.js                 0.34 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/shield-check-azdSgP9g.js                0.35 kB │ gzip:   0.27 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/kiboDates-Cm13Vr1i.js                   0.36 kB │ gzip:   0.26 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/bot-B55P1Q1a.js                         0.36 kB │ gzip:   0.25 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/layout-grid-Dk57oNbg.js                 0.38 kB │ gzip:   0.22 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/trash-BKlmdIKY.js                       0.38 kB │ gzip:   0.25 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/key-round-DSN8FfbZ.js                   0.39 kB │ gzip:   0.28 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/clock-3-BHiWu7AV.js                     0.41 kB │ gzip:   0.25 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/shield-exclamation-point-BHskLG7e.js    0.42 kB │ gzip:   0.30 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/bell-ring-DT1jx6Ew.js                   0.43 kB │ gzip:   0.30 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/rocket-CwY9d5F_.js                      0.49 kB │ gzip:   0.32 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/sparkles-C-ZZmph0.js                    0.55 kB │ gzip:   0.31 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/wand-sparkles-BrdsEDGE.js               0.57 kB │ gzip:   0.33 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/label-CImI1q9D.js                       0.70 kB │ gzip:   0.45 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/search-QnHlDYBn.js                      0.75 kB │ gzip:   0.53 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/with-selector-B8MKSg6O.js               2.33 kB │ gzip:   1.02 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/dialog-Cl4RqHDD.js                      2.39 kB │ gzip:   0.92 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/diff-D97Zzqfu.js                        2.57 kB │ gzip:   0.70 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/shared-BiXbW9Pn.js                      2.65 kB │ gzip:   0.99 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/TeamReview-DXj2WHda.js                  2.77 kB │ gzip:   1.48 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/json-Cp-IABpG.js                        2.82 kB │ gzip:   0.78 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/sheet-CtYAvTaU.js                       2.90 kB │ gzip:   0.94 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/avatar-uODe4391.js                      2.96 kB │ gzip:   1.29 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/measure-175SRrG_.js                     3.13 kB │ gzip:   1.36 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/aria-hidden-DqMBXEFo.js                 3.61 kB │ gzip:   1.61 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/FeedbackSection-FBeSs19f.js             3.98 kB │ gzip:   1.77 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/PipelineEvidence-DFo4OrdH.js            4.72 kB │ gzip:   2.19 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/model-DKsEVSp8.js                       4.88 kB │ gzip:   2.03 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/SprintReview-DESh-z7Y.js                5.08 kB │ gzip:   2.25 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/checkbox-BShjFsjy.js                    5.28 kB │ gzip:   2.19 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/context-menu-DK8a3M-I.js                5.29 kB │ gzip:   1.97 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/x--u17oh-i.js                           5.90 kB │ gzip:   2.28 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Members-6PeqI5EC.js                     6.93 kB │ gzip:   2.95 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/dropdown-menu-UAItFyZY.js               7.20 kB │ gzip:   2.14 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/badge-CX4le97y.js                       8.12 kB │ gzip:   3.16 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Dashboard-BATGGNB8.js                  10.24 kB │ gzip:   3.79 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/yaml-Buea-lGh.js                       10.51 kB │ gzip:   2.27 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/github-light-DAi9KRSo.js               11.18 kB │ gzip:   2.51 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Combination-mCzZ8z9j.js                11.32 kB │ gzip:   4.35 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/github-dark-DHJKELXO.js                11.41 kB │ gzip:   2.55 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Inbox-YBoduBNI.js                      12.63 kB │ gzip:   5.12 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/KiboCalendar-CZklNfB-.js               13.83 kB │ gzip:   5.05 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/ReviewSettings-BZRKYrWI.js             14.97 kB │ gzip:   5.08 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/DashboardViews-DEd4dQ4f.js             15.80 kB │ gzip:   5.95 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/drag-measure-CFFyXizX.js               15.96 kB │ gzip:   5.78 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/TaskDetail-lWeqJOUS.js                 16.60 kB │ gzip:   6.57 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/command-CE97c2qL.js                    17.71 kB │ gzip:   6.21 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Delivery-Cef4a3LJ.js                   18.97 kB │ gzip:   6.82 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/startOfMonth--w1ZmqTf.js               21.26 kB │ gzip:   6.00 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/DashboardChart-ChG2Kmsi.js             22.02 kB │ gzip:   7.93 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/sql-DkvoVjww.js                        23.67 kB │ gzip:   7.48 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Triage-B8S3TRR5.js                     24.12 kB │ gzip:   8.24 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/index-COqYXswU.js                      24.16 kB │ gzip:   8.33 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/Review-D9VLsA-q.js                     26.42 kB │ gzip:   9.56 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/account-BqhgH8zp.js                    28.55 kB │ gzip:   9.54 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/auth-D-Z6rRLx.js                       30.00 kB │ gzip:  10.17 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/onboarding-Ka-vxd0K.js                 32.22 kB │ gzip:   9.37 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/KiboRoadmap--cHbgMwn.js                32.95 kB │ gzip:  11.89 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/layout-fetched-CQWw4K10.js             39.87 kB │ gzip:  12.88 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/shellscript-Yzrsuije.js                41.48 kB │ gzip:   6.09 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/AiSection-BEEUZqgn.js                  49.49 kB │ gzip:  14.95 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/css-Z72CF80r.js                        53.37 kB │ gzip:  12.44 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/ThemeAdapter-DMpSUqo-.js               55.48 kB │ gzip:  18.16 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/html-BlS82ilI.js                       57.25 kB │ gzip:  11.69 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/markdown-Cvjx9yec.js                   59.34 kB │ gzip:   5.64 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/TableSection-BgRvpqRM.js               62.07 kB │ gzip:  18.84 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/calendar-m19zBhB8.js                   65.42 kB │ gzip:  19.74 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/index-pSz9kdjV.js                      68.94 kB │ gzip:  22.93 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/python-B6aJPvgy.js                     69.95 kB │ gzip:   9.13 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/ShadcnSection-DQqzafwP.js              81.04 kB │ gzip:  23.34 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/spotlight.store-DC1S5Ssz.js           104.03 kB │ gzip:  33.23 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/KiboSection-DO_iPSnq.js               122.01 kB │ gzip:  45.55 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/javascript-wDzz0qaB.js                174.83 kB │ gzip:  16.51 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/tsx-COt5Ahok.js                       175.54 kB │ gzip:  16.51 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/jsx-g9-lgVsj.js                       177.79 kB │ gzip:  16.61 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/typescript-BPQ3VLAy.js                181.08 kB │ gzip:  16.04 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/AiCodeHighlight-CdSiq5a5.js           195.17 kB │ gzip:  65.09 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/MantineSection-CYM61aZA.js            211.97 kB │ gzip:  60.55 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/CartesianChart-B4yNsfcZ.js            343.71 kB │ gzip: 103.66 kB
+node_modules/.tmp/batch-3-build.UWiuG9/assets/index-DlaT3Nh8.js                     454.72 kB │ gzip: 149.87 kB
+✓ built in 5.01s
+exit=0

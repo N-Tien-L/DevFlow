@@ -1,0 +1,73 @@
+{
+  "id": "bc5d475f-ba93-49fb-9c94-bd2e63926669",
+  "ok": true,
+  "result": {
+    "clicked": "@e303",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "- generic",
+          "  - generic [ref=e1] clickable [onclick]",
+          "    - main",
+          "      - region \"Task table\" [ref=e304]",
+          "        - navigation \"Task table pagination\" [ref=e308]",
+          "          - StaticText \"Page 1/3\"",
+          "    - region \"Notifications alt+T\" [ref=e3]",
+          "  - dialog \"Progress and activity\"",
+          "    - heading \"Progress and activity\" [level=2, ref=e516]",
+          "    - generic",
+          "      - LabelText",
+          "        - StaticText \"Activity window\"",
+          "        - combobox \"Activity window\" [expanded=false, ref=e521]: 7 days",
+          "          - MenuListPopup",
+          "            - option \"7 days\" [selected, ref=e527]",
+          "            - option \"14 days\" [ref=e528]",
+          "            - option \"30 days\" [ref=e529]",
+          "            - option \"90 days\" [ref=e530]",
+          "      - paragraph",
+          "        - StaticText \"Current board · Fixture as of 2026-12-22\"",
+          "      - paragraph",
+          "        - StaticText \"Active tasks \"",
+          "        - strong",
+          "          - StaticText \"13\"",
+          "        - button \"View tasks\" [ref=e522]",
+          "      - list",
+          "        - listitem [level=1]",
+          "          - button \"TODO · 2\" [ref=e523]",
+          "            - StaticText \"TODO · 2\"",
+          "        - listitem [level=1]",
+          "          - button \"IN_PROGRESS · 4\" [ref=e524]",
+          "            - StaticText \"IN_PROGRESS · 4\"",
+          "        - listitem [level=1]",
+          "          - button \"IN_REVIEW · 4\" [ref=e525]",
+          "            - StaticText \"IN_REVIEW · 4\"",
+          "        - listitem [level=1]",
+          "          - button \"DONE · 3\" [ref=e526]",
+          "            - StaticText \"DONE · 3\"",
+          "      - heading \"Activity since 2026-12-16\" [level=3, ref=e518]",
+          "        - StaticText \"Activity since 2026-12-16\"",
+          "      - list",
+          "        - listitem [level=1]",
+          "          - StaticText \"2026-12-22 · archive T-198\"",
+          "        - listitem [level=1]",
+          "          - StaticText \"2026-12-22 · archive T-201\"",
+          "        - listitem [level=1]",
+          "          - StaticText \"2026-12-21 · created T-201\"",
+          "      - button \"Previous page\" [disabled, ref=e519]",
+          "      - generic",
+          "        - StaticText \"1 / 2\"",
+          "      - button \"Next page\" [ref=e520]",
+          "    - button \"Close\" [ref=e517]",
+          "      - StaticText \"Close\""
+        ],
+        "removedLines": 0,
+        "full": true,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "command": "node tests/batch-5-model.mjs (cwd docs/component-gallery)",
+  "exitCode": 0,
+  "observedAt": "2026-12-28T14:08:42.233Z",
+  "summary": "ALL 8/8 BATCH-5 MODEL TEST GROUPS PASSED",
+  "covers": [
+    "title 255/256 emoji code points (model validator)",
+    "comment 5000 emoji code points (model validator)"
+  ],
+  "notCovered": [
+    "detail title edit control in a browser",
+    "comment composer in a browser"
+  ]
+}

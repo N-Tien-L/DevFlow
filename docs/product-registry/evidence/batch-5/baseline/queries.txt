@@ -1,0 +1,120 @@
+# Module: task
+
+Screens (3)
+- SCR-BOARD-007 · Task detail dialog · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+- SCR-BOARD-008 · Create task dialog · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+- SCR-BOARD-013 · Archived cards drawer · prod:IMPLEMENTED/API_CONNECTED proto:UNKNOWN/UNKNOWN design:PROPOSED next:REUSE
+
+Capabilities (8)
+- CAP-TASK-001 · Task create and edit fields · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-TASK-002 · Task detail modal · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-TASK-003 · Comments, mentions and reactions · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-TASK-004 · Checklist and watchers · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-TASK-005 · Task attachments · backend:IMPLEMENTED prod:IMPLEMENTED proto:UNKNOWN next:REUSE
+- CAP-TASK-006 · Dependencies and estimation · backend:IMPLEMENTED prod:IMPLEMENTED proto:UNKNOWN next:REUSE
+- CAP-TASK-007 · Task archive, restore and delete · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:REUSE
+- CAP-TASK-008 · Task activity history · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:REUSE
+
+Interactions (13)
+- INT-BOARD-005 · Create task quickly or with full fields · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-009 · Browse archived cards, restore or delete · proto:NOT_IMPLEMENTED/NOT_APPLICABLE prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-TASK-001 · Open and close task detail from source · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-TASK-002 · Edit task title · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:ALIGN
+- INT-TASK-003 · Edit task fields (description, assignee, priority, dates) · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-TASK-004 · Reply, edit and delete task comments with mentions · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-TASK-005 · Toggle emoji reaction on comment · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-TASK-006 · Tick/add checklist items and subscribe watcher · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-TASK-007 · Upload, download and delete task attachment · proto:UNKNOWN/UNKNOWN prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-TASK-008 · Set task type/story points and manage dependencies · proto:UNKNOWN/UNKNOWN prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-TASK-009 · View task activity history · proto:UNKNOWN/UNKNOWN prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-GITCI-001 · Open PR/CI linked from a task · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-AI-003 · Generate and manage task summary · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:REUSE
+
+Decisions (6)
+- DEC-001 · Choose Direction C hybrid (sidebar A + B voice/list/illustration) · APPROVED · DRIFT
+- DEC-006 · Choose Task Detail A (original single column header) · APPROVED · DRIFT
+- DEC-009 · Keep CI and failure owner side by side; full-width AI block below · APPROVED · DRIFT
+- DEC-020 · Keep Direction A and B design-review prototypes as historical comparison · SUPERSEDED
+- DEC-023 · Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 · NEEDS_REVIEW · DRIFT
+- DEC-025 · Integrate Batch 3 in the existing Product Prototype · APPROVED · DRIFT
+
+Gaps (13)
+- GAP-029 [P0] Tạo và chỉnh sửa đầy đủ task · undefined · next:undefined
+- GAP-027 [P1] Dùng custom fields đúng kiểu · undefined · next:undefined
+- GAP-031 [P1] Lưu trữ, phục hồi và xóa task · undefined · next:undefined
+- GAP-032 [P1] Quản lý và gán nhiều nhãn · undefined · next:undefined
+- GAP-033 [P1] Quản lý loại việc, ước lượng và phụ thuộc · undefined · next:undefined
+- GAP-034 [P1] Bảo toàn vòng đời bình luận và reaction · undefined · next:undefined
+- GAP-035 [P1] Checklist thủ công và theo dõi · undefined · next:undefined
+- GAP-036 [P1] Quản lý tệp an toàn · undefined · next:undefined
+- GAP-037 [P1] Lịch sử thay đổi và người đang xem · undefined · next:undefined
+- GAP-039 [P1] Đọc đúng bằng chứng Git và CI theo task · undefined · next:undefined
+- GAP-043 [P1] Tóm tắt task từ thread và Git · undefined · next:undefined
+- GAP-045 [P1] Suggested fix và checklist đúng attempt · undefined · next:undefined
+- GAP-060 [P1] Design/behavior drift: prototype task title and comment length limits · undefined · next:undefined
+=== REUSABLE ===
+# reusable (1 of 1)
+- UI-BOARD-002 · Task detail · SHARED
+=== GAP-028 ===
+GAP-028 [P1] Xuất board theo phạm vi · RESOLVED · next:REUSE
+Finding: Xuất board theo phạm vi. — Không có export. Hệ quả — Không thể lấy báo cáo ngoại tuyến.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm CSV/PDF, lựa chọn include archived, trạng thái busy, lỗi giới hạn và retry không tải trùng.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-002 · Caps: CAP-WORK-008, CAP-DASH-003, CAP-DASH-004, CAP-BOARD-001, CAP-BOARD-002, CAP-BOARD-003
+=== GAP-029 ===
+GAP-029 [P0] Tạo và chỉnh sửa đầy đủ task · PARTIALLY_RESOLVED · next:EXTEND
+Finding: Tạo và chỉnh sửa đầy đủ task. — Create chỉ title 100, gán sẵn người/cột/priority. Edit 160 trong khi production 255. Assignee/start chỉ đọc, mô tả mẫu. Hệ quả — Không giao được việc hoặc nhập tiêu đề hợp lệ.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Bổ sung chọn cột, gán/tắt gán, priority kể cả URGENT, mô tả Markdown và start/due. Thử tiêu đề 255/256, ngày đảo, giữ draft và confirm bỏ sửa.
+Verification: Cao · Playwright một phần (probe, planning) + source.
+Screens: SCR-BOARD-007, SCR-BOARD-008 · Caps: CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005
+=== GAP-030 ===
+GAP-030 [P0] Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời. — Lọc còn một thẻ vẫn kéo được từ review sang progress. Thiếu khóa khi lọc, tải chưa đủ cột, version, undo và reconcile. Hệ quả — Ghi đè người khác hoặc báo thành công sai.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Khóa kéo khi có filter hoặc cột chưa tải đủ, mở sau clear/load. Mô phỏng If-Match/version cũ, conflict giữ draft, tải lại hoặc bỏ, remote delete khóa lưu. Reconnect nạp snapshot và loại event lặp. Kiểm tra undo move/archive đơn và bulk.
+Verification: Cao · Playwright một phần (planning, touch, keyboard-reduced-motion) + source.
+Screens: SCR-BOARD-002, SCR-BOARD-007 · Caps: CAP-BOARD-002, CAP-RT-001
+=== GAP-031 ===
+GAP-031 [P1] Lưu trữ, phục hồi và xóa task · NEEDS_REVERIFICATION · next:REUSE
+Finding: Lưu trữ, phục hồi và xóa task. — Có thông báo task đã lưu trữ nhưng không thao tác lifecycle. Hệ quả — Không thể dọn hoặc tìm lại task.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm archive, drawer paging, restore, delete có xác nhận, kiểm tra deep link đã xóa và archive không còn trong active.
+Verification: Cao · Playwright một phần (recovery) + source.
+Screens: SCR-BOARD-013, SCR-BOARD-007 · Caps: CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005
+=== GAP-032 ===
+GAP-032 [P1] Quản lý và gán nhiều nhãn · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Quản lý và gán nhiều nhãn. — Tag fixture lọc được, không quản lý catalog. Hệ quả — Không thể phân loại như hiện tại.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm CRUD tên/màu, attach/detach idempotent, tên trùng hoặc 429 giữ dữ liệu, board archive chặn ghi.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-014, SCR-BOARD-007 · Caps: CAP-DASH-004, CAP-BOARD-010, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004
+=== GAP-033 ===
+GAP-033 [P1] Quản lý loại việc, ước lượng và phụ thuộc · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Quản lý loại việc, ước lượng và phụ thuộc. — Thiếu type, points và đồ thị chặn. Hệ quả — Lập kế hoạch không biết blocker.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Hiện issue type, point và blocked count. Thêm/gỡ hai chiều, mở task liên quan, từ chối self/cycle và cập nhật badge.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-007 · Caps: CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005
+=== GAP-034 ===
+GAP-034 [P1] Bảo toàn vòng đời bình luận và reaction · PARTIALLY_RESOLVED · next:EXTEND
+Finding: Bảo toàn vòng đời bình luận và reaction. — Có reply và reaction mẫu, giới hạn 1.500 thay vì 5.000 ký tự (L335 và TaskDetailModal L1678), thiếu paging, edit, moderation và mention picker. Hệ quả — Thiếu thông báo đúng đích và kiểm soát nội dung.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thử 5.000 và 5.001 ký tự, dựng mention theo workspace, phân trang, gửi lỗi giữ draft, tác giả sửa/xóa, A xóa nhưng không sửa của người khác, phản ứng thêm bỏ đúng count, thử edit conflict.
+Verification: Cao · Playwright một phần (reply) + source.
+Screens: SCR-BOARD-007 · Caps: CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005
+=== GAP-060 ===
+GAP-060 [P1] Design/behavior drift: prototype task title and comment length limits · OPEN · next:ALIGN
+Finding: Prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500; production TASK_TITLE_MAX_LENGTH=255 code points and TaskDetailModal comment maxLength=5000 (backend TaskManagementService.MAX_TITLE_CODE_POINTS=255). New task quick-create in prototype already validates 255 code points.
+Reusable: production:boardValidation.ts constants and TaskDetailModal maxLength
+Acceptance: Owner confirms production limits 255 code points/5000 comment; prototype detail aligned (or documented deliberate difference) and tested with Unicode/emoji boundaries.
+Verification: Owner review + runtime verification of length validation.
+Screens: SCR-BOARD-007 · Caps: CAP-TASK-001, CAP-TASK-003
+=== DEC-023 ===
+DEC-023 · Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 [NEEDS_REVIEW]
+Scope: Prototype task title and comment validation limits
+Selected: Production validates task/board title 255 code points and comments max 5000 (TaskDetailModal); prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500.
+Approval evidence: —
+Deviation/DRIFT: DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already
+Affected screens: SCR-BOARD-007, SCR-ALT-002

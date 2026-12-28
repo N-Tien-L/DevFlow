@@ -1,0 +1,4 @@
+Baseline NEEDS_REVERIFICATION · revision fields changed 0
+Production paths changed 0 · preview paths changed 24
+Evidence STALE_EVIDENCE · affected evidence records 72
+Affected: {"screens":12,"capabilities":26,"interactions":29,"decisions":10,"gaps":29,"routes":30,"uiAssets":6}

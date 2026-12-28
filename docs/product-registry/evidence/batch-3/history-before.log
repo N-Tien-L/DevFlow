@@ -1,0 +1,16 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+page.waitForURL: Timeout 30000ms exceeded.
+=========================== logs ===========================
+waiting for navigation to "http://127.0.0.1:4180/#product/settings/general" until "commit"
+============================================================
+    at atRoute (/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/product-harness.mjs:27:14)
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-3-history.mjs:28:13 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v26.14.0
+exit=1

@@ -1,0 +1,32 @@
+=== product-journeys ===
+PASS morning (5 steps)
+PASS planning (4 steps)
+PASS keyboard-search-settings (3 steps)
+PASS keyboard-reduced-motion (1 steps)
+PASS touch (2 steps)
+PASS recovery (2 steps)
+PASS deep-links (1 steps)
+/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/evidence/product/qa/journeys-JCKjfT/summary.json
+=== batch-6-product ===
+ALL BATCH-6 BROWSER E2E CHECKS PASSED
+=== batch-7-product ===
+PASS E2E: Batch-6 checklist persists across close/reopen
+PASS E2E: BoardPresenceStrip rendered exactly once
+PASS E2E: Journey 1 (Suggested Fix -> partial save -> retry -> reopen)
+PASS E2E: GAP-045 null-diff and error codes
+PASS E2E: GAP-043 Task Summary generate & discard
+PASS E2E: GAP-042 provenance & GAP-041 DEFERRED
+PASS E2E: GAP-044 AI Board Draft confirm
+PASS E2E: Journey 2 (Chat -> edit proposal -> confirm / reject)
+PASS E2E: Mobile 390x844 overflow=0px
+ALL BATCH-7 BROWSER E2E CHECKS PASSED
+=== batch-8-product ===
+PASS E2E: Dashboard scope note (GAP-051/052 deferred)
+PASS E2E: Inbox sync, load more, dedupe, 503 retry, local unread, cross-workspace, mute
+PASS E2E: Webhooks CRUD, mask URL, 429 retry, delete confirm
+PASS E2E: Preferences zone validation, stale 409 reload, push/DND preserved
+PASS E2E: Member permission enforces webhook read-only (403)
+PASS E2E: Workspace switch isolates webhook destinations
+PASS E2E: Mobile 390x844 EN/Dark no horizontal overflow
+
+ALL BATCH-8 BROWSER E2E CHECKS PASSED

@@ -1,0 +1,17 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.selectOption: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-board-review]').getByLabel('Priority', { exact: true })[22m
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-3-gallery.mjs:24:75 {
+  log: [
+    "  - waiting for locator('[data-board-review]').getByLabel('Priority', { exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.14.0
+exit=1

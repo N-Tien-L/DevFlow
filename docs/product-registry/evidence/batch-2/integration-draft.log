@@ -1,0 +1,27 @@
+011 { width: 1440, height: 900 } PASS
+011 { width: 390, height: 844 } PASS
+012 { width: 1440, height: 900 } PASS
+012 { width: 390, height: 844 } PASS
+015 { width: 1440, height: 900 } FAIL locator.fill: Error: strict mode violation: getByRole('dialog').getByRole('combobox') resolved to 2 elements:
+    1) <input value="" type="text" cmdk-input="" role="combobox" id="radix-_r_n_" autocorrect="off" autocomplete="off" spellcheck="false" aria-expanded="true" aria-autocomplete="list" data-slot="command-input" aria-controls="radix-_r_l_" aria-labelledby="radix-_r_m_" aria-label="Search tasks or pages" placeholder="Search tasks or pages…" class="w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50 min-h-11"/> aka getByRole('combobox', { name: 'Command palette' })
+    2) <select class="min-h-10 min-w-0 max-w-full rounded-lg border bg-background px-2">…</select> aka getByLabel('WorkspaceDevFlowStudio')
+
+Call log:
+[2m  - waiting for getByRole('dialog').getByRole('combobox')[22m
+
+015 { width: 390, height: 844 } FAIL locator.fill: Error: strict mode violation: getByRole('dialog').getByRole('combobox') resolved to 2 elements:
+    1) <input value="" type="text" cmdk-input="" role="combobox" id="radix-_r_n_" autocorrect="off" autocomplete="off" spellcheck="false" aria-expanded="true" aria-autocomplete="list" data-slot="command-input" aria-controls="radix-_r_l_" aria-labelledby="radix-_r_m_" aria-label="Search tasks or pages" placeholder="Search tasks or pages…" class="w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50 min-h-11"/> aka getByRole('combobox', { name: 'Command palette' })
+    2) <select class="min-h-10 min-w-0 max-w-full rounded-lg border bg-background px-2">…</select> aka getByLabel('WorkspaceDevFlowStudio')
+
+Call log:
+[2m  - waiting for getByRole('dialog').getByRole('combobox')[22m
+
+016 { width: 1440, height: 900 } FAIL locator.waitFor: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog').getByText(/Kanban.*Timeline.*Calendar/) to be visible[22m
+
+016 { width: 390, height: 844 } FAIL locator.click: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-nav="sprint"]:visible').first()[22m
+
+exit=1

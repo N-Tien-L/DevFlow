@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({viewport: {width:390,height:844},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(4000);
+  await page.goto("http://127.0.0.1:4180/#dashboard/a");
+  const scope = page.locator("[data-dashboard]");
+  const button = name => scope.getByRole("button",{name}).first();
+  await scope.getByRole("combobox").selectOption("due");
+  assert.equal(await scope.locator("[data-work]").count(),1);
+  await button(/PR #139/).tap();
+  await button(/^T-208$/).tap();
+  await page.getByRole("dialog").getByText(/PR #139/).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({state:"hidden"});
+  await page.waitForFunction(()=>document.activeElement.innerText.trim()==="T-208");
+  await page.locator('a[href="#dashboard/b"]').tap();
+  await button(/Hiện thêm/).tap();
+  assert.equal(await scope.locator("[data-work]").count(),15);
+  await button(/Đang làm/).tap();
+  assert.equal(await scope.locator("[data-work]").count(),4);
+  await page.locator('a[href="#dashboard/c"]').tap();
+  await button(/^Xuan Le/).tap();
+  await page.waitForFunction(()=>document.activeElement.querySelector("[data-work]") && document.activeElement.getBoundingClientRect().top>=-1);
+  await button(/Xoá lọc/).tap();
+  await button(/Ghim T-201/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  console.log("PASS mobile A due, PR → task, Escape and focus, B expand and status, C member → clear");
+} finally {await browser.close()}

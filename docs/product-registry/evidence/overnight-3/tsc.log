@@ -1,0 +1,11 @@
+src/product/board-review/automation.ts(435,5): error TS2322: Type '{ id: string; boardId: string; ruleId: string; ruleName: string; eventId: string; taskId: string; status: string; message: string; executedAt: string; }[]' is not assignable to type 'AutomationExecution[]'.
+  Type '{ id: string; boardId: string; ruleId: string; ruleName: string; eventId: string; taskId: string; status: string; message: string; executedAt: string; }' is not assignable to type 'AutomationExecution'.
+    Types of property 'status' are incompatible.
+      Type 'string' is not assignable to type '"SUCCESS" | "SKIPPED" | "FAILED"'.
+src/product/index.tsx(184,20): error TS2322: Type '"triage" | "notifications" | "settings" | "sprints" | "automation" | "reports"' is not assignable to type '"dashboard" | "triage" | "notifications" | "settings"'.
+  Type '"sprints"' is not assignable to type '"dashboard" | "triage" | "notifications" | "settings"'.
+src/product/index.tsx(310,36): error TS2339: Property 'workspaceId' does not exist on type 'BoardFixture'.
+src/product/index.tsx(382,24): error TS7053: Element implicitly has an 'any' type because expression of type 'any' can't be used to index type '{ TODO: string; IN_PROGRESS: string; IN_REVIEW: string; DONE: string; }'.
+src/product/index.tsx(382,110): error TS2339: Property 'status' does not exist on type 'string'.
+src/product/index.tsx(384,72): error TS2339: Property 'id' does not exist on type 'string'.
+TSC_EXIT=1

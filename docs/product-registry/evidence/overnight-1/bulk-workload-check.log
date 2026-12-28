@@ -1,0 +1,1 @@
+BULK_MULTI_ASSIGNEE_AND_WORKLOAD=OK {"beforeDeltaTL":{"n":2,"pts":8},"beforeDeltaXL":{"n":2,"pts":5},"afterAssign":{"id":"T-201","owner":"AL","assigneeIds":["AL"]},"afterUnassign":{"id":"T-201","owner":"","assigneeIds":[]}}

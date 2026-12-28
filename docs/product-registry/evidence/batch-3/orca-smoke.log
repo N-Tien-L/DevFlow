@@ -1,0 +1,203 @@
+page: 217af9be-9a2b-4d0c-b67b-b3546c0b4b5a
+DevFlow · Thư viện thành phần — http://127.0.0.1:4180/#batch-3
+- navigation "Việc và board" [ref=e13]
+  - link "Việc của tôi" [ref=e30]
+  - link "Platform" [ref=e31]
+  - link "Mobile" [ref=e32]
+  - link "Design" [ref=e33]
+- heading "Việc của tôi" [level=2, ref=e14]
+- LabelText
+  - StaticText "Workspace"
+  - combobox "Workspace" [expanded=false, ref=e34]: Tất cả
+    - MenuListPopup
+      - option "Tất cả" [selected, ref=e61]
+      - option "DevFlow" [ref=e62]
+      - option "Studio" [ref=e63]
+- LabelText
+  - StaticText "Độ ưu tiên"
+  - combobox "Độ ưu tiên" [expanded=false, ref=e35]: Tất cả
+    - MenuListPopup
+      - option "Tất cả" [selected, ref=e64]
+      - option "low" [ref=e65]
+      - option "medium" [ref=e66]
+      - option "high" [ref=e67]
+      - option "urgent" [ref=e68]
+- LabelText
+  - StaticText "Trạng thái"
+  - combobox "Trạng thái" [expanded=false, ref=e36]: Tất cả
+    - MenuListPopup
+      - option "Tất cả" [selected, ref=e69]
+      - option "TODO" [ref=e70]
+      - option "IN_PROGRESS" [ref=e71]
+      - option "IN_REVIEW" [ref=e72]
+      - option "DONE" [ref=e73]
+- LabelText
+  - StaticText "Hạn từ"
+  - Date "Hạn từ"
+    - generic
+      - spinbutton "Month Month" [ref=e74]: 0
+      - StaticText "/"
+      - spinbutton "Day Day" [ref=e75]: 0
+      - StaticText "/"
+      - spinbutton "Year Year" [ref=e76]: 0
+    - button "Show date picker Show date picker" [ref=e39] hint="id:picker"
+- LabelText
+  - StaticText "Hạn đến"
+  - Date "Hạn đến"
+    - generic
+      - spinbutton "Month Month" [ref=e77]: 0
+      - StaticText "/"
+      - spinbutton "Day Day" [ref=e78]: 0
+      - StaticText "/"
+      - spinbutton "Year Year" [ref=e79]: 0
+    - button "Show date picker Show date picker" [ref=e40] hint="id:picker"
+- LabelText
+  - StaticText "Sắp xếp"
+  - combobox "Sắp xếp" [expanded=false, ref=e37]: due
+    - MenuListPopup
+      - option "due" [selected, ref=e80]
+      - option "priority" [ref=e81]
+      - option "status" [ref=e82]
+- LabelText
+  - StaticText "Thứ tự"
+  - combobox "Thứ tự" [expanded=false, ref=e38]: Tăng dần
+    - MenuListPopup
+      - option "Tăng dần" [selected, ref=e83]
+      - option "Giảm dần" [ref=e84]
+- list
+  - listitem [level=1]
+    - link "T-302 · Kiểm tra thiết bị mẫu 1" [ref=e41]
+      - StaticText "T-302 · Kiểm tra thiết bị mẫu 1"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-12"
+  - listitem [level=1]
+    - link "T-303 · Kiểm tra thiết bị mẫu 2" [ref=e42]
+      - StaticText "T-303 · Kiểm tra thiết bị mẫu 2"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-13"
+  - listitem [level=1]
+    - link "T-304 · Kiểm tra thiết bị mẫu 3" [ref=e43]
+      - StaticText "T-304 · Kiểm tra thiết bị mẫu 3"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-14"
+  - listitem [level=1]
+    - link "T-305 · Kiểm tra thiết bị mẫu 4" [ref=e44]
+      - StaticText "T-305 · Kiểm tra thiết bị mẫu 4"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-15"
+  - listitem [level=1]
+    - link "T-165 · Đăng nhập Google OAuth" [ref=e45]
+      - StaticText "T-165 · Đăng nhập Google OAuth"
+    - paragraph
+      - StaticText "Platform · medium · 2026-12-16"
+  - listitem [level=1]
+    - link "T-201 · Đồng bộ board qua STOMP khi reconnect" [ref=e46]
+      - StaticText "T-201 · Đồng bộ board qua STOMP khi reconnect"
+    - paragraph
+      - StaticText "Platform · high · 2026-12-16"
+  - listitem [level=1]
+    - link "T-306 · Kiểm tra thiết bị mẫu 5" [ref=e47]
+      - StaticText "T-306 · Kiểm tra thiết bị mẫu 5"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-16"
+  - listitem [level=1]
+    - link "T-307 · Kiểm tra thiết bị mẫu 6" [ref=e48]
+      - StaticText "T-307 · Kiểm tra thiết bị mẫu 6"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-17"
+  - listitem [level=1]
+    - link "T-181 · Risk score cho PR lớn" [ref=e49]
+      - StaticText "T-181 · Risk score cho PR lớn"
+    - paragraph
+      - StaticText "Platform · high · 2026-12-18"
+  - listitem [level=1]
+    - link "T-308 · Kiểm tra thiết bị mẫu 7" [ref=e50]
+      - StaticText "T-308 · Kiểm tra thiết bị mẫu 7"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-18"
+  - listitem [level=1]
+    - link "T-309 · Kiểm tra thiết bị mẫu 8" [ref=e51]
+      - StaticText "T-309 · Kiểm tra thiết bị mẫu 8"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-19"
+  - listitem [level=1]
+    - link "T-310 · Kiểm tra thiết bị mẫu 9" [ref=e52]
+      - StaticText "T-310 · Kiểm tra thiết bị mẫu 9"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-20"
+  - listitem [level=1]
+    - link "T-311 · Kiểm tra thiết bị mẫu 10" [ref=e53]
+      - StaticText "T-311 · Kiểm tra thiết bị mẫu 10"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-21"
+  - listitem [level=1]
+    - link "T-312 · Kiểm tra thiết bị mẫu 11" [ref=e54]
+      - StaticText "T-312 · Kiểm tra thiết bị mẫu 11"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-22"
+  - listitem [level=1]
+    - link "T-196 · Tối ưu query board projection" [ref=e55]
+      - StaticText "T-196 · Tối ưu query board projection"
+    - paragraph
+      - StaticText "Platform · medium · 2026-12-23"
+  - listitem [level=1]
+    - link "T-206 · Duyệt checklist AI từ lỗi CI" [ref=e56]
+      - StaticText "T-206 · Duyệt checklist AI từ lỗi CI"
+    - paragraph
+      - StaticText "Platform · high · 2026-12-23"
+  - listitem [level=1]
+    - link "T-313 · Kiểm tra thiết bị mẫu 12" [ref=e57]
+      - StaticText "T-313 · Kiểm tra thiết bị mẫu 12"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-23"
+  - listitem [level=1]
+    - link "T-314 · Kiểm tra thiết bị mẫu 13" [ref=e58]
+      - StaticText "T-314 · Kiểm tra thiết bị mẫu 13"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-24"
+  - listitem [level=1]
+    - link "T-315 · Kiểm tra thiết bị mẫu 14" [ref=e59]
+      - StaticText "T-315 · Kiểm tra thiết bị mẫu 14"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-25"
+  - listitem [level=1]
+    - link "T-316 · Kiểm tra thiết bị mẫu 15" [ref=e60]
+      - StaticText "T-316 · Kiểm tra thiết bị mẫu 15"
+    - paragraph
+      - StaticText "Mobile · low · 2026-12-26"
+- button "Trang trước" [disabled, ref=e15]
+- generic
+  - StaticText "1 / 2"
+- button "Trang sau" [ref=e16]
+snapshot-exit=0
+{
+  "id": "c06ac7a3-9df2-44b8-bded-8692b20b0741",
+  "ok": true,
+  "result": {
+    "clicked": "[data-review-task=\"T-201\"]",
+    "effects": {
+      "settled": true,
+      "page": "unchanged"
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}
+open-task-exit=0
+{
+  "id": "e5776b7c-8070-43d0-aaf0-6445dc7ef903",
+  "ok": true,
+  "result": {
+    "url": "http://127.0.0.1:4180/#batch-3",
+    "title": "DevFlow · Thư viện thành phần",
+    "effects": {
+      "settled": true,
+      "page": "unchanged"
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}
+back-exit=0

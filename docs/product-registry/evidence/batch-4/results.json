@@ -1,0 +1,76 @@
+{
+  "batch": "batch-4",
+  "observedAt": "2026-12-22T15:45:36.272Z",
+  "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+  "runs": {
+    "batch-4-model": {
+      "exit": 0,
+      "log": "batch-4-model.log"
+    },
+    "batch-4-product": {
+      "exit": 0,
+      "log": "batch-4-product.log"
+    },
+    "batch-4-e2e": {
+      "exit": 0,
+      "log": "batch-4-e2e.log"
+    },
+    "batch-3-model": {
+      "exit": 0,
+      "log": "batch-3-model.log"
+    },
+    "batch-3-history": {
+      "exit": 0,
+      "log": "batch-3-history.log"
+    },
+    "batch-3-product": {
+      "exit": 0,
+      "log": "batch-3-product.log"
+    },
+    "batch-3-product-board": {
+      "exit": 0,
+      "log": "batch-3-product-board.log"
+    },
+    "batch-3-gallery": {
+      "exit": 0,
+      "log": "batch-3-gallery.log"
+    },
+    "batch-3-board": {
+      "exit": 0,
+      "log": "batch-3-board.log"
+    },
+    "sprint-view": {
+      "exit": 0,
+      "log": "sprint-view.log"
+    },
+    "calendar-spacing": {
+      "exit": 0,
+      "log": "calendar-spacing.log"
+    },
+    "product-journeys": {
+      "exit": 0,
+      "log": "product-journeys.log"
+    }
+  },
+  "fingerprints": {
+    "docs/component-gallery/src/product/board-review/model.ts": "57343817a8553f3a2a391329dd9818c88e006c51e7ab1a48dc7eb9fafd0a00dc",
+    "docs/component-gallery/src/product/board-review/planning.ts": "68d4d84ab8af299b46f9bfb1e46a53e3f698680e24397bd206bf99e4e3fe11c2",
+    "docs/component-gallery/src/product/board-review/customFields.ts": "aa136ce8d7d9a8532b9633a5275fbc58c9211f25774698dcbee5375b4d1a8fbe",
+    "docs/component-gallery/src/product/board-review/automation.ts": "ce736c7e3fef0daabb3472eb36d239f467f4e24ff793eee1a0ccfc517776a867",
+    "docs/component-gallery/src/product/board-review/reports.ts": "15b25acd3fb42257d42913ea13b21152de0c8d8fc103e3d3e975ee366ac16180",
+    "docs/component-gallery/src/product/board-review/export.ts": "1c69413965e584800ea123490370e1885591fe386698563c3f7c47e927b14f2d",
+    "docs/component-gallery/src/product/board-review/session.ts": "bbe16dc45bfabffec76704c780ad68be799d150ceb402c7643a2bf1887a01cf4",
+    "docs/component-gallery/src/product/board-review/SprintsPage.tsx": "6d68eb4d29f4c2488555dfe136920916b7bfea6aee2c72542cf3815f8abe5f90",
+    "docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx": "42c62dfdc032df8bd4242f8b25697be53c060c6960b9748ad29b8386d3a368a9",
+    "docs/component-gallery/src/product/board-review/AutomationPage.tsx": "77f6b28598c615c5e00c4d602b8263b4adbb72d80e703cc9d3a0b9ff09a24b8a",
+    "docs/component-gallery/src/product/board-review/ReportsPage.tsx": "b6e5186a9e1fdbcd97759902c23bd028a4528baf33166e34245267c446082784",
+    "docs/component-gallery/src/product/board-review/ExportMenu.tsx": "f751511d6ee4cb024997bcce8e59d78075ad0d41c5c5e6a86777bf2e4610e78a",
+    "docs/component-gallery/src/product/board-review/ProductControls.tsx": "73d09d81cb771548e0dfb703ad78f62a101780bd4558b538683e48dcdff55135",
+    "docs/component-gallery/src/sections/KiboCalendar.tsx": "5775079e51ccd39681033c477c1b993e1ccd7fa87261e4a401a0444f9b5d897b",
+    "docs/component-gallery/src/sections/SprintReview.tsx": "4b285aebf44a2fa9f6c6ed5cfc8a047ed93ef5336e8d765f2a4f80f41433f338",
+    "docs/component-gallery/src/sections/TaskDetail.tsx": "911bdf86f325ce5b3c2cb4ec83b9cc1373ee0260fb221f7343642a342817aef9",
+    "docs/component-gallery/tests/batch-4-model.mjs": "114591e90b8708429e3cefa873d8a88a7ee6e20a17ba28adfe83772eb9eeec6f",
+    "docs/component-gallery/tests/batch-4-product.mjs": "e58f105ee23c931fce58e687610981012c127b6c440fcbb9d514f70b9a5f1a19",
+    "docs/component-gallery/tests/batch-4-e2e.mjs": "cb9cb8c232c9e74b3156a3c27b9cd36940e355fc964687eb409fd27f0054fb5e"
+  }
+}

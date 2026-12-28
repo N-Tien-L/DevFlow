@@ -1,0 +1,5 @@
+PASS full E2E chain (T-323): template -> custom field (0/invalid/valid) -> sprint assign/conflict/complete -> timeline month-boundary -> GAP-021 OVERDUE -> reports overload -> CSV/PDF verified -> archive read-only
+PASS matrix 1440x900 vi light
+PASS matrix 1440x900 en dark
+PASS matrix 390x844 vi dark
+PASS matrix 390x844 en light

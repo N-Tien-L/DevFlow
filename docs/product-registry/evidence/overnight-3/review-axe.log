@@ -1,0 +1,18 @@
+=== review-axe.mjs ===
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:4183/#board
+Call log:
+  - navigating to "http://127.0.0.1:4183/#board", waiting until "load"
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/review-axe.mjs:11:15 {
+  log: [
+    '  - navigating to "http://127.0.0.1:4183/#board", waiting until "load"'
+  ],
+  name: 'Error'
+}
+
+Node.js v26.14.0
+REVIEW_AXE_EXIT=0

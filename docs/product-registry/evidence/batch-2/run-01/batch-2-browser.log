@@ -1,0 +1,18 @@
+011 { width: 1440, height: 900 } PASS
+011 { width: 390, height: 844 } PASS
+012 { width: 1440, height: 900 } PASS
+012 { width: 390, height: 844 } PASS
+015 { width: 1440, height: 900 } FAIL Expected values to be strictly equal:
+
+1 !== 0
+
+015 { width: 390, height: 844 } FAIL Expected values to be strictly equal:
+
+1 !== 0
+
+016 { width: 1440, height: 900 } PASS
+016 { width: 390, height: 844 } FAIL locator.waitFor: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog').getByText(/Kanban.*Timeline.*Calendar/) to be visible[22m
+
+exit=1

@@ -1,0 +1,25 @@
+1440 FAIL locator.waitFor: Timeout 4600ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-workspace-review="audit"]:visible').getByText('Board updated', { exact: true }).first() to be visible[22m
+[2m    13 × locator resolved to hidden <option value="BOARD_UPDATED">Board updated</option>[22m
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-2-workspace-prototype.mjs:65:71 {
+  log: [
+    `  - waiting for locator('[data-workspace-review="audit"]:visible').getByText('Board updated', { exact: true }).first() to be visible`,
+    '    13 × locator resolved to hidden <option value="BOARD_UPDATED">Board updated</option>'
+  ],
+  name: 'TimeoutError'
+}
+390 FAIL locator.waitFor: Timeout 4600ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-workspace-review="audit"]:visible').getByText('Board updated', { exact: true }).first() to be visible[22m
+[2m    13 × locator resolved to hidden <option value="BOARD_UPDATED">Board updated</option>[22m
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-2-workspace-prototype.mjs:65:71 {
+  log: [
+    `  - waiting for locator('[data-workspace-review="audit"]:visible').getByText('Board updated', { exact: true }).first() to be visible`,
+    '    13 × locator resolved to hidden <option value="BOARD_UPDATED">Board updated</option>'
+  ],
+  name: 'TimeoutError'
+}
+exit=1

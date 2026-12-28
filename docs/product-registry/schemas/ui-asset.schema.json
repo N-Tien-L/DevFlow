@@ -1,0 +1,128 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^UI-[A-Z]+-[0-9]+$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "module": {
+      "type": "string"
+    },
+    "componentType": {
+      "type": "string",
+      "enum": [
+        "LAYOUT",
+        "BUSINESS_COMPONENT",
+        "OVERLAY",
+        "ALTERNATIVE",
+        "SHOWCASE",
+        "TOKENS",
+        "PRIMITIVE"
+      ]
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/evidence"
+    },
+    "previewPatterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "screenIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "capabilityIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "interactionIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "decisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "galleryReadiness": {
+      "type": "string",
+      "enum": [
+        "GALLERY_READY",
+        "INVENTORIED",
+        "DESIGNING"
+      ]
+    },
+    "prototypeUsage": {
+      "type": "string",
+      "enum": [
+        "SHARED",
+        "NOT_APPLIED",
+        "PROTOTYPE_ONLY",
+        "UNKNOWN"
+      ]
+    },
+    "reusability": {
+      "type": "string",
+      "enum": [
+        "SHARED",
+        "REUSABLE",
+        "NEEDS_ASSESSMENT",
+        "DIVERGED",
+        "DUPLICATED",
+        "UNKNOWN"
+      ]
+    },
+    "productionEquivalent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "limitations": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "module",
+    "componentType",
+    "source",
+    "previewPatterns",
+    "screenIds",
+    "capabilityIds",
+    "interactionIds",
+    "decisionIds",
+    "variants",
+    "galleryReadiness",
+    "prototypeUsage",
+    "reusability",
+    "productionEquivalent",
+    "limitations",
+    "evidence"
+  ]
+}

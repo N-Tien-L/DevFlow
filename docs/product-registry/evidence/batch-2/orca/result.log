@@ -1,0 +1,32 @@
+dbus-daemon[453629]: [session uid=1000 pid=453629 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.1' (uid=1000 pid=453631 comm="/usr/bin/python3 /usr/bin/orca --debug-file /home/" label="unconfined")
+dbus-daemon[453629]: [session uid=1000 pid=453629 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[453649]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=453631 comm="/usr/bin/python3 /usr/bin/orca --debug-file /home/" label="unconfined")
+dbus-daemon[453649]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[453629]: [session uid=1000 pid=453629 pidfd=5] Activating service name='ca.desrt.dconf' requested by ':1.2' (uid=1000 pid=453642 comm="/usr/libexec/at-spi-bus-launcher" label="unconfined")
+dbus-daemon[453629]: [session uid=1000 pid=453629 pidfd=5] Successfully activated service 'ca.desrt.dconf'
+dbus-daemon[453629]: [session uid=1000 pid=453629 pidfd=5] Activating service name='org.gtk.vfs.Daemon' requested by ':1.6' (uid=1000 pid=453694 comm="/usr/lib/x86_64-linux-gnu/../../lib/x86_64-linux-g" label="unconfined")
+dbus-daemon[453629]: [session uid=1000 pid=453629 pidfd=5] Successfully activated service 'org.gtk.vfs.Daemon'
+fusermount3: failed to access mountpoint /run/user/1000/gvfs: Permission denied
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+browserType.launch: Executable doesn't exist at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/orca/cache/ms-playwright/chromium-1259/chrome-linux64/chrome
+╔════════════════════════════════════════════════════════════╗
+║ Looks like Playwright was just installed or updated.       ║
+║ Please run the following command to download new browsers: ║
+║                                                            ║
+║     npx playwright install                                 ║
+║                                                            ║
+║ <3 Playwright Team                                         ║
+╚════════════════════════════════════════════════════════════╝
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/orca/check.mjs:3:32 {
+  log: [],
+  name: 'Error'
+}
+
+Node.js v26.14.0
+browser_exit=1
+A connection to the bus can't be made
+exit=1

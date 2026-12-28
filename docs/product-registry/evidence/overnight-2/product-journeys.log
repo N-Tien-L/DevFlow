@@ -1,0 +1,19 @@
+PASS morning (5 steps)
+PASS planning (4 steps)
+keyboard-search-settings Persist notification preferences, suppress and receive a mention, restrict member mutations locator.waitFor: Error: strict mode violation: locator('[data-settings]:visible').getByText('Read-only for members.') resolved to 2 elements:
+    1) <p class="flex items-center gap-2 rounded-lg bg-muted p-3">…</p> aka getByText('Read-only for members.', { exact: true })
+    2) <p role="status" data-webhook-readonly="true" class="flex items-center gap-2 rounded-lg bg-muted p-3 text-sm">…</p> aka getByText('HTTP 403 · Read-only for')
+
+Call log:
+  - waiting for locator('[data-settings]:visible').getByText('Read-only for members.') to be visible
+
+FAIL keyboard-search-settings (2 steps)
+PASS keyboard-reduced-motion (1 steps)
+PASS touch (2 steps)
+recovery CI delivery failure retries and session reset restores seed locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByRole('main').getByRole('listitem').first().getByText(/HTTP 200/) to be visible
+
+FAIL recovery (1 steps)
+PASS deep-links (1 steps)
+/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/evidence/product/qa/journeys-wYSFnV/summary.json

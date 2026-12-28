@@ -1,0 +1,51 @@
+{
+  "observedAt": "2026-12-23T01:30:20.250Z",
+  "recordedRevision": "a6f0a18a659d9e11add6c1e1bcb9b411df0047aa",
+  "scope": "Latest pass per suite during sign-off (15f0f331 through a6f0a18a). Batch 2 browser, Batch 8 and journeys cover the final settings changes.",
+  "runs": {
+    "product-journeys": 0,
+    "product-identity-e2e": 0,
+    "batch-2-gallery": 0,
+    "batch-2-workspace-prototype": 0,
+    "batch-3-product": 0,
+    "batch-3-product-board": 0,
+    "batch-4-model": 0,
+    "batch-4-product": 0,
+    "batch-4-e2e": 0,
+    "batch-5-model": 0,
+    "batch-5-product": 0,
+    "batch-6-model": 0,
+    "batch-6-product": 0,
+    "batch-7-model": 0,
+    "batch-7-product": 0,
+    "batch-8-model": 0,
+    "batch-8-product": 0,
+    "axe": 0,
+    "batch-2-model": 0,
+    "batch-3-model": 0,
+    "batch-3-history": 0,
+    "batch-3-board": 0,
+    "batch-3-gallery": 0,
+    "batch-2-browser": 0,
+    "build": 0
+  },
+  "browser": [
+    "011 { width: 1440, height: 900 } PASS",
+    "011 { width: 390, height: 844 } PASS",
+    "012 { width: 1440, height: 900 } PASS",
+    "012 { width: 390, height: 844 } PASS",
+    "015 { width: 1440, height: 900 } PASS",
+    "015 { width: 390, height: 844 } PASS",
+    "016 { width: 1440, height: 900 } PASS",
+    "016 { width: 390, height: 844 } PASS"
+  ],
+  "journeys": [
+    "PASS morning (5 steps)",
+    "PASS planning (4 steps)",
+    "PASS keyboard-search-settings (3 steps)",
+    "PASS keyboard-reduced-motion (1 steps)",
+    "PASS touch (2 steps)",
+    "PASS recovery (2 steps)",
+    "PASS deep-links (1 steps)"
+  ]
+}

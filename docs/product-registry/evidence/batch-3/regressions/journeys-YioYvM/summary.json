@@ -1,0 +1,211 @@
+{
+  "scenarios": [
+    {
+      "name": "morning",
+      "steps": [
+        {
+          "label": "Dashboard bell to CI #882 with read badge and STOMP evidence",
+          "route": "",
+          "pass": true
+        },
+        {
+          "label": "Claim failure, request help and hand off to another actor",
+          "route": "#product/triage/142",
+          "pass": true
+        },
+        {
+          "label": "AI analysis, timeout, retry, diff, and exactly one accepted item",
+          "route": "#product/triage/142",
+          "pass": true
+        },
+        {
+          "label": "Open checklist notice, verify task and preserve inbox context",
+          "route": "#product/triage/142",
+          "pass": true
+        },
+        {
+          "label": "CI fails then passes with matching history, inbox, dashboard and badges",
+          "route": "#product/notifications",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 94,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    },
+    {
+      "name": "planning",
+      "steps": [
+        {
+          "label": "Create an unrelated card and move it using a pointer drag",
+          "route": "",
+          "pass": true
+        },
+        {
+          "label": "Open from card body, set deadline and find the same card in filtered backlog",
+          "route": "#product/board",
+          "pass": true
+        },
+        {
+          "label": "Find the task in Planning, edit its date and restore calendar day and scroll",
+          "route": "#product/backlog",
+          "pass": true
+        },
+        {
+          "label": "Backlog retains the filter across detail and Planning navigation",
+          "route": "#product/sprint",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 117,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    },
+    {
+      "name": "keyboard-search-settings",
+      "steps": [
+        {
+          "label": "Keyboard command search, focus trap, input shortcut and IME guard",
+          "route": "",
+          "pass": true
+        },
+        {
+          "label": "Switch board and workspace without leaking tasks, notices or filters",
+          "route": "#product/board",
+          "pass": true
+        },
+        {
+          "label": "Persist notification preferences, suppress and receive a mention, restrict member mutations",
+          "route": "#product/board",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 94,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    },
+    {
+      "name": "keyboard-reduced-motion",
+      "steps": [
+        {
+          "label": "Reduced motion, keyboard move, Escape cancellation and focus",
+          "route": "",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 94,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    },
+    {
+      "name": "touch",
+      "steps": [
+        {
+          "label": "Touch opens drawer, Escape returns focus, and touch opens task",
+          "route": "",
+          "pass": true
+        },
+        {
+          "label": "Touch hold and drag the card without opening its detail",
+          "route": "#product/board",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 94,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    },
+    {
+      "name": "recovery",
+      "steps": [
+        {
+          "label": "Inbox stays readable offline and retries sync on an archived link",
+          "route": "",
+          "pass": true
+        },
+        {
+          "label": "CI delivery failure retries and session reset restores seed",
+          "route": "#product/notifications",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 94,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    },
+    {
+      "name": "deep-links",
+      "steps": [
+        {
+          "label": "Pasted task deep link closes in place, reload restores seed, unknown link falls back",
+          "route": "",
+          "pass": true
+        }
+      ],
+      "browser": {
+        "requests": 188,
+        "warnings": [],
+        "errors": [],
+        "blocked": [],
+        "responses": [],
+        "failed": [],
+        "cancelled": []
+      },
+      "browserIssues": [],
+      "pass": true
+    }
+  ],
+  "totals": {
+    "attempted": 7,
+    "passed": 7,
+    "failed": 0
+  }
+}

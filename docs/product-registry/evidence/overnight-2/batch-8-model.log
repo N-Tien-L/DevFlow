@@ -1,0 +1,17 @@
+PASS: GAP-054: computeRetryDelayMs respects Retry-After floor and jitter
+PASS: GAP-054: createIdempotencyGuard blocks duplicate in-flight or completed writes
+PASS: GAP-047: reconcileIncomingEvent dedupes eventId and updates authoritative unread only once
+PASS: GAP-047: appendInboxPage loads more items, dedupes overlaps, and keeps server unread authoritative
+PASS: GAP-047: markReadFailure records retryable failure and markReadSuccess updates authoritative count
+PASS: GAP-047: resolveNoticeLink handles archived, cross-workspace, and missing references safely
+PASS: GAP-048: toggleLocalUnreadPreview marks local only and preserves authoritativeUnreadCount
+PASS: GAP-049: validatePreferencesDraft rejects invalid zoneId and empty digestTime
+PASS: GAP-049: savePreferences returns 409 on stale version and preserves push/DND fields on success
+PASS: GAP-049: buildDigestPreview returns empty when no category uses DAILY
+PASS: GAP-049: board mute cascades to task effectiveMuted without erasing task preference
+PASS: GAP-050: maskWebhookUrl masks secret path and rejects unsafe URLs
+PASS: GAP-050: sanitizeErrorForWebhook never leaks raw credential URL
+PASS: GAP-050: create/update/disable/delete/test webhook enforce OWNER/ADMIN and keep URL on metadata update
+PASS: GAP-050: workspace webhook isolation keeps devflow and studio separate
+
+ALL 15/15 BATCH-8 MODEL TESTS PASSED

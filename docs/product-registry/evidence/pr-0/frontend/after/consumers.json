@@ -1,0 +1,194 @@
+[
+  {
+    "view": "board",
+    "lang": "vi",
+    "theme": "light",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "vi",
+    "theme": "light",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "vi",
+    "theme": "light",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "vi",
+    "theme": "light",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "vi",
+    "theme": "light",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "vi",
+    "theme": "light",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "vi",
+    "theme": "dark",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "vi",
+    "theme": "dark",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "vi",
+    "theme": "dark",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "vi",
+    "theme": "dark",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "vi",
+    "theme": "dark",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "vi",
+    "theme": "dark",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "en",
+    "theme": "light",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "en",
+    "theme": "light",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "en",
+    "theme": "light",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "en",
+    "theme": "light",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "en",
+    "theme": "light",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "en",
+    "theme": "light",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "en",
+    "theme": "dark",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "en",
+    "theme": "dark",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "board",
+    "lang": "en",
+    "theme": "dark",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "en",
+    "theme": "dark",
+    "width": 360,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "en",
+    "theme": "dark",
+    "width": 768,
+    "visible": true,
+    "overflow": 0
+  },
+  {
+    "view": "account",
+    "lang": "en",
+    "theme": "dark",
+    "width": 1440,
+    "visible": true,
+    "overflow": 0
+  }
+]

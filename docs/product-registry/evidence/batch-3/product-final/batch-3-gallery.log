@@ -1,0 +1,17 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-board-review]').getByRole('link', { name: /^T-181/ }) to be visible[22m
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-3-gallery.mjs:78:25 {
+  log: [
+    "  - waiting for locator('[data-board-review]').getByRole('link', { name: /^T-181/ }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.14.0
+exit=1

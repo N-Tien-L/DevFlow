@@ -1,0 +1,2866 @@
+diff --git a/docs/component-gallery/src/product/index.tsx b/docs/component-gallery/src/product/index.tsx
+index 0f05167..c4741e7 100644
+--- a/docs/component-gallery/src/product/index.tsx
++++ b/docs/component-gallery/src/product/index.tsx
+@@ -1,5 +1,6 @@
+ import { Activity, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+ import { CalendarDays, ChartGantt, FolderOpen } from "lucide-react";
++import type { Task } from "@/fixtures";
+ import { toast } from "sonner";
+ import { Board } from "@/Board";
+ import { Button } from "@/components/ui/button";
+@@ -7,30 +8,35 @@ import { Toaster } from "@/components/ui/sonner";
+ import { BoardSession, ShellScope, GalleryProvider, useGallery, type Language } from "@/gallery";
+ import type { Notice } from "@/notices";
+ import { useGalleryTheme } from "@/theme";
+-import { scopes, type Page, type Scope } from "./contract";
++import { boardFor, scopes, workspaceFor, type Page, type Scope } from "./contract";
+ import { pages, parseRoute, path, replaceRoute, showDetail, type Route } from "./routes";
+ import Shell from "./shell";
+ import { Workflow, Detail } from "./workflows";
+ import Demo from "./Demo";
+ import { IdentityProvider } from "./identity/session";
+ import { useIdentity } from "./identity/contract";
++import { mobileTask, taskIdMatches } from "./workspace/search";
++
++import { allowSettingsNavigation } from "./workspace/ReviewSettings";
++
++const Timeline = lazy(() => import("@/sections/KiboSection").then(m => ({ default: m.RoadmapDemo })));
++const boardViews: Page[] = ["board", "backlog", "timeline", "calendar"];
+ 
+ const Calendar = lazy(() => import("@/sections/KiboCalendar").then(m => ({ default: m.CalendarDemo })));
+ const Sprint = lazy(() => import("@/sections/SprintReview"));
+ const Backlog = lazy(() => import("@/sections/TableSection").then(m => ({ default: m.TableDemo })));
+ 
+-function navigate(page: Page, scope: Scope = "core", incident = false) {
+-  const next = path(page, scope) + (incident && scope === "core" ? "/142" : "");
+-  if (next === location.hash) return;
++function navigate(page: Page, scope: Scope = "core", incident = false, settingsView?: Route["settingsView"]) {
++  const next = path(page, scope) + (settingsView ? "/" + settingsView : incident && scope === "core" ? "/142" : "");
++  if (next === location.hash || !allowSettingsNavigation()) return;
+   history.pushState(null, "", next);
+   window.dispatchEvent(new Event("hashchange"));
+ }
+ 
+-function Content({ page, pr }: { page: Page; pr?: number }) {
++function Content({ page, pr, scope, settingsView }: Pick<Route, "page" | "pr" | "scope" | "settingsView">) {
+   const { t, tasks } = useGallery();
+   if (page === "board") {
+-    const views: Page[] = ["board", "backlog", "sprint", "calendar"];
+-    return <Board list={null} calendar={null} roadmap={null} onView={index => navigate(views[index])}/>;
++    return <Board list={null} calendar={null} roadmap={null} onView={index => navigate(boardViews[index], scope)}/>;
+   }
+   if (page === "backlog") return <div className="min-w-0 space-y-4">
+     <header>
+@@ -39,6 +45,9 @@ function Content({ page, pr }: { page: Page; pr?: number }) {
+     </header>
+     <Backlog/>
+   </div>;
++  if (page === "timeline") return <div className="min-w-0 space-y-4">
++    <h2 className="text-2xl font-bold">{t("Tiến độ", "Timeline")}</h2><Timeline/>
++  </div>;
+   if (page === "calendar" || page === "sprint") return <div className="min-w-0 space-y-4">
+     <header className="flex flex-wrap items-center justify-between gap-3">
+       <h2 className="text-2xl font-bold">{t("Kế hoạch", "Planning")}</h2>
+@@ -52,20 +61,26 @@ function Content({ page, pr }: { page: Page; pr?: number }) {
+     </header>
+     {page === "calendar" ? <Calendar/> : <Sprint/>}
+   </div>;
+-  return <Workflow page={page} pr={pr}/>;
++  return <Workflow page={page} pr={pr} scope={scope} settingsView={settingsView}/>;
+ }
+ 
+ function Workspace({ route, changeLang, trigger }: {
+   route: Route; changeLang: () => void;
+   trigger: React.RefObject<HTMLElement | null>;
+ }) {
+-  const { reset } = useIdentity();
++  const { reset, go, getWorkspace } = useIdentity();
+   const session = useGallery();
+   const { tasks, t, openTask, setNotices, boardOrigin, select } = session;
+   const { theme } = useGalleryTheme();
+   const { page, scope, taskId } = route;
++  const workspace = getWorkspace(workspaceFor(scope));
++  const board = workspace?.boards.find(item => item.id === boardFor[scope]);
+   const empty = scope !== "core";
+-  const missing = route.invalid || (taskId && (empty || !tasks.some(task => task.id === taskId)));
++  const [mobile, setMobile] = useState(mobileTask);
++  const task = taskId && board ? (scope === "core" ? tasks : scope === "mobile" ? [mobile] : [])
++    .find(item => taskIdMatches(item.id, taskId)) : undefined;
++  const archived = task && session.settings["archived-" + task.id] === "yes";
++  const missing = route.invalid || (taskId && !task);
+   const [visited, setVisited] = useState<Page[]>([]);
+   const positions = useRef(new Map<string, number>());
+   useLayoutEffect(() => {
+@@ -77,17 +92,31 @@ function Workspace({ route, changeLang, trigger }: {
+   }, [page, scope, route.pr]);
+   // Keep the same task during the dialog's exit animation, including deep links.
+   useEffect(() => {
+-    if (taskId && !missing) select(taskId);
+-  }, [taskId, missing, select]);
++    if (task && !missing) select(task.id);
++  }, [task, missing, select]);
+   useEffect(() => {
+     if (!empty && !visited.includes(page)) setVisited([...visited, page]);
+   }, [empty, page, visited]);
+   useEffect(() => {
+-    if (missing) {
+-      toast.error(t("Liên kết không còn khả dụng", "Link no longer available"), { id: "invalid-route" });
++    if (!board) {
++      go("workspaces", true);
++    } else if (missing || archived) {
++      toast.error(archived ? t("Liên kết đã lưu trữ", "Archived link") : t("Liên kết không còn khả dụng", "Link no longer available"), { id: "invalid-route" });
+       replaceRoute(path(page, scope));
+     }
+-  }, [missing, page, scope, t]);
++  }, [board, missing, archived, page, scope, t, go]);
++  useEffect(() => {
++    if (!board || taskId || !["backlog", "timeline", "calendar"].includes(page)) return;
++    function onKey(event: KeyboardEvent) {
++      const editable = event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable],[role=textbox]");
++      if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey ||
++          event.metaKey || editable || !/^[1-4]$/.test(event.key) || document.querySelector("dialog[open],[role=dialog],[role=menu]")) return;
++      event.preventDefault();
++      navigate(boardViews[Number(event.key) - 1], scope);
++    }
++    window.addEventListener("keydown", onKey);
++    return () => window.removeEventListener("keydown", onKey);
++  }, [board, page, scope, taskId]);
+ 
+   function openNotice(n: Notice) {
+     setNotices(list => list.map(item => item.id === n.id ? {...item, read:true} : item));
+@@ -100,12 +129,13 @@ function Workspace({ route, changeLang, trigger }: {
+   }
+ 
+   function restoreFocus() {
++    const currentPage = parseRoute(location.hash).page;
+     const card = boardOrigin.current;
+     boardOrigin.current = null;
+-    const origin = card && page === "board" ?
++    const origin = card && currentPage === "board" ?
+       document.querySelector<HTMLElement>(`[data-task="${card}"] [data-open]`) : trigger.current;
+     const fallback = document.querySelector<HTMLElement>(
+-      `[data-product-page="${page}"] :is(.month-cell[aria-pressed=true],input[type=search])`
++      `[data-product-page="${currentPage}"] :is(.month-cell[aria-pressed=true],input[type=search])`
+     );
+     const destination = origin?.getClientRects().length && origin !== document.body
+       ? origin : fallback ?? document.querySelector<HTMLElement>("main");
+@@ -113,24 +143,34 @@ function Workspace({ route, changeLang, trigger }: {
+   }
+   function switchScope(next: Scope) {
+     toast.dismiss();
+-    navigate(page, next);
++    navigate(page, next, false, route.settingsView);
++  }
++  function openSearchTask(id: string, target: Scope) {
++    const candidate = getWorkspace(workspaceFor(target));
++    if (!candidate?.boards.some(item => item.id === boardFor[target])) return;
++    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
++    showDetail(page, id, route.pr, scope, target);
+   }
+   const props = {page, scope, changeLang, switchScope, navigate: (next: Page) => navigate(next, scope),
+-    openNotice, demo: <Demo empty={empty} reset={reset}/>};
++    openNotice, openSearchTask, searchData: { tasks, settings: session.settings }, demo: <Demo empty={empty} reset={reset} scope={scope}/>};
++  const showPage = !empty || page === "settings";
++  const detailSession = scope === "mobile" ? { ...session, current: mobile, tasks: [mobile],
++    update: (_id: string, patch: Partial<Task>) => setMobile(previous => ({ ...previous, ...patch, id: mobile.id })) } : task ? { ...session, current: task } : session;
++  if (!board) return null;
+   return <>
+     <ShellScope empty={empty}>
+       <Shell {...props}>
+         <BoardSession value={session}>
+-        {pages.map(key => (visited.includes(key) || (!empty && key === page)) &&
+-          <Activity key={key} mode={!empty && key === page ? "visible" : "hidden"}>
++        {pages.map(key => (visited.includes(key) || (showPage && key === page)) &&
++          <Activity key={key} mode={showPage && key === page ? "visible" : "hidden"}>
+             <div data-product-page={key} className="min-w-0">
+               <Suspense fallback={<p role="status">{t("Đang tải…", "Loading…")}</p>}>
+-                <Content page={key} pr={route.pr}/>
++                <Content page={key} scope={scope} pr={route.pr} settingsView={route.settingsView}/>
+               </Suspense>
+             </div>
+           </Activity>)}
+         </BoardSession>
+-        {empty && <section className="grid justify-items-center gap-3 rounded-2xl border bg-card px-5 py-16 text-center">
++        {empty && !showPage && <section className="grid justify-items-center gap-3 rounded-2xl border bg-card px-5 py-16 text-center">
+           <FolderOpen size={36} className="text-primary"/>
+           <h2 className="text-2xl font-bold">{scopes[scope].workspace} · {scopes[scope].board}</h2>
+           <p className="max-w-sm text-sm text-muted-foreground">
+@@ -141,11 +181,13 @@ function Workspace({ route, changeLang, trigger }: {
+         </section>}
+       </Shell>
+     </ShellScope>
+-    <Detail open={!!taskId && !missing} restoreFocus={restoreFocus} close={() => {
+-      const parent = path(page) + (route.pr ? "/" + route.pr : "");
+-      if (history.state?.source === parent) history.back();
+-      else replaceRoute(parent);
+-    }}/>
++    <BoardSession value={detailSession}>
++      <Detail open={!!task && !missing && !archived} restoreFocus={restoreFocus} close={() => {
++        const parent = path(page, scope) + (route.pr ? "/" + route.pr : "");
++        if (history.state?.taskDestination === location.hash && history.state?.source) history.back();
++        else replaceRoute(parent);
++      }}/>
++    </BoardSession>
+     <Toaster theme={theme} position="bottom-center" duration={2400} visibleToasts={1}
+       className="product-toast" closeButton/>
+   </>;
+@@ -169,11 +211,10 @@ export default function Product({ hash, lang, changeLang }: {
+   }
+   return <IdentityProvider hash={hash} resetGallery={resetGallery} changeLang={changeLang} frame={content =>
+     <GalleryProvider key={revision} team lang={lang} navigation={{
+-      taskId: route.taskId,
+       navigate: page => navigate(page, route.scope, page === "triage"),
+       open: id => {
+         trigger.current = document.activeElement as HTMLElement;
+-        showDetail(route.page, id, route.pr);
++        showDetail(route.page, id, route.pr, route.scope);
+       },
+     }}>{content}</GalleryProvider>}>
+     <Workspace route={route} trigger={trigger} changeLang={changeLang}/>
+diff --git a/docs/component-gallery/src/product/routes.ts b/docs/component-gallery/src/product/routes.ts
+index 3648247..2278545 100644
+--- a/docs/component-gallery/src/product/routes.ts
++++ b/docs/component-gallery/src/product/routes.ts
+@@ -1,22 +1,36 @@
+ import { reviews } from "@/sections/dashboardReviews";
+-import type { Page, Scope } from "./contract";
++import { boardFor, workspaceFor, type Page, type Scope } from "./contract";
+ 
+-export const pages: Page[] = ["dashboard", "board", "backlog", "calendar", "sprint", "triage", "notifications", "settings"];
+-export type Route = { page: Page; scope: Scope; pr?: number; taskId?: string; invalid: boolean };
++import type { WorkspaceSettingsView } from "./workspace/ReviewSettings";
++
++export const pages: Page[] = ["dashboard", "board", "backlog", "calendar", "timeline", "sprint", "triage", "notifications", "settings"];
++export type Route = { page: Page; scope: Scope; pr?: number; settingsView?: WorkspaceSettingsView; taskId?: string; invalid: boolean };
+ 
+ export function parseRoute(hash: string): Route {
+-  const parts = hash.split("/");
++  const [pathname, search] = hash.split("?", 2);
++  const params = new URLSearchParams(search);
++  const requestedWorkspace = params.get("workspace");
++  const parts = pathname.split("/");
+   parts.shift();
+-  const scope = parts[0] === "mobile" || parts[0] === "studio" ? parts.shift() as Scope : "core";
++  if (parts[0] === "boards" && parts.length === 2) {
++    const board = (Object.keys(boardFor) as Scope[]).find(key => boardFor[key] === parts[1]);
++    const taskId = params.get("task") ?? undefined;
++    return { scope: board ?? "core", page: "board", taskId,
++      invalid: !board || (!!requestedWorkspace && workspaceFor(board) !== requestedWorkspace)
++        || (params.has("task") && !taskId) };
++  }
++  const scope = parts[0] === "mobile" || parts[0] === "studio" ? parts.shift() as Scope : requestedWorkspace === "studio" ? "studio" : "core";
+   const pr = scope === "core" && parts[0] === "triage" &&
+     (parts[1] === "142" || reviews.some(r => String(r.id) === parts[1]))
+     ? Number(parts.splice(1, 1)[0]) : undefined;
+   const [page, kind, taskId] = parts;
+   const known = pages.find(key => key === page);
++  const settingsView = page === "settings" && parts.length === 2 && (kind === "general" || kind === "audit") ? kind : undefined;
+   const detail = parts.length === 3 && kind === "task" && /^T-\d+$/.test(taskId);
+   return {
+-    scope, pr, page: known ?? "dashboard", taskId: detail ? taskId : undefined,
+-    invalid: !known || (parts.length !== 1 && !detail),
++    scope, pr, settingsView, page: known ?? "dashboard", taskId: detail ? taskId : undefined,
++    invalid: !known || (parts.length !== 1 && !detail && !settingsView)
++      || (!!requestedWorkspace && workspaceFor(scope) !== requestedWorkspace),
+   };
+ }
+ 
+@@ -26,9 +40,13 @@ export function path(page: Page, scope: Scope = "core") {
+ 
+ // Tag only entries created by an in-app task click. A pasted deep link may
+ // have an unrelated previous page, so closing it must stay in the product.
+-export function showDetail(page: Page, taskId: string, pr?: number) {
+-  const source = path(page) + (pr ? "/" + pr : "");
+-  history.pushState({ source }, "", source + "/task/" + taskId);
++export function showDetail(page: Page, taskId: string, pr?: number, scope: Scope = "core", target = scope) {
++  const source = location.hash;
++  const parent = path(page, scope) + (pr ? "/" + pr : "");
++  const destination = target === scope ? parent + "/task/" + taskId
++    : "#product/boards/" + boardFor[target] + "?" + new URLSearchParams({ task: taskId, workspace: workspaceFor(target) });
++  if (destination === source) return;
++  history.pushState({ source, taskDestination: destination }, "", destination);
+   window.dispatchEvent(new Event("hashchange"));
+ }
+ 
+diff --git a/docs/product-registry/data/gaps.json b/docs/product-registry/data/gaps.json
+index 7258193..3f629cd 100644
+--- a/docs/product-registry/data/gaps.json
++++ b/docs/product-registry/data/gaps.json
+@@ -1,5 +1,5 @@
+ {
+-  "schemaVersion": 1,
++  "schemaVersion": 2,
+   "records": [
+     {
+       "id": "GAP-001",
+@@ -35,6 +35,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/auth/index.tsx",
++          "symbol": "Sign-in and register entry in local auth workflow"
+         }
+       ],
+       "rootCause": "Đi thẳng vào dữ liệu mẫu, login rơi về dashboard. Hệ quả — Không thể duyệt cửa vào, dễ lộ trạng thái tài khoản.",
+@@ -61,7 +66,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Guest identity routes and the simulated login flow redirect to an internal target.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-002",
+@@ -80,7 +90,7 @@
+       "relatedInteractionIds": [],
+       "originalFinding": "Đăng nhập OAuth và quay về an toàn. — GitHub chỉ có ở kết nối repo, thiếu callback. Hệ quả — Nhầm kết nối kho với danh tính.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -91,12 +101,16 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/identity/session.tsx",
++          "symbol": "Simulated GitHub callback and safe navigation step"
+         }
+       ],
+       "rootCause": "GitHub chỉ có ở kết nối repo, thiếu callback. Hệ quả — Nhầm kết nối kho với danh tính.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "ALIGN",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -117,7 +131,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Source shows a related mock behavior. Evidence does not establish a specific acceptance criterion for this gap.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-003",
+@@ -147,6 +165,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/identity/session.tsx",
++          "symbol": "Pending session has a dedicated MFA step"
+         }
+       ],
+       "rootCause": "Thiếu challenge ở cả hai phương thức. Hệ quả — Có thể thiết kế sai thời điểm tạo phiên.",
+@@ -173,7 +196,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Pending MFA gates the sample product until the simulated challenge succeeds.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-004",
+@@ -216,6 +244,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/identity/session.tsx",
++          "symbol": "Local session expiry and sign-in redirects"
+         }
+       ],
+       "rootCause": "Reset seed và hash cục bộ, không có logout hay expiry. Hệ quả — Mất deep link hoặc để lại dữ liệu của người trước.",
+@@ -242,7 +275,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Local session expiry and sign-in redirects",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-009",
+@@ -277,6 +315,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/identity/session.tsx",
++          "symbol": "Workspace chooser and first-board destination"
+         }
+       ],
+       "rootCause": "Ba scope cố định, bảng trống chỉ dẫn về Platform. Hệ quả — Người dùng mới không thể bắt đầu.",
+@@ -303,7 +346,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Workspace chooser and first-board destination",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-010",
+@@ -333,6 +381,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/onboarding/Invitation.tsx",
++          "symbol": "Public invite and acceptance step in the local flow"
+         }
+       ],
+       "rootCause": "Chỉ mô phỏng bên gửi. Hệ quả — Thành viên không thể gia nhập.",
+@@ -359,7 +412,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Public invite and acceptance step in the local flow",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-011",
+@@ -388,7 +446,7 @@
+       ],
+       "originalFinding": "Áp đúng quyền đọc và ghi từng vai. — Chỉ Owner/Member. Member thấy tên repo và kênh read-only, không có nhánh Admin. Hệ quả — Thiết kế có thể làm lộ cấu hình quản trị.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -399,6 +457,35 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/workspace/model.ts",
++          "symbol": "permits / applyWorkspaceAction"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-011 Prototype checks the live OWNER, ADMIN or MEMBER role for members and integration mutations. Downgrade unmounts the open repo panel and clears protected data.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-011",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
++            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
++            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
++            "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
++          }
+         }
+       ],
+       "rootCause": "Chỉ Owner/Member. Member thấy tên repo và kênh read-only, không có nhánh Admin. Hệ quả — Thiết kế có thể làm lộ cấu hình quản trị.",
+@@ -424,6 +511,36 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prototype checks the live OWNER, ADMIN or MEMBER role for members and integration mutations. Downgrade unmounts the open repo panel and clears protected data.",
++      "blockingCapabilityIds": [],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-011 Prototype checks the live OWNER, ADMIN or MEMBER role for members and integration mutations. Downgrade unmounts the open repo panel and clears protected data.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-011",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
++            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
++            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
++            "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
++          }
++        }
+       ]
+     },
+     {
+@@ -466,6 +583,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/Board.tsx",
++          "symbol": "Sample board includes local column operations"
+         }
+       ],
+       "rootCause": "Cột đóng sẵn, không có CRUD, reorder hoặc WIP. Hệ quả — Không thể tổ chức quy trình thực tế.",
+@@ -491,13 +613,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Sample board includes local column operations",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-023",
+       "priority": "P0",
+       "title": "Xếp hạng và điều hành sprint",
+-      "module": "gitci",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-003"
+@@ -525,6 +652,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Sprint view is available in the integrated prototype"
+         }
+       ],
+       "rootCause": "Backlog là List, Sprint chỉ biểu diễn khoảng thời gian mẫu. Hệ quả — Mất planning và close sprint.",
+@@ -550,13 +682,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Sprint view is available in the integrated prototype",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-029",
+       "priority": "P0",
+       "title": "Tạo và chỉnh sửa đầy đủ task",
+-      "module": "gitci",
++      "module": "task",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-007",
+@@ -593,6 +730,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/Board.tsx",
++          "symbol": "Quick create and local field editing implemented for the sample board"
+         }
+       ],
+       "rootCause": "Create chỉ title 100, gán sẵn người/cột/priority. Edit 160 trong khi production 255. Assignee/start chỉ đọc, mô tả mẫu. Hệ quả — Không giao được việc hoặc nhập tiêu đề hợp lệ.",
+@@ -618,39 +760,33 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Sample board implements local quick creation and detail editing. Production field and validation parity remain open.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-030",
+       "priority": "P0",
+       "title": "Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời",
+-      "module": "gitci",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-002",
+         "SCR-BOARD-007"
+       ],
+       "relatedCapabilityIds": [
+-        "CAP-WORK-008",
+-        "CAP-DASH-003",
+-        "CAP-DASH-004",
+-        "CAP-BOARD-001",
+         "CAP-BOARD-002",
+-        "CAP-BOARD-003"
++        "CAP-RT-001"
+       ],
+       "relatedInteractionIds": [
+-        "INT-BOARD-004",
+-        "INT-BOARD-006",
+-        "INT-BOARD-007",
+-        "INT-BOARD-008",
+-        "INT-BOARD-012",
+-        "INT-BOARD-014",
+-        "INT-TASK-001",
+-        "INT-TASK-002"
++        "INT-BOARD-006"
+       ],
+       "originalFinding": "Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời. — Lọc còn một thẻ vẫn kéo được từ review sang progress. Thiếu khóa khi lọc, tải chưa đủ cột, version, undo và reconcile. Hệ quả — Ghi đè người khác hoặc báo thành công sai.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -686,13 +822,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-041",
+       "priority": "P0",
+       "title": "Phân biệt attribution với trách nhiệm xử lý",
+-      "module": "workspace",
++      "module": "gitci",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-GITCI-001",
+@@ -729,8 +869,7 @@
+       ],
+       "rootCause": "Claim, help, handoff, nhận/từ chối và lịch sử là state local tách assignee. Chưa có owner entity/API. Hệ quả — Hai người có thể tin mình đã nhận cùng lỗi.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "DEFER",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -751,7 +890,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "PRODUCT_PARITY",
++      "deferral": "PROPOSED",
++      "assessment": "Historical deferral pending explicit owner confirmation of scope or schedule.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-042",
+@@ -779,7 +923,7 @@
+       ],
+       "originalFinding": "Chỉ coi run và check do provider xác nhận là bằng chứng. — Log STOMP chi tiết, thời gian và gửi fix/chạy lại/CI đạt do fixture và Demo điều khiển. Hệ quả — Có thể hiểu đã gửi code hoặc đã có bằng chứng thật.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -794,8 +938,7 @@
+       ],
+       "rootCause": "Log STOMP chi tiết, thời gian và gửi fix/chạy lại/CI đạt do fixture và Demo điều khiển. Hệ quả — Có thể hiểu đã gửi code hoặc đã có bằng chứng thật.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "ALIGN",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -816,7 +959,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-046",
+@@ -839,7 +986,7 @@
+       ],
+       "originalFinding": "Hỏi đáp dự án và breakdown qua chat. — Không có overlay ngoài Triage. Hệ quả — Mất entry point AI xuyên ứng dụng.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "OPEN",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -850,6 +997,29 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
++          "symbol": "Product"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/workflows/index.tsx",
++          "note": "Prototype dispatches dashboard, triage, notifications and settings. It does not mount chat proposals or their confirmation workflow.",
++          "symbol": "Workflow"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "note": "No ChatPanel or chat stream is mounted in the integrated product. The frontend demo STOMP fixture is a separate surface.",
++          "symbol": "Product"
+         }
+       ],
+       "rootCause": "Không có overlay ngoài Triage. Hệ quả — Mất entry point AI xuyên ứng dụng.",
+@@ -875,13 +1045,21 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "The corresponding production implementation is available. The prototype entry or workflow for this acceptance criterion is absent from the reviewed navigation and handlers.",
++      "blockingCapabilityIds": [
++        "CAP-AI-001",
++        "CAP-AI-002",
++        "CAP-RT-004"
+       ]
+     },
+     {
+       "id": "GAP-051",
+       "priority": "P0",
+       "title": "Đặt đúng phạm vi số liệu và hàng đợi",
+-      "module": "workspace",
++      "module": "dashboard",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-DASH-001"
+@@ -914,8 +1092,7 @@
+       ],
+       "rootCause": "Hôm nay, team feed, PR chờ tôi, CI và tổng sprint dựa trên seed và danh sách gán cứng. Hệ quả — Quyết định sai khi thiếu trang hoặc provider lỗi.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "DEFER",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -936,7 +1113,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "PRODUCT_PARITY",
++      "deferral": "PROPOSED",
++      "assessment": "Historical deferral pending explicit owner confirmation of scope or schedule.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-005",
+@@ -970,6 +1152,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/auth/index.tsx",
++          "symbol": "Verification and password-reset routes exist in the auth workflow"
+         }
+       ],
+       "rootCause": "Không có trang xử lý liên kết. Hệ quả — Tài khoản mới hoặc quên mật khẩu bị kẹt.",
+@@ -996,13 +1183,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "The auth workflow includes email verification and reset states. Source review does not certify server token handling.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-006",
+       "priority": "P1",
+       "title": "Quản lý hồ sơ và phương thức đăng nhập",
+-      "module": "auth",
++      "module": "identity",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-ACCT-001"
+@@ -1032,6 +1224,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/account/index.tsx",
++          "symbol": "Local profile editing is exposed in account"
+         }
+       ],
+       "rootCause": "Chỉ có tùy chọn thông báo cá nhân. Hệ quả — Người dùng mất kiểm soát tài khoản.",
+@@ -1058,13 +1255,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "Local profile editing is exposed in account",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-007",
+       "priority": "P1",
+       "title": "Thiết lập MFA và thu hồi phiên",
+-      "module": "auth",
++      "module": "identity",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-ACCT-001"
+@@ -1094,6 +1296,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/account/index.tsx",
++          "symbol": "MFA and session controls are represented in the account preview"
+         }
+       ],
+       "rootCause": "Không có khu bảo mật. Hệ quả — Không thể ứng phó mất thiết bị.",
+@@ -1120,13 +1327,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "The account preview exposes local MFA enrollment and session revocation controls.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-008",
+       "priority": "P1",
+       "title": "Quản lý PAT cho MCP",
+-      "module": "auth",
++      "module": "identity",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-ACCT-001"
+@@ -1156,6 +1368,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/account/index.tsx",
++          "symbol": "Local PAT lifecycle controls are represented in account"
+         }
+       ],
+       "rootCause": "Chỉ có copy lệnh truy vấn mẫu. Hệ quả — Không thể thiết lập hoặc ngắt quyền MCP.",
+@@ -1182,7 +1399,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "The account preview exposes local PAT creation, copy and revocation.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-012",
+@@ -1202,7 +1424,7 @@
+       ],
+       "originalFinding": "Quản lý đầy đủ vòng đời thành viên. — 4 người cố định, email chọn sẵn, đổi role và thu hồi cục bộ. Thiếu chuyển chủ và loại người. Hệ quả — Không thể bàn giao an toàn.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1213,6 +1435,40 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
++          "symbol": "Workspace settings demonstrates changing a fixture member role"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/workspace/model.ts",
++          "symbol": "Members / applyWorkspaceAction"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-012 Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-012",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
++            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
++            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
++            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
++          }
+         }
+       ],
+       "rootCause": "4 người cố định, email chọn sẵn, đổi role và thu hồi cục bộ. Thiếu chuyển chủ và loại người. Hệ quả — Không thể bàn giao an toàn.",
+@@ -1238,6 +1494,36 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
++      "blockingCapabilityIds": [],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-012 Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-012",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
++            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
++            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
++            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
++          }
++        }
+       ]
+     },
+     {
+@@ -1258,7 +1544,7 @@
+       ],
+       "originalFinding": "Cấu hình và xóa workspace có kiểm soát. — Bốn tab không có tên và board mặc định hoặc xóa. Hệ quả — Sai điểm vào mặc định, thiếu đường xóa.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1269,6 +1555,88 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
++          "note": "The prototype settings tabs cover channels, members, repos and preferences. Workspace mutation and deletion are absent from this settings container.",
++          "symbol": "WorkspaceSettings"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
++          "symbol": "General"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "gallery",
++          "result": "PASS",
++          "scenario": "GAP-013 Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-013",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
++            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
++            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
++            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
++          }
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "gallery",
++          "scenario": "Gallery general layout and behavior after Batch 2 polish",
++          "result": "PASS",
++          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T12:39:24+00:00",
++          "resultPointer": [
++            "general"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
++            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
++            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
++          }
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
++          "scope": "Chromium local fixture, 1440×900 and 390×844",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T13:00:54+00:00",
++          "resultPointer": [
++            "general"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
++            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
++            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
++            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
++            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
++            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
++            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
++          }
+         }
+       ],
+       "rootCause": "Bốn tab không có tên và board mặc định hoặc xóa. Hệ quả — Sai điểm vào mặc định, thiếu đường xóa.",
+@@ -1279,7 +1647,7 @@
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+       "dependencies": [],
+       "acceptanceCriteria": "Thêm form tên/default board và trạng thái chưa lưu, O nhập đúng tên mới xóa, erasure unavailable ở lại và thử lại, thành công ra picker.",
+-      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
++      "verificationRequirement": "Scoped Chromium runtime evidence recorded in Prototype.",
+       "productionReferences": "`WorkspaceSettingsPage WorkspaceSettingsController WorkspaceSettingsAndAuditApiH2IntegrationTest`. Prototype — `WorkspaceSettings.tsx scopes`.",
+       "prototypeReferences": "",
+       "openSpecReferences": "",
+@@ -1294,6 +1662,38 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery verified in Product Prototype with local fixtures.",
++      "blockingCapabilityIds": [
++        "CAP-WORK-002"
++      ],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
++          "scope": "Chromium local fixture, 1440×900 and 390×844",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T13:00:54+00:00",
++          "resultPointer": [
++            "general"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
++            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
++            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
++            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
++            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
++            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
++            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
++          }
++        }
+       ]
+     },
+     {
+@@ -1314,7 +1714,7 @@
+       ],
+       "originalFinding": "Điều tra và xuất nhật ký. — Không có trang audit. Feed không phải nhật ký bảo mật. Hệ quả — Quản trị mất khả năng truy dấu.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1325,6 +1725,88 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/routes.ts",
++          "note": "No audit-log destination in the integrated route declarations or settings tabs reviewed.",
++          "symbol": "pages"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
++          "symbol": "Audit"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "gallery",
++          "result": "PASS",
++          "scenario": "GAP-014 Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-014",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
++            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
++            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
++            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
++          }
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "gallery",
++          "scenario": "Gallery audit layout and behavior after Batch 2 polish",
++          "result": "PASS",
++          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T12:39:24+00:00",
++          "resultPointer": [
++            "audit"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
++            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
++            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
++          }
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
++          "scope": "Chromium local fixture, 1440×900 and 390×844",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T13:00:54+00:00",
++          "resultPointer": [
++            "audit"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
++            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
++            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
++            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
++            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
++            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
++            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
++          }
+         }
+       ],
+       "rootCause": "Không có trang audit. Feed không phải nhật ký bảo mật. Hệ quả — Quản trị mất khả năng truy dấu.",
+@@ -1335,7 +1817,7 @@
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+       "dependencies": [],
+       "acceptanceCriteria": "Dựng phân trang lọc nguồn AUTH/BOARD, action, actor, thời gian. CSV và JSON theo filter, không export page, có busy/limit/403.",
+-      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
++      "verificationRequirement": "Scoped Chromium runtime evidence recorded in Prototype.",
+       "productionReferences": "`WorkspaceAuditLogPage WorkspaceAuditController`. Prototype — `routes.ts`.",
+       "prototypeReferences": "",
+       "openSpecReferences": "",
+@@ -1350,6 +1832,38 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery verified in Product Prototype with local fixtures.",
++      "blockingCapabilityIds": [
++        "CAP-WORK-007"
++      ],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
++          "scope": "Chromium local fixture, 1440×900 and 390×844",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T13:00:54+00:00",
++          "resultPointer": [
++            "audit"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
++            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
++            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
++            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
++            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
++            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
++            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
++            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
++          }
++        }
+       ]
+     },
+     {
+@@ -1382,7 +1896,7 @@
+       ],
+       "originalFinding": "Tìm task qua workspace và mở sâu từ mọi trang. — Ctrl K và hash chỉ cho fixture, không mang workspace, board ID và query task thật. Hệ quả — Link từ bên ngoài có thể mở nhầm board.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1393,12 +1907,41 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/routes.ts",
++          "symbol": "parseRoute / showDetail"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-015 Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-015",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/routes.ts": "fc436718e3f8ff90034742fc90fa91306d3403989a6615db410ec5fec3f57559",
++            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
++            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
++            "docs/component-gallery/src/product/shell/quick-actions.tsx": "33f39079dad9ae6ce64aa9031655a6e6e840a1b7bf692796faed2deccc383e50",
++            "docs/component-gallery/src/product/workspace/search.ts": "43f3106f5742891d1c0ce9679ae5aadb7849de07605efdf5d61a36098215c5bd",
++            "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
++          }
+         }
+       ],
+       "rootCause": "Ctrl K và hash chỉ cho fixture, không mang workspace, board ID và query task thật. Hệ quả — Link từ bên ngoài có thể mở nhầm board.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "EXTEND",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -1419,6 +1962,37 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access.",
++      "blockingCapabilityIds": [],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-015 Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-015",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/product/routes.ts": "fc436718e3f8ff90034742fc90fa91306d3403989a6615db410ec5fec3f57559",
++            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
++            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
++            "docs/component-gallery/src/product/shell/quick-actions.tsx": "33f39079dad9ae6ce64aa9031655a6e6e840a1b7bf692796faed2deccc383e50",
++            "docs/component-gallery/src/product/workspace/search.ts": "43f3106f5742891d1c0ce9679ae5aadb7849de07605efdf5d61a36098215c5bd",
++            "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
++          }
++        }
+       ]
+     },
+     {
+@@ -1450,7 +2024,7 @@
+       ],
+       "originalFinding": "Bảo toàn shortcut, theme và ngôn ngữ. — Từ Kanban phím 3 mở Sprint thay Timeline, sau phím 2 không chuyển tiếp bằng 3. Reload từ EN/dark trở lại VI/dark (App.tsx L414). Hệ quả — Phím quen thuộc dẫn sai chức năng.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1461,6 +2035,62 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/shell/index.tsx",
++          "symbol": "Gallery locale and theme controls reused by the product shell"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/theme.tsx",
++          "symbol": "GalleryThemeProvider",
++          "note": "Reads and writes the theme on reload."
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/App.tsx",
++          "symbol": "App",
++          "note": "Language initializes to vi."
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content",
++          "note": "Board view indices map to board, backlog, sprint and calendar."
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/App.tsx",
++          "symbol": "Content / boardViews"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-016 Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-016",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
++            "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
++            "docs/component-gallery/src/Board.tsx": "bc7b68834904d232939478a66fd4d6984748237f9731c4260ee60bccc33aa94e",
++            "docs/component-gallery/src/sections/KiboSection.tsx": "b4062b7a3f378bddeb88d339146ec35a094f02478ff72b19dc99f9a13e868794",
++            "docs/component-gallery/src/sections/KiboCalendar.tsx": "9c77a1ae1e1fd4f0cbe46665e799a19da1ddd4f17e05ffd8a332ea000ee123fd",
++            "docs/component-gallery/src/sections/SprintReview.tsx": "23ee4428a92db797abeb2756ee84e426efb5f093558eb1d4fcea1528d6119cf0",
++            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
++            "docs/component-gallery/src/product/shell/navigation.tsx": "77f7602aba999584f9b0acab03af52d77e3d8c5add26d12c3b64a6e952cbc717",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d"
++          }
+         }
+       ],
+       "rootCause": "Từ Kanban phím 3 mở Sprint thay Timeline, sau phím 2 không chuyển tiếp bằng 3. Reload từ EN/dark trở lại VI/dark (App.tsx L414). Hệ quả — Phím quen thuộc dẫn sai chức năng.",
+@@ -1487,13 +2117,47 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile.",
++      "blockingCapabilityIds": [],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-2/results.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "result": "PASS",
++          "scenario": "GAP-016 Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile.",
++          "scope": "Chromium fixture at 1440×900 and 390×844",
++          "observedAt": "2026-12-22T12:22:14+00:00",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "resultPointer": [
++            "gaps",
++            "GAP-016",
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
++            "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
++            "docs/component-gallery/src/Board.tsx": "bc7b68834904d232939478a66fd4d6984748237f9731c4260ee60bccc33aa94e",
++            "docs/component-gallery/src/sections/KiboSection.tsx": "b4062b7a3f378bddeb88d339146ec35a094f02478ff72b19dc99f9a13e868794",
++            "docs/component-gallery/src/sections/KiboCalendar.tsx": "9c77a1ae1e1fd4f0cbe46665e799a19da1ddd4f17e05ffd8a332ea000ee123fd",
++            "docs/component-gallery/src/sections/SprintReview.tsx": "23ee4428a92db797abeb2756ee84e426efb5f093558eb1d4fcea1528d6119cf0",
++            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
++            "docs/component-gallery/src/product/shell/navigation.tsx": "77f7602aba999584f9b0acab03af52d77e3d8c5add26d12c3b64a6e952cbc717",
++            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
++            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d"
++          }
++        }
+       ]
+     },
+     {
+       "id": "GAP-017",
+       "priority": "P1",
+       "title": "Xem việc được giao trên nhiều board",
+-      "module": "ai",
++      "module": "dashboard",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-006"
+@@ -1507,7 +2171,7 @@
+       ],
+       "originalFinding": "Xem việc được giao trên nhiều board. — Lọc theo initials mẫu, bỏ done, hạn so với ngày cố định. Hệ quả — Bỏ sót việc và đánh giá sai tải.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1522,8 +2186,7 @@
+       ],
+       "rootCause": "Lọc theo initials mẫu, bỏ done, hạn so với ngày cố định. Hệ quả — Bỏ sót việc và đánh giá sai tải.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "EXTEND",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -1544,7 +2207,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-018",
+@@ -1576,7 +2243,7 @@
+       ],
+       "originalFinding": "Đọc tiến độ và lịch sử board. — Đếm mảng hiện có, feed tĩnh, không có cửa sổ dữ liệu và tải thêm. Hệ quả — Số liệu cục bộ dễ bị hiểu là toàn board.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1591,8 +2258,7 @@
+       ],
+       "rootCause": "Đếm mảng hiện có, feed tĩnh, không có cửa sổ dữ liệu và tải thêm. Hệ quả — Số liệu cục bộ dễ bị hiểu là toàn board.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "EXTEND",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -1613,13 +2279,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-020",
+       "priority": "P1",
+       "title": "Quản lý vòng đời board",
+-      "module": "task",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-011"
+@@ -1632,7 +2302,7 @@
+       ],
+       "originalFinding": "Quản lý vòng đời board. — Không có board archive, restore, delete. Hệ quả — Có thể cho sửa board đã khóa.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1668,13 +2338,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-021",
+       "priority": "P1",
+       "title": "Dùng cùng điều kiện lọc và preset",
+-      "module": "gitci",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-002"
+@@ -1697,7 +2371,7 @@
+       ],
+       "originalFinding": "Dùng cùng điều kiện lọc và preset. — Ô tìm riêng, có sort và ẩn cột nhưng thiếu predicate chung, type và point. Hệ quả — Kết quả khác khi đổi view.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1733,13 +2407,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-022",
+       "priority": "P1",
+       "title": "Preview và thực hiện thao tác hàng loạt",
+-      "module": "gitci",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-002",
+@@ -1765,7 +2443,7 @@
+       ],
+       "originalFinding": "Preview và thực hiện thao tác hàng loạt. — Chọn dòng và bỏ chọn, không có toolbar thực thi hoặc preview tương đương. Hệ quả — Không thể xử lý danh sách lớn.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1801,13 +2479,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-024",
+       "priority": "P1",
+       "title": "Điều chỉnh lịch theo khoảng ngày",
+-      "module": "gitci",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-002",
+@@ -1833,7 +2515,7 @@
+       ],
+       "originalFinding": "Điều chỉnh lịch theo khoảng ngày. — Lịch hạn tháng và thanh khoảng sprint, thiếu zoom/editor và mode đầy đủ. Hệ quả — Khó cập nhật lịch ngoài sprint mẫu.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1869,13 +2551,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-025",
+       "priority": "P1",
+       "title": "Phân tích hiệu suất và tải",
+-      "module": "gitci",
++      "module": "board",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-004"
+@@ -1888,7 +2574,7 @@
+       ],
+       "originalFinding": "Phân tích hiệu suất và tải. — Chỉ có đếm sprint và phân công. Hệ quả — Không thể báo cáo theo bộ lọc và ngưỡng.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "OPEN",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1899,6 +2585,17 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
++          "symbol": "Content"
+         }
+       ],
+       "rootCause": "Chỉ có đếm sprint và phân công. Hệ quả — Không thể báo cáo theo bộ lọc và ngưỡng.",
+@@ -1924,6 +2621,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "The corresponding production implementation is available. The prototype entry or workflow for this acceptance criterion is absent from the reviewed navigation and handlers.",
++      "blockingCapabilityIds": [
++        "CAP-BOARD-008"
+       ]
+     },
+     {
+@@ -1943,7 +2646,7 @@
+       ],
+       "originalFinding": "Quản trị quy tắc, mẫu và lịch lặp. — Không có automation hoặc tạo từ mẫu. Hệ quả — Mất tác vụ lặp và khả năng kiểm tra rule.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "OPEN",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -1954,6 +2657,17 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
++          "symbol": "Content"
+         }
+       ],
+       "rootCause": "Không có automation hoặc tạo từ mẫu. Hệ quả — Mất tác vụ lặp và khả năng kiểm tra rule.",
+@@ -1979,6 +2693,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "The corresponding production implementation is available. The prototype entry or workflow for this acceptance criterion is absent from the reviewed navigation and handlers.",
++      "blockingCapabilityIds": [
++        "CAP-BOARD-009"
+       ]
+     },
+     {
+@@ -2011,7 +2731,7 @@
+       ],
+       "originalFinding": "Dùng custom fields đúng kiểu. — Không có định nghĩa hoặc giá trị. Hệ quả — Mất dữ liệu riêng của team.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2047,7 +2767,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-028",
+@@ -2076,7 +2800,7 @@
+       ],
+       "originalFinding": "Xuất board theo phạm vi. — Không có export. Hệ quả — Không thể lấy báo cáo ngoại tuyến.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2112,13 +2836,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-031",
+       "priority": "P1",
+       "title": "Lưu trữ, phục hồi và xóa task",
+-      "module": "notification",
++      "module": "task",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-013",
+@@ -2144,7 +2872,7 @@
+       ],
+       "originalFinding": "Lưu trữ, phục hồi và xóa task. — Có thông báo task đã lưu trữ nhưng không thao tác lifecycle. Hệ quả — Không thể dọn hoặc tìm lại task.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2180,7 +2908,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-032",
+@@ -2212,7 +2944,7 @@
+       ],
+       "originalFinding": "Quản lý và gán nhiều nhãn. — Tag fixture lọc được, không quản lý catalog. Hệ quả — Không thể phân loại như hiện tại.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2248,7 +2980,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-033",
+@@ -2279,7 +3015,7 @@
+       ],
+       "originalFinding": "Quản lý loại việc, ước lượng và phụ thuộc. — Thiếu type, points và đồ thị chặn. Hệ quả — Lập kế hoạch không biết blocker.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2315,13 +3051,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-034",
+       "priority": "P1",
+       "title": "Bảo toàn vòng đời bình luận và reaction",
+-      "module": "ai",
++      "module": "task",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-007"
+@@ -2357,6 +3097,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
++          "symbol": "Comments can be entered on the local task detail"
+         }
+       ],
+       "rootCause": "Có reply và reaction mẫu, giới hạn 1.500 thay vì 5.000 ký tự (L335 và TaskDetailModal L1678), thiếu paging, edit, moderation và mention picker. Hệ quả — Thiếu thông báo đúng đích và kiểm soát nội dung.",
+@@ -2382,13 +3127,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "partialCriterion": "A local comment composer and reaction behavior exist. Limits and persistence parity remain open.",
++      "assessment": "One prototype criterion is represented in source. Full parity and runtime acceptance remain unverified.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-035",
+       "priority": "P1",
+       "title": "Checklist thủ công và theo dõi",
+-      "module": "dashboard",
++      "module": "task",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-007"
+@@ -2413,7 +3163,7 @@
+       ],
+       "originalFinding": "Checklist thủ công và theo dõi. — Tick tiêu chí demo hoặc mục AI, thiếu biên tập danh sách và watcher. Hệ quả — Không thể quản lý tiến độ độc lập AI.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2424,6 +3174,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
++          "symbol": "Task detail presents mutable fixture checklist items"
+         }
+       ],
+       "rootCause": "Tick tiêu chí demo hoặc mục AI, thiếu biên tập danh sách và watcher. Hệ quả — Không thể quản lý tiến độ độc lập AI.",
+@@ -2449,7 +3204,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Source shows a related mock behavior. Evidence does not establish a specific acceptance criterion for this gap.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-036",
+@@ -2480,7 +3239,7 @@
+       ],
+       "originalFinding": "Quản lý tệp an toàn. — Không có file panel. Hệ quả — Mất tài liệu gắn task.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2516,39 +3275,32 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-037",
+       "priority": "P1",
+       "title": "Lịch sử thay đổi và người đang xem",
+-      "module": "gitci",
++      "module": "task",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-002",
+         "SCR-BOARD-007"
+       ],
+       "relatedCapabilityIds": [
+-        "CAP-WORK-008",
+-        "CAP-DASH-003",
+-        "CAP-DASH-004",
+-        "CAP-BOARD-001",
+-        "CAP-BOARD-002",
+-        "CAP-BOARD-003"
++        "CAP-TASK-008",
++        "CAP-RT-002"
+       ],
+       "relatedInteractionIds": [
+-        "INT-BOARD-004",
+-        "INT-BOARD-006",
+-        "INT-BOARD-007",
+-        "INT-BOARD-008",
+-        "INT-BOARD-012",
+-        "INT-BOARD-014",
+-        "INT-TASK-001",
+-        "INT-TASK-002"
++        "INT-TASK-009"
+       ],
+       "originalFinding": "Lịch sử thay đổi và người đang xem. — Online cố định, lịch sử CI không phải activity của task. Hệ quả — Dễ hiểu sai ai đang làm việc.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2584,7 +3336,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-038",
+@@ -2606,7 +3362,7 @@
+       ],
+       "originalFinding": "Kết nối kho và bàn giao secret một lần. — Kho/board chọn sẵn, sau connect hoặc rotate chỉ báo trạng thái. Hệ quả — Không hoàn tất cấu hình webhook ở GitHub.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2642,7 +3398,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-039",
+@@ -2655,26 +3415,16 @@
+         "SCR-GITCI-001"
+       ],
+       "relatedCapabilityIds": [
+-        "CAP-DASH-004",
+-        "CAP-TASK-001",
+-        "CAP-TASK-002",
+-        "CAP-TASK-003",
+-        "CAP-TASK-004",
+-        "CAP-TASK-005"
++        "CAP-GITCI-001",
++        "CAP-GITCI-002",
++        "CAP-TASK-002"
+       ],
+       "relatedInteractionIds": [
+-        "INT-TASK-001",
+-        "INT-TASK-002",
+-        "INT-TASK-004",
+-        "INT-TASK-005",
+-        "INT-TASK-006",
+-        "INT-TASK-007",
+-        "INT-TASK-008",
+-        "INT-TASK-009"
++        "INT-GITCI-001"
+       ],
+       "originalFinding": "Đọc đúng bằng chứng Git và CI theo task. — Vài PR/branch/run cố định, thiếu lịch sử commit, reviewer/check chi tiết theo head và stale. Hệ quả — Chọn nhầm attempt hoặc nhầm trạng thái duyệt.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2685,6 +3435,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/Triage.tsx",
++          "symbol": "Triage includes links to related fixture tasks"
+         }
+       ],
+       "rootCause": "Vài PR/branch/run cố định, thiếu lịch sử commit, reviewer/check chi tiết theo head và stale. Hệ quả — Chọn nhầm attempt hoặc nhầm trạng thái duyệt.",
+@@ -2710,13 +3465,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Source shows a related mock behavior. Evidence does not establish a specific acceptance criterion for this gap.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-040",
+       "priority": "P1",
+       "title": "Phân cụm lỗi theo repository",
+-      "module": "workspace",
++      "module": "gitci",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-GITCI-003"
+@@ -2729,7 +3488,7 @@
+       ],
+       "originalFinding": "Phân cụm lỗi theo repository. — Chỉ lọc failed/passed, không có cluster. Hệ quả — Không phát hiện các lỗi lặp.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "OPEN",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2740,6 +3499,17 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/workflows/Runs.tsx",
++          "note": "Triage shows recent fixture runs and individual incidents. There is no repository-level cluster workflow in Runs.",
++          "symbol": "Runs"
+         }
+       ],
+       "rootCause": "Chỉ lọc failed/passed, không có cluster. Hệ quả — Không phát hiện các lỗi lặp.",
+@@ -2765,38 +3535,33 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "The corresponding production implementation is available. The prototype entry or workflow for this acceptance criterion is absent from the reviewed navigation and handlers.",
++      "blockingCapabilityIds": [
++        "CAP-GITCI-003"
+       ]
+     },
+     {
+       "id": "GAP-043",
+       "priority": "P1",
+       "title": "Tóm tắt task từ thread và Git",
+-      "module": "gitci",
++      "module": "ai",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-007"
+       ],
+       "relatedCapabilityIds": [
+-        "CAP-DASH-004",
+-        "CAP-TASK-001",
+-        "CAP-TASK-002",
+-        "CAP-TASK-003",
+-        "CAP-TASK-004",
+-        "CAP-TASK-005"
++        "CAP-AI-003",
++        "CAP-TASK-002"
+       ],
+       "relatedInteractionIds": [
+-        "INT-TASK-001",
+-        "INT-TASK-002",
+-        "INT-TASK-004",
+-        "INT-TASK-005",
+-        "INT-TASK-006",
+-        "INT-TASK-007",
+-        "INT-TASK-008",
+-        "INT-TASK-009"
++        "INT-AI-003"
+       ],
+       "originalFinding": "Tóm tắt task từ thread và Git. — Chỉ có phân tích CI, không có summary riêng. Hệ quả — Không thể bắt kịp thảo luận dài.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2832,7 +3597,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-044",
+@@ -2851,7 +3620,7 @@
+       ],
+       "originalFinding": "Đề xuất board và xác nhận lưu. — Không có AI draft. Hệ quả — Mất luồng khởi tạo có trợ giúp.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "OPEN",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2862,6 +3631,17 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/index.tsx",
++          "symbol": "Content"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
++          "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
++          "symbol": "Boards"
+         }
+       ],
+       "rootCause": "Không có AI draft. Hệ quả — Mất luồng khởi tạo có trợ giúp.",
+@@ -2887,39 +3667,35 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "The corresponding production implementation is available. The prototype entry or workflow for this acceptance criterion is absent from the reviewed navigation and handlers.",
++      "blockingCapabilityIds": [
++        "CAP-AI-004"
+       ]
+     },
+     {
+       "id": "GAP-045",
+       "priority": "P1",
+       "title": "Suggested fix và checklist đúng attempt",
+-      "module": "gitci",
++      "module": "ai",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-GITCI-002",
+         "SCR-BOARD-007"
+       ],
+       "relatedCapabilityIds": [
+-        "CAP-DASH-004",
+-        "CAP-TASK-001",
+-        "CAP-TASK-002",
+-        "CAP-TASK-003",
+-        "CAP-TASK-004",
+-        "CAP-TASK-005"
++        "CAP-AI-005",
++        "CAP-GITCI-002",
++        "CAP-TASK-004"
+       ],
+       "relatedInteractionIds": [
+-        "INT-TASK-001",
+-        "INT-TASK-002",
+-        "INT-TASK-004",
+-        "INT-TASK-005",
+-        "INT-TASK-006",
+-        "INT-TASK-007",
+-        "INT-TASK-008",
+-        "INT-TASK-009"
++        "INT-GITCI-004"
+       ],
+       "originalFinding": "Suggested fix và checklist đúng attempt. — Có timeout, diff và chọn item. Dữ liệu gắn incident mẫu, chưa phân biệt summary unavailable/expired, lỗi ghi từng mục. Hệ quả — Áp dụng nhầm hoặc thêm trùng checklist.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2955,13 +3731,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-047",
+       "priority": "P1",
+       "title": "Đồng bộ inbox của chính user",
+-      "module": "dashboard",
++      "module": "notification",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-NOTIF-001",
+@@ -2982,7 +3762,7 @@
+       ],
+       "originalFinding": "Đồng bộ inbox của chính user. — Badge đọc được, search local, không có tải thêm và reconcile hàng đợi thật. Hệ quả — Có thể mất hoặc đếm đôi thông báo.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -2993,12 +3773,16 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/Inbox.tsx",
++          "symbol": "Local notification inbox supports changing read state"
+         }
+       ],
+       "rootCause": "Badge đọc được, search local, không có tải thêm và reconcile hàng đợi thật. Hệ quả — Có thể mất hoặc đếm đôi thông báo.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "EXTEND",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3019,13 +3803,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Source shows a related mock behavior. Evidence does not establish a specific acceptance criterion for this gap.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-048",
+       "priority": "P1",
+       "title": "Chỉ cung cấp hành động lưu được",
+-      "module": "ai",
++      "module": "notification",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-NOTIF-002",
+@@ -3050,7 +3838,7 @@
+       ],
+       "originalFinding": "Server hỗ trợ chuyển sang đã đọc, chưa có chiều ngược hoặc thông báo checklist tương ứng. — Đánh dấu chưa đọc đảo cờ local, thêm checklist sinh notice mẫu. Không thấy write unread hoặc event chuyên biệt. Hệ quả — Reload làm mất trạng thái đã hứa.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -3065,8 +3853,7 @@
+       ],
+       "rootCause": "Đánh dấu chưa đọc đảo cờ local, thêm checklist sinh notice mẫu. Không thấy write unread hoặc event chuyên biệt. Hệ quả — Reload làm mất trạng thái đã hứa.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "ALIGN",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3087,13 +3874,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-049",
+       "priority": "P1",
+       "title": "Điều khiển kênh và phạm vi mute",
+-      "module": "gitci",
++      "module": "notification",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-NOTIF-003",
+@@ -3115,7 +3906,7 @@
+       ],
+       "originalFinding": "Điều khiển kênh và phạm vi mute. — Có năm nhóm, giờ và preview mẫu, mute tại inbox. Thiếu board/task menu đúng chỗ, version và lỗi lịch. Hệ quả — Dễ ghi đè tùy chọn hoặc hiểu sai suppression.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -3126,12 +3917,16 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
++          "symbol": "Workspace settings has local channel and preferences controls"
+         }
+       ],
+       "rootCause": "Có năm nhóm, giờ và preview mẫu, mute tại inbox. Thiếu board/task menu đúng chỗ, version và lỗi lịch. Hệ quả — Dễ ghi đè tùy chọn hoặc hiểu sai suppression.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "EXTEND",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3152,13 +3947,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Source shows a related mock behavior. Evidence does not establish a specific acceptance criterion for this gap.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-050",
+       "priority": "P1",
+       "title": "Quản lý đích và loại sự kiện",
+-      "module": "gitci",
++      "module": "workspace",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-WORK-007"
+@@ -3174,7 +3973,7 @@
+       ],
+       "originalFinding": "Quản lý đích và loại sự kiện. — Ba kênh sẵn chỉ CI, bật/tắt và test giả. Thiếu CRUD, URL, event khác. Hệ quả — Không cấu hình được cảnh báo thật.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -3210,7 +4009,11 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prior broad partial claim lacks scoped evidence for a criterion in the current registry. Verify that criterion before closing or calling it partial.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-054",
+@@ -3232,7 +4035,7 @@
+       ],
+       "originalFinding": "Khôi phục lỗi và trạng thái chờ nhất quán. — Có fallback lazy, timeout và offline cục bộ. Thiếu model lỗi permission, 429 và stale xuyên màn. Hệ quả — Lặp request hoặc mất draft khi dịch vụ lỗi.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "NEEDS_REVERIFICATION",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -3243,12 +4046,16 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/component-gallery/src/product/routes.ts",
++          "symbol": "Invalid prototype links fall back through route parsing"
+         }
+       ],
+       "rootCause": "Có fallback lazy, timeout và offline cục bộ. Thiếu model lỗi permission, 429 và stale xuyên màn. Hệ quả — Lặp request hoặc mất draft khi dịch vụ lỗi.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "EXTEND",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3269,13 +4076,17 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "PARTIALLY_RESOLVED",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Source shows a related mock behavior. Evidence does not establish a specific acceptance criterion for this gap.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-052",
+       "priority": "P2",
+       "title": "Chốt phạm vi lưu tuỳ biến",
+-      "module": "workspace",
++      "module": "dashboard",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-DASH-001"
+@@ -3308,8 +4119,7 @@
+       ],
+       "rootCause": "Ghim, PR đã xem, persona và widget lưu cục bộ. Hệ quả — Có thể bị hiểu là approval GitHub hoặc quyền quản trị.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "DEFER",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3330,25 +4140,25 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "PRODUCT_PARITY",
++      "deferral": "PROPOSED",
++      "assessment": "Historical deferral pending explicit owner confirmation of scope or schedule.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-053",
+       "priority": "P2",
+       "title": "Đóng kiểm tra accessibility còn mở",
+-      "module": "shell",
++      "module": "accessibility",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-BOARD-002",
+         "SCR-BOARD-007"
+       ],
+       "relatedCapabilityIds": [
+-        "CAP-WORK-008",
+-        "CAP-DASH-003",
+-        "CAP-DASH-004",
+-        "CAP-BOARD-001",
+-        "CAP-BOARD-002",
+-        "CAP-BOARD-003"
++        "CAP-A11Y-001"
+       ],
+       "relatedInteractionIds": [
+         "INT-BOARD-004",
+@@ -3362,7 +4172,7 @@
+       ],
+       "originalFinding": "Đóng kiểm tra accessibility còn mở. — 6 checkbox 16×16 ở List, 52 lượt axe cần kiểm tra tay. Chưa kết luận vi phạm. Hệ quả — Nguy cơ khó chạm hoặc focus bị che.",
+       "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+-      "currentStatus": "PARTIALLY_RESOLVED",
++      "currentStatus": "RESOLVED",
+       "currentEvidence": [
+         {
+           "ref": "worktree",
+@@ -3373,13 +4183,28 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-1-5/results.json",
++          "note": "focus.initial and focus.after750ms. 16 of 16 failures in each run."
++        },
++        {
++          "ref": "worktree",
++          "path": "docs/product-registry/evidence/batch-1-5/focus-check.mjs",
++          "note": "The same reverse Tab assertion that failed before the fix now passes in 16 combinations."
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-1-5/gap-053.json",
++          "note": "Post-fix keyboard, contrast, target and screen reader results. Original failures above are historical."
+         }
+       ],
+-      "rootCause": "6 checkbox 16×16 ở List, 52 lượt axe cần kiểm tra tay. Chưa kết luận vi phạm. Hệ quả — Nguy cơ khó chạm hoặc focus bị che.",
++      "rootCause": "The initially focused task heading was outside the dialog tab order. Closing the profile menu could reclaim focus. Applying the stored theme after first render also animated the primary button through low-contrast colors.",
+       "existingReusableImplementation": {
+         "production": "See related capabilities productionFrontend/backend evidence"
+       },
+-      "recommendedNextAction": "EXTEND",
++      "recommendedNextAction": "PRESERVE",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+       "dependencies": [],
+       "acceptanceCriteria": "Đo hit area và khoảng cách, kiểm tra contrast thực và aria-hidden-focus theo từng state. Test Tab ngược, zoom 200%, tooltip, screen reader và reduced motion trên dialog/menu.",
+@@ -3398,13 +4223,59 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
++      ],
++      "previousStatus": "OPEN",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Reverse Tab stays inside task detail in 16 combinations. Checked menu focus, reduced motion, 200% zoom, Orca output, checkbox hit areas and accessible names. Measured all 68 contrast cells. Scoped to the local Prototype.",
++      "blockingCapabilityIds": [],
++      "resolutionEvidence": [
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-1-5/gap-053.json",
++          "kind": "RUNTIME_RESULT",
++          "surface": "prototype",
++          "scenario": "GAP-053 dialog, menu, hit areas, theme and contrast",
++          "result": "PASS",
++          "scope": "Chromium fixture, 16 focus cells, 68 contrast cells and Orca at 200% in English",
++          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
++          "observedAt": "2026-12-22T11:50:42+00:00",
++          "resultPointer": [
++            "result"
++          ],
++          "fingerprints": {
++            "docs/component-gallery/src/main.tsx": "67064df6c1cb34b158747612c391b3259d7d4ce9829a8eacc75611933debfe45",
++            "docs/component-gallery/src/product/shell/index.tsx": "05a215b56b3c38cbfd587f5e6894f55b9f52af46a9af398d76d9721e40ca9daf",
++            "docs/component-gallery/src/sections/TaskDetail.tsx": "1ab0f43e8a88414d2ecf512bde0277d010296287751683a90684a9be70300bad",
++            "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
++            "docs/component-gallery/tests/review-axe.mjs": "9dd7a1ea13df0b956c2350e284a72260e2a7f6cba296a75b6359d4078e513785",
++            "docs/component-gallery/tests/table.mjs": "0471c30cb66f8ab27ff961a61717c6be1dbff538d48a214bbeb8b121e97ace46",
++            "docs/component-gallery/tests/triage-matrix.mjs": "56b0c9bf334a2a47890f3367021e37e8ed0c3aa4f08dc3e79f065a7813839473",
++            "docs/product-registry/evidence/batch-1-5/focus-check.mjs": "f9f58346c6416ddd6844b7fc6587357a00f2698fb1573a2cbf7eefb05b32d537",
++            "docs/product-registry/evidence/batch-1-5/access-check.mjs": "77f82f00dbd677ee10fae38ef7960e542ed4667ef2a192eba1b17bb2371bdefd",
++            "docs/product-registry/evidence/batch-1-5/measure.mjs": "82a84ee472bf332e9be17d6fca15028f507d3c3e01d43fd8b700c1322d373411",
++            "docs/product-registry/evidence/batch-1-5/frames.mjs": "efe22519c5b4f299288dbacbbc90821db3d5f882b6b3e40e8ceacff0d21d5875",
++            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
++            "docs/component-gallery/src/index.css": "ac84e22fbb1e41ba0ea34671514334978259d0c948c4cb18a9cd9ee6c8aeef3e",
++            "docs/component-gallery/src/sections/TableSection.tsx": "7721dc78051b0a75694ced2374faae0cfe0050e7a828273c7dd87bc56b463c26",
++            "docs/component-gallery/src/product/index.tsx": "91d9c0d0bedfd0a05f0a0dcbcf5604c480b34946ab50b35a3e6a49286dc032bf",
++            "docs/component-gallery/src/product/workflows/index.tsx": "c5f0d6e7bc8332ff22a711269ded74592f457fd271b3ca8afb3a6fa92fdcb124",
++            "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "228d7751c3e2b0c652049999bb2d46ef0ea90aa8dc5e73381ab5f7cebd487b33",
++            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
++            "docs/component-gallery/src/sections/Triage.tsx": "7ff9745caad9de310a3bc5e9b46185a5d19098508354dbcfd55d9d82dea45f11",
++            "docs/component-gallery/src/sections/KiboCalendar.tsx": "9c77a1ae1e1fd4f0cbe46665e799a19da1ddd4f17e05ffd8a332ea000ee123fd",
++            "docs/component-gallery/src/sections/SprintReview.tsx": "23ee4428a92db797abeb2756ee84e426efb5f093558eb1d4fcea1528d6119cf0",
++            "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "aea039398cd753e073a76b74281659614c49a9d0b30b31c9b203e448713bfc87",
++            "docs/component-gallery/src/components/ui/checkbox.tsx": "822b3036f883e950fe76cf78ac2710cbbca4512e7012c03c346845b7710bd232",
++            "docs/component-gallery/src/components/ui/dialog.tsx": "22480a12a0cc9b46e368297510aa021ebd4e83a3e2c244dada0e67d5c0dadff9"
++          }
++        }
+       ]
+     },
+     {
+       "id": "GAP-055",
+       "priority": "P2",
+       "title": "Tách regression legacy khỏi product",
+-      "module": "gitci",
++      "module": "shell",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-ALT-002"
+@@ -3424,6 +4295,11 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
++        },
++        {
++          "ref": "runtime",
++          "path": "docs/product-registry/evidence/batch-1-5/results.json",
++          "note": "initialExit and rechecks for table, review-axe and triage-matrix."
+         }
+       ],
+       "rootCause": "Ba script vẫn đỏ ở hai lượt. Một lần đổi role timeout rồi xanh. Hệ quả — Không có gate hồi quy ổn định.",
+@@ -3447,13 +4323,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "PRODUCT_PARITY",
++      "deferral": "PROPOSED",
++      "assessment": "Original three failures reproduced. Corrected Gallery test scripts passed three isolated runs each. The scope decision remains with the owner.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-056",
+       "priority": "P3",
+       "title": "Quyết định đưa API M-003 lên web",
+-      "module": "auth",
++      "module": "identity",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-ACCT-001"
+@@ -3487,8 +4368,7 @@
+       ],
+       "rootCause": "Có PATCH me, change-password, revokeOthers và preview phía API, thiếu điều khiển tương ứng trên SPA cho ba thao tác đầu. Hệ quả — Không phân biệt parity với mở rộng web.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "DEFER",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3509,13 +4389,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "PRODUCT_PARITY",
++      "deferral": "PROPOSED",
++      "assessment": "Historical deferral pending explicit owner confirmation of scope or schedule.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-057",
+       "priority": "P3",
+       "title": "Chọn phạm vi mobile và inbox mở rộng",
+-      "module": "workspace",
++      "module": "notification",
+       "restrictedDemo": false,
+       "relatedScreenIds": [
+         "SCR-NOTIF-002",
+@@ -3552,8 +4437,7 @@
+       ],
+       "rootCause": "Thiếu quản lý device, quiet hours/snooze, workspace mute/list và xóa notice trên SPA hiện tại. Hệ quả — Nguy cơ nhầm API mobile thành yêu cầu cho web.",
+       "existingReusableImplementation": {
+-        "production": "See related capabilities productionFrontend/backend evidence",
+-        "prototype": "Prototype interaction exists (mock/local state)"
++        "production": "See related capabilities productionFrontend/backend evidence"
+       },
+       "recommendedNextAction": "DEFER",
+       "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+@@ -3574,13 +4458,18 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "PRODUCT_PARITY",
++      "deferral": "PROPOSED",
++      "assessment": "Historical deferral pending explicit owner confirmation of scope or schedule.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-058",
+       "priority": "P0",
+       "title": "Khóa route theo release profile",
+-      "module": "workspace",
++      "module": "platform",
+       "restrictedDemo": true,
+       "relatedScreenIds": [
+         "SCR-ALT-002"
+@@ -3638,7 +4527,12 @@
+           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+           "note": "current disposition"
+         }
+-      ]
++      ],
++      "previousStatus": "DEFERRED",
++      "scope": "RESTRICTED_DEMO",
++      "deferral": "PROPOSED",
++      "assessment": "Owner approved a restricted demo release before general production. The historical deferral and live gate status still need verification.",
++      "blockingCapabilityIds": []
+     },
+     {
+       "id": "GAP-059",
+@@ -3676,8 +4570,7 @@
+       ],
+       "rootCause": "Prototype auth layout implemented as a centered card with illustration hidden below breakpoint instead of production full-page split with mobile strip.",
+       "existingReusableImplementation": {
+-        "production": "AuthLayout.jsx with BranchIllustration responsive strip",
+-        "prototype": "AuthCard branch illustration desktop"
++        "production": "AuthLayout.jsx with BranchIllustration responsive strip"
+       },
+       "recommendedNextAction": "ALIGN",
+       "priorityNote": "Design drift to review before auth migration.",
+@@ -3695,6 +4588,12 @@
+           "ref": "worktree",
+           "path": "docs/component-gallery/src/product/auth/controls.tsx"
+         }
++      ],
++      "previousStatus": "OPEN",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prototype parity criterion remains open. Production reuse is tracked independently.",
++      "blockingCapabilityIds": [
++        "CAP-AUTH-001"
+       ]
+     },
+     {
+@@ -3737,8 +4636,7 @@
+       ],
+       "rootCause": "Prototype detail form limits were not updated to production validation constants.",
+       "existingReusableImplementation": {
+-        "production": "boardValidation.ts constants and TaskDetailModal maxLength",
+-        "prototype": "Board quick-create 255 code points validation"
++        "production": "boardValidation.ts constants and TaskDetailModal maxLength"
+       },
+       "recommendedNextAction": "ALIGN",
+       "priorityNote": "Design/behavior drift; owner review before editing UI.",
+@@ -3756,6 +4654,13 @@
+           "ref": "develop",
+           "path": "frontend/src/board/boardValidation.ts"
+         }
++      ],
++      "previousStatus": "OPEN",
++      "scope": "PRODUCT_PARITY",
++      "assessment": "Prototype parity criterion remains open. Production reuse is tracked independently.",
++      "blockingCapabilityIds": [
++        "CAP-TASK-001",
++        "CAP-TASK-003"
+       ]
+     }
+   ]

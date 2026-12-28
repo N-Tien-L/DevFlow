@@ -1,0 +1,34 @@
+{
+  "revision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+  "observedAt": "2026-12-22T13:51:36.244Z",
+  "runs": {
+    "journey": {
+      "exit": 0,
+      "file": "product-acceptance.log"
+    },
+    "management": {
+      "exit": 0,
+      "file": "product-board-acceptance.log"
+    },
+    "history": {
+      "exit": 0,
+      "file": "product-final/batch-3-history.log"
+    },
+    "model": {
+      "exit": 0,
+      "file": "product-final/batch-3-model.log"
+    },
+    "build": {
+      "exit": 0,
+      "file": "prototype-build.log"
+    },
+    "regressions": {
+      "exit": 0,
+      "file": "product-journeys-final.log"
+    },
+    "gallery": {
+      "exit": 0,
+      "file": "gallery-after-integration.log"
+    }
+  }
+}

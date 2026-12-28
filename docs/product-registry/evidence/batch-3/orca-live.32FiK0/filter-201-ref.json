@@ -1,0 +1,61 @@
+{
+  "id": "6cee6b70-f603-4d58-8ee4-fbfb14b60712",
+  "ok": true,
+  "result": {
+    "filled": "input[aria-label=\"Filter by ID, title, or label\"]",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "      - searchbox \"Filter by ID, title, or label\" [ref=e309]: T-201",
+          "        - StaticText \"T-201\"",
+          "      - button \"Clear filter\" [ref=e382]",
+          "      - button \"Visible columns\" [expanded=false, ref=e306]",
+          "      - status",
+          "        - StaticText \"1/1 tasks · 0 selected on page · 0 across the table\"",
+          "      - region \"Horizontally scrollable table\" [ref=e307] focusable [tabindex]",
+          "        - table \"Task table\"",
+          "          - caption",
+          "            - StaticText \"Task table\"",
+          "          - rowgroup",
+          "            - row",
+          "              - columnheader \"Select all on this page\" [ref=e356]",
+          "                - checkbox \"Select all on this page\" [checked=false, ref=e374]",
+          "              - columnheader \"ID\" [ref=e357]",
+          "                - button \"ID\" [ref=e375]",
+          "              - columnheader \"Task\" [ref=e358]",
+          "                - button \"Task\" [ref=e376]",
+          "              - columnheader \"Status\" [ref=e359]",
+          "                - button \"Status\" [ref=e377]",
+          "              - columnheader \"Priority\" [ref=e360]",
+          "                - button \"Priority\" [ref=e378]",
+          "              - columnheader \"Assignee\" [ref=e361]",
+          "                - button \"Assignee\" [ref=e379]",
+          "              - columnheader \"Due date\" [ref=e362]",
+          "                - button \"Due date\" [ref=e380]",
+          "              - columnheader \"Label\" [ref=e363]",
+          "                - button \"Label\" [ref=e381]",
+          "          - row",
+          "            - cell \"Select T-201\" [ref=e403]",
+          "              - checkbox \"Select T-201\" [checked=false, ref=e411]",
+          "            - cell \"T-201\" [ref=e404]",
+          "            - cell \"Resync the board over STOMP after reconnecting\" [ref=e405]",
+          "              - button \"Resync the board over STOMP after reconnecting\" [ref=e412]",
+          "            - cell \"In review\" [ref=e406]",
+          "            - cell \"High\" [ref=e407]",
+          "            - cell \"Tien Lam\" [ref=e408]",
+          "            - cell \"16 Dec 2026\" [ref=e409]",
+          "              - time",
+          "                - StaticText \"16 Dec 2026\"",
+          "            - cell \"board\" [ref=e410]"
+        ],
+        "removedLines": 39,
+        "full": false,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

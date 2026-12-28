@@ -1,0 +1,33 @@
+011 { width: 1440, height: 900 } FAIL Expected values to be strictly equal:
+
+1 !== 0
+
+011 { width: 390, height: 844 } FAIL Expected values to be strictly equal:
+
+1 !== 0
+
+012 { width: 1440, height: 900 } FAIL locator.click: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-view=members]').getByRole('button', { name: 'Next page' })[22m
+
+012 { width: 390, height: 844 } FAIL locator.click: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for locator('[data-view=members]').getByRole('button', { name: 'Next page' })[22m
+
+015 { width: 1440, height: 900 } FAIL locator.click: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog').getByRole('option', { name: /T-301.*Mobile/ })[22m
+
+015 { width: 390, height: 844 } FAIL locator.click: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog').getByRole('option', { name: /T-301.*Mobile/ })[22m
+
+016 { width: 1440, height: 900 } FAIL page.waitForURL: Timeout 4800ms exceeded.
+=========================== logs ===========================
+waiting for navigation to "http://127.0.0.1:4180/#product/timeline" until "commit"
+============================================================
+016 { width: 390, height: 844 } FAIL page.waitForURL: Timeout 4800ms exceeded.
+=========================== logs ===========================
+waiting for navigation to "http://127.0.0.1:4180/#product/timeline" until "commit"
+============================================================
+exit=1

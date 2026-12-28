@@ -1,0 +1,85 @@
+1. INVALID_ROUTE: {
+  url: 'http://127.0.0.1:4180/#product/dashboard',
+  text: 'Đến nội dung chính DevFlow Không gian làm việc DevFlow Platform Công việc Tổng quan Việc của tôi Bảng Kanban Danh sách công việc Lập kế hoạch sprint Kế hoạch Tiến độ Lịch Sprint Báo cáo Vận hành Tự động hóa Phân tích AI '
+}
+2. CROSS_WS_URL: {
+  url: 'http://127.0.0.1:4180/#product/board',
+  text: 'Đến nội dung chính DevFlow Không gian làm việc DevFlow Platform Công việc Tổng quan Việc của tôi Bảng Kanban Danh sách công việc Lập kế hoạch sprint Kế hoạch Tiến độ Lịch Sprint Báo cáo Vận hành Tự động hóa Phân tích AI '
+}
+3. STUDIO_BOARD: {
+  dataTaskCount: 0,
+  visibleText: 'Đến nội dung chính DevFlow Không gian làm việc Studio Design Công việc Tổng quan Việc của tôi Bảng Kanban Danh sách công việc Lập kế hoạch sprint Kế hoạch Tiến độ Lịch Sprint Báo cáo Vận hành Tự động hóa Phân tích AI Thông báo Cài đặt Tìm kiếm Ctrl K Demo AM Studio Design Bảng Kanban EN TL 1 đang xem Trực tuyến (mẫu) Mất mạng Nạp lại Design 16–30/12/2026 · 0 công việc TL Trực tuyến XL Trực tuyến A'
+}
+4. FOCUS_AFTER_CFG_ESC: {
+  dialogOpen: false,
+  activeTag: 'BODY',
+  activeAttr: null,
+  activeText: 'Đến nội dung chínhDevFlowKhông gian làm ',
+  activeClasses: ''
+}
+5. INBOX_BUTTONS: [
+  'Xem việc của tôi',
+  'Lập trình viên',
+  'Trưởng nhóm',
+  'Tuỳ chỉnh',
+  'T-201',
+  'Phân tích bằng AI',
+  'Đồng bộ board qua STOMP khi reconnectT-201Đang duyệtHôm nay',
+  'Ghim T-201',
+  'Risk score cho PR lớnT-181Đang duyệt18 thg 12, 2026',
+  'Ghim T-181',
+  'Tối ưu query board projectionT-196Đang làm23 thg 12, 2026',
+  'Ghim T-196',
+  'Duyệt checklist AI từ lỗi CIT-206Đang duyệt23 thg 12, 2026',
+  'Ghim T-206',
+  'Cấu hình thông báo Slack, Discord và TeamsT-207Chờ làm30 thg 12, 2026',
+  'Ghim T-207',
+  'Chuẩn hoá ProblemDetail cho AI moduleT-198Chờ làmChưa đặt',
+  'Ghim T-198',
+  '10:42CI #882 thất bại · PR #142',
+  '10:18Anh Ly yêu cầu review PR #139',
+  '09:54Xuan Le mở PR #138',
+  '09:21Tien Lam hoàn tất đăng nhập OAuth',
+  'Mở kế hoạch',
+  'Chờ làm 3',
+  'Đang làm 4'
+]
+6. BOARD_AVATAR_CONTRAST: [
+  {
+    text: 'XL',
+    bg: 'oklch(0.588 0.158 241.966)',
+    color: 'rgb(255, 255, 255)',
+    fontSize: '10px',
+    fontWeight: '700'
+  },
+  {
+    text: 'MK',
+    bg: 'oklch(0.596 0.145 163.225)',
+    color: 'rgb(255, 255, 255)',
+    fontSize: '10px',
+    fontWeight: '700'
+  },
+  {
+    text: '',
+    bg: 'oklch(0.596 0.145 163.225)',
+    color: 'rgb(125, 41, 14)',
+    fontSize: '12px',
+    fontWeight: '700'
+  },
+  {
+    text: '',
+    bg: 'oklch(0.596 0.145 163.225)',
+    color: 'rgb(125, 41, 14)',
+    fontSize: '12px',
+    fontWeight: '700'
+  }
+]
+7. TRIAGE_BADGE_CONTRAST: [
+  {
+    text: 'a#1',
+    opacity: '0.8',
+    color: 'rgb(255, 250, 243)',
+    parentBg: 'rgb(173, 55, 13)',
+    fontSize: '12px'
+  }
+]

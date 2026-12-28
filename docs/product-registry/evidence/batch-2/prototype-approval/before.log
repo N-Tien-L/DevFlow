@@ -1,0 +1,21 @@
+1440 FAIL locator.click: Timeout 4600ms exceeded.
+Call log:
+[2m  - waiting for getByRole('link', { name: 'Workspace settings', exact: true })[22m
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-2-workspace-prototype.mjs:27:40 {
+  log: [
+    "  - waiting for getByRole('link', { name: 'Workspace settings', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+390 FAIL locator.click: Timeout 4600ms exceeded.
+Call log:
+[2m  - waiting for getByRole('link', { name: 'Workspace settings', exact: true })[22m
+
+    at /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-2-workspace-prototype.mjs:27:40 {
+  log: [
+    "  - waiting for getByRole('link', { name: 'Workspace settings', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+exit=1

@@ -1,0 +1,202 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry screen record",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "module",
+    "screenType",
+    "description",
+    "parentScreenId",
+    "sourceFiles",
+    "components",
+    "wireframeReferences",
+    "designReferences",
+    "entryPoints",
+    "implementationBySurface",
+    "verificationStatus",
+    "designStatus",
+    "nextAction",
+    "evidence",
+    "lastVerifiedAt",
+    "sourceRevision",
+    "confidence",
+    "notes"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^SCR-[A-Z0-9]+-[0-9]{3}$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "module": {
+      "type": "string"
+    },
+    "screenType": {
+      "type": "string",
+      "enum": [
+        "page",
+        "modal",
+        "dialog",
+        "drawer",
+        "wizard",
+        "step",
+        "callback",
+        "layout",
+        "overlay",
+        "panel",
+        "section",
+        "error",
+        "variant"
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
+    "parentScreenId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "wireframeReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "designReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "entryPoints": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "implementationBySurface": {
+      "$ref": "common.schema.json#/$defs/surfaces"
+    },
+    "verificationStatus": {
+      "type": "string",
+      "enum": [
+        "SOURCE_VERIFIED",
+        "TEST_EXISTS",
+        "TEST_PASSED",
+        "RUNTIME_VERIFIED",
+        "NOT_VERIFIED",
+        "STALE_EVIDENCE",
+        "FAILED"
+      ]
+    },
+    "designStatus": {
+      "type": "string",
+      "enum": [
+        "APPROVED",
+        "PROPOSED",
+        "REJECTED",
+        "SUPERSEDED",
+        "NEEDS_REVIEW",
+        "UNKNOWN"
+      ]
+    },
+    "nextAction": {
+      "type": "string",
+      "enum": [
+        "PRESERVE",
+        "REUSE",
+        "RESTORE",
+        "CONNECT",
+        "MERGE",
+        "EXTEND",
+        "ALIGN",
+        "NEW",
+        "DEFER",
+        "INVESTIGATE"
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "lastVerifiedAt": {
+      "type": "string"
+    },
+    "sourceRevision": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "notes": {
+      "type": "string"
+    },
+    "verificationEvidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/verification"
+      }
+    },
+    "requirement": {
+      "type": "string"
+    },
+    "duplicateCheck": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "surface",
+          "ref",
+          "path",
+          "note"
+        ],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": [
+              "productionFrontend",
+              "prototype",
+              "gallery",
+              "wireframes",
+              "designDecisions"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1538 @@
+{
+  "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+  "finishedAt": "2026-12-22T11:36:44+00:00",
+  "browser": "Chromium 160.0.8195.19",
+  "build": 0,
+  "initialExit": {
+    "accessibility": 0,
+    "ai-actions": 0,
+    "board": 0,
+    "calendar-spacing": 0,
+    "card-open": 0,
+    "choices": 0,
+    "ci-history": 0,
+    "cold-load": 0,
+    "compare": 0,
+    "contrast": 0,
+    "dashboard-actions": 0,
+    "dashboard-matrix": 0,
+    "dashboard-touch": 0,
+    "density": 0,
+    "drag-anchor": 0,
+    "flow": 0,
+    "forms": 0,
+    "inbox-actions": 0,
+    "inbox-matrix": 0,
+    "journey": 0,
+    "kibo": 0,
+    "loading": 0,
+    "mobile": 0,
+    "owner-layout": 0,
+    "ownership": 0,
+    "product-account": 0,
+    "product-auth": 0,
+    "product-identity-e2e": 0,
+    "product-journeys": 0,
+    "product-matrix": 0,
+    "product-onboarding": 0,
+    "product-review": 0,
+    "prototype-access": 0,
+    "prototype-load": 0,
+    "prototype-navigation": 0,
+    "refinements": 0,
+    "review": 0,
+    "review-axe": 1,
+    "screens": 0,
+    "settings-actions": 0,
+    "settings-matrix": 0,
+    "sprint-view": 0,
+    "table": 1,
+    "team-review": 0,
+    "triage-matrix": 1,
+    "probe-entry": 0,
+    "probe-board": 0,
+    "probe-auth-return": 0,
+    "probe-history": 0
+  },
+  "rechecks": {
+    "table": [
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:35:15+00:00"
+      },
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:35:28+00:00"
+      },
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:35:41+00:00"
+      }
+    ],
+    "triage-matrix": [
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:33:55+00:00"
+      },
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:34:21+00:00"
+      },
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:34:47+00:00"
+      }
+    ],
+    "review-axe": [
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:33:54+00:00"
+      },
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:34:22+00:00"
+      },
+      {
+        "exit": 0,
+        "ended": "2026-12-22T11:34:49+00:00"
+      }
+    ]
+  },
+  "scriptHashes": {
+    "docs/component-gallery/tests/accessibility.mjs": "b1e5db747a940c1dfd6a5b5d1759edfe6e6b55a1ad28d78cf1a8c8909551615c",
+    "docs/component-gallery/tests/ai-actions.mjs": "70d7c590f42d60429ace312f2ed80dc0101ef0a4167dc9c74ccc2fd65498c521",
+    "docs/component-gallery/tests/board.mjs": "d840ffa35612e3d6a0d76a5ebb15b97c569e713712cc13c2728179fb4ee6082c",
+    "docs/component-gallery/tests/calendar-spacing.mjs": "30162690b4998de9d482efaaddbd53031c2789b59fa5b87a7b05a7e67882be34",
+    "docs/component-gallery/tests/card-open.mjs": "86877ae10c3b26390b82a160eed3eb31aa11f1d1b06ba993a2c03854c1c39402",
+    "docs/component-gallery/tests/choices.mjs": "72fb5cf56dc9a8f87d82c29567e4521570c38021b9e75d60949e246e6cdab3a1",
+    "docs/component-gallery/tests/ci-history.mjs": "b859a2427685be169660557950e335910c4d0413997660057c575a8f6fe6838a",
+    "docs/component-gallery/tests/cold-load.mjs": "95eeac4aac81cb934540d56c4cefd9350ae87555412df1a5c34379fb57b17444",
+    "docs/component-gallery/tests/compare.mjs": "5671366b1320e40983fbdb7cb0b231858b8f8cebd6d001604f805346808bd99f",
+    "docs/component-gallery/tests/contrast.mjs": "f76ab5940db378387cc8d7891b969b42ede6d85180d6859e1217e4becc66e004",
+    "docs/component-gallery/tests/dashboard-actions.mjs": "31170d957c45ce061d85616bce3fca28cfa6273928b748a5fe0f352355cddead",
+    "docs/component-gallery/tests/dashboard-matrix.mjs": "78c10fcad43b904e6406023db8b026744433e2f0944dca1c784e128990593ef6",
+    "docs/component-gallery/tests/dashboard-touch.mjs": "fc98372799439c9fc5ca2e0eec17368b74ca97118fca5f69d7d731b215df51c2",
+    "docs/component-gallery/tests/density.mjs": "58c67f369f9f2b7decd99063cbd3be12ed38b3cd6301141e7dcb956f65dd3de7",
+    "docs/component-gallery/tests/drag-anchor.mjs": "86364a7eb41b7539d68ef8566b6c302600c65c943ffa08693d245579b98bd161",
+    "docs/component-gallery/tests/flow.mjs": "20da5905a7f6972a1ce985d4142c0a409503987ba6124b197985675a371732c1",
+    "docs/component-gallery/tests/forms.mjs": "4274c775547a1555d90a656e6bb828262cbf76f28421ecc4583067a53de06cd7",
+    "docs/component-gallery/tests/inbox-actions.mjs": "38334d30120cf8c04d8c23e5fa34600f8d10425532ba13862dd2cb5cbd8c951a",
+    "docs/component-gallery/tests/inbox-matrix.mjs": "1c1561ecfe30b419ef869d7186b5265d149ab7a3b2910771ffd457f8c38bf608",
+    "docs/component-gallery/tests/journey.mjs": "b3d61291a4816502e789c3805ad22b76505d4c8e9940ac707b7a781058381a4a",
+    "docs/component-gallery/tests/kibo.mjs": "8827c4525315bf77a6a222a0558073b28110d43254d9ccd89fb8a085fcf80c29",
+    "docs/component-gallery/tests/loading.mjs": "0426806a5b2982966f18cfac2100a5b7675de7d986867b8559c2d0ba59563c3f",
+    "docs/component-gallery/tests/mobile.mjs": "7c905e9483eaf2e645364b97e6bfeb05f5cc8fb59955c9337fd838c49ebc06f0",
+    "docs/component-gallery/tests/owner-layout.mjs": "66640d6981e0fa5dc005d099248497f1667a73654d066850e56aaa7d98d1368e",
+    "docs/component-gallery/tests/ownership.mjs": "82be412572dbd11525f205a35d755bd19dda18f904bad4c81e4a605bde8fefd1",
+    "docs/component-gallery/tests/product-account.mjs": "2358f1754ed2738af5af92959aa8704d06f2ca2fb2cc887d2a97872f5bffc26b",
+    "docs/component-gallery/tests/product-auth.mjs": "255bb45d993771bdbb2f7a67ebb5ebe7d4d1b9cc1484f1f88ed052188324d997",
+    "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19",
+    "docs/component-gallery/tests/product-journeys.mjs": "4cc4c23e9391cc4d15a3a7ffbc432090eb6485eff815bd0cccb182b23bd57365",
+    "docs/component-gallery/tests/product-matrix.mjs": "55659c926d979f8ec84768f4a70057b49f486487bf4701a1b9e0751ebb3f27cc",
+    "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece",
+    "docs/component-gallery/tests/product-review.mjs": "a5862ad10b0d95686643993f064e4c7fde6c1aa9aa41d04004a0363749134de5",
+    "docs/component-gallery/tests/prototype-access.mjs": "8ba441e95f466ef35b9061d08074cf92b6d58b28056b85e3e17bf33a7e48eeac",
+    "docs/component-gallery/tests/prototype-load.mjs": "4e28dfa9e22d9cbdc7f3c0f05b6c6bce6678661444f5cf59740bb36ebe6e5d88",
+    "docs/component-gallery/tests/prototype-navigation.mjs": "b356ae93d19dba93f43105db774bee774f2affb87fd5f2ed2807af6ce4ac40e2",
+    "docs/component-gallery/tests/refinements.mjs": "82dca0579e55eb78730a1c79bba33b3d00508165cb0b5d2751739e7532b112b4",
+    "docs/component-gallery/tests/review.mjs": "36a69bb271ca3c20775d030cb4f1f7cfe115587106b2f78459369a5b44702570",
+    "docs/component-gallery/tests/review-axe.mjs": "9dd7a1ea13df0b956c2350e284a72260e2a7f6cba296a75b6359d4078e513785",
+    "docs/component-gallery/tests/screens.mjs": "18deb97ae3c32ca6ef76be4cd3d1f83b0dbf1f4ac3d67f9835f69a142386562a",
+    "docs/component-gallery/tests/settings-actions.mjs": "ba4900e3add7fe3d67901588e34177f0ec2f16e5c1cc18a6e3b51ac9d0735210",
+    "docs/component-gallery/tests/settings-matrix.mjs": "8af2c331cee45680ed938a2e4619269f21a6a49a83b628aa26eaa60667784c19",
+    "docs/component-gallery/tests/sprint-view.mjs": "3e31301c3cfe6dd9dd462a6b02689335f1b3c9548d54898428f4f7dae32608e2",
+    "docs/component-gallery/tests/table.mjs": "0471c30cb66f8ab27ff961a61717c6be1dbff538d48a214bbeb8b121e97ace46",
+    "docs/component-gallery/tests/team-review.mjs": "d5100a10755d8f9f5f40da7cf69328204ae9c7a99a0eb231fde3d3b6ebc12151",
+    "docs/component-gallery/tests/triage-matrix.mjs": "56b0c9bf334a2a47890f3367021e37e8ed0c3aa4f08dc3e79f065a7813839473",
+    "docs/component-gallery/audit/evidence/batch-1-5/entry.mjs": "520d742a73a912465c583d9a65a635316c4eb593d8f6608d2e57a9d58611d469",
+    "docs/component-gallery/audit/evidence/batch-1-5/board.mjs": "0341a7c3ea142518320225faec8f69aa528f7ff62b500ecc7df15824ddd865ff",
+    "docs/component-gallery/audit/evidence/batch-1-5/auth-return.mjs": "77bece0b3644c88f7dce4b22c1fb9d00d7edbef9656dc4363363be698232165f",
+    "docs/component-gallery/audit/evidence/batch-1-5/history.mjs": "b95b7e4c2144a59c2af22214956a5f51ab424dc04ba647d1e997d13cb58a5e19"
+  },
+  "entry": [
+    {
+      "width": 1440,
+      "root": "dashboard",
+      "gallery": "board",
+      "back": true,
+      "forward": true,
+      "logoutLock": true,
+      "headerHeight": 61,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "width": 1280,
+      "root": "dashboard",
+      "gallery": "board",
+      "back": true,
+      "forward": true,
+      "logoutLock": true,
+      "headerHeight": 61,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "width": 768,
+      "root": "dashboard",
+      "gallery": "board",
+      "back": true,
+      "forward": true,
+      "logoutLock": true,
+      "headerHeight": 61,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "root": "dashboard",
+      "gallery": "board",
+      "back": true,
+      "forward": true,
+      "logoutLock": true,
+      "headerHeight": 61,
+      "overflow": 0,
+      "errors": []
+    },
+    {
+      "width": 360,
+      "root": "dashboard",
+      "gallery": "board",
+      "back": true,
+      "forward": true,
+      "logoutLock": true,
+      "headerHeight": 61,
+      "overflow": 0,
+      "errors": []
+    }
+  ],
+  "board": [
+    {
+      "width": 1440,
+      "pointer": true,
+      "detail": true,
+      "move": true,
+      "isolated": true,
+      "switch": true,
+      "reset": true,
+      "errors": []
+    },
+    {
+      "width": 390,
+      "pointer": false,
+      "detail": true,
+      "move": true,
+      "isolated": true,
+      "switch": true,
+      "reset": true,
+      "errors": []
+    }
+  ],
+  "identityCases": [
+    "PASS 1440 J01+J07",
+    "PASS 1440 J02",
+    "PASS 1440 J03",
+    "PASS 1440 J04",
+    "PASS 1440 J05",
+    "PASS 1440 J06",
+    "PASS 1440 J08",
+    "PASS 1440 J09",
+    "PASS 1440 J10",
+    "PASS 1440 Cancel registration with MFA",
+    "PASS 1440 Renew task session",
+    "PASS 1440 Account navigation",
+    "PASS 1440 Reconnect",
+    "PASS 1440 J16",
+    "PASS 390 J01+J07",
+    "PASS 390 J02",
+    "PASS 390 J03",
+    "PASS 390 J04",
+    "PASS 390 J05",
+    "PASS 390 J06",
+    "PASS 390 J08",
+    "PASS 390 J09",
+    "PASS 390 J10",
+    "PASS 390 Cancel registration with MFA",
+    "PASS 390 Renew task session",
+    "PASS 390 Account navigation",
+    "PASS 390 Reconnect",
+    "PASS 390 J16"
+  ],
+  "account": [
+    "1440px: J11–15 passed (password MFA and deletion reauthentication)",
+    "390px: J11–15 passed (github MFA and deletion reauthentication)"
+  ],
+  "auth": [
+    "{\"passed\":8,\"journeys\":[\"Auth layout 1440\",\"Auth layout 768\",\"Auth layout 390\",\"Desktop validation, Turnstile, throttling and session return\",\"Mobile registration, neutral response and verification\",\"Mobile password recovery, validation and completed reset\",\"Desktop provider availability, denial, expiration and MFA\",\"Desktop MFA expiry, consumed recovery code and lockout\"]}"
+  ],
+  "onboarding": [
+    "PASS desktop workspace creation and scope isolation",
+    "PASS 360px invitation failures and replay",
+    "PASS 390px guest invitation and return after sign in"
+  ],
+  "journeys": [
+    "PASS morning (5 steps)",
+    "PASS planning (4 steps)",
+    "PASS keyboard-search-settings (3 steps)",
+    "PASS keyboard-reduced-motion (1 steps)",
+    "PASS touch (2 steps)",
+    "PASS recovery (2 steps)",
+    "PASS deep-links (1 steps)"
+  ],
+  "identityMatrix": {
+    "exit": 0,
+    "cells": 260,
+    "manual": [
+      {
+        "width": 1440,
+        "lang": "vi",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1440,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1440,
+        "lang": "en",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1440,
+        "lang": "en",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1280,
+        "lang": "vi",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1280,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1280,
+        "lang": "en",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 1280,
+        "lang": "en",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "vi",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "en",
+        "theme": "light",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "en",
+        "theme": "dark",
+        "route": "workspaces/new",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "light",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "light",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "dark",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "light",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "light",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "dark",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "vi",
+        "theme": "light",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "vi",
+        "theme": "dark",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "en",
+        "theme": "light",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      },
+      {
+        "width": 360,
+        "lang": "en",
+        "theme": "dark",
+        "route": "first-board",
+        "overflow": 0,
+        "violations": [],
+        "incomplete": [
+          "color-contrast"
+        ]
+      }
+    ]
+  },
+  "productMatrix": {
+    "totals": {
+      "attempted": 160,
+      "inspected": 160,
+      "screenshots": 10,
+      "routeOrCaptureErrors": 0,
+      "overflowing": 0,
+      "appearanceMismatch": 0,
+      "axeViolations": 0,
+      "axeManualReview": 52,
+      "browserIssues": 0,
+      "consoleWarnings": 0
+    },
+    "manual": {
+      "detail-1440-vi-light": [
+        "aria-hidden-focus"
+      ],
+      "sprint-1440-vi-light": [
+        "color-contrast"
+      ],
+      "triage-1440-vi-light": [
+        "color-contrast"
+      ],
+      "detail-1440-vi-dark": [
+        "aria-hidden-focus"
+      ],
+      "sprint-1440-vi-dark": [
+        "color-contrast"
+      ],
+      "triage-1440-vi-dark": [
+        "color-contrast"
+      ],
+      "detail-1440-en-light": [
+        "aria-hidden-focus"
+      ],
+      "sprint-1440-en-light": [
+        "color-contrast"
+      ],
+      "triage-1440-en-light": [
+        "color-contrast"
+      ],
+      "detail-1440-en-dark": [
+        "aria-hidden-focus"
+      ],
+      "sprint-1440-en-dark": [
+        "color-contrast"
+      ],
+      "triage-1440-en-dark": [
+        "color-contrast"
+      ],
+      "detail-1280-vi-light": [
+        "aria-hidden-focus"
+      ],
+      "calendar-1280-vi-light": [
+        "color-contrast"
+      ],
+      "triage-1280-vi-light": [
+        "color-contrast"
+      ],
+      "detail-1280-vi-dark": [
+        "aria-hidden-focus"
+      ],
+      "calendar-1280-vi-dark": [
+        "color-contrast"
+      ],
+      "triage-1280-vi-dark": [
+        "color-contrast"
+      ],
+      "detail-1280-en-light": [
+        "aria-hidden-focus"
+      ],
+      "calendar-1280-en-light": [
+        "color-contrast"
+      ],
+      "triage-1280-en-light": [
+        "color-contrast"
+      ],
+      "detail-1280-en-dark": [
+        "aria-hidden-focus"
+      ],
+      "calendar-1280-en-dark": [
+        "color-contrast"
+      ],
+      "triage-1280-en-dark": [
+        "color-contrast"
+      ],
+      "board-768-vi-light": [
+        "color-contrast"
+      ],
+      "detail-768-vi-light": [
+        "aria-hidden-focus"
+      ],
+      "triage-768-vi-light": [
+        "color-contrast"
+      ],
+      "board-768-vi-dark": [
+        "color-contrast"
+      ],
+      "detail-768-vi-dark": [
+        "aria-hidden-focus"
+      ],
+      "triage-768-vi-dark": [
+        "color-contrast"
+      ],
+      "board-768-en-light": [
+        "color-contrast"
+      ],
+      "detail-768-en-light": [
+        "aria-hidden-focus"
+      ],
+      "triage-768-en-light": [
+        "color-contrast"
+      ],
+      "board-768-en-dark": [
+        "color-contrast"
+      ],
+      "detail-768-en-dark": [
+        "aria-hidden-focus"
+      ],
+      "triage-768-en-dark": [
+        "color-contrast"
+      ],
+      "board-390-vi-light": [
+        "color-contrast"
+      ],
+      "detail-390-vi-light": [
+        "aria-hidden-focus"
+      ],
+      "calendar-390-vi-light": [
+        "color-contrast"
+      ],
+      "triage-390-vi-light": [
+        "color-contrast"
+      ],
+      "board-390-vi-dark": [
+        "color-contrast"
+      ],
+      "detail-390-vi-dark": [
+        "aria-hidden-focus"
+      ],
+      "calendar-390-vi-dark": [
+        "color-contrast"
+      ],
+      "triage-390-vi-dark": [
+        "color-contrast"
+      ],
+      "board-390-en-light": [
+        "color-contrast"
+      ],
+      "detail-390-en-light": [
+        "aria-hidden-focus"
+      ],
+      "calendar-390-en-light": [
+        "color-contrast"
+      ],
+      "triage-390-en-light": [
+        "color-contrast"
+      ],
+      "board-390-en-dark": [
+        "color-contrast"
+      ],
+      "detail-390-en-dark": [
+        "aria-hidden-focus"
+      ],
+      "calendar-390-en-dark": [
+        "color-contrast"
+      ],
+      "triage-390-en-dark": [
+        "color-contrast"
+      ]
+    }
+  },
+  "focus": {
+    "result": "FAIL",
+    "route": "#product/dashboard/task/T-201",
+    "probe": "focus-check.mjs",
+    "initial": [
+      {
+        "width": 1440,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1440,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1440,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1440,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      }
+    ],
+    "after750ms": [
+      {
+        "width": 1440,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1440,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1440,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1440,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 1280,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 768,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "vi",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "light",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      },
+      {
+        "width": 390,
+        "lang": "en",
+        "theme": "dark",
+        "start": "H2",
+        "key": "Shift+Tab",
+        "step": 1,
+        "end": "BUTTON",
+        "hidden": true
+      }
+    ]
+  },
+  "superseded": {
+    "SCR-AUTH-003": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/views.tsx": "2a822f800dfb815cd929fee5e7ed96cd7d6e99a458e878d5cc9c3ab1b284a7ec"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-AUTH-004": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/views.tsx": "2a822f800dfb815cd929fee5e7ed96cd7d6e99a458e878d5cc9c3ab1b284a7ec"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-WORK-008": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Invitation.tsx": "e15c7bcc97c9a0e6eb292cc969421a6c29ffcb443c6b173f7605522bd6159b25",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-WORK-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "1b1419864aa69770fa96e9c3e10417423fcea15054e020e73180a46a074f0f81",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-WORK-002": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "1b1419864aa69770fa96e9c3e10417423fcea15054e020e73180a46a074f0f81",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-BOARD-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-BOARD-002": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "526748c54425c1cce327c5c32260ef08a1866b93dd67a146d67f9fdd82537a9a",
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-BOARD-008": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "SCR-BOARD-009": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df",
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "CAP-AUTH-006": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/views.tsx": "2a822f800dfb815cd929fee5e7ed96cd7d6e99a458e878d5cc9c3ab1b284a7ec"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "CAP-WORK-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "1b1419864aa69770fa96e9c3e10417423fcea15054e020e73180a46a074f0f81",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "CAP-WORK-004": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Invitation.tsx": "e15c7bcc97c9a0e6eb292cc969421a6c29ffcb443c6b173f7605522bd6159b25",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "CAP-BOARD-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df",
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "CAP-BOARD-002": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "526748c54425c1cce327c5c32260ef08a1866b93dd67a146d67f9fdd82537a9a"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "CAP-TASK-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-AUTH-006": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/views.tsx": "2a822f800dfb815cd929fee5e7ed96cd7d6e99a458e878d5cc9c3ab1b284a7ec"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-AUTH-008": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Invitation.tsx": "e15c7bcc97c9a0e6eb292cc969421a6c29ffcb443c6b173f7605522bd6159b25",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-AUTH-009": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df",
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "1b1419864aa69770fa96e9c3e10417423fcea15054e020e73180a46a074f0f81",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-WORK-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-BOARD-001": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df",
+          "docs/component-gallery/src/product/onboarding/Boards.tsx": "8027f2ae16ec752b940fce604015c1cc11d47b457429301d7f930dcd580ce1e3",
+          "docs/component-gallery/src/product/onboarding/Presentation.tsx": "df0383f274ebf0944a4db50887fe5cd15d8ed095d03c38d58346a04df2be6c38"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-BOARD-003": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-BOARD-005": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-BOARD-006": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "526748c54425c1cce327c5c32260ef08a1866b93dd67a146d67f9fdd82537a9a"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-TASK-002": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/FirstBoard.tsx": "2d55699c9694872249f291b7c41621f66b649334d1a970828943dd5dbc86f7df"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ],
+    "INT-A11Y-003": [
+      {
+        "ref": "worktree",
+        "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+        "kind": "HISTORICAL_RUNTIME",
+        "surface": "prototype",
+        "scenario": "Batch 1.5 prototype review",
+        "result": "RECORDED_BATCH_RESULT",
+        "scope": "Current source differs from the batch fingerprint for these dependencies.",
+        "fingerprints": {
+          "docs/component-gallery/src/product/identity/views.tsx": "2a822f800dfb815cd929fee5e7ed96cd7d6e99a458e878d5cc9c3ab1b284a7ec"
+        },
+        "recordedRevision": "batch-1-5 (source fingerprints)"
+      }
+    ]
+  }
+}
