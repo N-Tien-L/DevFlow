@@ -2685,8 +2685,8 @@ class AuthSplitHttpIntegrationTest {
     private static void assertOneNotice(String email, int mails) throws Exception {
         awaitMail(email, mails);
         Thread.sleep(300);
-        assertEquals(1, SMTP.to(email).stream().filter(mail -> mail.text().contains("password was changed")
-                || mail.text().contains("DevFlow account was changed")).count());
+        // Only the password notice mentions the revoked tokens, in either language.
+        assertEquals(1, SMTP.to(email).stream().filter(mail -> mail.text().contains("personal access token")).count());
         assertEquals(mails, SMTP.to(email).size());
     }
 

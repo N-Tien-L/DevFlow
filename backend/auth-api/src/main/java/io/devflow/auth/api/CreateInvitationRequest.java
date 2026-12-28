@@ -20,6 +20,7 @@ public record CreateInvitationRequest(
         String role,
 
         // Language of the page that sent this, for the email. Anything but "en" means Vietnamese.
+        @Size(max = 16, message = "Language is too long")
         String language
 ) {
 

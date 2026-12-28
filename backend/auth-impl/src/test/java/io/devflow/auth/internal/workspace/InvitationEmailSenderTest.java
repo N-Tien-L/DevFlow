@@ -146,7 +146,7 @@ class InvitationEmailSenderTest {
     void buildFailureLogNeverContainsRecipientAddress(CapturedOutput output) {
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
         InvitationEmailRequestedEvent event = new InvitationEmailRequestedEvent(UUID.randomUUID(),
-                "invitee@devflow.io>", "Alex", "Team", "MEMBER", "inv_tok-123", NOW.plus(Duration.ofDays(7)));
+                "invitee@devflow.io>", "Alex", "Team", "MEMBER", "inv_tok-123", NOW.plus(Duration.ofDays(7)), EmailLanguage.EN);
 
         sender(mailSender).send(event);
 
