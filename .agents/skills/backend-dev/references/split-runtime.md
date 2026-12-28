@@ -32,7 +32,7 @@ Reuse the `*-impl` controller. Do not write a second endpoint in `service-*`.
 
 Workspace and account deletion and the combined audit log need the deferred protocols in design section 9 (W6). Do not open them by changing the matrix alone.
 
-Task and board deletion send `task.references_removed` to GitCI and AI. Both store the IDs in `split_removed_tasks`. Every new writer there that stores a task ID must call `RemovedTasks.lock` in its own `READ COMMITTED` transaction before it writes, and skip the IDs it returns. Otherwise a late webhook, scan or replay brings back a reference to a deleted task.
+Task and board deletion send `task.references_removed` to GitCI and AI. Both store the IDs in `split_removed_tasks`. Every new writer there that stores a task ID must call `RemovedTasks.lock` once in its own `READ COMMITTED` transaction, with all its task IDs, before it writes or locks a task, commit, pull request or link row, and skip the IDs it returns. A second call in the same transaction can deadlock. Otherwise a late webhook, scan or replay brings back a reference to a deleted task.
 
 ## Board access and downloads
 

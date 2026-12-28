@@ -36,6 +36,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   itself; use "Redeliver" in the webhook settings.
 - If Board or Auth stays down for more than about 15 s, events that need it go to quarantine. An operator replays them
   with `scripts/split/replay.sh`, AI events per task and in order.
+- If GitCI or AI cannot remove its references to a deleted card in five attempts, they stay there until an operator
+  replays the event. The card itself is gone from the board. No alert fires; Grafana shows the quarantined event.
 - An AI task summary answers 503 when Auth cannot give the authors' names. The monolith uses a general label.
 
 **Limits**
