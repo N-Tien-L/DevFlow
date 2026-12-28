@@ -222,11 +222,9 @@ final class ChatStreams {
                 stream.call = null;
                 farewell = finish(stream, null);
             } else if (stream.ended) {
-                // Another tab got the last frame, so finish() said nothing. This tab may have a new answer by now.
+                // Another tab got the last frame, so finish() said nothing.
                 String words = stream.said ? stream.farewell : null;
-                if (words != null && select(stream.target.recipientUserId(), stream.conversation).isEmpty()) {
-                    farewell = () -> sessions.say(stream.target, words);
-                }
+                if (words != null) farewell = () -> say(stream, words);
             } else if (!delivered) {
                 stream.said = false;
                 interrupted.increment();
@@ -287,8 +285,17 @@ final class ChatStreams {
         boolean speak = farewell != null && !stream.said;
         return () -> {
             if (call != null) call.cancel(true);
-            if (speak) sessions.say(stream.target, farewell);
+            if (speak) say(stream, farewell);
         };
+    }
+
+    /** Not to a tab that has a new answer in the conversation by now: the page would take this for its end. */
+    private void say(Stream stream, String farewell) {
+        sessions.say(stream.target, farewell, () -> {
+            synchronized (this) {
+                return select(stream.target.recipientUserId(), stream.conversation).isEmpty();
+            }
+        });
     }
 
     private List<Stream> select(Predicate<Stream> wanted) {

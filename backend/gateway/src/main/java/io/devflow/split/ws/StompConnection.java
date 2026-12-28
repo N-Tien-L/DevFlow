@@ -398,7 +398,8 @@ public final class StompConnection extends Endpoint {
     }
 
     /** A frame of the gateway itself. It says only how a stream ended, so it needs no new decision about the reader. */
-    synchronized void say(RealtimeTarget target, StompSessions.Payload payload) {
+    synchronized void say(RealtimeTarget target, StompSessions.Payload payload, BooleanSupplier wanted) {
+        if (!wanted.getAsBoolean()) return;
         for (var subscription : select(target)) {
             if (!enqueue(message(subscription, payload, null))) return;
         }

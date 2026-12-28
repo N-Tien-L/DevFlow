@@ -308,8 +308,13 @@ public final class StompSessions {
 
     /** Sends a frame that the gateway wrote itself to every reader of a user queue. */
     void say(RealtimeTarget target, String message) {
+        say(target, message, () -> true);
+    }
+
+    /** {@code wanted} as in {@link #deliver(RealtimeTarget, List, Instant, BooleanSupplier)}. */
+    void say(RealtimeTarget target, String message, BooleanSupplier wanted) {
         var payload = new Payload(message);
-        snapshot().forEach(socket -> socket.say(target, payload));
+        snapshot().forEach(socket -> socket.say(target, payload, wanted));
     }
 
     /** False only for a chat frame that a reader did not get because nobody could confirm the reader's session. */
