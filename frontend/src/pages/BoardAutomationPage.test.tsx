@@ -421,10 +421,16 @@ describe('BoardAutomationPage', () => {
     await settle();
 
     // 1. Execution reasons are localized Vietnamese, never raw English codes
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('#automation-tab-history')?.click();
+    });
     expect(container?.textContent).toContain('Không thể thực thi hành động tự động do lỗi hệ thống');
     expect(container?.textContent).toContain('Không thể thực thi hành động tự động');
     expect(container?.textContent).not.toContain('ACTION_EXECUTION_ERROR');
     expect(container?.textContent).not.toContain('SOME_UNMAPPED_REASON');
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('#automation-tab-rules')?.click();
+    });
 
     // 2. Editing a rule with deleted column & label normalizes select values cleanly to ''
     const editOrphanBtn = container?.querySelector<HTMLButtonElement>('button[aria-label="Sửa quy tắc Broken Label Rule"]');

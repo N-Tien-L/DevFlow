@@ -53,12 +53,16 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
+const CONNECTION_URL = '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories/33333333-3333-4333-8333-333333333333';
+
 function stubServer(options: {
   role?: string;
   connections?: unknown[];
   listResult?: () => Response;
   createResult?: () => Response;
   rotateResult?: () => Response;
+  testResult?: () => Response;
+  disconnectResult?: () => Response;
 } = {}) {
   const connections = options.connections ?? [];
   fetchMock = vi.fn(async (input, init) => {
@@ -94,6 +98,8 @@ function stubServer(options: {
           previousSecretValidUntil: '2026-12-13T00:00:00Z',
         });
     }
+    if (options.testResult && method === 'POST' && url === `${CONNECTION_URL}/test`) return options.testResult();
+    if (options.disconnectResult && method === 'DELETE' && url === CONNECTION_URL) return options.disconnectResult();
     throw new Error(`Unexpected request ${method} ${url}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -214,6 +220,7 @@ describe('RepositoryConnectionsPage', () => {
     await mountPage();
 
     await act(async () => buttonNamed('Xoay secret').click());
+    await act(async () => buttonNamed('Tạo secret mới').click());
     await settle();
 
     expect(container.textContent).toContain(NEW_SECRET);
@@ -355,7 +362,9 @@ describe('RepositoryConnectionsPage', () => {
     });
     await act(async () => buttonNamed('Đã lưu, ẩn secret').click());
 
-    const rotateBtn = buttonNamed('Xoay secret');
+    await act(async () => buttonNamed('Xoay secret').click());
+    expect(rotateCalls).toBe(0);
+    const rotateBtn = buttonNamed('Tạo secret mới');
     await act(async () => {
       rotateBtn.click();
       rotateBtn.click();
@@ -402,6 +411,7 @@ describe('RepositoryConnectionsPage', () => {
     await mountPage();
 
     await act(async () => buttonNamed('Xoay secret').click());
+    await act(async () => buttonNamed('Tạo secret mới').click());
     expect(rotateSignal?.aborted).toBe(false);
 
     await act(async () => {
@@ -433,6 +443,7 @@ describe('RepositoryConnectionsPage', () => {
 
     await fillRepository('devflow/draft');
     await act(async () => buttonNamed('Xoay secret').click());
+    await act(async () => buttonNamed('Tạo secret mới').click());
     await settle();
 
     const alert = container.querySelector('[role="alert"]');
@@ -441,5 +452,80 @@ describe('RepositoryConnectionsPage', () => {
     expect(container.textContent).not.toContain('devflow/app');
     expect(container.querySelector('input[placeholder="devflow/app"]')).toBeNull();
     expect(() => buttonNamed('Xoay secret')).toThrow();
+  });
+
+  const verified = { ...BASE_CONNECTION, status: 'VERIFIED', verified: true };
+  const requests = (method: string, suffix = '') => fetchMock.mock.calls.filter(([url, init]) =>
+    String(url) === CONNECTION_URL + suffix && (init?.method ?? 'GET') === method).length;
+
+  it('tests a connection and explains the first problem the server found', async () => {
+    const results = ['WAITING_FOR_PING', 'READY'];
+    stubServer({
+      connections: [verified],
+      testResult: () => json(200, {
+        repositoryId: BASE_CONNECTION.id, result: results.shift(), healthy: false, lastDeliveryAt: null,
+        lastDeliveryEvent: null, lastDeliveryFailed: null, recentFailureCount: 0, checkedAt: '2026-12-12T00:00:00Z',
+      }),
+    });
+    await mountPage();
+
+    await act(async () => buttonNamed('Kiểm tra kết nối').click());
+    await settle();
+    expect(container.querySelector('article')?.textContent).toContain('Chưa nhận được ping từ GitHub.');
+
+    await act(async () => buttonNamed('Kiểm tra kết nối').click());
+    await settle();
+    expect(container.querySelector('article')?.textContent).toContain('Kết nối hoạt động bình thường.');
+    expect(container.querySelector('article')?.textContent).not.toContain('Chưa nhận được ping từ GitHub.');
+  });
+
+  it('disconnects only after confirmation and moves focus to the list', async () => {
+    stubServer({ connections: [verified], disconnectResult: () => new Response(null, { status: 204 }) });
+    await mountPage();
+
+    await act(async () => buttonNamed('Ngắt kết nối').click());
+    expect(document.activeElement).toBe(buttonNamed('Hủy'));
+    await act(async () => buttonNamed('Hủy').click());
+    expect(document.activeElement).toBe(buttonNamed('Ngắt kết nối'));
+    expect(requests('DELETE')).toBe(0);
+
+    await act(async () => buttonNamed('Ngắt kết nối').click());
+    const confirm = buttonNamed('Xác nhận ngắt');
+    await act(async () => { confirm.click(); confirm.click(); });
+    await settle();
+    expect(requests('DELETE')).toBe(1);
+    expect(container.querySelector('article')).toBeNull();
+    expect(container.textContent).toContain(`Đã ngắt kết nối ${BASE_CONNECTION.repository}.`);
+    expect(document.activeElement?.id).toBe('repository-list-heading');
+  });
+
+  it('reloads the list when the result of a disconnect is unknown', async () => {
+    stubServer({ connections: [verified], disconnectResult: () => { throw new TypeError('connection lost'); } });
+    await mountPage();
+    await act(async () => buttonNamed('Ngắt kết nối').click());
+    await act(async () => buttonNamed('Xác nhận ngắt').click());
+    await settle();
+    expect(requests('DELETE')).toBe(1);
+    expect(container.querySelector('article')?.textContent).toContain(BASE_CONNECTION.repository);
+    expect(container.textContent).toContain('Chưa rõ kết quả ngắt kết nối.');
+  });
+
+  it('offers the owner-only actions to the owner and keeps the page when the server refuses them', async () => {
+    stubServer({ connections: [verified], role: 'ADMIN' });
+    await mountPage();
+    expect(container.querySelector('[data-testid="repository-test"]')).toBeNull();
+    expect(container.querySelector('[data-testid="repository-disconnect"]')).toBeNull();
+    expect(buttonNamed('Xoay secret').disabled).toBe(false);
+    await act(async () => root?.unmount());
+    container.remove();
+
+    stubServer({
+      connections: [verified],
+      testResult: () => json(403, { code: 'WORKSPACE_OWNER_REQUIRED', detail: 'Workspace OWNER role is required.' }),
+    });
+    await mountPage();
+    await act(async () => buttonNamed('Kiểm tra kết nối').click());
+    await settle();
+    expect(container.querySelector('article')?.textContent).toContain('Chỉ OWNER của workspace mới có thể kiểm tra hoặc ngắt kết nối.');
   });
 });

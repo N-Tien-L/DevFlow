@@ -1,24 +1,12 @@
 import { useI18n } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Link } from 'react-router-dom';
 import type { ApiRequest } from '../../api/boardApi';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { NotificationResponse } from '../../types/notification';
 import { XIcon } from '../common/Icons';
+import { INBOX_FILTERS, matchesFilter, type InboxFilter } from './notificationFilter';
 import { NotificationItem } from './NotificationItem';
-
-type InboxFilter = 'all' | 'unread' | 'mention' | 'ci';
-
-function matchesFilter(notification: NotificationResponse, filter: InboxFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'unread') return !notification.isRead;
-  if (filter === 'mention') return notification.type === 'task.comment_mentioned';
-  return (
-    notification.type === 'ci.task_failed'
-    || notification.type === 'ci.failure_summarized'
-    || notification.type === 'git.pr_opened'
-    || notification.type === 'git.pr_merged'
-  );
-}
 
 interface NotificationDropdownProps {
   request: ApiRequest;
@@ -155,12 +143,8 @@ export function NotificationDropdown({
         aria-label={t('notification.filter')}
         className="flex shrink-0 items-center gap-1 border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2.5 py-1.5"
       >
-        {([
-          ['all', t('audit.sourceAll')],
-          ['unread', t('notification.filterUnread')],
-          ['mention', t('preferences.mention')],
-          ['ci', 'CI / PR'],
-        ] as const).map(([key, label]) => {
+        {INBOX_FILTERS.map((item) => {
+          const { key } = item;
           const active = filter === key;
           return (
             <button
@@ -176,7 +160,7 @@ export function NotificationDropdown({
                   : 'text-[var(--df-ink-secondary)] hover:text-[var(--df-ink)]'
               }`}
             >
-              {label}
+              {'label' in item ? t(item.label) : item.text}
             </button>
           );
         })}
@@ -262,6 +246,13 @@ export function NotificationDropdown({
           </div>
         )}
       </div>
+      <Link
+        to="/notifications"
+        onClick={onClose}
+        className="flex min-h-11 shrink-0 items-center justify-center border-t border-[var(--df-border)] text-xs font-semibold text-[var(--df-brand)] hover:bg-[var(--df-surface-subtle)] focus-visible:-outline-offset-2"
+      >
+        {t('notification.openPage')}
+      </Link>
     </div>
   );
 }

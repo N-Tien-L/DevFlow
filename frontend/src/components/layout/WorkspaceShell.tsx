@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { createWorkspaceLoader, WorkspaceDeniedContext, WorkspaceListContext } from './workspaceList';
 import type { WorkspaceSummary } from '../../types/board';
 import {
+  BellIcon,
   BrandMark,
   CheckSquareIcon,
   GitBranchIcon,
@@ -133,6 +134,7 @@ function Navigation({
         <p className="df-caption">{t('shell.groupWork')}</p>
         <NavLink to="/workspaces" end><LayoutGridIcon /><span className="truncate">{t('topbar.workspace')}</span></NavLink>
         <NavLink to="/my-tasks"><CheckSquareIcon /><span className="truncate">{t('shell.myTasks')}</span></NavLink>
+        <NavLink to="/notifications"><BellIcon /><span className="truncate">{t('notification.title')}</span></NavLink>
         {!boardId && <NavLink to={boardsHref}><KanbanIcon /><span className="truncate">{t('shell.boards')}</span></NavLink>}
         {activeWorkspaceId && (
           <>

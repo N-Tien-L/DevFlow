@@ -7,7 +7,9 @@ import {
 import { useAuth } from '../../auth/AuthProvider';
 import { personalAccessTokenErrorMessage } from '../../auth/authErrorMessage';
 import type { CreatedPersonalAccessTokenResponse, PersonalAccessTokenSummary } from '../../types/auth';
-import { FormAlert } from '../auth/FormControls';
+import { FormAlert, primaryButtonClass } from '../auth/FormControls';
+import { KeyIcon } from '../common/Icons';
+import { Panel } from '../common/Panel';
 import { translate } from '../../i18n/translate';
 import { useI18n } from '../../i18n/I18nProvider';
 
@@ -150,12 +152,15 @@ function PersonalAccessTokenManager() {
   }, null, 2) : '';
 
   return (
-    <section aria-labelledby="pat-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-      <h2 id="pat-heading" className="text-base font-bold text-[var(--df-ink)]">Personal access token (MCP)</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{t('pat.onceNotice')}{' '}<code>.mcp.json</code>{' '}{t('pat.committed')}</p>
-      {error && <div className="mt-3"><FormAlert tone="error">{error}</FormAlert></div>}
+    <Panel
+      id="pat-heading"
+      icon={<KeyIcon />}
+      title="Personal access token (MCP)"
+      description={<>{t('pat.onceNotice')}{' '}<code>.mcp.json</code>{' '}{t('pat.committed')}</>}
+    >
+      {error && <div className="mb-3"><FormAlert tone="error">{error}</FormAlert></div>}
 
-      <form onSubmit={create} className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_auto]">
+      <form onSubmit={create} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_auto]">
         <label className="min-w-0 text-sm font-semibold">
           {t('pat.nameLabel')}
           <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} placeholder={t('pat.nameLabel')}
@@ -167,7 +172,7 @@ function PersonalAccessTokenManager() {
             <option value="30">{t('pat.days30')}</option><option value="90">{t('pat.days90')}</option><option value="365">{t('pat.days365')}</option><option value="never">{t('pat.never')}</option>
           </select>
         </label>
-        <button disabled={busy} className="min-h-11 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">{t('pat.create')}</button>
+        <button disabled={busy} className={primaryButtonClass}>{t('pat.create')}</button>
       </form>
 
       {created && (
@@ -175,9 +180,9 @@ function PersonalAccessTokenManager() {
           <p className="text-sm font-bold">{t('pat.shownOnce')}</p>
           <code className="block select-all break-all rounded-lg bg-white px-3 py-2 text-xs dark:bg-slate-950">{created.token}</code>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => copy(created.token)} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">{t('pat.copyToken')}</button>
-            <button type="button" onClick={() => copy(snippet)} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">{t('pat.copySnippet')}</button>
-            <button type="button" onClick={dismissSecret} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">{t('common.close')}</button>
+            <button type="button" onClick={() => copy(created.token)} className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{t('pat.copyToken')}</button>
+            <button type="button" onClick={() => copy(snippet)} className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{t('pat.copySnippet')}</button>
+            <button type="button" onClick={dismissSecret} className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{t('common.close')}</button>
           </div>
           {copyState === 'success' && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{t('pat.copied')}</p>}
           {copyState === 'failure' && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{t('pat.copyFailed')}</p>}
@@ -185,17 +190,18 @@ function PersonalAccessTokenManager() {
         </div>
       )}
 
-      <ul className="mt-4 space-y-2">
+      {tokens.length > 0 && <ul className="mt-4 divide-y divide-[var(--df-border)] border-y border-[var(--df-border)]">
         {tokens.map((token) => (
-          <li key={token.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+          <li key={token.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+            <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-md bg-[var(--df-surface-subtle)] text-[var(--df-ink-muted)]"><KeyIcon /></span>
             <div className="min-w-0 flex-1">
               <p className="font-semibold [overflow-wrap:anywhere]">{token.name}</p>
               <p className="mt-1 text-xs leading-5 text-[var(--df-ink-muted)] [overflow-wrap:anywhere]"><code>{token.tokenPrefix}</code>{' '}{t('pat.createdAt', { value: new Date(token.createdAt).toLocaleDateString(locale) })}{' '}{token.expired ? t('pat.expired') : token.expiresAt ? t('pat.expiresAt', { value: new Date(token.expiresAt).toLocaleDateString(locale) }) : t('pat.never')}{' '}{t('pat.lastUsed')}{' '}{token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString(locale) : t('pat.neverUsed')}</p>
             </div>
-            <button type="button" onClick={() => { setRevokeError(null); setRevokeId(token.id); }} disabled={busy} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 dark:border-rose-500/40 dark:text-rose-300">{t('pat.revoke')}</button>
+            <button type="button" onClick={() => { setRevokeError(null); setRevokeId(token.id); }} disabled={busy} className="min-h-10 rounded-lg px-3 text-sm font-semibold text-[var(--destructive)] hover:bg-[var(--df-surface-subtle)] disabled:opacity-60">{t('pat.revoke')}</button>
           </li>
         ))}
-      </ul>
+      </ul>}
 
       {revokeId && (
         <dialog aria-labelledby="pat-revoke-heading" aria-describedby="pat-revoke-description" ref={revokeDialogRef} onCancel={(event) => { event.preventDefault(); if (!busy) { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); } }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)]">
@@ -210,6 +216,6 @@ function PersonalAccessTokenManager() {
           </div>
         </dialog>
       )}
-    </section>
+    </Panel>
   );
 }

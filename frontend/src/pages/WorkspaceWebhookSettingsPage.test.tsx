@@ -123,7 +123,7 @@ function callsMatching(method: string, suffix: string): FetchCall[] {
 }
 
 function createSection() {
-  const section = container.querySelector<HTMLElement>('section[aria-label="Thêm đích thông báo"]');
+  const section = container.querySelector<HTMLElement>('section[aria-labelledby="webhook-add-heading"]');
   if (!section) throw new Error('No create section');
   return section;
 }
@@ -347,7 +347,7 @@ describe('WorkspaceWebhookSettingsPage', () => {
 
     expect(container.textContent).toContain('Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý webhook thông báo chat.');
     expect(container.textContent).not.toContain(detail);
-    expect(container.querySelector('section[aria-label="Thêm đích thông báo"]')).toBeNull();
+    expect(container.querySelector('section[aria-labelledby="webhook-add-heading"]')).toBeNull();
   });
 
   it('surfaces validation field errors, a blocked target, a missing storage key and rate limiting', async () => {
@@ -480,7 +480,7 @@ describe('WorkspaceWebhookSettingsPage', () => {
     expect(container.textContent).not.toContain(detail);
     expect(container.textContent).not.toContain(MASKED);
     expect(container.textContent).not.toContain(RAW);
-    expect(container.querySelector('section[aria-label="Thêm đích thông báo"]')).toBeNull();
+    expect(container.querySelector('section[aria-labelledby="webhook-add-heading"]')).toBeNull();
     expect(container.querySelector(`article[aria-label="Đích ${DESTINATION.label}"]`)).toBeNull();
   });
 

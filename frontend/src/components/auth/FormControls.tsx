@@ -31,6 +31,10 @@ export const primaryLinkClass = `${primaryButtonClass} w-full`;
 export const secondaryButtonClass =
   `${buttonClass} border border-[var(--df-input)] bg-[var(--df-surface)] text-[var(--df-ink)] hover:not-disabled:bg-[var(--df-surface-subtle)]`;
 
+/** Opens a destructive step; the final confirmation uses a solid red button. */
+export const dangerButtonClass =
+  `${buttonClass} border border-[color-mix(in_srgb,var(--destructive)_35%,transparent)] bg-[color-mix(in_srgb,var(--destructive)_7%,var(--df-surface))] text-[var(--destructive)] hover:not-disabled:bg-[color-mix(in_srgb,var(--destructive)_13%,var(--df-surface))]`;
+
 export const secondaryLinkClass = `${secondaryButtonClass} w-full`;
 
 interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
@@ -138,13 +142,15 @@ interface SubmitButtonProps {
   busy: boolean;
   busyLabel: string;
   disabled?: boolean;
+  /** As wide as its label from the sm breakpoint, for forms inside a wide panel. */
+  fit?: boolean;
   children: ReactNode;
 }
 
-export function SubmitButton({ busy, busyLabel, disabled, children }: SubmitButtonProps) {
+export function SubmitButton({ busy, busyLabel, disabled, fit, children }: SubmitButtonProps) {
   return (
     <button
-      className={primaryLinkClass}
+      className={clsx(primaryLinkClass, fit && 'sm:w-auto')}
       type="submit"
       disabled={busy || disabled}
       aria-busy={busy || undefined}

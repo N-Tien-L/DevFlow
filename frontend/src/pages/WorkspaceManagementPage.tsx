@@ -13,8 +13,10 @@ import { listWorkspaceMembers } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { workspaceManagementErrorMessage } from '../auth/authErrorMessage';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, SecondaryButton, linkClass, primaryLinkClass } from '../components/auth/FormControls';
-import { Avatar, RoleBadge } from '../components/common/UiPrimitives';
+import { FormAlert, SecondaryButton, linkClass, primaryButtonClass, primaryLinkClass, secondaryButtonClass } from '../components/auth/FormControls';
+import { MailIcon, UserPlusIcon, UsersIcon } from '../components/common/Icons';
+import { Panel } from '../components/common/Panel';
+import { Avatar, Badge, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceMember, WorkspaceMemberPage } from '../types/board';
 import type { WorkspaceInvitationSummary } from '../types/auth';
 import { isFeatureAvailable } from '../config/features';
@@ -33,6 +35,9 @@ const confirmationTitles: Record<Confirmation['kind'], MessageKey> = {
   removeMember: 'members.confirmRemove',
   transferOwner: 'members.confirmTransfer',
 };
+
+const rowButtonClass =
+  'min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)]';
 
 type Scoped<T> = { scope: string; value: T };
 
@@ -201,6 +206,7 @@ export default function WorkspaceManagementPage() {
 
   return (
     <SettingsPage
+      section="members"
       title={t('members.title')}
       description={(
         <div className="flex flex-wrap items-center gap-2">
@@ -227,9 +233,8 @@ export default function WorkspaceManagementPage() {
       <div className="space-y-5">
         {error && <FormAlert tone="error">{error}</FormAlert>}
         {canManage && (
-          <section aria-labelledby="invite-member-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-            <h2 id="invite-member-heading" className="text-base font-bold">{t('members.inviteTitle')}</h2>
-            <form onSubmit={invite} className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+          <Panel id="invite-member-heading" icon={<UserPlusIcon />} title={t('members.inviteTitle')}>
+            <form onSubmit={invite} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
               <label className="block min-w-0 text-sm font-semibold">
                 Email
                 <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="email@team.dev"
@@ -243,60 +248,69 @@ export default function WorkspaceManagementPage() {
                   {canOwnerManage && <option value="ADMIN">{t('members.admin')}</option>}
                 </select>
               </label>
-              <button disabled={busy} className={primaryLinkClass}>{t('members.invite')}</button>
+              <button disabled={busy} className={primaryButtonClass}>{t('members.invite')}</button>
             </form>
-          </section>
+          </Panel>
         )}
 
-        <section aria-labelledby="workspace-roster-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="workspace-roster-heading" className="text-base font-bold">{t('shell.members')}</h2>
+        <Panel
+          id="workspace-roster-heading"
+          icon={<UsersIcon />}
+          title={t('shell.members')}
+          description={roster ? t('members.count', { count: roster.totalElements }) : undefined}
+          aside={(
             <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }}
               aria-label={t('members.search')} placeholder={t('members.search')}
-              className="min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:max-w-xs sm:text-sm" />
-          </div>
-          {!roster && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.loading')}</p>}
-          {roster?.items.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.notFound')}</p>}
-          <ul className="mt-3 divide-y divide-[var(--df-border)]">
+              className="min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:w-64 sm:text-sm" />
+          )}
+        >
+          {!roster && !error && <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('members.loading')}</p>}
+          {roster?.items.length === 0 && <p className="text-sm text-[var(--df-ink-muted)]">{t('members.notFound')}</p>}
+          <ul className="divide-y divide-[var(--df-border)] border-t border-[var(--df-border)] empty:hidden">
             {roster?.items.map((member) => (
               <li key={member.userId} className="flex flex-wrap items-center gap-3 py-3">
                 <Avatar seed={member.userId} name={member.fullName || t('shell.member')} avatarUrl={member.avatarUrl} size="md" />
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{member.fullName || t('shell.member')}</p><RoleBadge role={member.role ?? 'MEMBER'} /></div>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1"><p className="min-w-0 truncate text-sm font-semibold">{member.fullName || t('shell.member')}</p><RoleBadge role={member.role ?? 'MEMBER'} /></div>
                 {canOwnerManage && member.role !== 'OWNER' && member.userId !== user?.id && (
                   <div className="flex w-full flex-wrap gap-2 md:w-auto">
                     <button type="button" onClick={() => {
                       setDialogError(null);
                       setConfirmation({ kind: 'changeRole', member, role: member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN' });
-                    }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{member.role === 'ADMIN' ? t('members.demote') : t('members.promote')}</button>
-                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'removeMember', member }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">{t('members.remove')}</button>
-                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'transferOwner', member }); }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{t('members.transfer')}</button>
+                    }} className={rowButtonClass}>{member.role === 'ADMIN' ? t('members.demote') : t('members.promote')}</button>
+                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'removeMember', member }); }} className={`${rowButtonClass} text-[var(--destructive)]!`}>{t('members.remove')}</button>
+                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'transferOwner', member }); }} className={rowButtonClass}>{t('members.transfer')}</button>
                   </div>
                 )}
               </li>
             ))}
           </ul>
           {roster && roster.totalPages > 1 && (
-            <div className="mt-3 flex gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--df-border)] pt-4">
               <SecondaryButton disabled={page === 0} onClick={() => setPage(page - 1)}>{t('audit.prev')}</SecondaryButton>
+              <span className="text-sm text-[var(--df-ink-muted)] tabular-nums">{page + 1} / {roster.totalPages}</span>
               <SecondaryButton disabled={page + 1 >= roster.totalPages} onClick={() => setPage(page + 1)}>{t('common.nextPage')}</SecondaryButton>
             </div>
           )}
-        </section>
+        </Panel>
 
         {canManage && (
-          <section aria-labelledby="pending-invitations-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-            <h2 id="pending-invitations-heading" className="text-base font-bold">{t('members.pending')}</h2>
-            {!invitations && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.loadingInvites')}</p>}
-            {invitations?.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.noInvites')}</p>}
-            <ul className="mt-3 divide-y divide-[var(--df-border)]">
+          <Panel
+            id="pending-invitations-heading"
+            icon={<MailIcon />}
+            title={t('members.pending')}
+            aside={invitations && invitations.length > 0 && <Badge tone="neutral">{invitations.length}</Badge>}
+          >
+            {!invitations && !error && <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('members.loadingInvites')}</p>}
+            {invitations?.length === 0 && <p className="text-sm text-[var(--df-ink-muted)]">{t('members.noInvites')}</p>}
+            <ul className="divide-y divide-[var(--df-border)] border-t border-[var(--df-border)] empty:hidden">
               {invitations?.map((invitation) => (
                 <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="w-full min-w-0 break-all text-sm sm:w-auto sm:flex-1">{invitation.email}</span><RoleBadge role={invitation.role} />
-                  <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'revokeInvitation', invitation }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">{t('members.revoke')}</button>
+                  <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'revokeInvitation', invitation }); }} className={`${rowButtonClass} text-[var(--destructive)]!`}>{t('members.revoke')}</button>
                 </li>
               ))}
             </ul>
-          </section>
+          </Panel>
         )}
       </div>
 
@@ -311,7 +325,7 @@ export default function WorkspaceManagementPage() {
           </p>
           {dialogError && <div className="mt-3"><FormAlert tone="error">{dialogError}</FormAlert></div>}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={cancel} disabled={busy} className="min-h-10 rounded-lg border border-[var(--df-border)] px-4 text-sm">{t('workspaceSettings.deleteDialogCancel')}</button>
+            <button type="button" onClick={cancel} disabled={busy} className={secondaryButtonClass}>{t('workspaceSettings.deleteDialogCancel')}</button>
             <button type="button" onClick={confirm} disabled={busy} className={confirmation.kind === 'changeRole' ? primaryLinkClass : 'min-h-11 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60'}>
               {busy ? t('members.processing') : t('members.confirm')}
             </button>

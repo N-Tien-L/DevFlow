@@ -31,6 +31,7 @@ export function Breadcrumbs({ workspace }: { workspace: WorkspaceSummary | null 
 
   const crumbs: Crumb[] = [];
   if (area === 'my-tasks') crumbs.push({ label: t('shell.myTasks') });
+  else if (area === 'notifications') crumbs.push({ label: t('notification.title') });
   else if (area === 'account') crumbs.push({ label: t('topbar.account') });
   else if (area === 'boards') {
     const page = second ? boardPages[second] : undefined;

@@ -1,14 +1,16 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import clsx from 'clsx';
-import { BuildingIcon, GitBranchIcon, HistoryIcon, SettingsIcon, UserIcon } from '../common/Icons';
+import { BellIcon, BuildingIcon, GitBranchIcon, HistoryIcon, LinkIcon, SettingsIcon, UserIcon, UsersIcon } from '../common/Icons';
 
 const sectionIcons = {
   settings: SettingsIcon,
   audit: HistoryIcon,
   repositories: GitBranchIcon,
-  webhooks: GitBranchIcon,
+  webhooks: LinkIcon,
+  members: UsersIcon,
   account: UserIcon,
   workspaces: BuildingIcon,
+  notifications: BellIcon,
 };
 
 interface SettingsPageProps {
