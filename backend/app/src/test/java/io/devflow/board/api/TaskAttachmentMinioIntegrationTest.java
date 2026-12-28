@@ -267,7 +267,7 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
                         .content(json.writeValueAsString(Map.of("attachmentId", badId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("EXECUTABLE_FILE_REJECTED"));
-        assertThat(objectExistsInMinio(badKey)).isFalse();
+        assertNeverCopied(badKey);
         awaitDeletedFromMinio(badStagingKey);
 
         // 6. Deleting task via REST endpoint removes the PNG object from MinIO.
@@ -409,6 +409,12 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body);
+    }
+
+    /** A copy is announced in the deletion outbox before it starts, under a key of its own below {@code key}. */
+    private void assertNeverCopied(String key) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox WHERE object_key LIKE ?",
+                Long.class, key + "/%")).isZero();
     }
 
     /** Every confirm copies to a key of its own under the key of the upload. */

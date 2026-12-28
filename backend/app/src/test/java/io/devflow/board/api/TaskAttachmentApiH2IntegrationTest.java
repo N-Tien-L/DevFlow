@@ -215,7 +215,7 @@ class TaskAttachmentApiH2IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(0))
                 .andExpect(jsonPath("$.workspaceUsedBytes").value(0));
-        awaitDeletedFromStorage(expectedKey);
+        awaitDeletedFromStorage(confirmedKey);
 
         assertThat(meters.find("devflow.board.attachments").tags("action", "confirm", "outcome", "success")
                 .counter()).isNotNull();
@@ -261,7 +261,7 @@ class TaskAttachmentApiH2IntegrationTest {
                 .andExpect(jsonPath("$.code").value("EXECUTABLE_FILE_REJECTED"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM task_attachments WHERE id = ?", Long.class, peId))
                 .isZero();
-        assertThat(memoryStorage.exists(peKey)).isFalse();
+        assertNeverCopied(peKey);
         awaitRemovedFromStorage(peStagingKey);
 
         // 4. Spoofed MIME (PDF bytes uploaded as image/png) rejected at confirm AND deleted from staging
@@ -276,7 +276,7 @@ class TaskAttachmentApiH2IntegrationTest {
                         .content(json.writeValueAsString(Map.of("attachmentId", spoofId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MIME_TYPE_MISMATCH"));
-        assertThat(memoryStorage.exists(spoofKey)).isFalse();
+        assertNeverCopied(spoofKey);
         awaitRemovedFromStorage(spoofStagingKey);
 
         // 5. SVG/HTML active script disguised as text/plain rejected at confirm AND deleted from staging
@@ -293,7 +293,7 @@ class TaskAttachmentApiH2IntegrationTest {
                         .content(json.writeValueAsString(Map.of("attachmentId", svgId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("EXECUTABLE_FILE_REJECTED"));
-        assertThat(memoryStorage.exists(svgKey)).isFalse();
+        assertNeverCopied(svgKey);
         awaitRemovedFromStorage(svgStagingKey);
     }
 
@@ -588,6 +588,12 @@ class TaskAttachmentApiH2IntegrationTest {
             }
             return !memoryStorage.exists(key);
         });
+    }
+
+    /** A copy is announced in the deletion outbox before it starts, under a key of its own below {@code key}. */
+    private void assertNeverCopied(String key) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox WHERE object_key LIKE ?",
+                Long.class, key + "/%")).isZero();
     }
 
     /** Every confirm copies to a key of its own under the key of the upload. */

@@ -75,7 +75,8 @@ gets nothing.
 one stopped, and a round ends at the time it began, so newer schedules cannot push out those that were put off.
 
 **R2.** The access check of the reader takes time. Meanwhile a new question could replace the answer, and the page took the old END for
-the end of the new one. The stream is now asked again under the socket's lock right before a frame is queued.
+the end of the new one. The stream is now asked again under the socket's lock right before a frame is queued. `8d09818c`
+does the same for the closing frame of a stopped answer. That gap is microseconds wide and has no test of its own.
 
 **R3.** The wait was added to the time of the claim. It now begins with the answer, and dates are rounded up.
 
