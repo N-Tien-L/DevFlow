@@ -1,6 +1,7 @@
 import { ApiError } from '../types/board';
 import type { BoardActivityItem, WorkspaceMember } from '../types/board';
-import { type Translate, viT } from './translate';
+import { translate } from '../i18n/translate';
+import type { Translate } from './translate';
 import type { MessageKey } from '../i18n/messages.vi';
 
 export const DELETED_USER_ID = '00000000-0000-0000-0000-000000000000';
@@ -30,7 +31,7 @@ const FIELD_LABELS: Record<string, MessageKey> = {
 export function resolveActivityActorName(
   item: Pick<BoardActivityItem, 'actorId' | 'cause'>,
   membersById: Map<string, WorkspaceMember>,
-  t: Translate = viT,
+  t: Translate = translate,
 ): { label: string; isGit: boolean; isDeleted: boolean; avatarUrl: string | null } {
   if (item.cause === 'GIT' || item.actorId === null) {
     return { label: t('activityFormat.gitAutomation'), isGit: true, isDeleted: false, avatarUrl: null };
@@ -45,12 +46,12 @@ export function resolveActivityActorName(
   return { label: t('activityFormat.workspaceMember'), isGit: false, isDeleted: false, avatarUrl: null };
 }
 
-export function formatChangedFields(fields: string[], t: Translate = viT): string {
+export function formatChangedFields(fields: string[], t: Translate = translate): string {
   if (!fields || fields.length === 0) return '';
   return fields.map((field) => (FIELD_LABELS[field] ? t(FIELD_LABELS[field]) : field)).join(', ');
 }
 
-export function describeActivityAction(item: BoardActivityItem, includeResource = true, t: Translate = viT): string {
+export function describeActivityAction(item: BoardActivityItem, includeResource = true, t: Translate = translate): string {
   const resourceKind = item.resourceType === 'BOARD'
     ? t('activityFormat.board')
     : item.resourceType === 'COLUMN'
@@ -105,7 +106,7 @@ export function describeActivityAction(item: BoardActivityItem, includeResource 
   }
 }
 
-export function formatAnalyticsError(reason: unknown, t: Translate = viT): string {
+export function formatAnalyticsError(reason: unknown, t: Translate = translate): string {
   if (reason instanceof ApiError) {
     if (reason.status === 429) {
       const wait = reason.problem?.retryAfterSeconds;

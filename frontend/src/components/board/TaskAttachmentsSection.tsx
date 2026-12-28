@@ -23,7 +23,8 @@ import {
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useStableT } from '../../utils/useStableT';
-import { type Translate, viT } from '../../utils/translate';
+import { translate } from '../../i18n/translate';
+import type { Translate } from '../../utils/translate';
 import type { MessageKey } from '../../i18n/messages.vi';
 
 interface TaskAttachmentsSectionProps {
@@ -94,7 +95,7 @@ function isAbortError(reason: unknown): boolean {
   );
 }
 
-export function attachmentErrorMessage(reason: unknown, maxFileBytes?: number, t: Translate = viT): string {
+export function attachmentErrorMessage(reason: unknown, maxFileBytes?: number, t: Translate = translate): string {
   const code = problemCode(reason);
   if (code === 'FILE_TOO_LARGE') {
     return maxFileBytes

@@ -1,9 +1,10 @@
 import { ApiError, type BulkTaskItemResult } from '../types/board';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
-import { type Translate, viT } from '../utils/translate';
+import { translate } from '../i18n/translate';
+import type { Translate } from '../utils/translate';
 
 /** Maps Filter Preset backend ProblemDetail codes to clean Vietnamese UI copy. */
-export function filterPresetErrorMessage(reason: unknown, fallback?: string, t: Translate = viT): string {
+export function filterPresetErrorMessage(reason: unknown, fallback?: string, t: Translate = translate): string {
   const fallbackText = fallback ?? t('boardBulkErrors.couldNotUpdateTheSaved');
   const code = problemCode(reason);
   if (code === 'FILTER_PRESET_NAME_REQUIRED') return t('boardBulkErrors.enterAValidFilterName');
@@ -27,7 +28,7 @@ export function filterPresetErrorMessage(reason: unknown, fallback?: string, t: 
 }
 
 /** Maps Bulk Action request-level ProblemDetail codes to clean Vietnamese UI copy. */
-export function bulkActionErrorMessage(reason: unknown, fallback?: string, t: Translate = viT): string {
+export function bulkActionErrorMessage(reason: unknown, fallback?: string, t: Translate = translate): string {
   const fallbackText = fallback ?? t('boardBulkErrors.couldNotPerformTheBulk');
   const code = problemCode(reason);
   if (code === 'INVALID_TASK_IDS') return t('boardBulkErrors.selectAtLeastOneValid');

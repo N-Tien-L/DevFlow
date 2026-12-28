@@ -1,5 +1,6 @@
 import type { SuggestedFix } from '../../types/ai';
-import { type Translate, viT } from '../../utils/translate';
+import { translate } from '../../i18n/translate';
+import type { Translate } from '../../utils/translate';
 
 /**
  * One-line MCP handoff for the current task (T-060 D6). Both ids are required: agents resolve task ids with
@@ -20,7 +21,7 @@ function longestBacktickRun(text: string): number {
  * Plain-text Markdown for the remediation (T-060 D7). The result is untrusted model output: it is meant for a
  * clipboard and a human reader, never for an HTML renderer.
  */
-export function formatRemediationMarkdown(fix: SuggestedFix, t: Translate = viT): string {
+export function formatRemediationMarkdown(fix: SuggestedFix, t: Translate = translate): string {
   const sections: string[] = [t('aiFixCommand.suggestedCiFix'), '', fix.summary, '', t('aiFixCommand.steps'), ''];
   fix.steps.forEach((step, index) => sections.push(`${index + 1}. ${step}`));
 

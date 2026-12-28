@@ -520,7 +520,7 @@ export function BoardInsightsPanel({
                         <span className={actor.isGit ? 'font-bold text-indigo-700' : actor.isDeleted ? 'italic text-slate-500' : 'font-semibold text-slate-900'}>
                           {actor.label}
                         </span>
-                        <span>{describeActivityAction(item, !isClickableTask)}</span>
+                        <span>{describeActivityAction(item, !isClickableTask, t)}</span>
                         {isClickableTask && (
                           <button
                             type="button"
@@ -532,7 +532,7 @@ export function BoardInsightsPanel({
                         )}
                       </div>
                       <time dateTime={item.createdAt} title={exactTime} className="block text-xs tabular-nums text-slate-600">
-                        {formatRelativeTime(item.createdAt)} · {exactTime}
+                        {formatRelativeTime(item.createdAt, undefined, locale)} · {exactTime}
                       </time>
                     </div>
                   </li>

@@ -1,7 +1,8 @@
 import { isFeatureAvailable } from '../config/features';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { ApiError, type ColumnStatusCategory } from '../types/board';
-import { type Translate, viT } from '../utils/translate';
+import { translate } from '../i18n/translate';
+import type { Translate } from '../utils/translate';
 import type { MessageKey } from '../i18n/messages.vi';
 
 export const BOARD_NAME_MAX_LENGTH = 255;
@@ -53,17 +54,17 @@ export const DEFAULT_KANBAN_COLUMNS: ReadonlyArray<{
   nameKey: MessageKey;
   statusCategory: ColumnStatusCategory;
 }> = [
-  { name: viT('boardValidation.toDo'), nameKey: 'boardValidation.toDo', statusCategory: 'TODO' },
-  { name: viT('boardValidation.inProgress'), nameKey: 'boardValidation.inProgress', statusCategory: 'IN_PROGRESS' },
-  { name: viT('boardValidation.inReview'), nameKey: 'boardValidation.inReview', statusCategory: 'IN_REVIEW' },
-  { name: viT('boardValidation.done'), nameKey: 'boardValidation.done', statusCategory: 'DONE' },
+  { name: translate('boardValidation.toDo'), nameKey: 'boardValidation.toDo', statusCategory: 'TODO' },
+  { name: translate('boardValidation.inProgress'), nameKey: 'boardValidation.inProgress', statusCategory: 'IN_PROGRESS' },
+  { name: translate('boardValidation.inReview'), nameKey: 'boardValidation.inReview', statusCategory: 'IN_REVIEW' },
+  { name: translate('boardValidation.done'), nameKey: 'boardValidation.done', statusCategory: 'DONE' },
 ];
 
 function codePointLength(value: string) {
   return [...value].length;
 }
 
-export function validateBoardName(value: string, t: Translate = viT): string | undefined {
+export function validateBoardName(value: string, t: Translate = translate): string | undefined {
   const name = value.trim();
   if (!name) return t('boardValidation.enterABoardName');
   if (codePointLength(name) > BOARD_NAME_MAX_LENGTH) {
@@ -72,14 +73,14 @@ export function validateBoardName(value: string, t: Translate = viT): string | u
   return undefined;
 }
 
-export function validateBoardDescription(value: string, t: Translate = viT): string | undefined {
+export function validateBoardDescription(value: string, t: Translate = translate): string | undefined {
   if (codePointLength(value) > BOARD_DESCRIPTION_MAX_LENGTH) {
     return t('boardValidation.boardDescriptionsCannotBeLonger', { count: BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString(t('board.numberLocale')) });
   }
   return undefined;
 }
 
-export function validateColumnName(value: string, t: Translate = viT): string | undefined {
+export function validateColumnName(value: string, t: Translate = translate): string | undefined {
   const name = value.trim();
   if (!name) return t('boardValidation.enterAColumnName');
   if (codePointLength(name) > COLUMN_NAME_MAX_LENGTH) {
@@ -88,7 +89,7 @@ export function validateColumnName(value: string, t: Translate = viT): string | 
   return undefined;
 }
 
-export function validateColumnWipLimit(raw: string, t: Translate = viT): { value: number | null; error?: string } {
+export function validateColumnWipLimit(raw: string, t: Translate = translate): { value: number | null; error?: string } {
   const trimmed = raw.trim();
   if (!trimmed) {
     return { value: null };
@@ -109,7 +110,7 @@ export function validateColumnWipLimit(raw: string, t: Translate = viT): { value
   return { value: parsed };
 }
 
-export function validateScheduleRange(startIso: string | null, dueIso: string | null, t: Translate = viT): string | undefined {
+export function validateScheduleRange(startIso: string | null, dueIso: string | null, t: Translate = translate): string | undefined {
   if (!startIso || !dueIso) return undefined;
   const startMs = Date.parse(startIso);
   const dueMs = Date.parse(dueIso);
@@ -122,7 +123,7 @@ export function validateScheduleRange(startIso: string | null, dueIso: string | 
   return undefined;
 }
 
-export function validateTaskTitle(value: string, t: Translate = viT): string | undefined {
+export function validateTaskTitle(value: string, t: Translate = translate): string | undefined {
   const title = value.trim();
   if (!title) return t('boardValidation.enterATaskTitle');
   if (codePointLength(title) > TASK_TITLE_MAX_LENGTH) {
@@ -131,7 +132,7 @@ export function validateTaskTitle(value: string, t: Translate = viT): string | u
   return undefined;
 }
 
-export function validateTaskDescription(value: string, t: Translate = viT): string | undefined {
+export function validateTaskDescription(value: string, t: Translate = translate): string | undefined {
   if (codePointLength(value) > TASK_DESCRIPTION_MAX_LENGTH) {
     return t('boardValidation.taskDescriptionsCannotBeLonger', { count: TASK_DESCRIPTION_MAX_LENGTH.toLocaleString(t('board.numberLocale')) });
   }
@@ -151,7 +152,7 @@ export type BoardCrudField =
  * Converts a server Bean Validation field key into localized Vietnamese copy (never renders raw English
  * Hibernate Validator messages such as "must not be blank" or "size must be between 0 and 100").
  */
-export function localizedFieldError(field: BoardCrudField, value = '', t: Translate = viT): string {
+export function localizedFieldError(field: BoardCrudField, value = '', t: Translate = translate): string {
   switch (field) {
     case 'boardName':
       return validateBoardName(value, t) ?? t('boardValidation.theBoardNameNeedsVisible', { boardNameMaxLength: BOARD_NAME_MAX_LENGTH });
@@ -178,7 +179,7 @@ export function localizedFieldError(field: BoardCrudField, value = '', t: Transl
 export function boardCrudErrorMessage(
   reason: unknown,
   fallback?: string,
-  t: Translate = viT,
+  t: Translate = translate,
 ): string {
   const fallbackText = fallback ?? t('boardValidation.theActionFailedPleaseTry');
   if (reason instanceof ApiError) {
