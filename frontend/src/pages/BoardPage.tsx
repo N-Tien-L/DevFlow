@@ -802,9 +802,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         if (connectionStatusRef.current === 'connected') {
           setSyncBlocked(false);
           syncBlockedRef.current = false;
-          // A column without a loaded page is still loading or shows its own error; it has not stopped at the page limit.
+          // A column that is still loading has not stopped early, and a failed one shows its own error.
           const boardIncomplete = snapshotComplete === undefined
-            ? Boolean(boardRef.current?.columns.some((column) => !column.complete && column.loadedPages > 0))
+            ? Boolean(boardRef.current?.columns.some((column) => !column.complete && !column.loading && !column.error))
             : !snapshotComplete;
           setNotice(boardIncomplete ? t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN }) : null);
         }

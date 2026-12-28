@@ -27,6 +27,7 @@ vi.mock('@dnd-kit/react/sortable', () => ({
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 const BOARD_ID = '22222222-2222-4222-8222-222222222222';
 const COL_ID = '33333333-3333-4333-8333-333333333333';
+const COL_2 = '88888888-8888-4888-8888-888888888888';
 const TASK_1 = '44444444-4444-4444-8444-444444444444';
 const TASK_2 = '55555555-5555-4555-8555-555555555555';
 const LABEL_1 = '66666666-6666-4666-8666-666666666666';
@@ -41,6 +42,7 @@ describe('BoardPage incomplete-board notice', () => {
   let sync: Parameters<typeof boardSyncModule.useBoardSync>[0];
   let columnFetchCalls: string[] = [];
   let totalPages = 1;
+  let secondColumn = false;
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -49,6 +51,7 @@ describe('BoardPage incomplete-board notice', () => {
     holdFirstLoad = null;
     columnFetchCalls = [];
     totalPages = 1;
+    secondColumn = false;
 
     vi.spyOn(notificationSyncModule, 'useNotificationSync').mockImplementation(() => undefined);
     vi.spyOn(boardSyncModule, 'useBoardSync').mockImplementation((options) => {
@@ -90,7 +93,8 @@ describe('BoardPage incomplete-board notice', () => {
           archived: false,
           createdAt: '2026-12-01T00:00:00Z',
           updatedAt: '2026-12-01T00:00:00Z',
-          columns: [{ id: COL_ID, boardId: BOARD_ID, name: 'To do', position: 0, statusCategory: 'TODO', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }],
+          columns: [{ id: COL_ID, boardId: BOARD_ID, name: 'To do', position: 0, statusCategory: 'TODO', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }]
+            .concat(secondColumn ? [{ id: COL_2, boardId: BOARD_ID, name: 'New', position: 1, statusCategory: 'TODO', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }] : []),
         };
       }
       if (path === `/api/v1/boards/${BOARD_ID}/labels`) {
@@ -171,6 +175,33 @@ describe('BoardPage incomplete-board notice', () => {
     await connect();
     await settle(400);
 
+    expect(container?.textContent).toContain(NOTICE);
+  });
+
+  it('keeps the warning when a sync without task lists follows', async () => {
+    setupAuthMock();
+    await renderBoard();
+    await connect();
+    await settle(1000);
+    expect(container?.textContent).not.toContain(NOTICE);
+
+    const send = (eventId: string, type: 'CARD_UPDATED', changedFields: string[], refresh: ('TASK_LISTS' | 'TASK_DETAIL')[]) => act(async () => {
+      sync.onMessage({
+        schemaVersion: 1, eventId, type, boardId: BOARD_ID, occurredAt: '2026-12-01T09:00:00Z', correlationId: eventId, actorId: 'user-2',
+        data: {
+          taskId: TASK_1, columnId: COL_ID, sourceColumnId: null, destinationColumnId: null, fromPosition: null, toPosition: null,
+          affectedColumnIds: [COL_ID], changedFields, refresh,
+        },
+      });
+    });
+    // The board has a new column whose tasks this sync does not read.
+    secondColumn = true;
+    await send('evt-1', 'CARD_UPDATED', ['title'], ['TASK_LISTS']);
+    await settle(400);
+    expect(container?.textContent).toContain(NOTICE);
+
+    await send('evt-2', 'CARD_UPDATED', ['comments'], ['TASK_DETAIL']);
+    await settle(400);
     expect(container?.textContent).toContain(NOTICE);
   });
 });
