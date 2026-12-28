@@ -32,7 +32,8 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
     private static final int MAX_STREAMS = 16_384;
     private static final int RETIRED_INSTANCES_PER_STREAM = 8;
     private static final long STREAM_IDLE_SECONDS = 60;
-    private static final int MAX_BATCHES = 8;
+    /** One call each from Board, GitCI and Notification, and eight chat frames from AI, with room for a restart. */
+    private static final int MAX_BATCHES = 16;
     private final Map<StreamKey, Stream> streams = new LinkedHashMap<>(16, 0.75f, true);
     private final Semaphore batches = new Semaphore(MAX_BATCHES);
     private final StompSessions sessions;
@@ -62,7 +63,7 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
         var relay = new Connector(TomcatServletWebServerFactory.DEFAULT_PROTOCOL);
         relay.setPort(port);
         relay.setProperty("maxConnections", "64");
-        relay.setProperty("maxThreads", "16");
+        relay.setProperty("maxThreads", "24");
         relay.setProperty("connectionTimeout", "2500");
         relay.setProperty("keepAliveTimeout", "2500");
         factory.addAdditionalTomcatConnectors(relay);
@@ -99,12 +100,18 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
             var batch = RealtimeRelayBatch.decode(body.bytes());
             if (batch == null) return 400;
             if (!batch.target().allows(caller)) return 403;
-            return dispatch(caller, batch, deadline);
+            return batch.target().chat() ? relayChat(batch, deadline) : dispatch(caller, batch, deadline);
         } catch (IOException malformed) {
             return 400;
         } finally {
             batches.release();
         }
+    }
+
+    /** The producer of a chat frame is the stream that this gateway started. One frame per call keeps the order plain. */
+    private int relayChat(RealtimeRelayBatch batch, Instant deadline) {
+        return batch.messages().size() != 1 ? 400 : sessions.relayChat(batch.producerId(), batch.sequence(),
+                batch.target().recipientUserId(), batch.messages().getFirst(), deadline);
     }
 
     private int dispatch(String caller, RealtimeRelayBatch batch, Instant deadline) {

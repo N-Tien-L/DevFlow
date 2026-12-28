@@ -61,6 +61,7 @@ public final class StompSessions {
     private final Map<UUID, RateLimit> subscribeLimits = new HashMap<>();
     private final Map<String, RateLimit> connectLimits = new HashMap<>();
     private final LinkedHashSet<StompConnection> waiting = new LinkedHashSet<>();
+    private final ChatStreams chats;
     private final AtomicInteger subscriptions = new AtomicInteger();
     private final Semaphore frameBytes = new Semaphore(32 * 1024 * 1024);
     private final Counter refused;
@@ -112,6 +113,7 @@ public final class StompSessions {
         delivered = meters.counter(METRIC + "delivered");
         dropped = meters.counter(METRIC + "dropped");
         rejected = meters.counter(METRIC + "rejected");
+        chats = new ChatStreams(this, meters);
     }
 
     synchronized boolean open(StompConnection socket) {
@@ -173,7 +175,7 @@ public final class StompSessions {
         counts.computeIfPresent(key, (same, count) -> count == 1 ? null : count - 1);
     }
 
-    /** Every SUBSCRIBE costs an Auth and often a Board call, so all sockets of a user share one budget. */
+    /** Every SUBSCRIBE and chat question costs calls to other services, so all sockets of a user share one budget. */
     synchronized boolean maySubscribe(UUID actor, long now) {
         return subscribeLimits.computeIfAbsent(actor, key -> new RateLimit(60, 2)).take(now);
     }
@@ -199,6 +201,20 @@ public final class StompSessions {
         } catch (UnknownHostException malformed) {
             return address;
         }
+    }
+
+    ChatStreams chats() {
+        return chats;
+    }
+
+    /** For the relay: one frame of a chat answer. Returns the HTTP status for AI. */
+    public int relayChat(UUID stream, long sequence, UUID recipient, String message, Instant deadline) {
+        return chats.receive(stream, sequence, recipient, message, deadline);
+    }
+
+    /** Only queues, because the connection calls it under its monitor. */
+    void chatReaderLeft(StompConnection socket) {
+        execute(() -> chats.readerLeft(socket));
     }
 
     private record Place(String address, UUID actor) {
@@ -282,28 +298,38 @@ public final class StompSessions {
         long elapsed = System.nanoTime();
         forgetFullLimits(elapsed);
         snapshot().forEach(socket -> socket.checkLiveness(now, elapsed));
+        chats.checkLiveness(elapsed);
     }
 
     public void invalidate(RealtimeTarget target, int messages) {
         snapshot().forEach(socket -> socket.invalidate(target, messages));
     }
 
-    public void deliver(RealtimeTarget target, List<String> messages, Instant deadline) {
+    /** Sends a frame that the gateway wrote itself to every reader of a user queue. */
+    void say(RealtimeTarget target, String message) {
+        var payload = new Payload(message);
+        snapshot().forEach(socket -> socket.say(target, payload));
+    }
+
+    /** False only for a chat frame that a reader did not get because nobody could confirm the reader's session. */
+    public boolean deliver(RealtimeTarget target, List<String> messages, Instant deadline) {
         var payloads = messages.stream().map(Payload::new).toList();
-        var checks = new ArrayList<CompletableFuture<Void>>();
+        var checks = new ArrayList<CompletableFuture<Boolean>>();
         for (var socket : snapshot()) {
             var selected = socket.select(target);
             if (selected.isEmpty()) continue;
             try {
-                checks.add(CompletableFuture.runAsync(
+                checks.add(CompletableFuture.supplyAsync(
                         () -> socket.deliver(target, selected, payloads, deadline), deliveries));
             } catch (RejectedExecutionException busy) {
                 dropped(selected.size() * payloads.size());
-                socket.closeNow(StompConnection.UNAVAILABLE);
+                if (target.chat()) checks.add(CompletableFuture.completedFuture(false));
+                else socket.closeNow(StompConnection.UNAVAILABLE);
             }
         }
         // Depend only on the bounded access checks, never on a transport write.
         CompletableFuture.allOf(checks.toArray(CompletableFuture[]::new)).join();
+        return checks.stream().allMatch(CompletableFuture::join);
     }
 
     record Payload(String json, String length) {
@@ -328,6 +354,7 @@ public final class StompSessions {
             remaining = snapshot();
         }
         remaining.forEach(socket -> socket.closeNow(StompConnection.SHUTDOWN));
+        chats.close();
         timer.shutdownNow();
         deliveries.shutdown();
         sessionChecks.shutdown();

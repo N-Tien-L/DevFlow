@@ -307,6 +307,26 @@ class RestrictedRouteEnforcementFilterTest {
         }
     }
 
+    /** The chat call exists only between the gateway and AI. The handler verifies who signed it. */
+    @Test
+    void opensThePrivateChatCallOnTheAiOwnerOnly() throws Exception {
+        String path = "/internal/ai/chat/" + SAMPLE_ID;
+        record Attempt(boolean direct, ServiceOwner owner, String method, String path) {}
+        var allowed = new Attempt(true, ServiceOwner.AI, "POST", path);
+        for (var attempt : List.of(allowed, new Attempt(false, null, "POST", path),
+                new Attempt(true, ServiceOwner.AUTH, "POST", path), new Attempt(true, ServiceOwner.AI, "GET", path),
+                new Attempt(true, ServiceOwner.AI, "POST", path + "/x"),
+                new Attempt(true, ServiceOwner.AI, "POST", "/internal/ai/chat/1"))) {
+            var filter = new RestrictedRouteEnforcementFilter(
+                    new DefaultRestrictedRoutePolicy(), attempt.direct(), attempt.owner(), 8081);
+            var chain = new MockFilterChain();
+            var response = new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest(attempt.method(), attempt.path()), response, chain);
+            assertEquals(attempt == allowed, chain.getRequest() != null, attempt.toString());
+            if (attempt != allowed) assertEquals(404, response.getStatus(), attempt.toString());
+        }
+    }
+
     @Test
     void enforcesDirectOwnerIsolationAndReturns403ForClosedOwnRoute() throws Exception {
         RestrictedRouteEnforcementFilter authFilter = new RestrictedRouteEnforcementFilter(
