@@ -1,4 +1,5 @@
 import { ApiError, type OwnershipBlockingWorkspace, type ProblemDetail } from '../types/board';
+import { translate as t } from '../i18n/translate';
 
 /**
  * The split stack checks the token before any controller runs, and its 401 names what is wrong with the token.
@@ -65,7 +66,6 @@ export const AuthErrorCode = {
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];
 
-const DEFAULT_MESSAGE = 'Yêu cầu không thành công.';
 // Upper bound for a server-suggested wait; anything larger is treated as malformed.
 const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60;
 
@@ -141,7 +141,7 @@ export function parseProblemDetail(body: unknown, httpStatus: number, headers?: 
   };
 }
 
-export function problemMessage(problem: ProblemDetail, fallback = DEFAULT_MESSAGE) {
+export function problemMessage(problem: ProblemDetail, fallback = t('apiProblem.failed')) {
   return problem.detail || problem.title || fallback;
 }
 
@@ -156,9 +156,9 @@ export async function readJsonResponse<T>(response: Response, uncertain = false)
     if (!contentType.includes('json')) {
       if (!response.ok) {
         const problem = parseProblemDetail(undefined, response.status, response.headers);
-        throw new ApiError(`Yêu cầu thất bại (${response.status}).`, response.status, problem, uncertain);
+        throw new ApiError(t('apiProblem.failedStatus', { status: response.status }), response.status, problem, uncertain);
       }
-      throw new ApiError('Máy chủ trả về dữ liệu không đúng định dạng.', response.status, undefined, uncertain);
+      throw new ApiError(t('apiProblem.badData'), response.status, undefined, uncertain);
     }
     try {
       body = await response.json();
@@ -166,9 +166,9 @@ export async function readJsonResponse<T>(response: Response, uncertain = false)
       if (!response.ok) {
         // Empty or broken error body: keep what the status and headers still say (code for 429, Retry-After).
         const problem = parseProblemDetail(undefined, response.status, response.headers);
-        throw new ApiError(`Yêu cầu thất bại (${response.status}).`, response.status, problem, uncertain);
+        throw new ApiError(t('apiProblem.failedStatus', { status: response.status }), response.status, problem, uncertain);
       }
-      throw new ApiError('Không đọc được phản hồi từ máy chủ.', response.status, undefined, uncertain);
+      throw new ApiError(t('apiProblem.unreadable'), response.status, undefined, uncertain);
     }
   }
   if (!response.ok) {

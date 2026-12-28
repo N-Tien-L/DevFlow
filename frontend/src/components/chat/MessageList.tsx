@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import type { ApiRequest } from '../../api/boardApi';
 import type { ColumnResponse } from '../../types/board';
 import type { ChatMessage } from '../../types/chat';
+import { useI18n } from '../../i18n/I18nProvider';
 import { AlertCircleIcon, RefreshIcon, SparklesIcon } from '../common/Icons';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { TaskProposalCard } from './TaskProposalCard';
@@ -19,10 +20,10 @@ interface MessageListProps {
 }
 
 const SAMPLE_PROMPTS = [
-  'Dự án còn bao nhiêu công việc chưa hoàn thành?',
-  'Những công việc nào đang quá hạn?',
-  'Gợi ý chia nhỏ tính năng thanh toán trực tuyến',
-];
+  'chat.sample.open',
+  'chat.sample.overdue',
+  'chat.sample.split',
+] as const;
 
 function AssistantMessage({
   message,
@@ -41,6 +42,7 @@ function AssistantMessage({
   canRetry: boolean;
   onRetry: (text: string) => void;
 }) {
+  const { t } = useI18n();
   const streaming = message.status === 'streaming';
   const failed = message.status === 'error';
   return (
@@ -49,7 +51,7 @@ function AssistantMessage({
         <SparklesIcon className="size-3.5" />
       </span>
       <div className="min-w-0 max-w-[88%]">
-        <p className="sr-only">Trợ lý AI:</p>
+        <p className="sr-only">{t('chat.assistantSays')}</p>
         <div
           className={clsx(
             'rounded-2xl rounded-tl-md border px-3.5 py-2.5 shadow-2xs',
@@ -64,7 +66,7 @@ function AssistantMessage({
           ) : message.content ? (
             <MarkdownRenderer content={message.content} />
           ) : streaming ? (
-            <span className="flex items-center gap-1 py-2" aria-label="Trợ lý đang soạn câu trả lời">
+            <span className="flex items-center gap-1 py-2" aria-label={t('chat.composing')}>
               <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.3s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.15s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-slate-400" />
@@ -72,12 +74,12 @@ function AssistantMessage({
           ) : null}
 
           {message.status === 'cancelled' && (
-            <p className="mt-1 text-[11px] font-medium text-slate-500">Đã dừng câu trả lời.</p>
+            <p className="mt-1 text-[11px] font-medium text-slate-500">{t('chat.stopped')}</p>
           )}
 
           {message.offline && (
             <p className="mt-1 text-[11px] font-medium text-slate-500">
-              Trả lời ngoại tuyến, không dùng mô hình AI.
+              {t('chat.offlineAnswer')}
             </p>
           )}
 
@@ -99,7 +101,7 @@ function AssistantMessage({
               className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshIcon className="size-3.5" />
-              <span>Thử lại</span>
+              <span>{t('common.retry')}</span>
             </button>
           )}
         </div>
@@ -110,10 +112,11 @@ function AssistantMessage({
 }
 
 function UserMessage({ message }: { message: ChatMessage }) {
+  const { t } = useI18n();
   return (
     <li className="flex justify-end">
       <div className="flex max-w-[85%] flex-col items-end">
-        <p className="sr-only">Bạn:</p>
+        <p className="sr-only">{t('chat.youSay')}</p>
         <div className="rounded-2xl rounded-tr-md bg-slate-900 px-3.5 py-2 text-sm leading-6 text-white shadow-2xs">
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
@@ -133,6 +136,7 @@ export function MessageList({
   onPrompt,
   onRetry,
 }: MessageListProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
 
@@ -153,14 +157,14 @@ export function MessageList({
       {messages.length === 0 ? (
         <div className="flex flex-col gap-3">
           <div className="pb-4 pt-1 sm:pt-5">
-            <p className="text-lg font-bold tracking-tight text-[var(--df-ink)]">Bạn muốn xem gì trong dự án?</p>
+            <p className="text-lg font-bold tracking-tight text-[var(--df-ink)]">{t('chat.emptyTitle')}</p>
             <p className="mt-2 text-sm leading-6 text-[var(--df-ink-secondary)]">
-              Kiểm tra tiến độ hoặc chia một tính năng thành các công việc. Bạn có thể sửa từng đề xuất trước khi tạo.
+              {t('chat.emptyBody')}
             </p>
           </div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Gợi ý câu hỏi</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t('chat.samplesTitle')}</p>
           <div className="grid gap-2">
-            {SAMPLE_PROMPTS.map((prompt) => (
+            {SAMPLE_PROMPTS.map((key) => t(key)).map((prompt) => (
               <button
                 key={prompt}
                 type="button"
@@ -174,7 +178,7 @@ export function MessageList({
           </div>
         </div>
       ) : (
-        <div role="log" aria-live="polite" aria-relevant="additions text" aria-label="Hội thoại với trợ lý AI">
+        <div role="log" aria-live="polite" aria-relevant="additions text" aria-label={t('chat.log')}>
           <ol className="space-y-3.5">
             {messages.map((message) =>
               message.role === 'user' ? (

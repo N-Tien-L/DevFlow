@@ -12,6 +12,8 @@ import { LoadingSpinner } from '../components/common/UiPrimitives';
 import { useCountdown } from '../hooks/useCountdown';
 import { validateNewPassword } from '../auth/validation';
 import { ApiError } from '../types/board';
+import { translate } from '../i18n/translate';
+import { useI18n, type MessageKey } from '../i18n/I18nProvider';
 
 type Outcome =
   | { kind: 'setup' }
@@ -26,19 +28,20 @@ function outcomeOf(reason: unknown): Outcome {
   const status = reason instanceof ApiError ? reason.status : 0;
   if (code === AuthErrorCode.VerificationTokenExpired || status === 410) return { kind: 'expired' };
   if (code === AuthErrorCode.VerificationTokenInvalid || status === 400) return { kind: 'invalid' };
-  return { kind: 'retryable', message: authErrorMessage(reason, 'Chưa xác minh được email. Vui lòng thử lại.') };
+  return { kind: 'retryable', message: authErrorMessage(reason, translate('verifyEmail.failed')) };
 }
 
-const titles: Record<Outcome['kind'], string> = {
-  setup: 'Đặt mật khẩu để xác minh email',
-  verifying: 'Đang xác minh email',
-  verified: 'Email đã được xác minh',
-  expired: 'Liên kết đã hết hạn',
-  invalid: 'Liên kết không hợp lệ',
-  retryable: 'Chưa xác minh được',
+const titles: Record<Outcome['kind'], MessageKey> = {
+  setup: 'verifyEmail.titleSetPassword',
+  verifying: 'verifyEmail.titleVerifying',
+  verified: 'verifyEmail.titleDone',
+  expired: 'verifyEmail.titleExpired',
+  invalid: 'verifyEmail.titleInvalid',
+  retryable: 'verifyEmail.titleFailed',
 };
 
 export default function EmailVerificationPage() {
+  const { t } = useI18n();
   const { user } = useAuth();
   // Read once, then keep only in memory: the token is a one-time credential.
   const [token] = useState(() => new URLSearchParams(window.location.search).get('token')?.trim() || null);
@@ -84,51 +87,51 @@ export default function EmailVerificationPage() {
   }, [outcome.kind]);
 
   const loginLink = user
-    ? <Link className={primaryLinkClass} to="/workspaces">Mở DevFlow</Link>
-    : <Link className={primaryLinkClass} to="/login">Đăng nhập</Link>;
+    ? <Link className={primaryLinkClass} to="/workspaces">{t('verifyEmail.openApp')}</Link>
+    : <Link className={primaryLinkClass} to="/login">{t('verifyEmail.signIn')}</Link>;
 
   return (
     <AuthLayout
       headingRef={headingRef}
-      title={titles[outcome.kind]}
+      title={t(titles[outcome.kind])}
       footer={outcome.kind === 'verified' ? undefined : (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Đã xác minh trước đó?</span>
-          <Link className={linkClass} to="/login">Đăng nhập</Link>
+          <span>{t('verifyEmail.alreadyVerified')}</span>
+          <Link className={linkClass} to="/login">{t('verifyEmail.signIn')}</Link>
         </div>
       )}
     >
       {outcome.kind === 'setup' && (
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
           <label className="block text-sm">
-            Mật khẩu đăng nhập mới
+            {t('verifyEmail.newPassword')}
             <input required type="password" autoComplete="new-password" value={password}
               onChange={event => { setPassword(event.target.value); setError(''); }}
               className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 dark:border-slate-700" />
           </label>
-          <p className="text-sm">Mật khẩu này sẽ thay thế mật khẩu đã nhập khi đăng ký. Dùng ít nhất 8 ký tự, gồm chữ hoa, chữ thường và số.</p>
+          <p className="text-sm">{t('verifyEmail.passwordHint')}</p>
           {error && <FormAlert tone="error">{error}</FormAlert>}
-          <button type="submit" className={primaryLinkClass}>Xác minh và đặt mật khẩu</button>
+          <button type="submit" className={primaryLinkClass}>{t('verifyEmail.submit')}</button>
         </form>
       )}
 
       {outcome.kind === 'verifying' && (
         <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 px-4 py-4 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300" role="status">
           <LoadingSpinner className="size-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-          <span>Đang kiểm tra liên kết xác minh…</span>
+          <span>{t('verifyEmail.checking')}</span>
         </div>
       )}
 
       {outcome.kind === 'verified' && (
         <div className="space-y-4">
-          <FormAlert tone="success">Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay bây giờ.</FormAlert>
+          <FormAlert tone="success">{t('verifyEmail.activated')}</FormAlert>
           {loginLink}
         </div>
       )}
 
       {outcome.kind === 'expired' && (
         <div className="space-y-4">
-          <FormAlert tone="warning">Liên kết xác minh đã hết hạn. Nhập email đăng ký để nhận liên kết mới.</FormAlert>
+          <FormAlert tone="warning">{t('verifyEmail.expiredBody')}</FormAlert>
           <ResendVerification />
         </div>
       )}
@@ -136,7 +139,7 @@ export default function EmailVerificationPage() {
       {outcome.kind === 'invalid' && (
         <div className="space-y-4">
           <FormAlert tone="error">
-            Liên kết xác minh không hợp lệ hoặc đã được sử dụng. Hãy mở đúng liên kết mới nhất trong email, hoặc gửi lại email xác minh.
+            {t('verifyEmail.invalidBody')}
           </FormAlert>
           <ResendVerification />
         </div>
@@ -146,7 +149,7 @@ export default function EmailVerificationPage() {
         <div className="space-y-4">
           <FormAlert tone="error">{outcome.message}</FormAlert>
           <SecondaryButton className="w-full" disabled={wait.active} onClick={() => setOutcome({ kind: 'setup' })}>
-            {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Thử lại'}
+            {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('common.retry')}
           </SecondaryButton>
         </div>
       )}

@@ -7,6 +7,8 @@ import { useAuth } from '../../auth/AuthProvider';
 import type { BoardLabel } from '../../types/board';
 import { AlertCircleIcon, EditPencilIcon, TagIcon, TrashIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
 
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
@@ -17,18 +19,19 @@ interface BoardLabelsModalProps {
   onChanged(): void;
 }
 
-function labelError(reason: unknown): string {
+function labelError(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
-  if (code === 'LABEL_NAME_TAKEN') return 'Tên nhãn này đã tồn tại trên bảng.';
-  if (code === 'LABEL_LIMIT_REACHED') return 'Bảng đã có tối đa 50 nhãn.';
-  if (code === 'LABEL_NAME_REQUIRED' || code === 'VALIDATION_FAILED') return 'Tên nhãn phải có 1–50 ký tự.';
-  if (code === 'LABEL_COLOR_INVALID') return 'Màu nhãn phải là mã hex sáu chữ số, ví dụ #4F46E5.';
-  if (code === 'BOARD_ARCHIVED') return 'Board đã lưu trữ nên không thể đổi nhãn.';
-  if (code === 'RATE_LIMIT_EXCEEDED') return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
-  return 'Không lưu được nhãn. Vui lòng thử lại.';
+  if (code === 'LABEL_NAME_TAKEN') return t('boardLabels.aLabelWithThisName');
+  if (code === 'LABEL_LIMIT_REACHED') return t('boardLabels.theBoardAlreadyHasThe');
+  if (code === 'LABEL_NAME_REQUIRED' || code === 'VALIDATION_FAILED') return t('boardLabels.labelNamesMustBe1');
+  if (code === 'LABEL_COLOR_INVALID') return t('boardLabels.theLabelColourMustBe');
+  if (code === 'BOARD_ARCHIVED') return t('boardLabels.theBoardIsArchivedSo');
+  if (code === 'RATE_LIMIT_EXCEEDED') return t('boardBulkErrors.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
+  return t('boardLabels.couldNotSaveTheLabel');
 }
 
 export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: BoardLabelsModalProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [labels, setLabels] = useState<BoardLabel[]>([]);
@@ -51,11 +54,11 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       const result = await listBoardLabels(request, boardId, signal);
       if (!signal?.aborted) setLabels(Array.isArray(result) ? result : []);
     } catch {
-      if (!signal?.aborted) setLoadError('Không tải được danh sách nhãn.');
+      if (!signal?.aborted) setLoadError(t('boardLabels.couldNotLoadTheLabels'));
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [boardId, request]);
+  }, [boardId, request, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,7 +80,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
 
   const validate = (value: string): string | null => {
     const trimmed = value.trim();
-    if (!trimmed || [...trimmed].length > 50) return 'Tên nhãn phải có 1–50 ký tự.';
+    if (!trimmed || [...trimmed].length > 50) return t('boardLabels.labelNamesMustBe1');
     return null;
   };
 
@@ -89,7 +92,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       return;
     }
     if (!HEX_COLOR.test(color)) {
-      setError('Màu nhãn phải là mã hex sáu chữ số, ví dụ #4F46E5.');
+      setError(t('boardLabels.theLabelColourMustBe'));
       return;
     }
     setSaving(true);
@@ -101,7 +104,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       await load();
       onChanged();
     } catch (reason) {
-      setError(labelError(reason));
+      setError(labelError(reason, t));
     } finally {
       setSaving(false);
     }
@@ -121,7 +124,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       return;
     }
     if (!HEX_COLOR.test(editColor)) {
-      setError('Màu nhãn phải là mã hex sáu chữ số, ví dụ #4F46E5.');
+      setError(t('boardLabels.theLabelColourMustBe'));
       return;
     }
     setSaving(true);
@@ -132,7 +135,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       await load();
       onChanged();
     } catch (reason) {
-      setError(labelError(reason));
+      setError(labelError(reason, t));
     } finally {
       setSaving(false);
     }
@@ -147,7 +150,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       await load();
       onChanged();
     } catch (reason) {
-      setError(labelError(reason));
+      setError(labelError(reason, t));
     } finally {
       setDeletingId(null);
     }
@@ -172,16 +175,16 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
         <div className="min-w-0">
           <h2 id="board-labels-title" className="flex items-center gap-2 text-base font-bold text-slate-950">
             <TagIcon className="size-4 text-indigo-600" />
-            <span>Nhãn của bảng</span>
+            <span>{t('boardLabels.boardLabels')}</span>
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            Nhãn dùng chung cho mọi thành viên. Tối đa 50 nhãn mỗi bảng và 10 nhãn mỗi công việc.
+            {t('boardLabels.labelsAreSharedByAll')}
           </p>
         </div>
         <button
           type="button"
           onClick={requestClose}
-          aria-label="Đóng quản lý nhãn"
+          aria-label={t('boardLabels.closeLabelSettings')}
           className="grid size-9 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           <XIcon className="size-4" />
@@ -204,14 +207,14 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
         {loading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-slate-600" role="status">
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tải nhãn…</span>
+            <span>{t('boardLabels.loadingLabels')}</span>
           </div>
         ) : labels.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-6 text-center text-xs text-slate-600">
-            Bảng chưa có nhãn nào.
+            {t('boardLabels.thisBoardHasNoLabels')}
           </p>
         ) : (
-          <ul className="space-y-2" aria-label="Danh sách nhãn của bảng">
+          <ul className="space-y-2" aria-label={t('boardLabels.boardLabelList')}>
             {labels.map((label) => {
               const editing = editingId === label.id;
               const confirming = confirmDeleteId === label.id;
@@ -220,14 +223,14 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                   {editing ? (
                     <div className="flex flex-wrap items-center gap-2">
                       <input
-                        aria-label={`Tên nhãn ${label.name}`}
+                        aria-label={t('boardLabels.labelName', { name: label.name })}
                         value={editName}
                         maxLength={50}
                         onChange={(event) => setEditName(event.target.value)}
                         className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                       <input
-                        aria-label={`Màu nhãn ${label.name}`}
+                        aria-label={t('boardLabels.labelColour', { name: label.name })}
                         type="color"
                         value={editColor}
                         onChange={(event) => setEditColor(event.target.value.toUpperCase())}
@@ -239,7 +242,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                         onClick={() => void saveEdit(label)}
                         className="inline-flex min-h-9 items-center rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
                       >
-                        Lưu
+                        {t('boardCustomFields.save')}
                       </button>
                       <button
                         type="button"
@@ -247,7 +250,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                         onClick={() => setEditingId(null)}
                         className="inline-flex min-h-9 items-center rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
-                        Hủy
+                        {t('common.cancel')}
                       </button>
                     </div>
                   ) : (
@@ -261,7 +264,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                             type="button"
                             disabled={busy}
                             onClick={() => startEdit(label)}
-                            aria-label={`Sửa nhãn ${label.name}`}
+                            aria-label={t('boardLabels.editLabel', { name: label.name })}
                             className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                           >
                             <EditPencilIcon className="size-4" />
@@ -270,7 +273,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                             type="button"
                             disabled={busy}
                             onClick={() => setConfirmDeleteId(confirming ? null : label.id)}
-                            aria-label={`Xóa nhãn ${label.name}`}
+                            aria-label={t('boardLabels.deleteLabel', { name: label.name })}
                             aria-expanded={confirming}
                             className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
                           >
@@ -282,7 +285,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                   )}
                   {confirming && !editing && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-800">
-                      <span>Xóa nhãn này khỏi mọi công việc?</span>
+                      <span>{t('boardLabels.removeThisLabelFromEvery')}</span>
                       <span className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -290,7 +293,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                           onClick={() => void remove(label)}
                           className="inline-flex min-h-8 items-center rounded-lg bg-rose-600 px-2.5 font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60"
                         >
-                          {deletingId === label.id ? 'Đang xóa…' : 'Xóa'}
+                          {deletingId === label.id ? t('boardCustomFields.deleting') : t('boardLabels.delete')}
                         </button>
                         <button
                           type="button"
@@ -298,7 +301,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                           onClick={() => setConfirmDeleteId(null)}
                           className="inline-flex min-h-8 items-center rounded-lg px-2 font-semibold text-rose-800 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                         >
-                          Hủy
+                          {t('common.cancel')}
                         </button>
                       </span>
                     </div>
@@ -313,18 +316,18 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       {canEdit && (
         <form onSubmit={(event) => void create(event)} className="border-t border-slate-200/90 bg-slate-50/60 px-5 py-3.5">
           <fieldset disabled={busy}>
-            <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Thêm nhãn</legend>
+            <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">{t('boardLabels.addLabel')}</legend>
             <div className="flex flex-wrap items-center gap-2">
               <input
-                aria-label="Tên nhãn mới"
-                placeholder="Ví dụ: Backend"
+                aria-label={t('boardLabels.newLabelName')}
+                placeholder={t('boardLabels.forExampleBackend')}
                 value={name}
                 maxLength={50}
                 onChange={(event) => setName(event.target.value)}
                 className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
               />
               <input
-                aria-label="Màu nhãn mới"
+                aria-label={t('boardLabels.newLabelColour')}
                 type="color"
                 value={color}
                 onChange={(event) => setColor(event.target.value.toUpperCase())}
@@ -339,7 +342,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
                 )}
               >
                 {saving ? <LoadingSpinner className="size-4" /> : <TagIcon className="size-4" />}
-                <span>Thêm</span>
+                <span>{t('boardCustomFields.add')}</span>
               </button>
             </div>
           </fieldset>

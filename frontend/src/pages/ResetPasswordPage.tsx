@@ -24,37 +24,39 @@ import {
 } from '../components/auth/FormControls';
 import { PasswordChecklist } from '../components/auth/PasswordChecklist';
 import { useCountdown } from '../hooks/useCountdown';
+import { useI18n, type MessageKey, type I18nContextValue } from '../i18n/I18nProvider';
 
 type Values = Record<ResetPasswordField, string>;
 
 const FIELD_ORDER: ResetPasswordField[] = ['newPassword', 'confirmPassword'];
 
-const finalTitles: Record<'invalid' | 'expired' | 'unconfirmed', string> = {
-  invalid: 'Liên kết không hợp lệ',
-  expired: 'Liên kết đã hết hạn',
-  unconfirmed: 'Chưa xác nhận được kết quả',
+const finalTitles: Record<'invalid' | 'expired' | 'unconfirmed', MessageKey> = {
+  invalid: 'verifyEmail.titleInvalid',
+  expired: 'verifyEmail.titleExpired',
+  unconfirmed: 'reset.unconfirmed',
 };
 
-function failureMessage(failure: ResetPasswordFailure) {
+function failureMessage(failure: ResetPasswordFailure, t: I18nContextValue['t']) {
   switch (failure.kind) {
     case 'invalid':
-      return 'Liên kết đặt lại mật khẩu không hợp lệ, đã được sử dụng hoặc đã bị thay bằng một liên kết mới hơn.';
+      return t('reset.invalid');
     case 'expired':
-      return 'Liên kết đặt lại mật khẩu đã hết hạn.';
+      return t('reset.expired');
     case 'password':
-      return 'Mật khẩu mới chưa đáp ứng yêu cầu. Vui lòng kiểm tra lại.';
+      return t('reset.requirements');
     case 'rateLimited':
-      return 'Bạn thử quá nhiều lần. Vui lòng đợi rồi thử lại.';
+      return t('invite.rateLimited');
     case 'uncertain':
-      return 'Chưa rõ mật khẩu đã được đổi hay chưa do không nhận được phản hồi từ máy chủ. Hãy thử lại; nếu liên kết báo đã được sử dụng, hãy đăng nhập bằng mật khẩu mới.';
+      return t('reset.unknownResult');
     case 'unconfirmed':
-      return 'Máy chủ đã nhận yêu cầu nhưng phản hồi không đọc được, nên chưa xác nhận được kết quả. Mật khẩu có thể đã được đổi: hãy thử đăng nhập bằng mật khẩu mới, hoặc yêu cầu liên kết mới nếu không đăng nhập được.';
+      return t('reset.unreadable');
     case 'failed':
-      return 'Không đặt lại được mật khẩu. Vui lòng thử lại.';
+      return t('reset.failed');
   }
 }
 
 export default function ResetPasswordPage() {
+  const { t } = useI18n();
   const { signOut } = useAuth();
   const navigate = useNavigate();
   // A one-time credential: read once from the address bar, then kept only in this component's state.
@@ -132,7 +134,7 @@ export default function ResetPasswordPage() {
       if (next.kind === 'uncertain') setHadUncertainAttempt(true);
       if (next.kind === 'rateLimited') wait.start(next.retryAfterSeconds);
       if (next.kind === 'password') {
-        setServerPasswordError(validateNewPassword(values.newPassword) ?? 'Mật khẩu mới chưa đáp ứng yêu cầu bảo mật. Vui lòng chọn mật khẩu khác.');
+        setServerPasswordError(validateNewPassword(values.newPassword) ?? t('reset.weak'));
         inputs.current.newPassword?.focus();
         setFailure(null);
       } else {
@@ -144,29 +146,29 @@ export default function ResetPasswordPage() {
     }
   }
 
-  const footer = <Link className={linkClass} to="/login">Quay lại đăng nhập</Link>;
-  const requestNewLink = <Link className={primaryLinkClass} to="/forgot-password">Yêu cầu liên kết mới</Link>;
+  const footer = <Link className={linkClass} to="/login">{t('forgot.back')}</Link>;
+  const requestNewLink = <Link className={primaryLinkClass} to="/forgot-password">{t('reset.requestNew')}</Link>;
 
   if (failure && isFinalResetFailure(failure)) {
     if (failure.kind === 'unconfirmed') {
       return (
-        <AuthLayout headingRef={headingRef} title={finalTitles.unconfirmed}>
+        <AuthLayout headingRef={headingRef} title={t(finalTitles.unconfirmed)}>
           <div className="space-y-4">
-            <FormAlert tone="warning">{failureMessage(failure)}</FormAlert>
+            <FormAlert tone="warning">{failureMessage(failure, t)}</FormAlert>
             <div className="space-y-2.5">
-              <Link className={primaryLinkClass} to="/login">Đăng nhập bằng mật khẩu mới</Link>
-              <Link className={secondaryLinkClass} to="/forgot-password">Yêu cầu liên kết mới</Link>
+              <Link className={primaryLinkClass} to="/login">{t('reset.signInNew')}</Link>
+              <Link className={secondaryLinkClass} to="/forgot-password">{t('reset.requestNew')}</Link>
             </div>
           </div>
         </AuthLayout>
       );
     }
     return (
-      <AuthLayout headingRef={headingRef} title={finalTitles[failure.kind]} footer={footer}>
+      <AuthLayout headingRef={headingRef} title={t(finalTitles[failure.kind])} footer={footer}>
         <div className="space-y-4">
           <FormAlert tone="error">
-            {failureMessage(failure)}
-            {hadUncertainAttempt && <> Nếu lần thử trước đã thành công, hãy <Link className={linkClass} to="/login">đăng nhập bằng mật khẩu mới</Link>.</>}
+            {failureMessage(failure, t)}
+            {hadUncertainAttempt && <>{' '}{t('reset.ifSucceeded')}{' '}<Link className={linkClass} to="/login">{t('reset.signInNewLower')}</Link>.</>}
           </FormAlert>
           {requestNewLink}
         </div>
@@ -176,10 +178,10 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <AuthLayout title="Không tìm thấy liên kết" footer={footer}>
+      <AuthLayout title={t('reset.notFound')} footer={footer}>
         <div className="space-y-4">
           <FormAlert tone="error">
-            Liên kết đặt lại mật khẩu không đầy đủ, hoặc trang đã được tải lại nên liên kết không còn trong bộ nhớ. Hãy mở lại liên kết trong email, hoặc yêu cầu liên kết mới.
+            {t('reset.notFoundBody')}
           </FormAlert>
           {requestNewLink}
         </div>
@@ -190,14 +192,14 @@ export default function ResetPasswordPage() {
   return (
     <AuthLayout
       headingRef={headingRef}
-      title="Đặt mật khẩu mới"
-      description="Sau khi đổi mật khẩu, mọi phiên đăng nhập hiện có của tài khoản sẽ bị đăng xuất."
+      title={t('reset.title')}
+      description={t('reset.subtitle')}
       footer={footer}
     >
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         <PasswordField
-          label="Mật khẩu mới"
-          placeholder="Tạo mật khẩu mới"
+          label={t('reset.newLabel')}
+          placeholder={t('reset.newPlaceholder')}
           autoComplete="new-password"
           maxLength={PASSWORD_MAX_LENGTH}
           value={values.newPassword}
@@ -209,8 +211,8 @@ export default function ResetPasswordPage() {
           required
         />
         <PasswordField
-          label="Nhập lại mật khẩu mới"
-          placeholder="Nhập lại để xác nhận"
+          label={t('reset.confirmLabel')}
+          placeholder={t('reset.confirmPlaceholder')}
           autoComplete="new-password"
           maxLength={PASSWORD_MAX_LENGTH}
           value={values.confirmPassword}
@@ -221,10 +223,10 @@ export default function ResetPasswordPage() {
           required
         />
 
-        {failure && <FormAlert tone="error">{failureMessage(failure)}</FormAlert>}
+        {failure && <FormAlert tone="error">{failureMessage(failure, t)}</FormAlert>}
 
-        <SubmitButton busy={busy} busyLabel="Đang đặt lại…" disabled={wait.active}>
-          {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Đặt lại mật khẩu'}
+        <SubmitButton busy={busy} busyLabel={t('reset.resetting')} disabled={wait.active}>
+          {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('reset.submit')}
         </SubmitButton>
       </form>
     </AuthLayout>

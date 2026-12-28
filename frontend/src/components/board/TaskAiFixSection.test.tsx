@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
 import { ApiError } from '../../types/board';
-import { TaskAiFixSection } from './TaskAiFixSection';
+import { clearSuggestedFixCache, TaskAiFixSection } from './TaskAiFixSection';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,6 +31,8 @@ function fixPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const failedRun = { status: 'ready', runKey: 'repo-1:987:2' } as const;
+
 function summaryNotFound(detail: string) {
   return new ApiError(detail, 404, { status: 404, code: 'CI_SUMMARY_NOT_FOUND', detail });
 }
@@ -40,6 +42,7 @@ describe('TaskAiFixSection', () => {
   let container: HTMLDivElement | null = null;
 
   beforeEach(() => {
+    clearSuggestedFixCache();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -86,7 +89,7 @@ describe('TaskAiFixSection', () => {
 
   const mount = (props: Partial<Parameters<typeof TaskAiFixSection>[0]> = {}) =>
     act(async () => root?.render(
-      <TaskAiFixSection workspaceId="ws-1" taskId="task-1" canEdit onChecklistChanged={vi.fn()} {...props} />,
+      <TaskAiFixSection workspaceId="ws-1" taskId="task-1" canEdit failedCi={failedRun} onChecklistChanged={vi.fn()} {...props} />,
     ));
 
   it('shows an in-place loading panel then the diff-first remediation as plain text', async () => {
@@ -181,7 +184,7 @@ describe('TaskAiFixSection', () => {
     await act(async () => root?.render(
       <div>
         <input aria-label="Tiêu đề công việc" defaultValue="" />
-        <TaskAiFixSection workspaceId="ws-1" taskId="task-1" canEdit onChecklistChanged={vi.fn()} />
+        <TaskAiFixSection workspaceId="ws-1" taskId="task-1" canEdit failedCi={failedRun} onChecklistChanged={vi.fn()} />
       </div>,
     ));
     await settle();
@@ -388,7 +391,7 @@ describe('TaskAiFixSection', () => {
     expect(container!.querySelector('ol')?.textContent).toContain('Thêm import còn thiếu');
 
     await act(async () => root?.render(
-      <TaskAiFixSection workspaceId="ws-1" taskId="task-2" canEdit onChecklistChanged={vi.fn()} />,
+      <TaskAiFixSection workspaceId="ws-1" taskId="task-2" canEdit failedCi={failedRun} onChecklistChanged={vi.fn()} />,
     ));
     // The previous task's remediation is gone before the new one resolves.
     expect(container!.textContent).toContain('Đang phân tích lỗi CI');
@@ -398,5 +401,47 @@ describe('TaskAiFixSection', () => {
       '/api/v1/ai/tasks/task-1/suggested-fix',
       '/api/v1/ai/tasks/task-2/suggested-fix',
     ]);
+  });
+
+  it('does not ask for a fix while Git/CI is loading or when there is no failed run', async () => {
+    const request = mockAuth(async () => fixPayload());
+    await mount({ failedCi: { status: 'loading' } });
+    await settle();
+    expect(request).not.toHaveBeenCalled();
+
+    await mount({ failedCi: { status: 'ready', runKey: null } });
+    await settle();
+    expect(request).not.toHaveBeenCalled();
+    expect(container!.textContent).toContain('Chưa có lỗi CI nào được liên kết');
+    expect(container!.querySelector<HTMLButtonElement>('button[aria-label="Tải lại gợi ý sửa lỗi"]')?.disabled).toBe(true);
+  });
+
+  it('leaves the request to the user when Git/CI data cannot be loaded', async () => {
+    const request = mockAuth(async () => fixPayload());
+    await mount({ failedCi: { status: 'unavailable' } });
+    await settle();
+    expect(request).not.toHaveBeenCalled();
+
+    await act(async () => button('Lấy gợi ý sửa lỗi')!.click());
+    await settle();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('ol')?.textContent).toContain('Thêm import còn thiếu');
+  });
+
+  it('reuses a successful fix when the task is reopened, until a different run fails', async () => {
+    const request = mockAuth(async () => fixPayload());
+    await mount();
+    await settle();
+    await act(async () => root?.unmount());
+    root = createRoot(container!);
+
+    await mount();
+    await settle();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('ol')?.textContent).toContain('Thêm import còn thiếu');
+
+    await mount({ failedCi: { status: 'ready', runKey: 'repo-1:988:1' } });
+    await settle();
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

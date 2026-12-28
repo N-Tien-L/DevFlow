@@ -69,6 +69,9 @@ class AiTaskReadsTest {
         jdbc.update("UPDATE tasks SET description='Steps to reproduce' WHERE id=?", task);
         jdbc.update("INSERT INTO task_assignees (task_id, user_id, position) VALUES (?,?,1), (?,?,0)",
                 task, SECOND_ASSIGNEE, task, FIRST_ASSIGNEE);
+        jdbc.update("UPDATE tasks SET priority='URGENT' WHERE id=?", task);
+        jdbc.update("INSERT INTO task_links (board_id, blocker_task_id, blocked_task_id) VALUES (?,?,?), (?,?,?)",
+                BOARD, plain, task, BOARD, archived, plain);
         for (int i = 0; i < 205; i++) {
             comment(task, "comment " + i, i);
         }
@@ -101,7 +104,10 @@ class AiTaskReadsTest {
         assertEquals("Fix checkout", found.path("title").asText());
         assertEquals("IN_PROGRESS", found.path("status").asText());
         assertEquals(List.of(FIRST_ASSIGNEE.toString(), SECOND_ASSIGNEE.toString()), texts(found.path("assigneeIds")));
+        assertEquals("URGENT", found.path("priority").asText());
+        assertTrue(found.path("blocked").asBoolean());
         var other = JSON.readTree(read("ai-task/" + WORKSPACE + "/" + plain));
+        assertFalse(other.path("blocked").asBoolean(true), "an archived blocker no longer blocks");
         assertEquals("2026-12-31", other.path("dueDate").asText());
         assertEquals(List.of(SECOND_ASSIGNEE.toString()), texts(other.path("assigneeIds")));
         assertEquals("null", read("ai-task/" + WORKSPACE + "/" + foreign));

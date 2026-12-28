@@ -17,6 +17,7 @@ import type { BoardResponse, BoardState } from '../../types/board';
 import { AlertCircleIcon, AlertTriangleIcon, ArchiveIcon, RotateCcwIcon, SettingsIcon, TrashIcon, XIcon } from '../common/Icons';
 import { Badge, LoadingSpinner } from '../common/UiPrimitives';
 import { isFeatureAvailable } from '../../config/features';
+import { useI18n } from '../../i18n/I18nProvider';
 
 type PendingAction = 'save' | 'archive' | 'delete' | null;
 
@@ -34,6 +35,7 @@ export interface BoardSettingsModalProps {
  * because the backend rejects a mixed archive/rename patch on an archived board.
  */
 export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: BoardSettingsModalProps) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(board.name);
@@ -55,8 +57,8 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
   const nameChanged = trimmedName !== board.name.trim();
   const descriptionChanged = trimmedDescription !== (board.description ?? '').trim();
   const dirty = nameChanged || descriptionChanged;
-  const nameError = serverNameError ?? (submitted ? validateBoardName(name) : undefined);
-  const descriptionError = serverDescriptionError ?? (submitted ? validateBoardDescription(description) : undefined);
+  const nameError = serverNameError ?? (submitted ? validateBoardName(name, t) : undefined);
+  const descriptionError = serverDescriptionError ?? (submitted ? validateBoardDescription(description, t) : undefined);
   const canSave = !board.archived && !busy && !wait.active && dirty;
   const canDelete = !busy && !wait.active && confirmName.trim() === board.name.trim();
   const confirmMismatch = confirmName.trim().length > 0 && confirmName.trim() !== board.name.trim();
@@ -94,7 +96,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
     setSaveNotice(null);
     setServerNameError(null);
     setServerDescriptionError(null);
-    if (validateBoardName(name) || validateBoardDescription(description)) return;
+    if (validateBoardName(name, t) || validateBoardDescription(description, t)) return;
 
     const patch: { name?: string; description?: string | null } = {};
     if (nameChanged) patch.name = trimmedName;
@@ -107,20 +109,20 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
       setName(updated.name);
       setDescription(updated.description ?? '');
       onUpdated(updated);
-      setSaveNotice('Đã lưu thông tin board.');
+      setSaveNotice(t('boardSettings.boardDetailsSaved'));
     } catch (reason) {
       const errors = fieldErrors(reason);
       let handled = false;
       if (errors.name) {
-        setServerNameError(localizedFieldError('boardName', name));
+        setServerNameError(localizedFieldError('boardName', name, t));
         handled = true;
       }
       if (errors.description) {
-        setServerDescriptionError(localizedFieldError('boardDescription', description));
+        setServerDescriptionError(localizedFieldError('boardDescription', description, t));
         handled = true;
       }
       startCountdownIfRateLimited(reason);
-      if (!handled) setSaveError(boardCrudErrorMessage(reason, 'Không lưu được thông tin board. Vui lòng thử lại.'));
+      if (!handled) setSaveError(boardCrudErrorMessage(reason, t('boardSettings.couldNotSaveTheBoard'), t));
     } finally {
       setPending(null);
     }
@@ -140,7 +142,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
       setArchiveError(
         boardCrudErrorMessage(
           reason,
-          archived ? 'Không khôi phục được board. Vui lòng thử lại.' : 'Không lưu trữ được board. Vui lòng thử lại.',
+          archived ? t('boardSettings.couldNotRestoreTheBoard') : t('boardSettings.couldNotArchiveTheBoard'), t
         ),
       );
     } finally {
@@ -158,7 +160,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
       onDeleted(board.id);
     } catch (reason) {
       startCountdownIfRateLimited(reason);
-      setDeleteError(boardCrudErrorMessage(reason, 'Không xóa được board. Vui lòng thử lại.'));
+      setDeleteError(boardCrudErrorMessage(reason, t('boardSettings.couldNotDeleteTheBoard'), t));
     } finally {
       setPending(null);
     }
@@ -182,9 +184,9 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <h2 id="board-settings-title" className="text-base font-bold tracking-tight text-slate-950 sm:text-lg">
-                Cài đặt board
+                {t('board.settings')}
               </h2>
-              {board.archived && <Badge tone="warning">Đang lưu trữ</Badge>}
+              {board.archived && <Badge tone="warning">{t('boardSettings.archived')}</Badge>}
             </div>
             <p className="mt-0.5 line-clamp-2 wrap-anywhere text-sm text-slate-600">{board.name}</p>
           </div>
@@ -192,7 +194,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
             type="button"
             onClick={requestClose}
             disabled={busy}
-            aria-label="Đóng cửa sổ cài đặt board"
+            aria-label={t('boardSettings.closeBoardSettings')}
             className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <XIcon className="size-5" />
@@ -202,13 +204,13 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
         <div className="devflow-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {/* 1. Board information */}
           <section className="border-b border-slate-200 pb-5">
-            <h3 className="text-sm font-bold text-slate-900">Thông tin board</h3>
-            <p className="mt-0.5 text-xs text-slate-600">Đổi tên và mô tả để nhóm dễ nhận biết board này.</p>
+            <h3 className="text-sm font-bold text-slate-900">{t('boardSettings.boardDetails')}</h3>
+            <p className="mt-0.5 text-xs text-slate-600">{t('boardSettings.renameAndDescribeTheBoard')}</p>
 
             {board.archived && (
               <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200/90 bg-amber-50/90 p-3 text-xs leading-5 text-amber-950" role="status">
                 <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                <span>Board đang lưu trữ — hãy khôi phục trước khi chỉnh sửa thông tin.</span>
+                <span>{t('boardSettings.theBoardIsArchivedRestore')}</span>
               </div>
             )}
 
@@ -226,7 +228,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
               )}
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Tên board</span>
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{t('ai.boardDraft.boardNameLabel')}</span>
                 <input
                   id="board-settings-name"
                   required
@@ -253,7 +255,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                       {nameError}
                     </p>
                   ) : (
-                    <span className="text-xs text-slate-500">Tên hiển thị trên thanh điều hướng và danh sách board.</span>
+                    <span className="text-xs text-slate-500">{t('boardSettings.shownInTheNavigationBar')}</span>
                   )}
                   <span className="tabular-nums shrink-0 text-[11px] text-slate-500">
                     {[...name].length}/{BOARD_NAME_MAX_LENGTH}
@@ -262,7 +264,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Mô tả</span>
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{t('boardSettings.description')}</span>
                 <textarea
                   id="board-settings-description"
                   rows={3}
@@ -276,7 +278,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                   }}
                   aria-invalid={descriptionError ? true : undefined}
                   aria-describedby={descriptionError ? 'board-settings-description-error' : undefined}
-                  placeholder="Mục tiêu của board, phạm vi công việc hoặc ghi chú cho nhóm."
+                  placeholder={t('boardSettings.boardGoalsScopeOfWork')}
                   className={clsx(
                     'w-full resize-y rounded-xl border bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600',
                     descriptionError
@@ -290,11 +292,11 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                       {descriptionError}
                     </p>
                   ) : (
-                    <span className="text-xs text-slate-500">Không bắt buộc.</span>
+                    <span className="text-xs text-slate-500">{t('boardSettings.optional')}</span>
                   )}
                   <span className="tabular-nums shrink-0 text-[11px] text-slate-500">
-                    {[...description].length.toLocaleString('vi-VN')} /{' '}
-                    {BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')}
+                    {[...description].length.toLocaleString(t('board.numberLocale'))} /{' '}
+                    {BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString(t('board.numberLocale'))}
                   </span>
                 </div>
               </label>
@@ -302,7 +304,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {dirty && !board.archived && (
                   <span className="mr-auto text-xs font-medium text-amber-700" role="status">
-                    Có thay đổi chưa lưu
+                    {t('boardSettings.unsavedChanges')}
                   </span>
                 )}
                 <button
@@ -314,10 +316,10 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                   {pending === 'save' && <LoadingSpinner className="size-4 text-white" />}
                   <span>
                     {pending === 'save'
-                      ? 'Đang lưu…'
+                      ? t('workspaceSettings.saving')
                       : wait.active
-                        ? `Thử lại sau ${wait.remaining} giây`
-                        : 'Lưu thay đổi'}
+                        ? t('aiBoardDraft.tryAgainInSeconds', { remaining: wait.remaining })
+                        : t('workspaceSettings.save')}
                   </span>
                 </button>
               </div>
@@ -326,11 +328,11 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
 
           {/* 2. Archive / restore */}
           <section className="border-b border-slate-200 pb-5">
-            <h3 className="text-sm font-bold text-slate-900">Lưu trữ / Khôi phục board</h3>
+            <h3 className="text-sm font-bold text-slate-900">{t('boardSettings.archiveRestoreBoard')}</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-600">
               {board.archived
-                ? 'Khôi phục board để tiếp tục thêm cột và công việc. Dữ liệu vẫn được giữ nguyên khi lưu trữ.'
-                : 'Board lưu trữ không nhận thay đổi mới nhưng vẫn giữ toàn bộ cột và công việc. Bạn có thể khôi phục bất cứ lúc nào.'}
+                ? t('boardSettings.restoreTheBoardToKeep')
+                : t('boardSettings.anArchivedBoardAcceptsNo')}
             </p>
 
             {archiveError && (
@@ -350,7 +352,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {pending === 'archive' ? <LoadingSpinner className="size-4" /> : <RotateCcwIcon className="size-4" />}
-                  <span>{pending === 'archive' ? 'Đang khôi phục…' : 'Khôi phục board'}</span>
+                  <span>{pending === 'archive' ? t('archivedCards.restoring') : t('boardSettings.restoreBoard')}</span>
                 </button>
               ) : (
                 <button
@@ -361,7 +363,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {pending === 'archive' ? <LoadingSpinner className="size-4" /> : <ArchiveIcon className="size-4" />}
-                  <span>{pending === 'archive' ? 'Đang lưu trữ…' : 'Lưu trữ board'}</span>
+                  <span>{pending === 'archive' ? t('boardSettings.archiving') : t('boardSettings.archiveBoard')}</span>
                 </button>
               )}
             </div>
@@ -371,10 +373,10 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
           {isFeatureAvailable('boardDeletion') && <section className="rounded-2xl border border-rose-200/90 bg-rose-50/40 p-4">
             <div className="flex items-center gap-2">
               <TrashIcon className="size-4 text-rose-600" />
-              <h3 className="text-sm font-bold text-rose-900">Vùng nguy hiểm — Xóa board</h3>
+              <h3 className="text-sm font-bold text-rose-900">{t('boardSettings.dangerZoneDeleteBoard')}</h3>
             </div>
             <p className="mt-1.5 text-xs leading-5 text-rose-900/90">
-              Xóa board sẽ xóa vĩnh viễn toàn bộ cột, công việc và bình luận bên trong. Hành động này không thể hoàn tác.
+              {t('boardSettings.deletingTheBoardPermanentlyRemoves')}
             </p>
 
             {deleteError && (
@@ -386,7 +388,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
 
             <label className="mt-3 block">
               <span className="mb-1.5 block text-xs font-semibold text-rose-900">
-                Nhập chính xác tên board <strong className="font-mono-code font-bold">{board.name}</strong> để xác nhận
+                {t('boardSettings.typeTheBoardNameExactly')}{' '}<strong className="font-mono-code font-bold">{board.name}</strong>{' '}{t('boardSettings.toConfirm')}
               </span>
               <input
                 id="board-settings-confirm-name"
@@ -407,7 +409,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
             </label>
             {confirmMismatch && (
               <p id="board-settings-confirm-hint" className="mt-1.5 text-xs font-medium text-rose-700">
-                Tên chưa khớp với tên board hiện tại.
+                {t('boardSettings.theNameDoesNotMatch')}
               </p>
             )}
 
@@ -420,7 +422,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                 className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-rose-600/20 transition hover:bg-rose-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-500/30 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {pending === 'delete' ? <LoadingSpinner className="size-4 text-white" /> : <TrashIcon className="size-4" />}
-                <span>{pending === 'delete' ? 'Đang xóa…' : 'Xóa board vĩnh viễn'}</span>
+                <span>{pending === 'delete' ? t('boardCustomFields.deleting') : t('boardSettings.deleteBoardPermanently')}</span>
               </button>
             </div>
           </section>}

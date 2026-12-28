@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../types/board';
+import { I18nProvider } from '../i18n/I18nProvider';
 import * as authModule from '../auth/AuthProvider';
 import * as boardSyncModule from '../hooks/useBoardSync';
 import * as notificationSyncModule from '../hooks/useNotificationSync';
@@ -142,13 +144,15 @@ describe('BoardPage CRUD integration', () => {
   async function renderAt(initialEntry: string) {
     await act(async () => {
       root?.render(
-        <MemoryRouter initialEntries={[initialEntry]}>
-          <LocationProbe onChange={(url) => { currentUrl = url; }} />
-          <Routes>
-            <Route path="/boards" element={<BoardPage />} />
-            <Route path="/boards/:boardId" element={<BoardPage />} />
-          </Routes>
-        </MemoryRouter>,
+        <I18nProvider>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <LocationProbe onChange={(url) => { currentUrl = url; }} />
+            <Routes>
+              <Route path="/boards" element={<BoardPage />} />
+              <Route path="/boards/:boardId" element={<BoardPage />} />
+            </Routes>
+          </MemoryRouter>
+        </I18nProvider>,
       );
     });
     await settle();
@@ -803,6 +807,52 @@ describe('BoardPage CRUD integration', () => {
     });
     await settle();
     expect(container?.textContent).not.toContain('QA Verified');
+  });
+
+  it.each([
+    ['invalid', 400, 'INVALID_PARAMETER', "Invalid value for parameter 'taskId'."],
+    ['unknown', 404, 'TASK_NOT_FOUND', 'Task not found.'],
+  ])('explains a board link with an %s task in the UI language', async (_kind, status, code, detail) => {
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === '/api/v1/tasks/nope') throw new ApiError(detail, status, { status, code, detail });
+      if (path === `/api/v1/boards/${BOARD_1}`) {
+        return { id: BOARD_1, workspaceId: WS_1, name: 'Sprint', description: null, archived: false, version: 1, columns: [] };
+      }
+      return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
+    });
+
+    await renderAt(`/boards/${BOARD_1}?task=nope`);
+    const warning = await waitFor(() => container?.querySelector('[data-testid="board-link-warning"]'));
+
+    expect(warning.textContent).toContain('Công việc không còn tồn tại hoặc bạn không có quyền mở.');
+    expect(warning.textContent).not.toContain(detail);
+    expect(currentUrl).toBe(`/boards/${BOARD_1}`);
+    expect(container?.textContent).toContain('Sprint');
+  });
+
+  it('shows the board screen in English', async () => {
+    window.localStorage.setItem('devflow.locale', 'en');
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === `/api/v1/boards/${BOARD_1}`) {
+        return { id: BOARD_1, workspaceId: WS_1, name: 'Sprint', description: null, archived: false, version: 1, columns: [] };
+      }
+      return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
+    });
+
+    try {
+      await renderAt(`/boards/${BOARD_1}`);
+      await waitFor(() => container?.textContent?.includes('Sprint') || null);
+      await settle();
+      expect(container?.textContent).toContain('Assigned to me');
+    } finally {
+      window.localStorage.removeItem('devflow.locale');
+    }
   });
 
   it.each([false, true])('resolves a task deep link across column loading (archived: %s)', async (archived) => {

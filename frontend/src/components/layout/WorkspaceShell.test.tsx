@@ -8,6 +8,15 @@ import { I18nProvider } from '../../i18n/I18nProvider';
 import { ApiError, type WorkspaceSummary } from '../../types/board';
 import { WorkspaceShell } from './WorkspaceShell';
 
+const stomp = vi.hoisted(() => ({ active: 0, started: 0 }));
+vi.mock('@stomp/stompjs', () => ({
+  ReconnectionTimeMode: { EXPONENTIAL: 1 },
+  Client: class {
+    activate() { stomp.active += 1; stomp.started += 1; }
+    async deactivate() { stomp.active -= 1; }
+  },
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const WS_1 = '11111111-1111-4111-8111-111111111111';
@@ -259,6 +268,27 @@ describe('WorkspaceShell', () => {
 
     // Account link remains intact in the footer.
     expect(linkByHref(container as HTMLElement, '/account')).not.toBeNull();
+  });
+
+  it('keeps one bell and one realtime connection across signed-in pages', async () => {
+    mockAuth(async () => []);
+    Object.assign(stomp, { active: 0, started: 0 });
+    let navigate: (to: string) => void = () => {};
+    await renderShell('/my-tasks', { onNavigateReady: (ready) => { navigate = ready; } });
+    const { started } = stomp; // StrictMode starts, stops and starts again.
+
+    for (const page of ['/account', `/workspaces/${WS_1}/members`, '/boards']) {
+      expect(document.querySelectorAll('#notification-bell-button')).toHaveLength(1);
+      await act(async () => navigate(page));
+      await flush();
+      expect(currentUrl).toBe(page);
+    }
+
+    expect(document.querySelectorAll('#notification-bell-button')).toHaveLength(1);
+    expect(stomp).toEqual({ active: 1, started });
+    act(() => root?.unmount());
+    root = null;
+    expect(stomp.active).toBe(0);
   });
 
   it('hides the audit log in the split stack, which keeps its route closed', async () => {

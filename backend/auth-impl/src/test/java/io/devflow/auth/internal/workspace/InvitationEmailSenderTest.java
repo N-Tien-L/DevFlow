@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
@@ -51,8 +52,13 @@ class InvitationEmailSenderTest {
     }
 
     private InvitationEmailRequestedEvent event(String inviterName, String workspaceName) {
+        return event(inviterName, workspaceName, "MEMBER", EmailLanguage.EN);
+    }
+
+    private InvitationEmailRequestedEvent event(String inviterName, String workspaceName, String role,
+            EmailLanguage language) {
         return new InvitationEmailRequestedEvent(UUID.randomUUID(), "invitee@devflow.io", inviterName,
-                workspaceName, "MEMBER", "inv_tok-123", NOW.plus(Duration.ofDays(7)));
+                workspaceName, role, "inv_tok-123", NOW.plus(Duration.ofDays(7)), language);
     }
 
     @Test
@@ -89,6 +95,25 @@ class InvitationEmailSenderTest {
     }
 
     @Test
+    @DisplayName("Sends the invitation in Vietnamese with the role translated")
+    void sendsVietnameseInvitation() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+
+        sender(mailSender).send(event("<b>Alex", "Team", "ADMIN", EmailLanguage.VI));
+
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(captor.capture());
+        MimeMessage message = captor.getValue();
+        message.saveChanges();
+        Multipart content = (Multipart) message.getContent();
+        assertThat(message.getSubject()).isEqualTo("Bạn được mời vào một workspace DevFlow");
+        assertThat(part(content, "text/plain")).contains("với vai trò quản trị viên", "7 ngày",
+                "https://app.devflow.io/invitations/accept?token=inv_tok-123").doesNotContain("{{");
+        assertThat(part(content, "text/html")).contains("lang=\"vi\"", "&lt;b&gt;Alex", "Chấp nhận lời mời")
+                .doesNotContain("{{", "<b>Alex");
+    }
+
+    @Test
     @DisplayName("Skips sending and records a failure when no mail sender is configured")
     void skipsWhenMailNotConfigured() {
         sender(null).send(event("Alex", "Team"));
@@ -121,7 +146,7 @@ class InvitationEmailSenderTest {
     void buildFailureLogNeverContainsRecipientAddress(CapturedOutput output) {
         when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
         InvitationEmailRequestedEvent event = new InvitationEmailRequestedEvent(UUID.randomUUID(),
-                "invitee@devflow.io>", "Alex", "Team", "MEMBER", "inv_tok-123", NOW.plus(Duration.ofDays(7)));
+                "invitee@devflow.io>", "Alex", "Team", "MEMBER", "inv_tok-123", NOW.plus(Duration.ofDays(7)), EmailLanguage.EN);
 
         sender(mailSender).send(event);
 

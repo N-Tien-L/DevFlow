@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../types/board';
 import {
+  createWorkspaceInvitation,
   exchangeHandoff,
   forgotPassword,
   getProviders,
@@ -80,6 +81,19 @@ describe('public auth API', () => {
     expect(sentRequest(fetchMock)).toMatchObject({ path: '/api/v1/auth/login', body: { email: 'x@y.dev', password: 'pw' } });
   });
 
+  it('names the language of the page in every request that sends an email', async () => {
+    vi.stubGlobal('document', { documentElement: { lang: 'en' } });
+    for (const send of [
+      () => register({ email: 'a@b.dev', password: 'Secret123' }),
+      () => resendVerification('a@b.dev'),
+      () => forgotPassword('a@b.dev', null),
+    ]) {
+      const fetchMock = mockFetch(jsonResponse(202, { message: 'ok' }));
+      await send();
+      expect(sentRequest(fetchMock).body.language).toBe('en');
+    }
+  });
+
   it('sends forgot-password with a normalised email and reset-password with the password as typed', async () => {
     let fetchMock = mockFetch(jsonResponse(202, { message: 'If an account exists...' }));
     await forgotPassword('  An@DevFlow.dev ', 'tt');
@@ -95,6 +109,17 @@ describe('public auth API', () => {
     expect(path).toBe('/api/v1/auth/reset-password');
     expect(new Headers(init.headers).has('Authorization')).toBe(false);
     expect(body).toEqual({ token: 'tok', newPassword: ' Mật khẩu1 ' });
+  });
+
+  it('names the language of the page in requests that send an email', async () => {
+    vi.stubGlobal('document', { documentElement: { lang: 'en' } });
+    const fetchMock = mockFetch(jsonResponse(200, { message: 'reset' }));
+    await resetPassword('tok', 'NewSecret1');
+    expect(sentRequest(fetchMock).body).toMatchObject({ language: 'en' });
+
+    const request = vi.fn().mockResolvedValue({});
+    await createWorkspaceInvitation(request as never, 'ws-1', ' a@b.dev ', 'MEMBER');
+    expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ email: 'a@b.dev', role: 'MEMBER', language: 'en' });
   });
 
   it('marks a 2xx reset whose body cannot be read as uncertain, but not an ordinary error', async () => {

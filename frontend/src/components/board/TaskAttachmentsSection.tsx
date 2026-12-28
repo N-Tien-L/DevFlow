@@ -8,6 +8,7 @@ import {
 } from '../../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { ApiError, type TaskAttachment } from '../../types/board';
 import {
   AlertCircleIcon,
@@ -21,6 +22,10 @@ import {
   XIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useStableT } from '../../utils/useStableT';
+import { translate } from '../../i18n/translate';
+import type { Translate } from '../../utils/translate';
+import type { MessageKey } from '../../i18n/messages.vi';
 
 interface TaskAttachmentsSectionProps {
   taskId: string;
@@ -31,10 +36,10 @@ interface TaskAttachmentsSectionProps {
 
 type UploadStage = 'presigning' | 'uploading' | 'confirming' | null;
 
-const STAGE_LABEL: Record<Exclude<UploadStage, null>, string> = {
-  presigning: 'Đang chuẩn bị liên kết tải lên…',
-  uploading: 'Đang tải tệp lên kho lưu trữ…',
-  confirming: 'Đang xác thực định dạng tệp…',
+const STAGE_LABEL: Record<Exclude<UploadStage, null>, MessageKey> = {
+  presigning: 'taskAttachments.preparingTheUploadLink',
+  uploading: 'taskAttachments.uploadingTheFileToStorage',
+  confirming: 'taskAttachments.verifyingTheFileFormat',
 };
 
 const ALLOWED_INPUT_ACCEPT = [
@@ -90,62 +95,68 @@ function isAbortError(reason: unknown): boolean {
   );
 }
 
-export function attachmentErrorMessage(reason: unknown, maxFileBytes?: number): string {
+export function attachmentErrorMessage(reason: unknown, maxFileBytes?: number, t: Translate = translate): string {
   const code = problemCode(reason);
   if (code === 'FILE_TOO_LARGE') {
     return maxFileBytes
-      ? `Tệp vượt quá giới hạn cho phép (${formatBytes(maxFileBytes)}).`
-      : 'Tệp vượt quá dung lượng tối đa cho phép.';
+      ? t('taskAttachments.theFileIsOverThe', { value: formatBytes(maxFileBytes) })
+      : t('taskAttachments.theFileIsLargerThan');
   }
   if (code === 'WORKSPACE_STORAGE_QUOTA_EXCEEDED') {
-    return 'Workspace đã hết dung lượng lưu trữ tệp đính kèm. Hãy xóa bớt tệp cũ trước khi tải lên.';
+    return t('taskAttachments.theWorkspaceIsOutOf');
   }
   if (code === 'TASK_ATTACHMENT_LIMIT_REACHED') {
-    return 'Công việc đã đạt số lượng tệp đính kèm tối đa cho phép.';
+    return t('taskAttachments.theTaskHasReachedThe');
   }
   if (code === 'EXECUTABLE_FILE_REJECTED') {
-    return 'Tệp thực thi hoặc mã kịch bản (EXE, ELF, SH, HTML, SVG, JS…) bị chặn vì lý do bảo mật.';
+    return t('taskAttachments.executableOrScriptFilesExe');
   }
   if (code === 'MIME_TYPE_MISMATCH') {
-    return 'Nội dung thực tế của tệp không khớp với định dạng khai báo và đã bị từ chối.';
+    return t('taskAttachments.theFileContentDoesNot');
   }
   if (code === 'UNSUPPORTED_FILE_TYPE' || code === 'INVALID_CONTENT_TYPE') {
-    return 'Định dạng tệp này không được hỗ trợ. Chỉ chấp nhận ảnh (PNG/JPG/GIF/WEBP), PDF, ZIP, DOCX, XLSX và văn bản thuần.';
+    return t('taskAttachments.thisFileTypeIsNot');
   }
   if (code === 'INVALID_FILENAME') {
-    return 'Tên tệp không hợp lệ.';
+    return t('taskAttachments.theFileNameIsNot');
   }
   if (code === 'EMPTY_FILE' || code === 'INVALID_FILE_SIZE') {
-    return 'Tệp trống không thể tải lên.';
+    return t('taskAttachments.emptyFilesCannotBeUploaded');
   }
   if (code === 'FILE_SIZE_MISMATCH') {
-    return 'Dung lượng tệp tải lên không khớp với dung lượng đã đăng ký.';
+    return t('taskAttachments.theUploadedFileSizeDoes');
   }
   if (code === 'UPLOAD_EXPIRED' || code === 'UPLOAD_NOT_FOUND') {
-    return 'Phiên tải tệp đã hết hạn hoặc chưa hoàn tất. Vui lòng thử tải lại.';
+    return t('taskAttachments.theUploadSessionExpiredOr');
   }
   if (code === 'UPLOAD_CONFLICT') {
-    return 'Tệp tải lên đã thay đổi trong quá trình xác thực. Vui lòng thử tải lại.';
+    return t('taskAttachments.theUploadedFileChangedDuring');
   }
   if (code === 'STORAGE_UNAVAILABLE') {
-    return 'Kho lưu trữ tệp đang tạm thời không khả dụng. Vui lòng thử lại sau.';
+    return t('taskAttachments.fileStorageIsTemporarilyUnavailable');
   }
   if (code === 'BOARD_ARCHIVED' || code === 'TASK_ARCHIVED') {
-    return 'Không thể thay đổi tệp đính kèm khi bảng hoặc công việc đang ở trạng thái lưu trữ.';
+    return t('taskAttachments.attachmentsCannotBeChangedWhile');
   }
   if (code === 'BOARD_BUSY') {
-    return 'Bảng đang được cập nhật. Vui lòng thử lại sau giây lát.';
+    return t('taskAttachments.theBoardIsBeingUpdated');
   }
   if (code === 'RATE_LIMIT_EXCEEDED' || (reason instanceof ApiError && reason.status === 429)) {
     const seconds = retryAfterSeconds(reason) ?? 5;
-    return `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${seconds} giây.`;
+    return t('workspaceSettings.deleteErrorRateLimited', { seconds });
+  }
+  if (code === 'INVALID_UPLOAD_URL') {
+    return t('taskAttachments.theUploadLinkIsNot');
+  }
+  if (code === 'STORAGE_UPLOAD_FAILED') {
+    return t('taskAttachments.couldNotUploadTheFile');
   }
   if (reason instanceof ApiError) {
-    if (reason.status === 404) return 'Không tìm thấy tệp hoặc bạn không có quyền truy cập.';
-    if (reason.message) return reason.message;
+    if (reason.status === 404) return t('taskAttachments.fileNotFoundOrYou');
+    return boardCrudErrorMessage(reason, t('taskAttachments.couldNotCompleteTheAttachment'), t);
   }
   if (reason instanceof Error && reason.message) return reason.message;
-  return 'Không thể thực hiện thao tác với tệp đính kèm. Vui lòng thử lại.';
+  return t('taskAttachments.couldNotCompleteTheAttachment');
 }
 
 export function TaskAttachmentsSection({
@@ -154,6 +165,7 @@ export function TaskAttachmentsSection({
   refreshVersion = 0,
   onCountChanged,
 }: TaskAttachmentsSectionProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeTaskIdRef = useRef(taskId);
@@ -216,7 +228,7 @@ export function TaskAttachmentsSection({
       if (controller.signal.aborted || seq !== loadSeqRef.current || isAbortError(reason)) {
         return;
       }
-      setLoadError('Không tải được danh sách tệp đính kèm.');
+      setLoadError(t('taskAttachments.couldNotLoadTheAttachments'));
     } finally {
       if (loadControllerRef.current === controller) {
         loadControllerRef.current = null;
@@ -225,7 +237,7 @@ export function TaskAttachmentsSection({
         setLoading(false);
       }
     }
-  }, [request, taskId]);
+  }, [request, taskId, t]);
 
   useEffect(() => {
     previewRequestedIdsRef.current.clear();
@@ -301,11 +313,11 @@ export function TaskAttachmentsSection({
     setActionError(null);
 
     if (file.size <= 0) {
-      setActionError('Tệp trống không thể tải lên.');
+      setActionError(t('taskAttachments.emptyFilesCannotBeUploaded'));
       return;
     }
     if (maxFileBytes > 0 && file.size > maxFileBytes) {
-      setActionError(`Tệp vượt quá giới hạn cho phép (${formatBytes(maxFileBytes)}).`);
+      setActionError(t('taskAttachments.theFileIsOverThe', { value: formatBytes(maxFileBytes) }));
       return;
     }
 
@@ -334,7 +346,7 @@ export function TaskAttachmentsSection({
       if (controller.signal.aborted || activeTaskIdRef.current !== targetTaskId || isAbortError(reason)) {
         return;
       }
-      setActionError(attachmentErrorMessage(reason, maxFileBytes));
+      setActionError(attachmentErrorMessage(reason, maxFileBytes, t));
     } finally {
       if (uploadControllerRef.current === controller) {
         uploadControllerRef.current = null;
@@ -363,7 +375,7 @@ export function TaskAttachmentsSection({
       );
       if (controller.signal.aborted) return;
       if (!response?.downloadUrl || !isSafeHttpUrl(response.downloadUrl)) {
-        setActionError('Liên kết tải xuống không hợp lệ.');
+        setActionError(t('taskAttachments.theDownloadLinkIsNot'));
         return;
       }
       const link = document.createElement('a');
@@ -376,7 +388,7 @@ export function TaskAttachmentsSection({
       link.remove();
     } catch (reason) {
       if (controller.signal.aborted || isAbortError(reason)) return;
-      setActionError(attachmentErrorMessage(reason, maxFileBytes));
+      setActionError(attachmentErrorMessage(reason, maxFileBytes, t));
     } finally {
       if (downloadControllerRef.current === controller) {
         downloadControllerRef.current = null;
@@ -412,7 +424,7 @@ export function TaskAttachmentsSection({
     } catch (reason) {
       if (activeTaskIdRef.current !== targetTaskId) return;
       setConfirmDeleteId(null);
-      setActionError(attachmentErrorMessage(reason, maxFileBytes));
+      setActionError(attachmentErrorMessage(reason, maxFileBytes, t));
     } finally {
       if (activeTaskIdRef.current === targetTaskId) {
         setDeletingId((current) => (current === attachment.id ? null : current));
@@ -427,13 +439,13 @@ export function TaskAttachmentsSection({
   return (
     <section
       className="min-w-0 border-t border-slate-200 pt-5"
-      aria-label="Tệp đính kèm"
+      aria-label={t('taskAttachments.attachments')}
       data-testid="task-attachments-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <PaperclipIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">Tệp đính kèm</h3>
+          <h3 className="text-sm font-bold text-slate-900">{t('taskAttachments.attachments')}</h3>
           <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
             {items.length}/{maxAttachmentsPerTask}
           </span>
@@ -446,7 +458,7 @@ export function TaskAttachmentsSection({
                 'tabular-nums rounded-md px-2 py-0.5 text-[11px] font-medium',
                 quotaPercent >= 90 ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600',
               )}
-              title="Dung lượng tệp đính kèm đã sử dụng trên toàn workspace"
+              title={t('taskAttachments.attachmentStorageUsedAcrossThe')}
               data-testid="workspace-quota-usage"
             >
               {formatBytes(workspaceUsedBytes)} / {formatBytes(workspaceQuotaBytes)}
@@ -459,7 +471,7 @@ export function TaskAttachmentsSection({
             className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
           >
             <RefreshIcon className={clsx('size-3.5', loading && 'animate-spin motion-reduce:animate-none')} />
-            <span>Tải lại</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
       </div>
@@ -489,10 +501,10 @@ export function TaskAttachmentsSection({
             <UploadCloudIcon className="size-4 shrink-0 text-indigo-600" />
             <div>
               <p className="font-semibold text-slate-800">
-                Kéo thả tệp vào đây hoặc chọn từ máy
+                {t('taskAttachments.dragFilesHereOrChoose')}
               </p>
               <p className="text-[11px] text-slate-500">
-                Ảnh (PNG, JPG, GIF, WEBP), PDF, ZIP, DOCX, XLSX, TXT/CSV/JSON · Tối đa {formatBytes(maxFileBytes)}
+                {t('taskAttachments.imagesPngJpgGifWebp', { value: formatBytes(maxFileBytes) })}
               </p>
             </div>
           </div>
@@ -502,7 +514,7 @@ export function TaskAttachmentsSection({
             type="file"
             tabIndex={-1}
             accept={ALLOWED_INPUT_ACCEPT}
-            aria-label="Chọn tệp đính kèm"
+            aria-label={t('taskAttachments.chooseAttachments')}
             disabled={uploadStage !== null}
             onChange={(event) => {
               if (event.target.files?.length) {
@@ -522,7 +534,7 @@ export function TaskAttachmentsSection({
             ) : (
               <UploadCloudIcon className="size-3.5" />
             )}
-            <span>Tải tệp lên</span>
+            <span>{t('taskAttachments.uploadFiles')}</span>
           </button>
         </div>
       )}
@@ -536,7 +548,7 @@ export function TaskAttachmentsSection({
           <LoadingSpinner className="size-3.5 shrink-0 text-indigo-600" />
           <span className="truncate">
             {uploadingFilename ? `${uploadingFilename}: ` : ''}
-            {STAGE_LABEL[uploadStage]}
+            {t(STAGE_LABEL[uploadStage])}
           </span>
         </div>
       )}
@@ -555,7 +567,7 @@ export function TaskAttachmentsSection({
       {loading && items.length === 0 && (
         <div className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
           <LoadingSpinner className="size-3.5 text-indigo-600" />
-          <span>Đang tải tệp đính kèm…</span>
+          <span>{t('taskAttachments.loadingAttachments')}</span>
         </div>
       )}
 
@@ -568,12 +580,12 @@ export function TaskAttachmentsSection({
 
       {!loading && !loadError && items.length === 0 && (
         <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-3 text-center text-xs text-slate-500">
-          Chưa có tệp đính kèm nào trên công việc này.
+          {t('taskAttachments.thisTaskHasNoAttachments')}
         </p>
       )}
 
       {items.length > 0 && (
-        <ul className="mt-3 space-y-2" aria-label="Danh sách tệp đính kèm">
+        <ul className="mt-3 space-y-2" aria-label={t('taskAttachments.attachmentList')}>
           {items.map((attachment) => {
             const previewUrl = attachment.image ? previewUrls[attachment.id] : undefined;
             const isConfirmingDelete = confirmDeleteId === attachment.id;
@@ -592,7 +604,7 @@ export function TaskAttachmentsSection({
                         setExpandedImage({ id: attachment.id, filename: attachment.filename, url: previewUrl })
                       }
                       className="size-11 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      aria-label={`Xem trước ảnh ${attachment.filename}`}
+                      aria-label={t('taskAttachments.previewImage', { filename: attachment.filename })}
                     >
                       <img
                         src={previewUrl}
@@ -625,7 +637,7 @@ export function TaskAttachmentsSection({
                     type="button"
                     disabled={downloadingId === attachment.id || isDeleting}
                     onClick={() => void handleDownload(attachment)}
-                    aria-label={`Tải xuống ${attachment.filename}`}
+                    aria-label={t('taskAttachments.download', { filename: attachment.filename })}
                     className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
                   >
                     {downloadingId === attachment.id ? (
@@ -633,7 +645,7 @@ export function TaskAttachmentsSection({
                     ) : (
                       <DownloadIcon className="size-3.5" />
                     )}
-                    <span>Tải xuống</span>
+                    <span>{t('taskAttachments.download2')}</span>
                   </button>
 
                   {canEdit && (
@@ -645,7 +657,7 @@ export function TaskAttachmentsSection({
                           onClick={() => void handleDelete(attachment)}
                           className="font-semibold text-rose-700 hover:underline disabled:opacity-50"
                         >
-                          {isDeleting ? 'Đang xóa…' : 'Xác nhận'}
+                          {isDeleting ? t('boardCustomFields.deleting') : t('taskAttachments.confirm')}
                         </button>
                         <button
                           type="button"
@@ -653,7 +665,7 @@ export function TaskAttachmentsSection({
                           onClick={() => setConfirmDeleteId(null)}
                           className="text-slate-600 hover:underline"
                         >
-                          Hủy
+                          {t('common.cancel')}
                         </button>
                       </div>
                     ) : (
@@ -664,7 +676,7 @@ export function TaskAttachmentsSection({
                           setActionError(null);
                           setConfirmDeleteId(attachment.id);
                         }}
-                        aria-label={`Xóa ${attachment.filename}`}
+                        aria-label={t('taskAttachments.delete', { filename: attachment.filename })}
                         className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-45"
                       >
                         <TrashIcon className="size-3.5" />
@@ -688,7 +700,7 @@ export function TaskAttachmentsSection({
             <button
               type="button"
               onClick={() => setExpandedImage(null)}
-              aria-label="Đóng xem trước ảnh"
+              aria-label={t('taskAttachments.closeImagePreview')}
               className="grid size-7 place-items-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
             >
               <XIcon className="size-4" />

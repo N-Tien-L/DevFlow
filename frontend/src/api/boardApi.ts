@@ -66,6 +66,7 @@ import {
   type WorkspaceTaskSearchPageResponse,
 } from '../types/board';
 import { parseProblemDetail, problemMessage } from './problemDetail';
+import { translate as t } from '../i18n/translate';
 
 /**
  * Authenticated request options. `timeoutMs` overrides the provider's default 10 s wait for that one call only
@@ -730,13 +731,13 @@ function assertSafeHttpUrl(url: string) {
   try {
     parsed = new URL(url);
   } catch {
-    throw new ApiError('Liên kết tải lên không hợp lệ.', 400, {
+    throw new ApiError(t('apiBoard.badUploadUrl'), 400, {
       status: 400,
       code: 'INVALID_UPLOAD_URL',
     });
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new ApiError('Liên kết tải lên không hợp lệ.', 400, {
+    throw new ApiError(t('apiBoard.badUploadUrl'), 400, {
       status: 400,
       code: 'INVALID_UPLOAD_URL',
     });
@@ -765,7 +766,7 @@ export async function uploadFileToPresignedUrl(
   });
   if (!response.ok) {
     throw new ApiError(
-      'Không thể tải tệp lên kho lưu trữ. Liên kết tải lên có thể đã hết hạn hoặc kho lưu trữ đang bận.',
+      t('apiBoard.uploadFailed'),
       response.status,
       { status: response.status, code: 'STORAGE_UPLOAD_FAILED' },
     );
@@ -1513,9 +1514,9 @@ export async function downloadBoardExport(
         throw reason;
       }
       if (timedOut) {
-        throw new ApiError('Xuất dữ liệu quá thời gian chờ. Vui lòng thử lại.', 0);
+        throw new ApiError(t('apiBoard.exportTimeout'), 0);
       }
-      throw new ApiError('Không kết nối được máy chủ để xuất dữ liệu.', 0);
+      throw new ApiError(t('apiBoard.exportOffline'), 0);
     }
 
     if (!response.ok) {
@@ -1540,9 +1541,9 @@ export async function downloadBoardExport(
         throw reason;
       }
       if (timedOut) {
-        throw new ApiError('Xuất dữ liệu quá thời gian chờ. Vui lòng thử lại.', 0);
+        throw new ApiError(t('apiBoard.exportTimeout'), 0);
       }
-      throw new ApiError('Không thể tải trọn vẹn tệp xuất dữ liệu. Vui lòng thử lại.', 0);
+      throw new ApiError(t('apiBoard.exportIncomplete'), 0);
     }
 
     const fallback = `board.${format}`;

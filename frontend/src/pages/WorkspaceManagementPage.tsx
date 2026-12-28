@@ -18,6 +18,8 @@ import { Avatar, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceMember, WorkspaceMemberPage } from '../types/board';
 import type { WorkspaceInvitationSummary } from '../types/auth';
 import { isFeatureAvailable } from '../config/features';
+import { translate } from '../i18n/translate';
+import { useI18n, type MessageKey } from '../i18n/I18nProvider';
 
 type Confirmation =
   | { kind: 'changeRole'; member: WorkspaceMember; role: 'MEMBER' | 'ADMIN' }
@@ -25,16 +27,17 @@ type Confirmation =
   | { kind: 'removeMember'; member: WorkspaceMember }
   | { kind: 'transferOwner'; member: WorkspaceMember };
 
-const confirmationTitles: Record<Confirmation['kind'], string> = {
-  changeRole: 'Đổi vai trò thành viên?',
-  revokeInvitation: 'Thu hồi lời mời?',
-  removeMember: 'Xoá thành viên khỏi workspace?',
-  transferOwner: 'Chuyển quyền sở hữu?',
+const confirmationTitles: Record<Confirmation['kind'], MessageKey> = {
+  changeRole: 'members.confirmRole',
+  revokeInvitation: 'members.confirmRevoke',
+  removeMember: 'members.confirmRemove',
+  transferOwner: 'members.confirmTransfer',
 };
 
 type Scoped<T> = { scope: string; value: T };
 
 export default function WorkspaceManagementPage() {
+  const { t } = useI18n();
   const { workspaceId = '' } = useParams();
   const { request, user } = useAuth();
   const scope = `${user?.id ?? ''}:${workspaceId}`;
@@ -99,7 +102,7 @@ export default function WorkspaceManagementPage() {
         });
       }
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, 'Không tải được vai trò workspace.'));
+      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, translate('members.roleFailed')));
     });
     return () => controller.abort();
   }, [listWorkspaces, request, scope, workspaceId, refreshEpoch]);
@@ -110,7 +113,7 @@ export default function WorkspaceManagementPage() {
     listWorkspaceMembers(request, workspaceId, query, page, controller.signal).then((data) => {
       if (!controller.signal.aborted) setMembersState({ scope, value: { query, page, data } });
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, 'Không tải được danh sách thành viên.'));
+      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, translate('members.listFailed')));
     });
     return () => controller.abort();
   }, [request, scope, workspaceId, query, page, refreshEpoch]);
@@ -122,7 +125,7 @@ export default function WorkspaceManagementPage() {
     listWorkspaceInvitations(request, workspaceId, controller.signal).then((data) => {
       if (!controller.signal.aborted) setInvitationsState({ scope, value: data });
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, 'Không tải được danh sách lời mời.'));
+      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, translate('members.invitesFailed')));
     });
     return () => controller.abort();
   }, [request, scope, workspaceId, canManage, refreshEpoch]);
@@ -145,7 +148,7 @@ export default function WorkspaceManagementPage() {
       setRefreshEpoch((value) => value + 1);
     } catch (reason) {
       if (!controller.signal.aborted && currentScope.current === scope) {
-        setError(workspaceManagementErrorMessage(reason, 'Không gửi được lời mời.'));
+        setError(workspaceManagementErrorMessage(reason, t('members.inviteFailed')));
       }
     } finally {
       if (pendingMutation.current === controller) pendingMutation.current = null;
@@ -181,7 +184,7 @@ export default function WorkspaceManagementPage() {
       setRefreshEpoch((value) => value + 1);
     } catch (reason) {
       if (!controller.signal.aborted && currentScope.current === scope) {
-        setDialogError(workspaceManagementErrorMessage(reason, 'Thao tác quản lý workspace thất bại.'));
+        setDialogError(workspaceManagementErrorMessage(reason, t('members.actionFailed')));
       }
     } finally {
       if (pendingMutation.current === controller) pendingMutation.current = null;
@@ -198,10 +201,10 @@ export default function WorkspaceManagementPage() {
 
   return (
     <SettingsPage
-      title="Thành viên workspace"
+      title={t('members.title')}
       description={(
         <div className="flex flex-wrap items-center gap-2">
-          <span>Mời thành viên và quản lý vai trò trong workspace.</span>
+          <span>{t('members.subtitle')}</span>
           {role && <RoleBadge role={role} />}
         </div>
       )}
@@ -209,15 +212,15 @@ export default function WorkspaceManagementPage() {
         <div className="flex flex-wrap items-center gap-3">
           {canManage && (
             <Link className={linkClass} to={`/workspaces/${workspaceId}/settings`}>
-              Cài đặt workspace
+              {t('workspaceSettings.title')}
             </Link>
           )}
           {canManage && isFeatureAvailable('auditLog') && (
             <Link className={linkClass} to={`/workspaces/${workspaceId}/audit-logs`}>
-              Nhật ký kiểm toán
+              {t('workspaceSettings.navAudit')}
             </Link>
           )}
-          <Link className={linkClass} to="/workspaces">Quay lại workspace</Link>
+          <Link className={linkClass} to="/workspaces">{t('workspaceSettings.back')}</Link>
         </div>
       )}
     >
@@ -225,7 +228,7 @@ export default function WorkspaceManagementPage() {
         {error && <FormAlert tone="error">{error}</FormAlert>}
         {canManage && (
           <section aria-labelledby="invite-member-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-            <h2 id="invite-member-heading" className="text-base font-bold">Mời thành viên</h2>
+            <h2 id="invite-member-heading" className="text-base font-bold">{t('members.inviteTitle')}</h2>
             <form onSubmit={invite} className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
               <label className="block min-w-0 text-sm font-semibold">
                 Email
@@ -233,40 +236,40 @@ export default function WorkspaceManagementPage() {
                   className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:text-sm" />
               </label>
               <label className="block min-w-0 text-sm font-semibold">
-                Vai trò
+                {t('members.role')}
                 <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as 'MEMBER' | 'ADMIN')} disabled={!canOwnerManage}
                   className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500">
-                  <option value="MEMBER">Thành viên</option>
-                  {canOwnerManage && <option value="ADMIN">Quản trị viên</option>}
+                  <option value="MEMBER">{t('shell.member')}</option>
+                  {canOwnerManage && <option value="ADMIN">{t('members.admin')}</option>}
                 </select>
               </label>
-              <button disabled={busy} className={primaryLinkClass}>Mời</button>
+              <button disabled={busy} className={primaryLinkClass}>{t('members.invite')}</button>
             </form>
           </section>
         )}
 
         <section aria-labelledby="workspace-roster-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="workspace-roster-heading" className="text-base font-bold">Thành viên</h2>
+            <h2 id="workspace-roster-heading" className="text-base font-bold">{t('shell.members')}</h2>
             <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }}
-              aria-label="Tìm thành viên" placeholder="Tìm thành viên"
+              aria-label={t('members.search')} placeholder={t('members.search')}
               className="min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:max-w-xs sm:text-sm" />
           </div>
-          {!roster && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">Đang tải danh sách thành viên…</p>}
-          {roster?.items.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">Không tìm thấy thành viên.</p>}
+          {!roster && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.loading')}</p>}
+          {roster?.items.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.notFound')}</p>}
           <ul className="mt-3 divide-y divide-[var(--df-border)]">
             {roster?.items.map((member) => (
               <li key={member.userId} className="flex flex-wrap items-center gap-3 py-3">
-                <Avatar seed={member.userId} name={member.fullName || 'Thành viên'} avatarUrl={member.avatarUrl} size="md" />
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{member.fullName || 'Thành viên'}</p><RoleBadge role={member.role ?? 'MEMBER'} /></div>
+                <Avatar seed={member.userId} name={member.fullName || t('shell.member')} avatarUrl={member.avatarUrl} size="md" />
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{member.fullName || t('shell.member')}</p><RoleBadge role={member.role ?? 'MEMBER'} /></div>
                 {canOwnerManage && member.role !== 'OWNER' && member.userId !== user?.id && (
                   <div className="flex w-full flex-wrap gap-2 md:w-auto">
                     <button type="button" onClick={() => {
                       setDialogError(null);
                       setConfirmation({ kind: 'changeRole', member, role: member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN' });
-                    }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{member.role === 'ADMIN' ? 'Chuyển thành Member' : 'Thăng Admin'}</button>
-                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'removeMember', member }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">Xoá</button>
-                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'transferOwner', member }); }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">Chuyển owner</button>
+                    }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{member.role === 'ADMIN' ? t('members.demote') : t('members.promote')}</button>
+                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'removeMember', member }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">{t('members.remove')}</button>
+                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'transferOwner', member }); }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{t('members.transfer')}</button>
                   </div>
                 )}
               </li>
@@ -274,22 +277,22 @@ export default function WorkspaceManagementPage() {
           </ul>
           {roster && roster.totalPages > 1 && (
             <div className="mt-3 flex gap-2">
-              <SecondaryButton disabled={page === 0} onClick={() => setPage(page - 1)}>Trang trước</SecondaryButton>
-              <SecondaryButton disabled={page + 1 >= roster.totalPages} onClick={() => setPage(page + 1)}>Trang sau</SecondaryButton>
+              <SecondaryButton disabled={page === 0} onClick={() => setPage(page - 1)}>{t('audit.prev')}</SecondaryButton>
+              <SecondaryButton disabled={page + 1 >= roster.totalPages} onClick={() => setPage(page + 1)}>{t('common.nextPage')}</SecondaryButton>
             </div>
           )}
         </section>
 
         {canManage && (
           <section aria-labelledby="pending-invitations-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-            <h2 id="pending-invitations-heading" className="text-base font-bold">Lời mời đang chờ</h2>
-            {!invitations && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">Đang tải lời mời…</p>}
-            {invitations?.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">Không có lời mời đang chờ.</p>}
+            <h2 id="pending-invitations-heading" className="text-base font-bold">{t('members.pending')}</h2>
+            {!invitations && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.loadingInvites')}</p>}
+            {invitations?.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">{t('members.noInvites')}</p>}
             <ul className="mt-3 divide-y divide-[var(--df-border)]">
               {invitations?.map((invitation) => (
                 <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="w-full min-w-0 break-all text-sm sm:w-auto sm:flex-1">{invitation.email}</span><RoleBadge role={invitation.role} />
-                  <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'revokeInvitation', invitation }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">Thu hồi</button>
+                  <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'revokeInvitation', invitation }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">{t('members.revoke')}</button>
                 </li>
               ))}
             </ul>
@@ -299,18 +302,18 @@ export default function WorkspaceManagementPage() {
 
       {confirmation && (
         <dialog aria-labelledby="workspace-confirm-heading" aria-describedby="workspace-confirm-description" ref={dialogRef} onCancel={(event) => { event.preventDefault(); cancel(); }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)]">
-          <h2 id="workspace-confirm-heading" className="text-lg font-bold">{confirmationTitles[confirmation.kind]}</h2>
+          <h2 id="workspace-confirm-heading" className="text-lg font-bold">{t(confirmationTitles[confirmation.kind])}</h2>
           <p id="workspace-confirm-description" className="mt-2 text-sm leading-6 text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">
-            {confirmation.kind === 'changeRole' ? `Đổi vai trò cho ${confirmation.member.fullName || 'thành viên'} thành ${confirmation.role === 'MEMBER' ? 'thành viên' : 'quản trị viên'}?`
-              : confirmation.kind === 'revokeInvitation' ? `Thu hồi lời mời tới ${confirmation.invitation.email}?`
-                : confirmation.kind === 'removeMember' ? `Xoá ${confirmation.member.fullName || 'thành viên'} khỏi workspace?`
-                  : `Bạn sẽ không còn sở hữu workspace này. Chủ sở hữu mới là ${confirmation.member.fullName || 'thành viên đã chọn'}.`}
+            {confirmation.kind === 'changeRole' ? t('members.roleBody', { name: confirmation.member.fullName || t('members.wordMember'), role: confirmation.role === 'MEMBER' ? t('members.wordMember') : t('members.wordAdmin') })
+              : confirmation.kind === 'revokeInvitation' ? t('members.revokeBody', { email: confirmation.invitation.email })
+                : confirmation.kind === 'removeMember' ? t('members.removeBody', { name: confirmation.member.fullName || t('members.wordMember') })
+                  : t('members.transferBody', { name: confirmation.member.fullName || t('members.chosenMember') })}
           </p>
           {dialogError && <div className="mt-3"><FormAlert tone="error">{dialogError}</FormAlert></div>}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={cancel} disabled={busy} className="min-h-10 rounded-lg border border-[var(--df-border)] px-4 text-sm">Huỷ</button>
+            <button type="button" onClick={cancel} disabled={busy} className="min-h-10 rounded-lg border border-[var(--df-border)] px-4 text-sm">{t('workspaceSettings.deleteDialogCancel')}</button>
             <button type="button" onClick={confirm} disabled={busy} className={confirmation.kind === 'changeRole' ? primaryLinkClass : 'min-h-11 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60'}>
-              {busy ? 'Đang xử lý…' : 'Xác nhận'}
+              {busy ? t('members.processing') : t('members.confirm')}
             </button>
           </div>
         </dialog>

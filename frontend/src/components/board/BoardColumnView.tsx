@@ -17,6 +17,7 @@ import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { TaskCard } from './TaskCard';
 import { isFeatureAvailable } from '../../config/features';
+import { useI18n } from '../../i18n/I18nProvider';
 
 export interface BoardColumnViewProps {
   column: BoardColumn;
@@ -60,6 +61,7 @@ export function BoardColumnView({
   onAddTask,
   onEditColumn,
 }: BoardColumnViewProps) {
+  const { t } = useI18n();
   const accepts = column.complete ? ['column', 'task'] : ['column'];
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
     id: `column:${column.id}`,
@@ -95,7 +97,7 @@ export function BoardColumnView({
             ? 'border-amber-300/95 ring-1 ring-amber-300/50'
             : 'border-slate-200/90',
       )}
-      aria-label={`Cột ${column.name}`}
+      aria-label={t('boardColumn.column', { name: column.name })}
     >
       <header
         className={clsx(
@@ -110,8 +112,8 @@ export function BoardColumnView({
           type="button"
           disabled={!canReorder}
           className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
-          aria-label={`Sắp xếp cột ${column.name}`}
-          title={canReorder ? 'Kéo để sắp xếp cột' : 'Không thể sắp xếp cột lúc này'}
+          aria-label={t('boardColumn.reorderColumn', { name: column.name })}
+          title={canReorder ? t('boardColumn.dragToReorderTheColumn') : t('boardColumn.theColumnCannotBeReordered')}
         >
           <GripVerticalIcon className="size-4" />
         </button>
@@ -125,7 +127,7 @@ export function BoardColumnView({
           </div>
           {!column.complete && !column.loading && !column.error && (
             <p className="mt-0.5 text-[11px] font-medium text-amber-800">
-              Đã tải {column.tasks.length}/{column.totalElements} · tạm khóa kéo thả
+              {t('boardColumn.loadedDragAndDropPaused', { count: column.tasks.length, totalElements: column.totalElements })}
             </p>
           )}
         </div>
@@ -133,7 +135,7 @@ export function BoardColumnView({
         {(wipLimit === null || activeFilters) && (
           <span
             className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
-            title={activeFilters ? `${visibleTasks.length} khớp lọc trên ${column.tasks.length} công việc đã tải` : `${column.totalElements} công việc`}
+            title={activeFilters ? t('boardColumn.ofLoadedTasksMatchThe', { count: visibleTasks.length, count2: column.tasks.length }) : t('boardColumn.tasks', { totalElements: column.totalElements })}
           >
             {countLabel}
           </span>
@@ -144,8 +146,8 @@ export function BoardColumnView({
             <span
               role="status"
               data-testid="column-wip-warning"
-              aria-label={`Cột ${column.name} vượt giới hạn WIP: ${activeCount}/${wipLimit} công việc`}
-              title={`Vượt giới hạn WIP (${activeCount}/${wipLimit}) — cảnh báo mềm, vẫn có thể thêm hoặc kéo thả công việc`}
+              aria-label={t('boardColumn.columnIsOverItsWip', { name: column.name, activeCount, wipLimit })}
+              title={t('boardColumn.overTheWipLimitA', { activeCount, wipLimit })}
               className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800 ring-1 ring-inset ring-rose-300/90"
             >
               <AlertTriangleIcon className="size-3 shrink-0 text-rose-600" />
@@ -154,8 +156,8 @@ export function BoardColumnView({
           ) : (
             <span
               data-testid="column-wip-badge"
-              aria-label={`Giới hạn WIP cột ${column.name}: ${activeCount}/${wipLimit} công việc`}
-              title={`Giới hạn WIP: ${activeCount}/${wipLimit} công việc`}
+              aria-label={t('boardColumn.wipLimitForColumnTasks', { name: column.name, activeCount, wipLimit })}
+              title={t('boardColumn.wipLimitTasks', { activeCount, wipLimit })}
               className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
             >
               {activeCount}/{wipLimit}
@@ -168,8 +170,8 @@ export function BoardColumnView({
             type="button"
             onClick={() => onEditColumn(column)}
             className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            aria-label={`Chỉnh sửa cột ${column.name}`}
-            title={isFeatureAvailable('columnDeletion') ? 'Chỉnh sửa hoặc xóa cột' : 'Chỉnh sửa cột'}
+            aria-label={t('boardColumn.editColumn', { name: column.name })}
+            title={isFeatureAvailable('columnDeletion') ? t('boardColumn.editOrDeleteColumn') : t('boardColumn.editColumn2')}
           >
             <EditPencilIcon className="size-4" />
           </button>
@@ -178,10 +180,10 @@ export function BoardColumnView({
 
       <div
         className="devflow-scroll max-h-[max(180px,calc(100dvh-285px))] min-h-28 space-y-2 overflow-y-auto p-2 sm:max-h-[max(180px,calc(100dvh-250px))]"
-        aria-label={`Danh sách công việc ${column.name}`}
+        aria-label={t('boardColumn.tasksIn', { name: column.name })}
       >
         {column.loading && column.tasks.length === 0 && (
-          <div className="space-y-2.5" aria-label="Đang tải công việc" role="status">
+          <div className="space-y-2.5" aria-label={t('boardColumn.loadingTasks')} role="status">
             {[0, 1].map((skeleton) => (
               <div
                 key={skeleton}
@@ -215,7 +217,7 @@ export function BoardColumnView({
                   onClick={onRetry}
                 >
                   <RefreshIcon className="size-3.5" />
-                  <span>Thử tải lại</span>
+                  <span>{t('common.reload')}</span>
                 </button>
               </div>
             </div>
@@ -268,10 +270,10 @@ export function BoardColumnView({
             {column.loading ? (
               <>
                 <LoadingSpinner className="size-3.5" />
-                <span>Đang tải thêm…</span>
+                <span>{t('boardColumn.loadingMore')}</span>
               </>
             ) : (
-              <span>Tải tiếp {remaining} công việc</span>
+              <span>{t('boardColumn.loadMoreTasks', { remaining })}</span>
             )}
           </button>
         )}
@@ -282,12 +284,12 @@ export function BoardColumnView({
           <button
             type="button"
             onClick={() => onAddTask(column.id)}
-            aria-label={`Thêm công việc vào cột ${column.name}`}
-            title={`Thêm công việc vào cột ${column.name}`}
+            aria-label={t('boardColumn.addATaskToColumn', { name: column.name })}
+            title={t('boardColumn.addATaskToColumn', { name: column.name })}
             className="inline-flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <PlusIcon className="size-4" />
-            <span>Thêm công việc</span>
+            <span>{t('ai.boardDraft.addTask')}</span>
           </button>
         </footer>
       )}
@@ -306,6 +308,7 @@ function EmptyTaskTarget({
   activeFilters: boolean;
   onClearFilters(): void;
 }) {
+  const { t } = useI18n();
   const { ref, isDropTarget } = useDroppable({
     id: `empty:${column.id}`,
     type: 'task',
@@ -339,35 +342,35 @@ function EmptyTaskTarget({
       </div>
       {incompleteWithFilters ? (
         <>
-          <p className="text-xs font-semibold text-slate-800">Chưa tải hết cột này</p>
+          <p className="text-xs font-semibold text-slate-800">{t('boardColumn.thisColumnIsNotFully')}</p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Chưa thể kết luận không có công việc khớp lọc. Dùng “Tải tiếp” để tải phần còn lại.
+            {t('boardColumn.thereMayStillBeMatching')}
           </p>
         </>
       ) : filteredOutExisting ? (
         <>
-          <p className="text-xs font-semibold text-slate-800">Không khớp bộ lọc hiện tại</p>
+          <p className="text-xs font-semibold text-slate-800">{t('boardColumn.noMatchForTheCurrent')}</p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Đang ẩn {column.tasks.length} công việc trong cột này
+            {t('boardColumn.tasksInThisColumnAre', { count: column.tasks.length })}
           </p>
           <button
             type="button"
             onClick={onClearFilters}
             className="mt-2.5 inline-flex min-h-8 items-center rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            Xóa bộ lọc
+            {t('boardCalendar.clearFilters')}
           </button>
         </>
       ) : activeFilters ? (
         <>
-          <p className="text-xs font-semibold text-slate-700">Cột chưa có công việc</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Không có thẻ nào trong {column.name}</p>
+          <p className="text-xs font-semibold text-slate-700">{t('boardColumn.thisColumnHasNoTasks')}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">{t('boardColumn.noCardsIn', { name: column.name })}</p>
         </>
       ) : (
         <>
-          <p className="text-xs font-semibold text-slate-700">Chưa có công việc</p>
+          <p className="text-xs font-semibold text-slate-700">{t('boardColumn.noTasksYet')}</p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            {canMoveCards ? `Kéo thả thẻ vào cột ${column.name}` : 'Các công việc mới sẽ hiển thị tại đây'}
+            {canMoveCards ? t('boardColumn.dropCardsIntoColumn', { name: column.name }) : t('boardColumn.newTasksWillAppearHere')}
           </p>
         </>
       )}

@@ -99,6 +99,18 @@ class GitHubPullRequestReaderTest {
     }
 
     @Test
+    void aReadNeedsNoTokenExchangeAfterTheScheduledRefresh() throws Exception {
+        var reader = reader(81, 81, false);
+        reader.refreshTokens();
+        reader.refreshTokens();
+        assertThat(paths).containsExactly("/app/installations/909/access_tokens");
+
+        reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
+        assertThat(paths.get(1)).endsWith("/pulls/5");
+        assertThat(paths).filteredOn(path -> path.endsWith("/access_tokens")).hasSize(1);
+    }
+
+    @Test
     void stopsCallingGitHubOnceTheRepositoryIsDisconnected() throws Exception {
         var limit = new GitHubPullRequestReader.CallLimit(Instant.MAX, () -> paths.size() < 2);
         var result = reader(81, 81, false)

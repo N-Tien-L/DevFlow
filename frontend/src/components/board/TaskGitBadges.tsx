@@ -17,78 +17,80 @@ import {
   InfoIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
+import type { MessageKey } from '../../i18n/messages.vi';
 
-export const PR_STATUS_META: Record<PullRequestStatus, { label: string; className: string }> = {
+export const PR_STATUS_META: Record<PullRequestStatus, { label: MessageKey; className: string }> = {
   OPEN: {
-    label: 'Đang mở',
+    label: 'taskGitBadges.open',
     className: 'bg-emerald-50 text-emerald-700 ring-emerald-200/90 hover:bg-emerald-100/80',
   },
   MERGED: {
-    label: 'Đã merge',
+    label: 'taskGitBadges.merged',
     className: 'bg-violet-50 text-violet-700 ring-violet-200/90 hover:bg-violet-100/80',
   },
   CLOSED: {
-    label: 'Đã đóng',
+    label: 'taskGitBadges.closed',
     className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
   },
 };
 
 export const CI_STATUS_META: Record<
   CiStatus,
-  { label: string; className: string; kind: 'danger' | 'success' | 'running' | 'warning' | 'neutral' }
+  { label: MessageKey; className: string; kind: 'danger' | 'success' | 'running' | 'warning' | 'neutral' }
 > = {
   FAILED: {
-    label: 'CI lỗi',
+    label: 'taskGitBadges.ciFailed',
     className: 'bg-rose-50 text-rose-700 ring-rose-300/90 font-bold hover:bg-rose-100/85',
     kind: 'danger',
   },
   SUCCESS: {
-    label: 'CI đạt',
+    label: 'taskGitBadges.ciPassed',
     className: 'bg-emerald-50 text-emerald-700 ring-emerald-200/80 hover:bg-emerald-100/75',
     kind: 'success',
   },
   RUNNING: {
-    label: 'CI đang chạy',
+    label: 'taskGitBadges.ciRunning',
     className: 'bg-sky-50 text-sky-700 ring-sky-200/90 hover:bg-sky-100/75',
     kind: 'running',
   },
   PENDING: {
-    label: 'CI chờ chạy',
+    label: 'taskGitBadges.ciPending',
     className: 'bg-sky-50 text-sky-700 ring-sky-200/90 hover:bg-sky-100/75',
     kind: 'running',
   },
   TIMED_OUT: {
-    label: 'CI quá hạn',
+    label: 'taskGitBadges.ciTimedOut',
     className: 'bg-amber-50 text-amber-800 ring-amber-200/90 hover:bg-amber-100/75',
     kind: 'warning',
   },
   ACTION_REQUIRED: {
-    label: 'CI cần xử lý',
+    label: 'taskGitBadges.ciNeedsAction',
     className: 'bg-amber-50 text-amber-800 ring-amber-200/90 hover:bg-amber-100/75',
     kind: 'warning',
   },
   CANCELLED: {
-    label: 'CI đã hủy',
+    label: 'taskGitBadges.ciCancelled',
     className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
     kind: 'neutral',
   },
   SKIPPED: {
-    label: 'CI bỏ qua',
+    label: 'taskGitBadges.ciSkipped',
     className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
     kind: 'neutral',
   },
   NEUTRAL: {
-    label: 'CI khác',
+    label: 'taskGitBadges.ciOther',
     className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
     kind: 'neutral',
   },
   STALE: {
-    label: 'CI cũ',
+    label: 'taskGitBadges.ciStale',
     className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
     kind: 'neutral',
   },
   UNKNOWN: {
-    label: 'CI khác',
+    label: 'taskGitBadges.ciOther',
     className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
     kind: 'neutral',
   },
@@ -111,6 +113,7 @@ const BADGE_BASE =
 
 /** Compact, accessible Git commit, PR, and CI status badges rendered directly on TaskCard. */
 export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
+  const { t } = useI18n();
   if (!summary || !hasGitOrCiActivity(summary)) return null;
 
   const { commitCount, latestCommit, prCount, primaryPr, ci } = summary;
@@ -119,31 +122,31 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
   const ciUrl = ci && isSafeGitHubUrl(ci.url) ? ci.url : null;
 
   const commitTitle = latestCommit
-    ? `${latestCommit.shortSha}: ${latestCommit.messagePreview || 'Commit liên kết'} (${latestCommit.repositoryName})${commitCount > 1 ? ` · Tổng ${commitCount} commit` : ''}`
-    : `${commitCount} commit liên kết`;
+    ? `${latestCommit.shortSha}: ${latestCommit.messagePreview || t('taskGitActivity.linkedCommit')} (${latestCommit.repositoryName})${commitCount > 1 ? t('taskGitBadges.commitsInTotal', { commitCount }) : ''}`
+    : t('taskGitBadges.linkedCommits', { commitCount });
 
   const commitAria = latestCommit && commitUrl
-    ? `${commitCount} commit liên kết — mở commit mới nhất ${latestCommit.shortSha} trên GitHub trong tab mới`
-    : `${commitCount} commit liên kết`;
+    ? t('taskGitBadges.linkedCommitsOpenTheLatest', { commitCount, shortSha: latestCommit.shortSha })
+    : t('taskGitBadges.linkedCommits', { commitCount });
 
   const prMeta = primaryPr ? PR_STATUS_META[primaryPr.status] : null;
   const prTitle = primaryPr && prMeta
-    ? `PR #${primaryPr.prNumber} (${prMeta.label}): ${primaryPr.title} (${primaryPr.repositoryName})${prCount > 1 ? ` · Tổng ${prCount} PR` : ''}`
+    ? `PR #${primaryPr.prNumber} (${t(prMeta.label)}): ${primaryPr.title} (${primaryPr.repositoryName})${prCount > 1 ? t('taskGitBadges.prsInTotal', { prCount }) : ''}`
     : '';
   const prAria = primaryPr && prMeta
-    ? `Pull Request #${primaryPr.prNumber} (${prMeta.label})${prCount > 1 ? `, tổng ${prCount} PR` : ''}${prUrl ? ' — mở trên GitHub trong tab mới' : ''}`
+    ? `Pull Request #${primaryPr.prNumber} (${t(prMeta.label)})${prCount > 1 ? t('taskGitBadges.prsInTotal2', { prCount }) : ''}${prUrl ? t('taskGitBadges.opensOnGithubInA') : ''}`
     : '';
 
   const ciMeta = ci ? CI_STATUS_META[ci.status] : null;
   const ciBaseLabel = ci && ciMeta
     ? ci.status === 'FAILED' && ci.failedRunCount > 1
-      ? `${ciMeta.label} (${ci.failedRunCount})`
-      : ciMeta.label
+      ? `${t(ciMeta.label)} (${ci.failedRunCount})`
+      : t(ciMeta.label)
     : '';
   const ciIsStale = Boolean(ci?.staleForLatestCommit);
   const ciLabel = ci && ciMeta
     ? ciIsStale && ci.status !== 'STALE'
-      ? `${ciBaseLabel} · cũ`
+      ? t('taskGitBadges.outdated', { ciBaseLabel })
       : ciBaseLabel
     : '';
   const ciBadgeClassName = ci && ciMeta
@@ -152,16 +155,16 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
       : ciMeta.className
     : '';
   const ciTitle = ci && ciMeta
-    ? `${ciBaseLabel} · Run #${ci.runId} (lần ${ci.runAttempt}) · ${ci.commitSha.slice(0, 7)} (${ci.repositoryName})${ciIsStale ? ' · Kết quả của commit trước; commit mới nhất chưa có CI' : ''}`
+    ? t('taskGitBadges.runAttempt', { ciBaseLabel, runId: ci.runId, runAttempt: ci.runAttempt, value: ci.commitSha.slice(0, 7), repositoryName: ci.repositoryName, value2: ciIsStale ? t('taskGitBadges.resultOfAnEarlierCommit') : '' })
     : '';
   const ciAria = ci && ciMeta
-    ? `${ciLabel} trên ${ci.repositoryName}${ciIsStale ? ' (kết quả của commit trước; commit mới nhất chưa có CI)' : ''}${ciUrl ? ' — mở chi tiết trên GitHub Actions trong tab mới' : ''}`
+    ? t('taskGitBadges.on', { ciLabel, repositoryName: ci.repositoryName, value: ciIsStale ? t('taskGitBadges.resultOfAnEarlierCommit2') : '', value2: ciUrl ? t('taskGitBadges.opensDetailsOnGithubActions') : '' })
     : '';
 
   return (
     <div
       className="mt-2.5 flex flex-wrap items-center gap-1.5"
-      aria-label="Thông tin Git và CI"
+      aria-label={t('taskGitBadges.gitAndCiInformation')}
       data-testid="task-git-badges"
     >
       {commitCount > 0 && (

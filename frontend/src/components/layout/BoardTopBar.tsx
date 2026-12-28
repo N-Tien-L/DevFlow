@@ -20,7 +20,6 @@ import {
   WifiOffIcon,
 } from '../common/Icons';
 import { Avatar, Badge, LoadingSpinner, RoleBadge } from '../common/UiPrimitives';
-import { NotificationBell } from '../notification/NotificationBell';
 import { isFeatureAvailable } from '../../config/features';
 
 interface BoardTopBarProps {
@@ -34,7 +33,6 @@ interface BoardTopBarProps {
   syncBlocked: boolean;
   onWorkspaceChange(nextWorkspaceId: string): void;
   onBoardChange(nextBoardId: string): void;
-  onSelectTask(taskId: string): void;
   onRetrySync(): void;
   onRetryConnection(): void;
   onSignOut(): void;
@@ -53,7 +51,6 @@ export function BoardTopBar({
   syncBlocked,
   onWorkspaceChange,
   onBoardChange,
-  onSelectTask,
   onRetrySync,
   onRetryConnection,
   onSignOut,
@@ -322,8 +319,6 @@ export function BoardTopBar({
               </button>
             </div>
 
-            <NotificationBell onSelectTask={onSelectTask} />
-
             {/* Account Dropdown */}
             <div className="relative">
               <button
@@ -452,7 +447,7 @@ export function BoardTopBar({
                       className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                     >
                       <MessageSquareIcon className="size-4 text-indigo-600" />
-                      <span>Webhook thông báo chat</span>
+                      <span>{t('topBar.chatWebhooks')}</span>
                     </Link>
                     {workspaceId && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
                       <Link
@@ -462,7 +457,7 @@ export function BoardTopBar({
                         className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                       >
                         <SettingsIcon className="size-4 text-indigo-600" />
-                        <span>Cài đặt workspace</span>
+                        <span>{t('topBar.settings')}</span>
                       </Link>
                     )}
                     {workspaceId && isFeatureAvailable('auditLog') && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
@@ -473,7 +468,7 @@ export function BoardTopBar({
                         className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                       >
                         <ClockIcon className="size-4 text-indigo-600" />
-                        <span>Nhật ký kiểm toán</span>
+                        <span>{t('topBar.auditLog')}</span>
                       </Link>
                     )}
                     <Link

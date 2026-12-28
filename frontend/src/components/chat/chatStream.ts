@@ -1,3 +1,5 @@
+import type { MessageKey } from '../../i18n/I18nProvider';
+import { translate } from '../../i18n/translate';
 import type { ChatFrame, ChatFrameType, ProposedTask } from '../../types/chat';
 
 /** The answer the panel is waiting for. Frames of any other conversation are ignored. */
@@ -112,23 +114,23 @@ export function applyFrame(stream: PendingStream | null, frame: ChatFrame): Stre
   }
 }
 
-const ERROR_MESSAGES: Record<string, string> = {
-  WORKSPACE_ACCESS_DENIED: 'Bạn không có quyền truy cập workspace này.',
-  WORKSPACE_REQUIRED: 'Hãy chọn một workspace trước khi hỏi.',
-  AUTHENTICATION_REQUIRED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
-  AI_RATE_LIMITED: 'Bạn đã gửi quá nhiều yêu cầu AI. Vui lòng đợi một lúc rồi thử lại.',
-  AI_CHAT_STREAMS_LIMIT: 'Đang có quá nhiều câu trả lời chạy cùng lúc. Hãy đợi hoặc dừng bớt rồi thử lại.',
-  AI_CHAT_BUSY: 'Trợ lý AI đang bận. Vui lòng thử lại sau giây lát.',
-  AI_CHAT_FAILED: 'Đã có lỗi khi xử lý tin nhắn. Vui lòng thử lại.',
-  AI_OUTPUT_INVALID: 'AI trả về câu trả lời không dùng được. Hãy thử lại hoặc diễn đạt khác.',
-  MEMBERSHIP_CHECK_UNAVAILABLE: 'Tạm thời chưa xác minh được quyền truy cập. Vui lòng thử lại sau.',
-  PROJECT_DATA_UNAVAILABLE: 'Tạm thời không đọc được dữ liệu dự án. Vui lòng thử lại sau.',
-  AI_MESSAGE_REQUIRED: 'Hãy nhập nội dung tin nhắn.',
-  AI_QUESTION_REQUIRED: 'Hãy nhập câu hỏi.',
-  AI_DESCRIPTION_REQUIRED: 'Hãy mô tả tính năng cần chia task.',
-  AI_MESSAGE_TOO_LONG: 'Tin nhắn tối đa 2000 ký tự.',
-  AI_QUESTION_TOO_LONG: 'Câu hỏi về dự án tối đa 1000 ký tự.',
-  AI_DESCRIPTION_TOO_LONG: 'Mô tả để chia task quá dài.',
+const ERROR_MESSAGES: Record<string, MessageKey> = {
+  WORKSPACE_ACCESS_DENIED: 'chat.error.WORKSPACE_ACCESS_DENIED',
+  WORKSPACE_REQUIRED: 'chat.error.WORKSPACE_REQUIRED',
+  AUTHENTICATION_REQUIRED: 'chat.error.AUTHENTICATION_REQUIRED',
+  AI_RATE_LIMITED: 'chat.error.AI_RATE_LIMITED',
+  AI_CHAT_STREAMS_LIMIT: 'chat.error.AI_CHAT_STREAMS_LIMIT',
+  AI_CHAT_BUSY: 'chat.error.AI_CHAT_BUSY',
+  AI_CHAT_FAILED: 'chat.error.AI_CHAT_FAILED',
+  AI_OUTPUT_INVALID: 'chat.error.AI_OUTPUT_INVALID',
+  MEMBERSHIP_CHECK_UNAVAILABLE: 'chat.error.MEMBERSHIP_CHECK_UNAVAILABLE',
+  PROJECT_DATA_UNAVAILABLE: 'chat.error.PROJECT_DATA_UNAVAILABLE',
+  AI_MESSAGE_REQUIRED: 'chat.error.AI_MESSAGE_REQUIRED',
+  AI_QUESTION_REQUIRED: 'chat.error.AI_QUESTION_REQUIRED',
+  AI_DESCRIPTION_REQUIRED: 'chat.error.AI_DESCRIPTION_REQUIRED',
+  AI_MESSAGE_TOO_LONG: 'chat.error.AI_MESSAGE_TOO_LONG',
+  AI_QUESTION_TOO_LONG: 'chat.error.AI_QUESTION_TOO_LONG',
+  AI_DESCRIPTION_TOO_LONG: 'chat.error.AI_DESCRIPTION_TOO_LONG',
 };
 
 const NOT_RETRYABLE = new Set([
@@ -144,7 +146,7 @@ const NOT_RETRYABLE = new Set([
 ]);
 
 export function chatErrorMessage(code: string | undefined, serverMessage: string) {
-  return (code && ERROR_MESSAGES[code]) || serverMessage || 'Đã có lỗi khi xử lý tin nhắn. Vui lòng thử lại.';
+  return (code && ERROR_MESSAGES[code] && translate(ERROR_MESSAGES[code])) || serverMessage || translate('chat.error.AI_CHAT_FAILED');
 }
 
 export function isRetryable(code: string | undefined) {

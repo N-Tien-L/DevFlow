@@ -1,4 +1,6 @@
 import type { SuggestedFix } from '../../types/ai';
+import { translate } from '../../i18n/translate';
+import type { Translate } from '../../utils/translate';
 
 /**
  * One-line MCP handoff for the current task (T-060 D6). Both ids are required: agents resolve task ids with
@@ -19,19 +21,19 @@ function longestBacktickRun(text: string): number {
  * Plain-text Markdown for the remediation (T-060 D7). The result is untrusted model output: it is meant for a
  * clipboard and a human reader, never for an HTML renderer.
  */
-export function formatRemediationMarkdown(fix: SuggestedFix): string {
-  const sections: string[] = ['## Gợi ý sửa lỗi CI', '', fix.summary, '', '### Các bước', ''];
+export function formatRemediationMarkdown(fix: SuggestedFix, t: Translate = translate): string {
+  const sections: string[] = [t('aiFixCommand.suggestedCiFix'), '', fix.summary, '', t('aiFixCommand.steps'), ''];
   fix.steps.forEach((step, index) => sections.push(`${index + 1}. ${step}`));
 
   if (fix.diff !== null && fix.diff.trim().length > 0) {
     // A trailing newline would open a blank line before the closing fence; nothing else is altered.
     const diff = fix.diff.replace(/\n$/, '');
     const fence = '`'.repeat(Math.max(3, longestBacktickRun(diff) + 1));
-    sections.push('', '### Bản vá đề xuất', '', `${fence}diff`, diff, fence);
+    sections.push('', t('aiFixCommand.suggestedPatch'), '', `${fence}diff`, diff, fence);
   }
 
   if (fix.caveats.length > 0) {
-    sections.push('', '### Lưu ý', '');
+    sections.push('', t('aiFixCommand.caveats'), '');
     fix.caveats.forEach((caveat) => sections.push(`- ${caveat}`));
   }
 

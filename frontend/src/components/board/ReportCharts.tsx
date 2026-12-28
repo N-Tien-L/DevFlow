@@ -9,6 +9,7 @@ import type {
 } from '../../types/board';
 import { AlertTriangleIcon, ClockIcon, UserIcon } from '../common/Icons';
 import { Avatar, Badge } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 function shortDate(isoDate: string): string {
   const parts = isoDate.split('-');
@@ -48,14 +49,15 @@ function buildIntegerYTicks(maxVal: number, ratios: readonly number[] = [0, 0.25
  * =========================== */
 
 export function BurndownChart({ report }: { report: BurndownReportResponse }) {
+  const { t } = useI18n();
   const [unit, setUnit] = useState<'points' | 'tasks'>('points');
 
   if (!report.sprintId || report.series.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-10 text-center">
-        <p className="text-sm font-semibold text-slate-700">Chưa có sprint nào để vẽ biểu đồ Burndown.</p>
+        <p className="text-sm font-semibold text-slate-700">{t('charts.noSprint')}</p>
         <p className="mt-1 text-xs text-slate-500">
-          Hãy tạo và bắt đầu một sprint trong mục Backlog &amp; Sprint để theo dõi đường cháy lý tưởng so với thực tế.
+          {t('charts.noSprintHint')}
         </p>
       </div>
     );
@@ -115,11 +117,11 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
           <span className="text-sm font-bold text-slate-900">{report.sprintName}</span>
           {report.sprintStatus && (
             <Badge tone={report.sprintStatus === 'ACTIVE' ? 'success' : report.sprintStatus === 'COMPLETED' ? 'neutral' : 'brand'}>
-              {report.sprintStatus === 'ACTIVE' ? 'Đang chạy' : report.sprintStatus === 'COMPLETED' ? 'Đã hoàn thành' : 'Kế hoạch'}
+              {report.sprintStatus === 'ACTIVE' ? t('automation.running') : report.sprintStatus === 'COMPLETED' ? t('charts.done') : t('charts.planned')}
             </Badge>
           )}
           <span className="tabular-nums text-xs text-slate-500">
-            {report.completedStoryPoints}/{report.totalStoryPoints} pts · {report.completedTasks}/{report.totalTasks} công việc
+            {t('charts.progress', { completedStoryPoints: report.completedStoryPoints, totalStoryPoints: report.totalStoryPoints, completedTasks: report.completedTasks, totalTasks: report.totalTasks })}
           </span>
         </div>
 
@@ -144,7 +146,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
               unit === 'tasks' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
             )}
           >
-            Số công việc
+            {t('charts.taskCount')}
           </button>
         </div>
       </div>
@@ -152,12 +154,12 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
       <div
         className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 focus-visible:outline-2 focus-visible:outline-indigo-500"
         role="region"
-        aria-label="Biểu đồ Sprint Burndown"
+        aria-label={t('charts.burndown')}
         tabIndex={0}
       >
         <svg
           role="img"
-          aria-label={`Biểu đồ Burndown cho ${report.sprintName} theo ${unit === 'points' ? 'story points' : 'số công việc'}`}
+          aria-label={t('charts.burndownFor', { name: report.sprintName, unit: unit === 'points' ? 'story points' : t('charts.unitTasks') })}
           viewBox={`0 0 ${width} ${height}`}
           className="h-56 w-full min-w-[440px]"
         >
@@ -184,7 +186,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
           {series.length === 1 && singleIdealVal !== null ? (
             <g>
               <title>
-                {`${series[0].date}: Lý tưởng ${singleIdealVal} ${unit === 'points' ? 'pts' : 'công việc'}`}
+                {t('charts.idealPoint', { date: series[0].date, value: singleIdealVal, unit: unit === 'points' ? 'pts' : t('charts.unitTask') })}
               </title>
               <circle
                 cx={xFor(0)}
@@ -208,7 +210,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
           {actualPoints.map((entry) => (
             <g key={entry.date}>
               <title>
-                {`${entry.date}: Còn lại thực tế ${entry.val} ${unit === 'points' ? 'pts' : 'công việc'}`}
+                {t('charts.actualPoint', { date: entry.date, value: entry.val ?? '', unit: unit === 'points' ? 'pts' : t('charts.unitTask') })}
               </title>
               <circle
                 cx={xFor(entry.idx)}
@@ -242,11 +244,11 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
         <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] font-medium text-[var(--df-ink-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-[var(--df-ink-muted)]" aria-hidden="true" />
-            <span>Đường lý tưởng (Ideal)</span>
+            <span>{t('charts.ideal')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4" style={{ backgroundColor: 'var(--chart-1)' }} aria-hidden="true" />
-            <span>Còn lại thực tế (Actual)</span>
+            <span>{t('charts.actual')}</span>
           </span>
         </div>
       </div>
@@ -259,11 +261,12 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
  * =========================== */
 
 export function CfdChart({ report }: { report: CfdReportResponse }) {
+  const { t } = useI18n();
   const series = report.series;
   if (series.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-10 text-center text-sm text-slate-500">
-        Chưa có dữ liệu luồng tích lũy (CFD) trong khoảng thời gian đã chọn.
+        {t('charts.noCfd')}
       </div>
     );
   }
@@ -291,7 +294,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
   const layers = [
     {
       key: 'DONE',
-      label: 'Hoàn thành',
+      label: t('charts.statusDone'),
       fill: 'var(--chart-5)',
       fillOpacity: 0.78,
       upper: (p: (typeof series)[number]) => p.doneCount,
@@ -299,7 +302,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     },
     {
       key: 'IN_REVIEW',
-      label: 'Chờ duyệt',
+      label: t('charts.statusReview'),
       fill: 'var(--chart-4)',
       fillOpacity: 0.72,
       upper: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount,
@@ -307,7 +310,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     },
     {
       key: 'IN_PROGRESS',
-      label: 'Đang làm',
+      label: t('charts.statusDoing'),
       fill: 'var(--chart-2)',
       fillOpacity: 0.72,
       upper: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount + p.inProgressCount,
@@ -315,7 +318,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     },
     {
       key: 'TODO',
-      label: 'Cần làm',
+      label: t('charts.statusTodo'),
       fill: 'var(--chart-3)',
       fillOpacity: 0.65,
       upper: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount + p.inProgressCount + p.todoCount,
@@ -346,12 +349,12 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
       <div
         className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 focus-visible:outline-2 focus-visible:outline-indigo-500"
         role="region"
-        aria-label="Biểu đồ luồng tích lũy"
+        aria-label={t('charts.cfd')}
         tabIndex={0}
       >
         <svg
           role="img"
-          aria-label={`Biểu đồ luồng tích lũy CFD trong ${report.windowDays} ngày`}
+          aria-label={t('charts.cfdWindow', { windowDays: report.windowDays })}
           viewBox={`0 0 ${width} ${height}`}
           className="h-52 w-full min-w-[440px]"
         >
@@ -396,7 +399,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
                   fill="transparent"
                 >
                   <title>
-                    {`${point.date}: Cần làm ${point.todoCount}, Đang làm ${point.inProgressCount}, Chờ duyệt ${point.inReviewCount}, Hoàn thành ${point.doneCount} (Tổng ${total})`}
+                    {t('charts.cfdPoint', { date: point.date, todoCount: point.todoCount, inProgressCount: point.inProgressCount, inReviewCount: point.inReviewCount, doneCount: point.doneCount, total })}
                   </title>
                 </rect>
                 {show && (
@@ -412,19 +415,19 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
         <div className="mt-2 flex flex-wrap items-center gap-4 text-[11px] font-medium text-[var(--df-ink-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs" style={{ backgroundColor: 'var(--chart-3)' }} aria-hidden="true" />
-            <span>Cần làm ({latest.todoCount})</span>
+            <span>{t('charts.todoN', { todoCount: latest.todoCount })}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs" style={{ backgroundColor: 'var(--chart-2)' }} aria-hidden="true" />
-            <span>Đang làm ({latest.inProgressCount})</span>
+            <span>{t('charts.doingN', { inProgressCount: latest.inProgressCount })}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs" style={{ backgroundColor: 'var(--chart-4)' }} aria-hidden="true" />
-            <span>Chờ duyệt ({latest.inReviewCount})</span>
+            <span>{t('charts.reviewN', { inReviewCount: latest.inReviewCount })}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs" style={{ backgroundColor: 'var(--chart-5)' }} aria-hidden="true" />
-            <span>Hoàn thành ({latest.doneCount})</span>
+            <span>{t('charts.doneN', { doneCount: latest.doneCount })}</span>
           </span>
         </div>
       </div>
@@ -447,6 +450,7 @@ export function DurationHistogramChart({
   report: DurationReportResponse;
   accentColor: 'indigo' | 'emerald';
 }) {
+  const { t } = useI18n();
   const buckets = report.histogram;
   const maxCount = Math.max(1, ...buckets.map((b) => b.count));
   const width = 420;
@@ -470,20 +474,20 @@ export function DurationHistogramChart({
         </div>
         <Badge tone={accentColor === 'emerald' ? 'success' : 'brand'}>
           <ClockIcon className="size-3" />
-          <span className="tabular-nums">{report.completedCount} thẻ hoàn thành</span>
+          <span className="tabular-nums">{t('charts.completedCards', { completedCount: report.completedCount })}</span>
         </Badge>
       </div>
 
       {/* KPI summary cards */}
       <div className="mb-4 grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2 sm:px-3">
-          <p className="text-[11px] font-medium text-slate-500">Trung bình</p>
+          <p className="text-[11px] font-medium text-slate-500">{t('charts.average')}</p>
           <p className="tabular-nums mt-0.5 text-sm font-extrabold text-slate-950" data-testid={`${title}-avg`}>
             {formatHours(report.averageHours)}
           </p>
         </div>
         <div className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2 sm:px-3">
-          <p className="text-[11px] font-medium text-slate-500">Trung vị (P50)</p>
+          <p className="text-[11px] font-medium text-slate-500">{t('charts.median')}</p>
           <p className="tabular-nums mt-0.5 text-sm font-extrabold text-slate-950" data-testid={`${title}-median`}>
             {formatHours(report.medianHours)}
           </p>
@@ -498,18 +502,18 @@ export function DurationHistogramChart({
 
       {report.completedCount === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center text-xs text-slate-500">
-          Chưa có thẻ hoàn thành đủ điều kiện trong {report.windowDays} ngày qua.
+          {t('charts.noCompleted', { windowDays: report.windowDays })}
         </div>
       ) : (
         <div
           className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus-visible:outline-2 focus-visible:outline-indigo-500"
           role="region"
-          aria-label={`Biểu đồ ${title}`}
+          aria-label={t('charts.named', { title })}
           tabIndex={0}
         >
           <svg
             role="img"
-            aria-label={`Biểu đồ phân bố ${title}`}
+            aria-label={t('charts.distribution', { title })}
             viewBox={`0 0 ${width} ${height}`}
             className="h-40 w-full min-w-[300px]"
           >
@@ -522,7 +526,7 @@ export function DurationHistogramChart({
               const y = padTop + plotH - barH;
               return (
                 <g key={bucket.label}>
-                  <title>{`${bucket.label}: ${bucket.count} công việc`}</title>
+                  <title>{t('charts.bucket', { label: bucket.label, count: bucket.count })}</title>
                   <rect
                     x={cx - barW / 2}
                     y={y}
@@ -561,6 +565,7 @@ export function WorkloadChart({
   report: WorkloadReportResponse;
   membersById: Map<string, WorkspaceMember>;
 }) {
+  const { t } = useI18n();
   const maxTaskScale = Math.max(report.maxTasksThreshold, ...report.members.map((m) => m.taskCount), 1);
   const maxPointScale = Math.max(report.maxPointsThreshold, ...report.members.map((m) => m.storyPoints), 1);
 
@@ -574,11 +579,10 @@ export function WorkloadChart({
           <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
           <div>
             <p className="font-bold">
-              Phát hiện {report.overloadedMemberCount} thành viên đang quá tải
+              {t('charts.overloaded', { overloadedMemberCount: report.overloadedMemberCount })}
             </p>
             <p className="mt-0.5 text-rose-700 dark:text-rose-200">
-              Ngưỡng hiện tại: tối đa {report.maxTasksThreshold} công việc hoặc {report.maxPointsThreshold} story points đang mở.
-              Hãy cân nhắc phân bổ lại công việc trong backlog hoặc sprint.
+              {t('charts.threshold', { maxTasksThreshold: report.maxTasksThreshold, maxPointsThreshold: report.maxPointsThreshold })}
             </p>
           </div>
         </div>
@@ -586,19 +590,19 @@ export function WorkloadChart({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-[var(--df-ink-muted)]">Tổng việc đang mở</p>
+          <p className="text-[11px] font-medium text-[var(--df-ink-muted)]">{t('charts.openTotal')}</p>
           <p className="tabular-nums mt-0.5 text-lg font-extrabold text-[var(--df-ink)]">
-            {report.totalActiveTasks} <span className="text-xs font-semibold text-[var(--df-ink-muted)]">thẻ · {report.totalActiveStoryPoints} pts</span>
+            {report.totalActiveTasks} <span className="text-xs font-semibold text-[var(--df-ink-muted)]">{t('charts.cardsPts', { totalActiveStoryPoints: report.totalActiveStoryPoints })}</span>
           </p>
         </div>
         <div className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-[var(--df-ink-muted)]">Chưa giao người phụ trách</p>
+          <p className="text-[11px] font-medium text-[var(--df-ink-muted)]">{t('charts.unassigned')}</p>
           <p className="tabular-nums mt-0.5 text-lg font-extrabold text-[var(--df-ink)]">
-            {report.unassignedTaskCount} <span className="text-xs font-semibold text-[var(--df-ink-muted)]">thẻ · {report.unassignedStoryPoints} pts</span>
+            {report.unassignedTaskCount} <span className="text-xs font-semibold text-[var(--df-ink-muted)]">{t('charts.unassignedPts', { unassignedStoryPoints: report.unassignedStoryPoints })}</span>
           </p>
         </div>
         <div className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3.5 py-2.5">
-          <p className="text-[11px] font-medium text-[var(--df-ink-muted)]">Thành viên quá tải</p>
+          <p className="text-[11px] font-medium text-[var(--df-ink-muted)]">{t('charts.overloadedMembers')}</p>
           <p
             className="tabular-nums mt-0.5 text-lg font-extrabold"
             style={{ color: report.overloadedMemberCount > 0 ? 'var(--destructive)' : 'var(--success)' }}
@@ -610,13 +614,13 @@ export function WorkloadChart({
 
       {report.members.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-8 text-center text-xs text-slate-500">
-          Chưa có công việc đang mở nào được giao cho thành viên trong phạm vi này.
+          {t('charts.noOpen')}
         </div>
       ) : (
         <div className="space-y-2.5">
           {report.members.map((member) => {
             const directoryEntry = membersById.get(member.assigneeId);
-            const displayName = member.assigneeName || directoryEntry?.fullName || 'Thành viên workspace';
+            const displayName = member.assigneeName || directoryEntry?.fullName || t('charts.member');
             const tasksPct = Math.min(100, Math.round((member.taskCount / maxTaskScale) * 100));
             const pointsPct = Math.min(100, Math.round((member.storyPoints / maxPointScale) * 100));
             const taskOver = member.taskCount > report.maxTasksThreshold;
@@ -645,18 +649,18 @@ export function WorkloadChart({
                     {member.overloaded && (
                       <Badge tone="danger" className="py-0.5">
                         <AlertTriangleIcon className="size-3" />
-                        <span>Quá tải</span>
+                        <span>{t('charts.overload')}</span>
                       </Badge>
                     )}
                     {member.overdueCount > 0 && (
                       <Badge tone="warning" className="py-0.5">
-                        <span className="tabular-nums">{member.overdueCount} quá hạn</span>
+                        <span className="tabular-nums">{t('charts.overdue', { overdueCount: member.overdueCount })}</span>
                       </Badge>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
                     <span className={clsx('tabular-nums', taskOver && 'text-rose-700 dark:text-rose-200')}>
-                      {member.taskCount}/{report.maxTasksThreshold} công việc
+                      {t('charts.tasksOfMax', { taskCount: member.taskCount, maxTasksThreshold: report.maxTasksThreshold })}
                     </span>
                     <span className="text-slate-300">·</span>
                     <span className={clsx('tabular-nums', pointsOver && 'text-rose-700 dark:text-rose-200')}>
@@ -670,7 +674,7 @@ export function WorkloadChart({
                     <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
                       <span className="inline-flex items-center gap-1">
                         <UserIcon className="size-3" />
-                        <span>Số công việc</span>
+                        <span>{t('charts.taskCount')}</span>
                       </span>
                       <span className="tabular-nums font-semibold text-slate-700">{member.taskCount}</span>
                     </div>

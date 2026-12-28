@@ -16,11 +16,29 @@ import {
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { CiFailureClustersPanel } from './CiFailureClustersPanel';
 import { CI_STATUS_META, PR_STATUS_META } from './TaskGitBadges';
+import { useStableT } from '../../utils/useStableT';
 
 interface TaskGitActivitySectionProps {
   workspaceId: string;
   taskId: string;
   refreshVersion?: number;
+  /** Reports whether the loaded activity holds a failed run, so other panels need not read it again. */
+  onFailedCi?(state: FailedCiState): void;
+}
+
+/** `runKey` identifies the linked failed runs; null when there is none. */
+export type FailedCiState =
+  | { status: 'loading' }
+  | { status: 'unavailable' }
+  | { status: 'ready'; runKey: string | null };
+
+function failedCiState(activity: TaskGitActivityResponse | null): FailedCiState {
+  if (!activity) return { status: 'unavailable' };
+  const failed = activity.ciRuns
+    .filter((run) => run.status === 'FAILED')
+    .map((run) => `${run.repositoryId ?? run.repositoryName}:${run.runId}:${run.runAttempt}`)
+    .sort();
+  return { status: 'ready', runKey: failed.length > 0 ? failed.join(',') : null };
 }
 
 /** Git & CI drill-down inside TaskDetailModal, scoped independently of the task draft. */
@@ -33,7 +51,9 @@ function ScopedTaskGitActivity({
   workspaceId,
   taskId,
   refreshVersion = 0,
+  onFailedCi,
 }: TaskGitActivitySectionProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const [activity, setActivity] = useState<TaskGitActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,6 +74,7 @@ function ScopedTaskGitActivity({
       const data = await fetchTaskGitActivity(request, workspaceId, taskId, controller.signal);
       if (controller.signal.aborted || seq !== sequenceRef.current) return;
       setActivity(data);
+      onFailedCi?.(failedCiState(data));
     } catch (reason) {
       if (
         controller.signal.aborted ||
@@ -63,16 +84,17 @@ function ScopedTaskGitActivity({
       ) {
         return;
       }
+      onFailedCi?.({ status: 'unavailable' });
       if (reason instanceof ApiError && reason.status === 429) {
-        setError(`Tải hoạt động Git/CI bị giới hạn tốc độ. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`);
+        setError(t('taskGitActivity.gitCiActivityIsRate', { value: reason.problem?.retryAfterSeconds ?? 5 }));
       } else {
-        setError('Không tải được danh sách hoạt động Git/CI.');
+        setError(t('taskGitActivity.couldNotLoadGitCi'));
       }
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
       if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
-  }, [request, taskId, workspaceId]);
+  }, [onFailedCi, request, taskId, workspaceId, t]);
 
   useEffect(() => {
     void load();
@@ -94,19 +116,19 @@ function ScopedTaskGitActivity({
   return (
     <section
       className="space-y-3 min-w-0 border-t border-[var(--df-border)] pt-4"
-      aria-label="Hoạt động Git và CI"
+      aria-label={t('taskGitActivity.gitAndCiActivity')}
       data-testid="task-git-activity-section"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--df-ink-muted)]">
           <GitBranchIcon className="size-3.5 text-[var(--df-ink-muted)]" />
-          <span>Hoạt động Git &amp; CI</span>
+          <span>{t('taskGitActivity.gitCiActivity')}</span>
         </h3>
         <button
           type="button"
           disabled={loading}
           onClick={() => void load()}
-          aria-label="Tải lại hoạt động Git và CI"
+          aria-label={t('taskGitActivity.reloadGitAndCiActivity')}
           className="inline-flex size-7 items-center justify-center rounded-lg text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:opacity-45"
         >
           <RefreshIcon className={clsx('size-3.5', loading && 'animate-spin motion-reduce:animate-none')} />
@@ -116,7 +138,7 @@ function ScopedTaskGitActivity({
       {loading && !activity && (
         <div className="flex items-center gap-2 text-xs text-slate-500" role="status">
           <LoadingSpinner className="size-3.5 text-indigo-600" />
-          <span>Đang tải dữ liệu Git/CI…</span>
+          <span>{t('taskGitActivity.loadingGitCiData')}</span>
         </div>
       )}
 
@@ -131,7 +153,7 @@ function ScopedTaskGitActivity({
                 onClick={() => void load()}
                 className="mt-1.5 font-semibold text-rose-700 underline hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
-                Thử tải lại
+                {t('common.reload')}
               </button>
             </div>
           </div>
@@ -140,7 +162,7 @@ function ScopedTaskGitActivity({
 
       {!loading && !error && !hasData && (
         <p className="text-xs leading-5 text-slate-500">
-          Chưa có commit, Pull Request hoặc lần chạy CI nào liên kết với công việc này.
+          {t('taskGitActivity.noCommitsPullRequestsOr')}
         </p>
       )}
 
@@ -158,10 +180,10 @@ function ScopedTaskGitActivity({
                   const content = (
                     <>
                       <span className={clsx('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset', meta.className)}>
-                        {meta.label}
+                        {t(meta.label)}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-slate-700">
-                        Run #{run.runId} (lần {run.runAttempt}) · <span className="font-mono-code text-slate-500">{run.commitSha.slice(0, 7)}</span>
+                        {t('taskGitActivity.runAttempt', { runId: run.runId, runAttempt: run.runAttempt })}{' '}<span className="font-mono-code text-slate-500">{run.commitSha.slice(0, 7)}</span>
                       </span>
                       {safeUrl && <ExternalLinkIcon className="size-3 shrink-0 text-slate-400" />}
                     </>
@@ -188,8 +210,8 @@ function ScopedTaskGitActivity({
               </ul>
               {repositories.size > 0 && (
                 <div className="space-y-2 pt-1">
-                  <div role="group" aria-label="Kho mã để xem nhóm lỗi CI" className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-slate-700">Xem nhóm lỗi CI</span>
+                  <div role="group" aria-label={t('taskGitActivity.repositoryForCiFailureClusters')} className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-700">{t('taskGitActivity.viewCiFailureClusters')}</span>
                     {Array.from(repositories, ([id, name]) => (
                       <button
                         key={id}
@@ -239,7 +261,7 @@ function ScopedTaskGitActivity({
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono-code font-bold text-slate-900">#{pr.prNumber}</span>
                           <span className={clsx('rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset', meta.className)}>
-                            {meta.label}
+                            {t(meta.label)}
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-slate-600" title={pr.title}>{pr.title}</p>
@@ -287,7 +309,7 @@ function ScopedTaskGitActivity({
                           <span className="truncate text-xs text-slate-600">{commit.repositoryName}</span>
                         </div>
                         <p className="mt-0.5 truncate text-slate-700" title={commit.messagePreview}>
-                          {commit.messagePreview || 'Commit liên kết'}
+                          {commit.messagePreview || t('taskGitActivity.linkedCommit')}
                         </p>
                       </div>
                       {safeUrl && <ExternalLinkIcon className="mt-0.5 size-3 shrink-0 text-slate-400" />}

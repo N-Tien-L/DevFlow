@@ -1,4 +1,4 @@
-import { useI18n } from '../i18n/I18nProvider';
+import { useI18n, type Locale, type MessageKey } from '../i18n/I18nProvider';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import clsx from 'clsx';
@@ -6,6 +6,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { useChatBoardContext } from '../hooks/useChatBoardContext';
 import { useChatWebSocket } from '../hooks/useChatWebSocket';
 import type { ChatConnectionStatus, ChatFrame, ChatMessage } from '../types/chat';
+import { translate } from '../i18n/translate';
+import { dateLocale } from '../utils/translate';
 import { ChatInput } from './chat/ChatInput';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
@@ -15,13 +17,13 @@ import { Badge, type BadgeTone } from './common/UiPrimitives';
 /** No frame for this long while waiting for an answer: give up and offer a retry (LLM worst case is ~60 s). */
 const ANSWER_TIMEOUT_MS = 90_000;
 
-const STATUS_BADGE: Record<ChatConnectionStatus, { label: string; tone: BadgeTone; dot: string }> = {
-  idle: { label: 'Chưa kết nối', tone: 'neutral', dot: 'bg-[var(--df-ink-muted)]' },
-  connecting: { label: 'Đang kết nối…', tone: 'warning', dot: 'bg-[var(--warning)] animate-pulse' },
-  reconnecting: { label: 'Đang kết nối lại…', tone: 'warning', dot: 'bg-[var(--warning)] animate-pulse' },
-  connected: { label: 'Sẵn sàng', tone: 'success', dot: 'bg-[var(--success)]' },
-  offline: { label: 'Mất mạng', tone: 'danger', dot: 'bg-[var(--destructive)]' },
-  error: { label: 'Mất kết nối', tone: 'danger', dot: 'bg-[var(--destructive)]' },
+const STATUS_BADGE: Record<ChatConnectionStatus, { label: MessageKey; tone: BadgeTone; dot: string }> = {
+  idle: { label: 'chat.status.idle', tone: 'neutral', dot: 'bg-[var(--df-ink-muted)]' },
+  connecting: { label: 'chat.status.connecting', tone: 'warning', dot: 'bg-[var(--warning)] animate-pulse' },
+  reconnecting: { label: 'chat.status.reconnecting', tone: 'warning', dot: 'bg-[var(--warning)] animate-pulse' },
+  connected: { label: 'chat.status.connected', tone: 'success', dot: 'bg-[var(--success)]' },
+  offline: { label: 'chat.status.offline', tone: 'danger', dot: 'bg-[var(--destructive)]' },
+  error: { label: 'chat.status.error', tone: 'danger', dot: 'bg-[var(--destructive)]' },
 };
 
 const FOCUSABLE =
@@ -37,12 +39,12 @@ function newId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function timeLabel() {
-  return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+function timeLabel(locale: Locale) {
+  return new Date().toLocaleTimeString(dateLocale(locale), { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function ChatPanel() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { user, request, getValidAccessToken } = useAuth();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
@@ -91,7 +93,7 @@ export default function ChatPanel() {
   const armTimeout = useCallback(() => {
     clearAnswerTimeout();
     timeoutRef.current = window.setTimeout(
-      () => fail('Không nhận được phản hồi từ trợ lý. Vui lòng thử lại.'),
+      () => fail(translate('chat.noReply')),
       ANSWER_TIMEOUT_MS,
     );
   }, [fail]);
@@ -128,7 +130,7 @@ export default function ChatPanel() {
   // A dropped socket loses the answer in flight: the server does not replay it to the new session.
   useEffect(() => {
     if (status !== 'connected' && pendingRef.current) {
-      fail('Mất kết nối khi trợ lý đang trả lời. Hãy thử lại khi đã kết nối.');
+      fail(translate('chat.lostWhileAnswering'));
     }
   }, [status, fail]);
 
@@ -146,13 +148,13 @@ export default function ChatPanel() {
     const answerId = newId();
     setMessages((previous) => [
       ...previous,
-      { id: newId(), role: 'user', content: question, timestamp: timeLabel() },
-      { id: answerId, role: 'assistant', content: '', timestamp: timeLabel(), status: 'streaming' },
+      { id: newId(), role: 'user', content: question, timestamp: timeLabel(locale) },
+      { id: answerId, role: 'assistant', content: '', timestamp: timeLabel(locale), status: 'streaming' },
     ]);
     pendingRef.current = createPendingStream(conversationId, answerId, question);
     setStreaming(true);
     if (!sendMessage({ conversationId, workspaceId: board.workspaceId, message: question })) {
-      fail('Chưa kết nối được tới máy chủ. Hãy thử lại khi đã kết nối.');
+      fail(t('chat.notConnected'));
       return;
     }
     armTimeout();
@@ -216,12 +218,12 @@ export default function ChatPanel() {
   const badge = STATUS_BADGE[status];
   const disabledReason = !board.workspaceId
     ? board.loading
-      ? 'Đang tải workspace…'
+      ? t('chat.loadingWorkspace')
       : board.failed
-        ? 'Đóng rồi mở lại trợ lý để tải lại workspace.'
-        : 'Hãy tham gia hoặc tạo một workspace để dùng trợ lý.'
+        ? t('chat.reopen')
+        : t('chat.needWorkspace')
     : !connected
-      ? 'Đang chờ kết nối tới trợ lý…'
+      ? t('chat.waiting')
       : undefined;
 
   return (
@@ -278,12 +280,12 @@ export default function ChatPanel() {
             </span>
             <div className="min-w-0">
               <h2 id="devflow-chat-title" className="text-base font-bold text-[var(--df-ink)]">
-                Trợ lý AI DevFlow
+                {t('chat.title')}
               </h2>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <Badge tone={badge.tone} className="px-2 py-0.5 text-[11px]">
                   <span className={clsx('size-1.5 rounded-full', badge.dot)} aria-hidden="true" />
-                  <span role="status">{badge.label}</span>
+                  <span role="status">{t(badge.label)}</span>
                 </Badge>
                 {(status === 'error' || status === 'offline') && (
                   <button
@@ -292,7 +294,7 @@ export default function ChatPanel() {
                     className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                   >
                     <RefreshIcon className="size-3" />
-                    <span>Kết nối lại</span>
+                    <span>{t('chat.reconnect')}</span>
                   </button>
                 )}
               </div>
@@ -307,9 +309,9 @@ export default function ChatPanel() {
                     )}
                   </>
                 ) : board.failed ? (
-                  'Không tải được thông tin workspace.'
+                  t('chat.workspaceFailed')
                 ) : (
-                  'Hỏi đáp về tiến độ và công việc của dự án.'
+                  t('chat.intro')
                 )}
               </p>
             </div>
@@ -319,8 +321,8 @@ export default function ChatPanel() {
               type="button"
               onClick={resetConversation}
               disabled={messages.length === 0}
-              aria-label="Bắt đầu cuộc trò chuyện mới"
-              title="Cuộc trò chuyện mới"
+              aria-label={t('chat.startNew')}
+              title={t('chat.new')}
               className="grid size-9 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RefreshIcon className="size-4" />
@@ -329,7 +331,7 @@ export default function ChatPanel() {
               ref={closeButtonRef}
               type="button"
               onClick={close}
-              aria-label="Đóng bảng trợ lý AI"
+              aria-label={t('chat.close')}
               className="grid size-9 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <XIcon className="size-4" />

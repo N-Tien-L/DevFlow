@@ -6,33 +6,36 @@ import { useAuth } from '../../auth/AuthProvider';
 import { ApiError, type BoardExportFormat } from '../../types/board';
 import { AlertCircleIcon, ChevronDownIcon, DownloadIcon, FileTextIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
+import { type Translate } from '../../utils/translate';
 
 export interface BoardExportMenuProps {
   boardId: string;
   disabled?: boolean;
 }
 
-function exportErrorMessage(reason: unknown): string {
+function exportErrorMessage(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
   if (code === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
-    return `Bạn xuất dữ liệu quá nhanh. Vui lòng thử lại sau ${retryAfterSeconds(reason) ?? 10} giây.`;
+    return t('boardExport.youAreExportingTooFast', { value: retryAfterSeconds(reason) ?? 10 });
   }
   if (code === 'INVALID_WINDOW_DAYS' || (reason instanceof ApiError && reason.status === 400)) {
-    return 'Tham số xuất báo cáo không hợp lệ.';
+    return t('boardExport.theExportParametersAreNot');
   }
   if (reason instanceof ApiError && reason.status === 401) {
-    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại trước khi xuất dữ liệu.';
+    return t('boardExport.yourSessionHasExpiredPlease');
   }
   if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
-    return 'Bảng không còn tồn tại hoặc bạn không có quyền xuất dữ liệu.';
+    return t('boardExport.theBoardNoLongerExists');
   }
   if (reason instanceof ApiError && reason.status === 0) {
-    return 'Không kết nối được máy chủ để xuất dữ liệu. Hãy kiểm tra kết nối mạng.';
+    return t('boardExport.couldNotReachTheServer');
   }
-  return 'Không thể xuất báo cáo bảng lúc này. Vui lòng thử lại sau.';
+  return t('boardExport.theBoardReportCannotBe');
 }
 
 export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuProps) {
+  const { t } = useI18n();
   const { getValidAccessToken } = useAuth();
   const containerRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -127,7 +130,7 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
       setOpen(false);
     } catch (reason) {
       if (!controller.signal.aborted && mountedRef.current) {
-        setError(exportErrorMessage(reason));
+        setError(exportErrorMessage(reason, t));
       }
     } finally {
       if (controllerRef.current === controller) {
@@ -161,10 +164,10 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
           'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50',
           open && 'bg-indigo-50 text-indigo-700',
         )}
-        title="Xuất bảng và báo cáo tiến độ ra CSV hoặc PDF"
+        title={t('boardExport.exportTheBoardAndProgress')}
       >
         {busy ? <LoadingSpinner className="size-3.5 text-indigo-600" /> : <DownloadIcon className="size-4 shrink-0" />}
-        <span>{busy ? (busyFormat === 'csv' ? 'Đang xuất CSV…' : 'Đang xuất PDF…') : 'Xuất dữ liệu'}</span>
+        <span>{busy ? (busyFormat === 'csv' ? t('boardExport.exportingCsv') : t('boardExport.exportingPdf')) : t('boardExport.export')}</span>
         <ChevronDownIcon className="hidden size-3 text-slate-500 sm:block" />
       </button>
 
@@ -173,7 +176,7 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
           ref={panelRef}
           id={panelId}
           role="group"
-          aria-label="Tùy chọn xuất dữ liệu bảng"
+          aria-label={t('boardExport.boardExportOptions')}
           className="absolute left-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-2 text-left shadow-xl shadow-slate-900/10"
         >
           <button
@@ -184,8 +187,8 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
           >
             <FileTextIcon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
             <span className="min-w-0">
-              <span className="block text-xs font-semibold text-slate-900">Xuất CSV (.csv)</span>
-              <span className="block text-[11px] text-slate-500">UTF-8 an toàn công thức, kèm trường tùy chỉnh</span>
+              <span className="block text-xs font-semibold text-slate-900">{t('boardExport.exportCsvCsv')}</span>
+              <span className="block text-[11px] text-slate-500">{t('boardExport.formulaSafeUtf8Including')}</span>
             </span>
           </button>
 
@@ -197,8 +200,8 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
           >
             <FileTextIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
             <span className="min-w-0">
-              <span className="block text-xs font-semibold text-slate-900">Xuất PDF (.pdf)</span>
-              <span className="block text-[11px] text-slate-500">Báo cáo tiến độ và danh sách công việc để in</span>
+              <span className="block text-xs font-semibold text-slate-900">{t('boardExport.exportPdfPdf')}</span>
+              <span className="block text-[11px] text-slate-500">{t('boardExport.printableProgressReportAndTask')}</span>
             </span>
           </button>
 
@@ -210,7 +213,7 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
               onChange={(event) => setIncludeArchived(event.target.checked)}
               className="size-3.5 rounded border-slate-300 text-indigo-600"
             />
-            <span>Bao gồm thẻ đã lưu trữ</span>
+            <span>{t('boardExport.includeArchivedCards')}</span>
           </label>
 
           {error && (
@@ -224,7 +227,7 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
               </span>
               <button
                 type="button"
-                aria-label="Đóng thông báo lỗi xuất dữ liệu"
+                aria-label={t('boardExport.dismissExportError')}
                 onClick={() => setError(null)}
                 className="text-rose-500 hover:text-rose-800"
               >
@@ -247,7 +250,7 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
           </span>
           <button
             type="button"
-            aria-label="Đóng thông báo lỗi xuất dữ liệu"
+            aria-label={t('boardExport.dismissExportError')}
             onClick={() => setError(null)}
             className="text-rose-500 hover:text-rose-800"
           >

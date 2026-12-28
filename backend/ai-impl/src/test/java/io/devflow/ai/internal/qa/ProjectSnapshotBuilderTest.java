@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.TaskSummary;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -57,6 +58,30 @@ class ProjectSnapshotBuilderTest {
                 "[{\"name\":\"Alice\",\"asker\":true,\"notDone\":1,\"done\":1,\"overdue\":1},"
                         + "{\"name\":\"Bob\",\"asker\":false,\"notDone\":2,\"done\":0,\"overdue\":0}]");
         assertThat(data.path("tasks").findValuesAsText("id")).containsExactly("T1", "T2", "T3", "T4", "T5");
+    }
+
+    @Test
+    void carriesPriorityAndBlockedAndListsThemFirstWhenAsked() throws Exception {
+        List<TaskSummary> tasks = new ArrayList<>(manyTasks(120));
+        tasks.add(task("Pay", "TODO", TaskPriority.HIGH, false));
+        tasks.add(task("Login", "TODO", TaskPriority.URGENT, true));
+        tasks.add(task("Old", "DONE", TaskPriority.URGENT, true));
+
+        for (var expected : Map.of("Việc nào khẩn cấp?", List.of("Login", "Pay"), "which tasks are blocked?",
+                List.of("Login")).entrySet()) {
+            JsonNode data = json.readTree(new ProjectSnapshotBuilder(limits)
+                    .build(tasks, NAMES::get, ALICE, TODAY, 4_000, expected.getKey()).json());
+            assertThat(data.at("/summary/tasksNotListed").asInt()).isPositive();
+            assertThat(data.at("/summary/urgentNotDone").asInt()).isEqualTo(1);
+            assertThat(data.at("/summary/highPriorityNotDone").asInt()).isEqualTo(1);
+            assertThat(data.at("/summary/blockedNotDone").asInt()).isEqualTo(1);
+            assertThat(data.path("tasks").findValuesAsText("title")).startsWith(expected.getValue().toArray(String[]::new));
+            JsonNode login = data.path("tasks").get(0);
+            assertThat(login.path("priority").asText()).isEqualTo("URGENT");
+            assertThat(login.path("blocked").asBoolean()).isTrue();
+        }
+        assertThat(build(List.of(task("Plain", "TODO", TaskPriority.MEDIUM, false)), 4_000).path("tasks").get(0)
+                .toString()).doesNotContain("priority", "blocked");
     }
 
     @Test
@@ -426,6 +451,10 @@ class ProjectSnapshotBuilderTest {
 
     private static List<TaskSummary> manyTasks(int count) {
         return IntStream.range(0, count).mapToObj(i -> task("Task " + i, "TODO", BOB, null)).toList();
+    }
+
+    private static TaskSummary task(String title, String status, TaskPriority priority, boolean blocked) {
+        return new TaskSummary(UUID.randomUUID(), PROJECT, title, status, null, null, null, priority, blocked);
     }
 
     private static TaskSummary task(String title, String status, UUID assignee, LocalDate due) {

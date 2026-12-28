@@ -15,9 +15,12 @@ import { Avatar } from '../components/common/UiPrimitives';
 import { useSignInMethods } from '../hooks/useSignInMethods';
 import { PersonalAccessTokenSection } from '../components/account/PersonalAccessTokenSection';
 import { isFeatureAvailable } from '../config/features';
+import { translate } from '../i18n/translate';
+import { useI18n } from '../i18n/I18nProvider';
 
 /** The signed-in user's account: who is signed in, and the way out of DevFlow (account erasure, T-009). */
 export default function AccountPage() {
+  const { t } = useI18n();
   const { user, signOut, endUnlinkedSession, sessionGeneration } = useAuth();
   const location = useLocation();
   const { state: signInMethods, reload: reloadSignInMethods } = useSignInMethods();
@@ -42,7 +45,7 @@ export default function AccountPage() {
     const params = new URLSearchParams(location.search);
     const code = errorCodeFromSearch(location.search);
     if (code) setOutcome({ tone: 'error', message: errorCodeMessage(code) });
-    else if (params.get('linked') === 'github') setOutcome({ tone: 'success', message: 'Đã liên kết tài khoản GitHub.' });
+    else if (params.get('linked') === 'github') setOutcome({ tone: 'success', message: translate('account.githubLinked') });
     removeQueryParams('error', 'linked', 'mfa');
   }, [location.search]);
 
@@ -58,12 +61,12 @@ export default function AccountPage() {
   return (
     <SettingsPage
       section="account"
-      title="Tài khoản"
-      description="Thông tin đăng nhập và quyền dữ liệu của bạn."
+      title={t('topbar.account')}
+      description={t('account.subtitle')}
       action={(
         <SecondaryButton onClick={signOut}>
           <LogOutIcon className="size-4" />
-          Đăng xuất
+          {t('topbar.signOut')}
         </SecondaryButton>
       )}
     >
@@ -72,13 +75,13 @@ export default function AccountPage() {
 
         <section aria-labelledby="account-profile-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
           <h2 id="account-profile-heading" className="text-base font-bold text-[var(--df-ink)]">
-            Hồ sơ
+            {t('account.profile')}
           </h2>
           <div className="mt-4 flex min-w-0 items-center gap-3">
             <Avatar seed={user.id} name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="lg" />
             <dl className="min-w-0 flex-1">
-              <dt className="sr-only">Họ tên</dt>
-              <dd className="truncate text-sm font-bold text-slate-950 dark:text-white">{user.fullName || 'Chưa đặt tên'}</dd>
+              <dt className="sr-only">{t('account.fullName')}</dt>
+              <dd className="truncate text-sm font-bold text-slate-950 dark:text-white">{user.fullName || t('account.noName')}</dd>
               <dt className="sr-only">Email</dt>
               <dd className="truncate text-sm text-slate-600 dark:text-slate-400">{user.email}</dd>
             </dl>
@@ -96,10 +99,10 @@ export default function AccountPage() {
           className="rounded-xl border border-rose-200/90 bg-rose-50/40 p-4 dark:border-rose-500/30 dark:bg-rose-500/5"
         >
           <h2 id="account-delete-heading" className="text-base font-bold text-rose-900 dark:text-rose-200">
-            Xoá tài khoản
+            {t('account.deleteTitle')}
           </h2>
           <p className="mt-1 text-sm leading-6 text-slate-700 dark:text-slate-300">
-            Xoá vĩnh viễn tài khoản và dữ liệu cá nhân của bạn khỏi DevFlow. Hành động này không thể hoàn tác.
+            {t('account.deleteBody')}
           </p>
           <button
             ref={deleteTriggerRef}
@@ -107,7 +110,7 @@ export default function AccountPage() {
             onClick={() => setDeleteOpen(true)}
             className="mt-3.5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-300 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 shadow-2xs transition hover:border-rose-400 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-500/20 dark:border-rose-500/40 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-500/10"
           >
-            Xoá tài khoản…
+            {t('account.deleteAction')}
           </button>
         </section>}
       </div>

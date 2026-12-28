@@ -9,6 +9,7 @@ import io.devflow.ai.internal.qa.ProjectSnapshot.TaskEntry;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.TaskSummary;
 import java.text.Normalizer;
 import java.time.LocalDate;
@@ -49,6 +50,8 @@ final class ProjectSnapshotBuilder {
     private static final double SCORE_OVERDUE = 3.0;
     private static final double SCORE_DUE_SOON = 2.0;
     private static final double SCORE_UNASSIGNED = 3.0;
+    private static final double SCORE_PRIORITY = 3.0;
+    private static final double SCORE_BLOCKED = 3.0;
     private static final double SCORE_STATUS = 2.5;
     private static final double SCORE_LEXICAL_PER_TOKEN = 1.5;
     private static final double SCORE_LEXICAL_CAP = 9.0;
@@ -74,6 +77,13 @@ final class ProjectSnapshotBuilder {
             "(?iuU)(?<!\\p{L})(?:unassigned|no\\s+assignee|without\\s+assignee|nobody|no\\s+one"
                     + "|ch\\u01b0a\\s+g\\u00e1n|ch\\u01b0a\\s+giao|ch\\u01b0a\\s+c\\u00f3\\s+ng\\u01b0\\u1eddi"
                     + "|kh\\u00f4ng\\s+ai|chua\\s+gan|chua\\s+giao)(?!\\p{L})");
+    private static final Pattern ASKS_PRIORITY = Pattern.compile(
+            "(?iuU)(?<!\\p{L})(?:urgent|priority|priorities|important|critical"
+                    + "|kh\\u1ea9n(?:\\s+c\\u1ea5p)?|g\\u1ea5p|\\u01b0u\\s+ti\\u00ean|quan\\s+tr\\u1ecdng"
+                    + "|khan\\s+cap|uu\\s+tien|quan\\s+trong)(?!\\p{L})");
+    private static final Pattern ASKS_BLOCKED = Pattern.compile(
+            "(?iuU)(?<!\\p{L})(?:blocked|blocker|blockers|stuck|waiting\\s+on"
+                    + "|b\\u1ecb\\s+ch\\u1eb7n|b\\u1ecb\\s+k\\u1eb9t|v\\u01b0\\u1edbng|bi\\s+chan|bi\\s+ket)(?!\\p{L})");
     private static final Pattern STATUS_TODO = Pattern.compile(
             "(?iuU)(?<!\\p{L})(?:todo|to-do|to_do|backlog|not\\s+started"
                     + "|c\\u1ea7n\\s+l\\u00e0m|ch\\u01b0a\\s+b\\u1eaft\\s+\\u0111\\u1ea7u"
@@ -157,7 +167,7 @@ final class ProjectSnapshotBuilder {
         // Measure bare summary JSON (no assignees, no tasks, no partialSnapshotWarning) once.
         Summary bareSummary = new Summary(todayStr, totalTasks, 0, totalTasks, totals.byStatus, totals.notDone,
                 totals.done, totals.unassignedNotDone, totals.overdueNotDone, totals.dueSoonNotDone,
-                List.of(), totalAssignees, null);
+                totals.urgentNotDone, totals.highNotDone, totals.blockedNotDone, List.of(), totalAssignees, null);
         int bareNoWarningLen = json(new ProjectSnapshot(bareSummary, List.of())).length();
         BudgetModel model = new BudgetModel(bareNoWarningLen, totalTasks, totalAssignees, new int[maxPeople + 1]);
 
@@ -254,7 +264,8 @@ final class ProjectSnapshotBuilder {
         int otherAssignees = totals.allAssignees.size() - assignees.size();
         Summary summary = new Summary(todayStr, totalTasks, tasksListed, tasksNotListed, totals.byStatus,
                 totals.notDone, totals.done, totals.unassignedNotDone, totals.overdueNotDone,
-                totals.dueSoonNotDone, List.copyOf(assignees), otherAssignees,
+                totals.dueSoonNotDone, totals.urgentNotDone, totals.highNotDone, totals.blockedNotDone,
+                List.copyOf(assignees), otherAssignees,
                 partialWarning(tasksNotListed, totalTasks));
         return new ProjectSnapshot(summary, List.copyOf(listed));
     }
@@ -271,6 +282,9 @@ final class ProjectSnapshotBuilder {
         int unassignedNotDone = 0;
         int overdueNotDone = 0;
         int dueSoonNotDone = 0;
+        int urgentNotDone = 0;
+        int highNotDone = 0;
+        int blockedNotDone = 0;
         for (TaskSummary task : tasks) {
             byStatus.merge(statusOf(task), 1, Integer::sum);
             boolean finished = isDone(task);
@@ -286,6 +300,15 @@ final class ProjectSnapshotBuilder {
                 }
                 if (isDueSoon(task, today)) {
                     dueSoonNotDone++;
+                }
+                if (task.priority() == TaskPriority.URGENT) {
+                    urgentNotDone++;
+                }
+                if (task.priority() == TaskPriority.HIGH) {
+                    highNotDone++;
+                }
+                if (task.blocked()) {
+                    blockedNotDone++;
                 }
             }
             if (task.assigneeId() != null) {
@@ -312,7 +335,7 @@ final class ProjectSnapshotBuilder {
             }
         }
         return new Totals(byStatus, tasks.size() - done, done, unassignedNotDone, overdueNotDone, dueSoonNotDone,
-                sorted);
+                urgentNotDone, highNotDone, blockedNotDone, sorted);
     }
 
     private static List<TaskSummary> orderTasks(List<TaskSummary> tasks, Function<UUID, String> name, UUID askerId,
@@ -358,6 +381,13 @@ final class ProjectSnapshotBuilder {
         if (signals.asksUnassigned && !finished && task.assigneeId() == null) {
             score += SCORE_UNASSIGNED;
         }
+        if (signals.asksPriority && !finished) {
+            score += task.priority() == TaskPriority.URGENT ? SCORE_PRIORITY
+                    : task.priority() == TaskPriority.HIGH ? SCORE_PRIORITY / 2 : 0;
+        }
+        if (signals.asksBlocked && !finished && task.blocked()) {
+            score += SCORE_BLOCKED;
+        }
         if (!signals.targetStatuses.isEmpty() && signals.targetStatuses.contains(statusOf(task))) {
             score += SCORE_STATUS;
         }
@@ -394,7 +424,9 @@ final class ProjectSnapshotBuilder {
         return new TaskEntry(id, protectSingleLine(task.title(), limits.getMaxTitleChars(), "(untitled)"),
                 statusOf(task), name.apply(task.assigneeId()),
                 task.dueDate() == null ? null : task.dueDate().toString(),
-                isOverdue(task, today));
+                isOverdue(task, today),
+                task.priority() == null || task.priority() == TaskPriority.MEDIUM ? null : task.priority().name(),
+                task.blocked() && !isDone(task) ? Boolean.TRUE : null);
     }
 
     private static String protectSingleLine(String raw, int maxChars, String whenBlank) {
@@ -425,6 +457,9 @@ final class ProjectSnapshotBuilder {
                 .append(", unassignedNotDone=").append(totals.unassignedNotDone)
                 .append(", overdueNotDone=").append(totals.overdueNotDone)
                 .append(", dueWithin7DaysNotDone=").append(totals.dueSoonNotDone)
+                .append(", urgentNotDone=").append(totals.urgentNotDone)
+                .append(", highPriorityNotDone=").append(totals.highNotDone)
+                .append(", blockedNotDone=").append(totals.blockedNotDone)
                 .append(", byStatus=").append(totals.byStatus);
         if (!assignees.isEmpty()) {
             sb.append(", assignees=[");
@@ -455,7 +490,9 @@ final class ProjectSnapshotBuilder {
                 + " (status=" + entry.status()
                 + ", assignee=" + (entry.assignee() == null ? "unassigned" : entry.assignee())
                 + ", due=" + (entry.due() == null ? "none" : entry.due())
-                + (entry.overdue() ? ", overdue=true" : "") + ")";
+                + (entry.overdue() ? ", overdue=true" : "")
+                + ", priority=" + (entry.priority() == null ? "MEDIUM" : entry.priority())
+                + (entry.blocked() == null ? "" : ", blocked=true") + ")";
     }
 
     static String oneLine(String value, int maxChars, String whenBlank) {
@@ -519,7 +556,8 @@ final class ProjectSnapshotBuilder {
     }
 
     private record Totals(Map<String, Integer> byStatus, int notDone, int done, int unassignedNotDone,
-            int overdueNotDone, int dueSoonNotDone, List<AssigneeLoad> allAssignees) {
+            int overdueNotDone, int dueSoonNotDone, int urgentNotDone, int highNotDone, int blockedNotDone,
+            List<AssigneeLoad> allAssignees) {
     }
 
     private record ScoredTask(TaskSummary task, int index, double score, boolean done) {
@@ -560,7 +598,7 @@ final class ProjectSnapshotBuilder {
     }
 
     private record QuerySignals(boolean asksSelf, boolean asksOverdue, boolean asksDueSoon, boolean asksUnassigned,
-            Set<String> targetStatuses, Set<String> queryTokens) {
+            boolean asksPriority, boolean asksBlocked, Set<String> targetStatuses, Set<String> queryTokens) {
 
         static QuerySignals parse(String question) {
             if (question == null || question.isBlank()) {
@@ -577,6 +615,8 @@ final class ProjectSnapshotBuilder {
             boolean overdue = ASKS_OVERDUE.matcher(normalized).find();
             boolean dueSoon = ASKS_DUE_SOON.matcher(normalized).find();
             boolean unassigned = ASKS_UNASSIGNED.matcher(normalized).find();
+            boolean priority = ASKS_PRIORITY.matcher(normalized).find();
+            boolean blocked = ASKS_BLOCKED.matcher(normalized).find();
             Set<String> statuses = new HashSet<>();
             if (STATUS_TODO.matcher(normalized).find()) {
                 statuses.add(ColumnStatusCategory.TODO.name());
@@ -598,10 +638,11 @@ final class ProjectSnapshotBuilder {
                     tokens.add(token);
                 }
             }
-            if (!self && !overdue && !dueSoon && !unassigned && statuses.isEmpty() && tokens.isEmpty()) {
+            if (!self && !overdue && !dueSoon && !unassigned && !priority && !blocked
+                    && statuses.isEmpty() && tokens.isEmpty()) {
                 return null;
             }
-            return new QuerySignals(self, overdue, dueSoon, unassigned, statuses, tokens);
+            return new QuerySignals(self, overdue, dueSoon, unassigned, priority, blocked, statuses, tokens);
         }
     }
 }

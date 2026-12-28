@@ -72,7 +72,7 @@ class NotificationSettingsService {
         return new NotificationPreferences(schedule.version(), schedule.zone().getId(), HH_MM.format(schedule.time()),
                 preferences.channels(user), schedule.pushEnabled(), schedule.quietHoursEnabled(),
                 HH_MM.format(schedule.quietHoursStart()), HH_MM.format(schedule.quietHoursEnd()),
-                schedule.criticalBypassEnabled(), schedule.snoozeUntil());
+                schedule.criticalBypassEnabled(), schedule.snoozeUntil(), schedule.emailLanguage());
     }
 
     Schedule schedule(UUID user) {
@@ -137,7 +137,8 @@ class NotificationSettingsService {
 
         var updated = new NotificationPreferences(schedule.version() + 1, zone.getId(), HH_MM.format(time),
                 request.channels(), pushEnabled, quietHoursEnabled, HH_MM.format(quietStart), HH_MM.format(quietEnd),
-                criticalBypassEnabled, snoozeUntil);
+                criticalBypassEnabled, snoozeUntil,
+                request.emailLanguage() != null ? request.emailLanguage() : schedule.emailLanguage());
         preferences.save(schedule, updated, cutoff, nextDue);
         updated.channels().forEach((category, channel) -> outbox.cancelMode(user, category, channel.email(), now));
         return updated;

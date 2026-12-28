@@ -13,6 +13,7 @@ import type {
   CreatedPersonalAccessTokenResponse,
 } from '../types/auth';
 import type { ApiRequest } from './boardApi';
+import { translate as t } from '../i18n/translate';
 
 // Unauthenticated auth endpoints. They never carry a Bearer token; authenticated calls go through AuthProvider.request.
 
@@ -59,7 +60,7 @@ function isTokenResponse(value: unknown): value is AuthResponse {
 async function readTokens(response: Response): Promise<AuthResponse> {
   const value = await readJsonResponse<unknown>(response);
   if (response.status === 200 && isTokenResponse(value)) return value;
-  throw new ApiError('Không đọc được phản hồi đăng nhập.', response.status);
+  throw new ApiError(t('apiAuth.badLogin'), response.status);
 }
 
 async function readSignIn(response: Response): Promise<SignInResponse> {
@@ -75,7 +76,7 @@ async function readSignIn(response: Response): Promise<SignInResponse> {
       deadline: deadlineFor(value.expiresAt, clock, CHALLENGE_LIFETIME_MS),
     };
   }
-  throw new ApiError('Không đọc được phản hồi đăng nhập.', response.status);
+  throw new ApiError(t('apiAuth.badLogin'), response.status);
 }
 
 function normaliseEmail(email: string) {
@@ -110,10 +111,10 @@ async function sendPublic<T>(method: 'GET' | 'POST', path: string, body: unknown
     });
     return await read(response);
   } catch (reason) {
-    if (timedOut) throw new ApiError('Máy chủ phản hồi quá lâu. Vui lòng thử lại.', 0);
+    if (timedOut) throw new ApiError(t('apiAuth.timeout'), 0);
     if (signal?.aborted) throw cancelled(signal);
     if (reason instanceof ApiError) throw reason;
-    throw new ApiError('Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại.', 0);
+    throw new ApiError(t('apiAuth.offline'), 0);
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', onCallerAbort);
@@ -124,6 +125,11 @@ function postPublic<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   return sendPublic<T>('POST', path, body, signal);
 }
 
+/** The language of this page, for the email that the server sends. */
+function emailLanguage() {
+  return typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined;
+}
+
 export function register(request: RegisterRequest, signal?: AbortSignal) {
   const fullName = request.fullName?.trim();
   return postPublic<RegisterResponse>('/api/v1/auth/register', {
@@ -131,6 +137,7 @@ export function register(request: RegisterRequest, signal?: AbortSignal) {
     password: request.password,
     ...(fullName ? { fullName } : {}),
     turnstileToken: request.turnstileToken || null,
+    language: emailLanguage(),
   }, signal);
 }
 
@@ -139,20 +146,26 @@ export function verifyEmail(token: string, newPassword: string, signal?: AbortSi
 }
 
 export function resendVerification(email: string, signal?: AbortSignal) {
-  return postPublic<MessageResponse>('/api/v1/auth/resend-verification', { email: normaliseEmail(email) }, signal);
+  return postPublic<MessageResponse>('/api/v1/auth/resend-verification', {
+    email: normaliseEmail(email),
+    language: emailLanguage(),
+  }, signal);
 }
 
 export function forgotPassword(email: string, turnstileToken: string | null, signal?: AbortSignal) {
   return postPublic<MessageResponse>('/api/v1/auth/forgot-password', {
     email: normaliseEmail(email),
     turnstileToken: turnstileToken || null,
+    language: emailLanguage(),
   }, signal);
 }
 
 /** The password is sent as typed: the server neither trims nor normalises it. */
 export async function resetPassword(token: string, newPassword: string, signal?: AbortSignal) {
   try {
-    return await postPublic<MessageResponse>('/api/v1/auth/reset-password', { token, newPassword }, signal);
+    return await postPublic<MessageResponse>('/api/v1/auth/reset-password', {
+      token, newPassword, language: emailLanguage(),
+    }, signal);
   } catch (reason) {
     // A 2xx whose body is not the expected JSON (truncated response, proxy or captive portal page) proves
     // nothing either way: the password may or may not have changed, and the token may already be spent.
@@ -223,7 +236,7 @@ export function createWorkspaceInvitation(
 ) {
   return request<WorkspaceInvitationSummary>(`/api/v1/auth/workspaces/${workspaceId}/invitations`, {
     method: 'POST',
-    body: JSON.stringify({ email: email.trim(), role }),
+    body: JSON.stringify({ email: email.trim(), role, language: emailLanguage() }),
     signal,
   });
 }
@@ -336,7 +349,7 @@ export async function startMfaEnrollment(request: ApiRequest, password: string |
   });
   if (!enrollment?.enrollmentId || !enrollment.manualKey || !enrollment.provisioningUri?.startsWith('otpauth://totp/')
     || !Number.isFinite(Date.parse(enrollment.expiresAt))) {
-    throw new ApiError('Không đọc được thông tin thiết lập.', 200, undefined, true);
+    throw new ApiError(t('apiAuth.badSetup'), 200, undefined, true);
   }
   return { ...enrollment, deadline: deadlineFor(enrollment.expiresAt, clock ?? responseClock(new Headers()), ENROLLMENT_LIFETIME_MS) };
 }
@@ -347,7 +360,7 @@ async function requestRecoveryCodes(request: ApiRequest, path: string, proof: ob
   });
   if (!Array.isArray(result?.recoveryCodes) || !result.recoveryCodes.length
     || result.recoveryCodes.some((code) => typeof code !== 'string' || !code)) {
-    throw new ApiError('Không đọc được bộ mã khôi phục.', 200, undefined, true);
+    throw new ApiError(t('apiAuth.badRecovery'), 200, undefined, true);
   }
   return result.recoveryCodes;
 }
@@ -364,7 +377,7 @@ export async function listBrowserSessions(request: ApiRequest, cursor: string | 
   const search = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   const page = await request<BrowserSessionsPage>(`${BROWSER_SESSIONS}${search}`, { signal });
   if (!Array.isArray(page?.sessions) || (typeof page.nextCursor !== 'string' && page.nextCursor !== null)) {
-    throw new ApiError('Không đọc được danh sách phiên đăng nhập.', 200);
+    throw new ApiError(t('apiAuth.badSessions'), 200);
   }
   return page;
 }

@@ -236,6 +236,7 @@ class NotificationPushAndDndPostgresIntegrationTest extends SharedPostgresDataba
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pushEnabled").value(true))
                 .andExpect(jsonPath("$.quietHoursEnabled").value(false))
+                .andExpect(jsonPath("$.emailLanguage").value("vi"))
                 .andExpect(jsonPath("$.quietHoursStart").value("22:00"))
                 .andExpect(jsonPath("$.quietHoursEnd").value("07:00"))
                 .andExpect(jsonPath("$.criticalBypassEnabled").value(true))
@@ -269,6 +270,7 @@ class NotificationPushAndDndPostgresIntegrationTest extends SharedPostgresDataba
                 .andExpect(jsonPath("$.criticalBypassEnabled").value(false))
                 .andExpect(jsonPath("$.snoozeUntil").value(snooze.toString()));
 
+        jdbc.update("UPDATE notification_preferences SET email_language = 'en' WHERE user_id = ?", user);
         // Legacy 4-field SPA PUT preserves all 6 push/DND fields unchanged.
         mvc.perform(put(API + "/preferences").header("Authorization", bearer(user))
                         .contentType("application/json")
@@ -276,6 +278,7 @@ class NotificationPushAndDndPostgresIntegrationTest extends SharedPostgresDataba
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.zoneId").value("Asia/Ho_Chi_Minh"))
+                .andExpect(jsonPath("$.emailLanguage").value("en"))
                 .andExpect(jsonPath("$.pushEnabled").value(false))
                 .andExpect(jsonPath("$.quietHoursEnabled").value(true))
                 .andExpect(jsonPath("$.quietHoursStart").value("23:00"))

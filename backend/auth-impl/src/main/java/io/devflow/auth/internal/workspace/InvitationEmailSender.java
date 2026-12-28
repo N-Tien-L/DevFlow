@@ -1,6 +1,7 @@
 package io.devflow.auth.internal.workspace;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,14 +40,16 @@ public class InvitationEmailSender {
     static final String RESILIENCE_NAME = "invitationEmail";
 
     private static final Logger log = LoggerFactory.getLogger(InvitationEmailSender.class);
-    private static final String SUBJECT = "You have been invited to a DevFlow workspace";
+    private static final Map<EmailLanguage, String> SUBJECTS = Map.of(
+            EmailLanguage.EN, "You have been invited to a DevFlow workspace",
+            EmailLanguage.VI, "Bạn được mời vào một workspace DevFlow");
 
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final VerificationProperties mailProperties;
     private final AuthMetrics metrics;
     private final Clock clock;
-    private final String htmlTemplate;
-    private final String textTemplate;
+    private final Map<EmailLanguage, String> htmlTemplates;
+    private final Map<EmailLanguage, String> textTemplates;
 
     public InvitationEmailSender(
             ObjectProvider<JavaMailSender> mailSenderProvider,
@@ -56,8 +60,8 @@ public class InvitationEmailSender {
         this.mailProperties = mailProperties;
         this.metrics = metrics;
         this.clock = clock;
-        this.htmlTemplate = loadTemplate("templates/email/workspace-invitation.html");
-        this.textTemplate = loadTemplate("templates/email/workspace-invitation.txt");
+        this.htmlTemplates = loadTemplates("html");
+        this.textTemplates = loadTemplates("txt");
     }
 
     @Retry(name = RESILIENCE_NAME, fallbackMethod = "sendFallback")
@@ -76,8 +80,9 @@ public class InvitationEmailSender {
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(mailProperties.getMailFrom());
             helper.setTo(event.email());
-            helper.setSubject(SUBJECT);
-            helper.setText(render(textTemplate, event, false), render(htmlTemplate, event, true));
+            helper.setSubject(SUBJECTS.get(event.language()));
+            helper.setText(render(textTemplates.get(event.language()), event, false),
+                    render(htmlTemplates.get(event.language()), event, true));
             mailSender.send(message);
         } catch (MessagingException e) {
             // Malformed message (e.g. bad sender address config): not transient, so do not retry.
@@ -109,7 +114,8 @@ public class InvitationEmailSender {
 
     private String render(String template, InvitationEmailRequestedEvent event, boolean html) {
         String url = buildAcceptUrl(event.rawToken());
-        String role = event.role().toLowerCase(Locale.ROOT);
+        String role = event.language() == EmailLanguage.EN ? event.role().toLowerCase(Locale.ROOT)
+                : "ADMIN".equals(event.role()) ? "quản trị viên" : "thành viên";
         long days = Math.max(1, Duration.between(clock.instant(), event.expiresAt()).toDays());
         return template
                 .replace("{{inviterName}}", html ? HtmlUtils.htmlEscape(event.inviterName()) : event.inviterName())
@@ -118,6 +124,12 @@ public class InvitationEmailSender {
                 .replace("{{role}}", role)
                 .replace("{{acceptUrl}}", html ? HtmlUtils.htmlEscape(url) : url)
                 .replace("{{expiresInDays}}", String.valueOf(days));
+    }
+
+    private static Map<EmailLanguage, String> loadTemplates(String extension) {
+        return Map.of(
+                EmailLanguage.EN, loadTemplate(EmailLanguage.EN.template("workspace-invitation", extension)),
+                EmailLanguage.VI, loadTemplate(EmailLanguage.VI.template("workspace-invitation", extension)));
     }
 
     private static String loadTemplate(String path) {

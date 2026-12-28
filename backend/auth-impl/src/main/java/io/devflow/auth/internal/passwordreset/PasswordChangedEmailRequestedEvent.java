@@ -1,5 +1,6 @@
 package io.devflow.auth.internal.passwordreset;
 
+import io.devflow.auth.internal.support.EmailLanguage;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,7 +12,8 @@ public record PasswordChangedEmailRequestedEvent(
         UUID userId,
         String email,
         String fullName,
-        Instant changedAt
+        Instant changedAt,
+        EmailLanguage language
 ) {
 
     @Override

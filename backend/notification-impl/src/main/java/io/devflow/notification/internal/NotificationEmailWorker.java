@@ -1,5 +1,7 @@
 package io.devflow.notification.internal;
 
+import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskSummary;
 import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.notification.internal.NotificationEmailSender.Delivery;
 import io.devflow.notification.internal.NotificationEmailSender.Detail;
@@ -15,11 +17,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -35,6 +42,9 @@ class NotificationEmailWorker {
     /** The wait when an attempt could not reach the mail server's decision, so it does not count. */
     private static final Duration UNCOUNTED_DELAY = Duration.ofMinutes(1);
 
+    /** No further title is asked for after this time. An email without titles is better than a late one. */
+    private static final Duration TITLE_BUDGET = Duration.ofSeconds(2);
+
     private static final class StaleClaim extends RuntimeException {}
 
     private final NotificationPreferenceStore preferences;
@@ -45,17 +55,21 @@ class NotificationEmailWorker {
     private final MeterRegistry metrics;
     private final TransactionTemplate transaction;
     private final NotificationPreflight preflight;
+    private final BiFunction<UUID, UUID, Optional<String>> titles;
 
     @Autowired
     NotificationEmailWorker(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             NotificationEmailEligibility eligibility, NotificationEmailSender sender, Clock clock,
-            MeterRegistry metrics, PlatformTransactionManager manager) {
-        this(preferences, outbox, eligibility, sender, clock, metrics, manager, NotificationPreflight.IN_PROCESS);
+            MeterRegistry metrics, PlatformTransactionManager manager, BoardApi board) {
+        this(preferences, outbox, eligibility, sender, clock, metrics, manager, NotificationPreflight.IN_PROCESS,
+                (workspace, task) -> board.findTask(task).filter(found -> workspace.equals(found.projectId()))
+                        .map(TaskSummary::title));
     }
 
     NotificationEmailWorker(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             NotificationEmailEligibility eligibility, NotificationEmailSender sender, Clock clock,
-            MeterRegistry metrics, PlatformTransactionManager manager, NotificationPreflight preflight) {
+            MeterRegistry metrics, PlatformTransactionManager manager, NotificationPreflight preflight,
+            BiFunction<UUID, UUID, Optional<String>> titles) {
         this.preferences = preferences;
         this.outbox = outbox;
         this.eligibility = eligibility;
@@ -65,6 +79,7 @@ class NotificationEmailWorker {
         this.transaction = new TransactionTemplate(manager);
         this.transaction.setTimeout(10);
         this.preflight = preflight;
+        this.titles = titles;
     }
 
     boolean process(Queue queue) {
@@ -128,9 +143,11 @@ class NotificationEmailWorker {
     }
 
     private Handoff handoff(Claim job) {
+        // Read before the decision, which still drops every task the recipient may no longer see.
+        var known = titles(job);
         Delivery delivery = preflight.decide(
                 () -> Optional.of(new NotificationPreflight.Need(job.recipient(), after -> items(job, after))),
-                () -> transaction.execute(status -> selectEligibleWork(job)));
+                () -> transaction.execute(status -> selectEligibleWork(job, known)));
         long expiresNanos = System.nanoTime() + NotificationSmtpTransport.HANDOFF_BUDGET.toNanos();
         if (delivery == null || !job.expiresAt().isAfter(transportMustFinishBy())) {
             // Leave the job for fenced recovery when this attempt cannot finish within its lease.
@@ -146,21 +163,40 @@ class NotificationEmailWorker {
         return after == null ? outbox.immediate(job).stream().toList() : List.of();
     }
 
+    /** Best effort for the first tasks of the email: without a title the email only names the kind of activity. */
+    private Map<UUID, String> titles(Claim job) {
+        long deadline = System.nanoTime() + TITLE_BUDGET.toNanos();
+        var known = new HashMap<UUID, String>();
+        try {
+            var tasks = items(job, null).stream().collect(Collectors.toMap(Intent::task, Intent::workspace,
+                    (first, second) -> first, LinkedHashMap::new));
+            for (var task : tasks.entrySet().stream().limit(NotificationDigests.DETAIL_LIMIT).toList()) {
+                if (System.nanoTime() - deadline >= 0) {
+                    break;
+                }
+                titles.apply(task.getValue(), task.getKey()).ifPresent(title -> known.put(task.getKey(), title));
+            }
+        } catch (RuntimeException failure) {
+            log.warn("Notification email task titles unavailable");
+        }
+        return known;
+    }
+
     private Instant transportMustFinishBy() {
         return clock.instant().plus(NotificationSmtpTransport.HANDOFF_BUDGET);
     }
 
-    private Delivery selectEligibleWork(Claim job) {
+    private Delivery selectEligibleWork(Claim job, Map<UUID, String> known) {
         // The recipient lock orders SMTP handoff decisions with committed mutes and opt-outs.
-        preferences.lock(job.recipient());
+        String language = preferences.lock(job.recipient()).emailLanguage();
         Instant now = clock.instant();
         if (!outbox.current(job, transportMustFinishBy())) {
             return null;
         }
         if (job.queue() == Queue.IMMEDIATE) {
             var detail = outbox.immediate(job).flatMap(item -> eligibility.currentBoard(item)
-                    .map(board -> new Detail(item.category(), board, item.task())));
-            return new Delivery(false, Map.of(), detail.stream().toList(), detail.isPresent() ? 1 : 0);
+                    .map(board -> new Detail(item.category(), board, item.task(), known.get(item.task()))));
+            return new Delivery(false, Map.of(), detail.stream().toList(), detail.isPresent() ? 1 : 0, language);
         }
         var counts = new EnumMap<Category, Long>(Category.class);
         var details = new ArrayList<Detail>(NotificationDigests.DETAIL_LIMIT);
@@ -181,12 +217,12 @@ class NotificationEmailWorker {
                 total++;
                 counts.merge(item.category(), 1L, Long::sum);
                 if (details.size() < NotificationDigests.DETAIL_LIMIT) {
-                    details.add(new Detail(item.category(), board, item.task()));
+                    details.add(new Detail(item.category(), board, item.task(), known.get(item.task())));
                 }
             }
             cursor = batch.getLast();
         }
-        return new Delivery(true, Map.copyOf(counts), List.copyOf(details), total);
+        return new Delivery(true, Map.copyOf(counts), List.copyOf(details), total, language);
     }
 
     static Duration retryDelay(int attempts) {

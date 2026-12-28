@@ -20,7 +20,9 @@ import {
 } from '../common/Icons';
 import { Avatar } from '../common/UiPrimitives';
 import { ThemeToggle } from '../common/ThemeToggle';
+import { NotificationBell } from '../notification/NotificationBell';
 import { GlobalSearch } from '../search/GlobalSearch';
+import { useNotificationSync } from '../../hooks/useNotificationSync';
 import { BoardSubNav } from '../board/BoardSubNav';
 import './workspace.css';
 import { isFeatureAvailable } from '../../config/features';
@@ -178,10 +180,11 @@ function Navigation({
 }
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const { workspaceId } = useParams();
   const { pathname, search } = useLocation();
   const { user, sessionGeneration, request } = useAuth();
+  useNotificationSync();
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [workspaceState, setWorkspaceState] = useState<WorkspaceContextState | null>(null);
@@ -329,7 +332,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const drawerNavLabel = locale === 'vi' ? 'Điều hướng di động' : 'Mobile navigation';
+  const drawerNavLabel = t('shell.mobileNav');
 
   return (
     <div className="df-shell">
@@ -357,6 +360,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </button>
         <Link to="/workspaces" className="df-wordmark"><BrandMark size="sm" />DevFlow</Link>
         <GlobalSearch />
+        <NotificationBell />
         <ThemeToggle />
       </header>
       {createPortal(

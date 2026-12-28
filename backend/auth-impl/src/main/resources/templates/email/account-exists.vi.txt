@@ -1,0 +1,13 @@
+Chào {{fullName}},
+
+Có người vừa đăng ký DevFlow bằng địa chỉ email của bạn, nhưng email này đã có tài khoản. Tài khoản hiện tại của bạn không thay đổi.
+
+Đăng nhập tại đây:
+{{loginUrl}}
+
+Quên mật khẩu? Đặt lại tại đây:
+{{forgotPasswordUrl}}
+
+Nếu không phải bạn, bạn có thể bỏ qua email này.
+
+-- DevFlow

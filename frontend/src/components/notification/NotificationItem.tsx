@@ -1,6 +1,8 @@
 import React from 'react';
+import { useI18n } from '../../i18n/I18nProvider';
 import type { NotificationResponse } from '../../types/notification';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
+import { notificationText } from './notificationText';
 
 interface NotificationItemProps {
   notification: NotificationResponse;
@@ -10,6 +12,7 @@ interface NotificationItemProps {
 
 function getNotificationIcon(type: string) {
   switch (type) {
+    case 'ci.task_failed':
     case 'ci.failure_summarized':
       return {
         bg: 'bg-rose-100/90 text-rose-600 ring-rose-200/80',
@@ -29,6 +32,7 @@ function getNotificationIcon(type: string) {
         ),
       };
     case 'task.created':
+    case 'task.assigned':
     case 'TASK_ASSIGNED': // the split stack's name for a new assignment
       return {
         bg: 'bg-sky-100/90 text-sky-700 ring-sky-200/80',
@@ -92,8 +96,10 @@ export function NotificationItem({
   onMarkRead,
   onSelect,
 }: NotificationItemProps) {
+  const { locale, t } = useI18n();
+  const { title, content } = notificationText(notification, t);
   const { bg, icon } = getNotificationIcon(notification.type);
-  const relativeTime = formatRelativeTime(notification.createdAt);
+  const relativeTime = formatRelativeTime(notification.createdAt, undefined, locale);
 
   const handleClick = () => {
     if (!notification.isRead) {
@@ -122,7 +128,7 @@ export function NotificationItem({
           ? 'bg-[var(--df-surface)] text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]'
           : 'bg-[var(--df-tint)] text-[var(--df-ink)] hover:opacity-95'
       }`}
-      aria-label={`${notification.isRead ? 'Đã đọc' : 'Chưa đọc'}: ${notification.title}`}
+      aria-label={t(notification.isRead ? 'notification.item.read' : 'notification.item.unread', { title })}
     >
       <div className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ring-1 ring-inset ${bg}`}>
         {icon}
@@ -131,14 +137,14 @@ export function NotificationItem({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2">
           <p className="text-[13px] font-bold leading-5 text-[var(--df-ink)] [overflow-wrap:anywhere]">
-            {notification.title}
+            {title}
           </p>
           <span className="tabular-nums shrink-0 text-[11px] text-[var(--df-ink-muted)]">
             {relativeTime}
           </span>
         </div>
         <p className="mt-1 text-xs leading-5 text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">
-          {notification.content}
+          {content}
         </p>
       </div>
 

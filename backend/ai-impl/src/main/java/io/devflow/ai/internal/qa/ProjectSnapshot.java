@@ -24,6 +24,7 @@ record ProjectSnapshot(Summary summary, List<TaskEntry> tasks) {
      */
     record Summary(String today, int totalTasks, int tasksListed, int tasksNotListed, Map<String, Integer> byStatus,
             int notDone, int done, int unassignedNotDone, int overdueNotDone, int dueWithin7DaysNotDone,
+            int urgentNotDone, int highPriorityNotDone, int blockedNotDone,
             List<AssigneeLoad> assignees, int otherAssignees,
             @JsonInclude(JsonInclude.Include.NON_NULL) String partialSnapshotWarning) {
     }
@@ -36,7 +37,11 @@ record ProjectSnapshot(Summary summary, List<TaskEntry> tasks) {
      * @param id       short deterministic citation id ({@code "T1"}, {@code "T2"}, ...) assigned after slicing
      * @param assignee display name, {@code null} when unassigned
      * @param due      ISO date, {@code null} when there is no due date
+     * @param priority LOW, HIGH or URGENT; left out for the default MEDIUM to save room
+     * @param blocked  true while an unfinished task blocks this one; left out otherwise
      */
-    record TaskEntry(String id, String title, String status, String assignee, String due, boolean overdue) {
+    record TaskEntry(String id, String title, String status, String assignee, String due, boolean overdue,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String priority,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean blocked) {
     }
 }

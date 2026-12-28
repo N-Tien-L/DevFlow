@@ -4,6 +4,7 @@ import { MAX_TASK_ASSIGNEES, normalizeAssigneeIds } from '../../board/boardValid
 import type { WorkspaceMember } from '../../types/board';
 import { XIcon } from '../common/Icons';
 import { Avatar } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 export interface TaskAssigneeMultiPickerProps {
   id?: string;
@@ -16,12 +17,14 @@ export interface TaskAssigneeMultiPickerProps {
 
 export function TaskAssigneeMultiPicker({
   id = 'task-assignee-multi-picker',
-  label = 'Người phụ trách',
+  label: labelProp,
   selectedIds,
   members,
   disabled = false,
   onChange,
 }: TaskAssigneeMultiPickerProps) {
+  const { t } = useI18n();
+  const label = labelProp ?? t('boardList.assignee');
   const normalizedSelected = useMemo(() => normalizeAssigneeIds(selectedIds), [selectedIds]);
   const selectedSet = useMemo(() => new Set(normalizedSelected), [normalizedSelected]);
   const membersById = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
@@ -70,7 +73,7 @@ export function TaskAssigneeMultiPicker({
               data-testid="assignee-clear-all"
               className="text-xs font-semibold text-slate-600 transition hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Bỏ chọn tất cả
+              {t('taskAssigneeMulti.deselectAll')}
             </button>
           )}
         </div>
@@ -79,12 +82,12 @@ export function TaskAssigneeMultiPicker({
       {normalizedSelected.length > 0 ? (
         <ul
           role="list"
-          aria-label="Danh sách người phụ trách đã chọn"
+          aria-label={t('taskAssigneeMulti.selectedAssignees')}
           className="flex flex-wrap gap-1.5"
         >
           {normalizedSelected.map((userId) => {
             const member = membersById.get(userId);
-            const displayName = member?.fullName || `Thành viên ${userId.slice(0, 8)}`;
+            const displayName = member?.fullName || t('boardList.member', { value: userId.slice(0, 8) });
             return (
               <li
                 key={userId}
@@ -101,7 +104,7 @@ export function TaskAssigneeMultiPicker({
                   type="button"
                   disabled={disabled}
                   onClick={() => toggleMember(userId)}
-                  aria-label={`Bỏ chọn ${displayName}`}
+                  aria-label={t('taskAssigneeMulti.remove', { displayName })}
                   className="grid size-4 shrink-0 place-items-center rounded-full text-indigo-600 transition hover:bg-indigo-200/70 hover:text-indigo-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <XIcon className="size-3" />
@@ -111,12 +114,12 @@ export function TaskAssigneeMultiPicker({
           })}
         </ul>
       ) : (
-        <p className="text-xs text-slate-500">Chưa giao</p>
+        <p className="text-xs text-slate-500">{t('assignee.unassigned')}</p>
       )}
 
       <div
         role="group"
-        aria-label={`Chọn ${label.toLowerCase()}`}
+        aria-label={t('taskAssigneeMulti.select', { value: label.toLowerCase() })}
         className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-slate-200/90 bg-white p-1.5"
       >
         {unknownSelectedIds.map((userId) => (
@@ -131,18 +134,18 @@ export function TaskAssigneeMultiPicker({
               onChange={() => toggleMember(userId)}
               className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
             />
-            <span className="truncate">Thành viên {userId.slice(0, 8)} (đang được giao)</span>
+            <span className="truncate">{t('taskAssigneeMulti.memberCurrentlyAssigned', { value: userId.slice(0, 8) })}</span>
           </label>
         ))}
 
         {members.length === 0 && unknownSelectedIds.length === 0 && (
-          <p className="px-2 py-1.5 text-xs text-slate-500">Chưa có thành viên nào.</p>
+          <p className="px-2 py-1.5 text-xs text-slate-500">{t('taskAssigneeMulti.noMembersYet')}</p>
         )}
 
         {members.map((member) => {
           const checked = selectedSet.has(member.userId);
           const itemDisabled = disabled || (!checked && atLimit);
-          const displayName = member.fullName || `Thành viên ${member.userId.slice(0, 8)}`;
+          const displayName = member.fullName || t('boardList.member', { value: member.userId.slice(0, 8) });
           return (
             <label
               key={member.userId}
@@ -173,7 +176,7 @@ export function TaskAssigneeMultiPicker({
 
       {atLimit && (
         <p className="text-[11px] font-medium text-amber-800" role="status">
-          Đã đạt tối đa {MAX_TASK_ASSIGNEES} người phụ trách.
+          {t('taskAssigneeMulti.theMaximumOfAssigneesHas', { maxTaskAssignees: MAX_TASK_ASSIGNEES })}
         </p>
       )}
     </div>

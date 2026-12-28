@@ -1,4 +1,7 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getTaskDetail } from '../../api/boardApi';
+import { useI18n } from '../../i18n/I18nProvider';
 import { useAuth } from '../../auth/AuthProvider';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { NotificationResponse } from '../../types/notification';
@@ -6,12 +9,11 @@ import { NotificationDropdown } from './NotificationDropdown';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface NotificationBellProps {
-  onSelectTask?: (taskId: string) => void;
-}
-
-export function NotificationBell({ onSelectTask }: NotificationBellProps) {
+export function NotificationBell() {
+  const { t } = useI18n();
   const { request } = useAuth();
+  const navigate = useNavigate();
+  const opening = useRef<AbortController | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const {
     unreadCount,
@@ -20,17 +22,29 @@ export function NotificationBell({ onSelectTask }: NotificationBellProps) {
     closeDropdown,
   } = useNotificationStore();
 
-  const handleSelectNotification = (notification: NotificationResponse) => {
-    if (notification.referenceId && UUID_PATTERN.test(notification.referenceId) && onSelectTask) {
-      onSelectTask(notification.referenceId);
+  // Closing the list, choosing another item or leaving the app cancels a task that is still being looked up.
+  useEffect(() => () => opening.current?.abort(), [isDropdownOpen]);
+
+  /** A notification names its task but not the board that shows it. */
+  const handleSelectNotification = async (notification: NotificationResponse) => {
+    if (!notification.referenceId || !UUID_PATTERN.test(notification.referenceId)) return;
+    opening.current?.abort();
+    const controller = new AbortController();
+    opening.current = controller;
+    try {
+      const task = await getTaskDetail(request, notification.referenceId, controller.signal);
+      if (controller.signal.aborted) return;
       closeDropdown();
+      navigate(`/boards/${task.boardId}?task=${encodeURIComponent(task.id)}`);
+    } catch (reason) {
+      if (!controller.signal.aborted) throw reason;
     }
   };
 
   const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
 
   return (
-    <div className="relative inline-block text-left">
+    <div className="df-bell relative inline-block text-left">
       <button
         ref={buttonRef}
         type="button"
@@ -40,10 +54,10 @@ export function NotificationBell({ onSelectTask }: NotificationBellProps) {
         aria-controls={isDropdownOpen ? "notification-dropdown" : undefined}
         aria-label={
           unreadCount > 0
-            ? `Thông báo (${unreadCount} chưa đọc)`
-            : 'Thông báo'
+            ? t('notification.bellUnread', { count: unreadCount })
+            : t('notification.title')
         }
-        className="relative grid size-10 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+        className="relative grid size-10 place-items-center rounded-lg text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
       >
         <svg
           className="size-5"
@@ -72,7 +86,7 @@ export function NotificationBell({ onSelectTask }: NotificationBellProps) {
 
       {/* Screen reader live notification announcement */}
       <span className="sr-only" role="status" aria-live="polite">
-        {unreadCount > 0 ? `Bạn có ${unreadCount} thông báo chưa đọc.` : ''}
+        {unreadCount > 0 ? t('notification.live', { count: unreadCount }) : ''}
       </span>
 
       {isDropdownOpen && (

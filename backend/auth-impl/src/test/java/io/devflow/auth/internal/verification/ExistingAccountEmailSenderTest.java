@@ -1,6 +1,7 @@
 package io.devflow.auth.internal.verification;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 import jakarta.mail.Session;
@@ -41,7 +42,7 @@ class ExistingAccountEmailSenderTest {
 
         ExistingAccountEmailSender sender = new ExistingAccountEmailSender(providerOf(mailSender), props, metrics);
         sender.send(new ExistingAccountRegistrationEmailRequestedEvent(
-                UUID.randomUUID(), "owner@devflow.example", "Alex <script>"));
+                UUID.randomUUID(), "owner@devflow.example", "Alex <script>", EmailLanguage.EN));
 
         ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
         verify(mailSender).send(captor.capture());
@@ -63,6 +64,24 @@ class ExistingAccountEmailSenderTest {
     }
 
     @Test
+    void writesTheEmailInVietnamese() throws Exception {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        MimeMessage message = new MimeMessage((Session) null);
+        when(mailSender.createMimeMessage()).thenReturn(message);
+
+        new ExistingAccountEmailSender(providerOf(mailSender), new VerificationProperties(), mock(AuthMetrics.class))
+                .send(new ExistingAccountRegistrationEmailRequestedEvent(
+                        UUID.randomUUID(), "owner@devflow.example", "Lan", EmailLanguage.VI));
+
+        message.saveChanges();
+        assertThat(message.getSubject()).isEqualTo("Có người vừa đăng ký DevFlow bằng email của bạn");
+        for (String type : new String[] {"text/plain", "text/html"}) {
+            assertThat(part((Multipart) message.getContent(), type))
+                    .contains("Chào Lan", "/login", "/forgot-password").doesNotContain("{{");
+        }
+    }
+
+    @Test
     void fallbackLogsNeverContainRecipientAddress(CapturedOutput output) {
         AuthMetrics metrics = mock(AuthMetrics.class);
         ExistingAccountEmailSender sender = new ExistingAccountEmailSender(
@@ -70,7 +89,7 @@ class ExistingAccountEmailSenderTest {
 
         sender.sendFallback(
                 new ExistingAccountRegistrationEmailRequestedEvent(
-                        UUID.randomUUID(), "secret-owner@devflow.example", "Owner"),
+                        UUID.randomUUID(), "secret-owner@devflow.example", "Owner", EmailLanguage.EN),
                 new MailSendException("SMTP rejected secret-owner@devflow.example"));
 
         verify(metrics).existingAccountEmail("failed");

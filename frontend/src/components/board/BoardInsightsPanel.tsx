@@ -19,6 +19,8 @@ import {
   XIcon,
 } from '../common/Icons';
 import { Avatar, LoadingSpinner } from '../common/UiPrimitives';
+import { translate } from '../../i18n/translate';
+import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 
 interface BoardInsightsPanelProps {
   boardId: string;
@@ -34,11 +36,11 @@ type InsightsTab = 'progress' | 'activity';
 const WINDOW_OPTIONS = [7, 14, 30] as const;
 const ACTIVITY_PAGE_SIZE = 20;
 
-const PRIORITY_META: Record<TaskPriority, { label: string; bar: string; badge: string }> = {
-  URGENT: { label: 'Khẩn cấp', bar: 'bg-rose-500', badge: 'bg-rose-50 text-rose-700 ring-rose-200' },
-  HIGH: { label: 'Cao', bar: 'bg-amber-500', badge: 'bg-amber-50 text-amber-800 ring-amber-200' },
-  MEDIUM: { label: 'Trung bình', bar: 'bg-indigo-500', badge: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
-  LOW: { label: 'Thấp', bar: 'bg-slate-400', badge: 'bg-slate-100 text-slate-700 ring-slate-200' },
+const PRIORITY_META: Record<TaskPriority, { labelKey: MessageKey; bar: string; badge: string }> = {
+  URGENT: { labelKey: 'ui.priorityUrgent', bar: 'bg-rose-500', badge: 'bg-rose-50 text-rose-700 ring-rose-200' },
+  HIGH: { labelKey: 'ui.priorityHigh', bar: 'bg-amber-500', badge: 'bg-amber-50 text-amber-800 ring-amber-200' },
+  MEDIUM: { labelKey: 'ui.priorityMedium', bar: 'bg-indigo-500', badge: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
+  LOW: { labelKey: 'ui.priorityLow', bar: 'bg-slate-400', badge: 'bg-slate-100 text-slate-700 ring-slate-200' },
 };
 
 function shortDayLabel(isoDate: string): string {
@@ -47,6 +49,7 @@ function shortDayLabel(isoDate: string): string {
 }
 
 function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
+  const { t } = useI18n();
   const maxVal = Math.max(
     1,
     ...series.map((d) => Math.max(d.createdCount, d.completedCount)),
@@ -62,28 +65,28 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
     <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
-          Biểu đồ tiến độ theo ngày ({series.length} ngày)
+          {t('insights.dailyChart', { count: series.length })}
         </h3>
         <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs bg-[var(--df-brand)]" aria-hidden="true" />
-            <span>Tạo mới</span>
+            <span>{t('insights.created')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs bg-emerald-500" aria-hidden="true" />
-            <span>Hoàn thành</span>
+            <span>{t('charts.statusDone')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-violet-600" aria-hidden="true" />
-            <span>Git tự chuyển</span>
+            <span>{t('insights.gitMoves')}</span>
           </span>
         </div>
       </div>
 
-      <div role="region" aria-label="Biểu đồ tiến độ" tabIndex={0} className="devflow-scroll overflow-x-auto">
+      <div role="region" aria-label={t('insights.chart')} tabIndex={0} className="devflow-scroll overflow-x-auto">
         <svg
           role="img"
-          aria-label={`Biểu đồ tiến độ công việc trong ${series.length} ngày gần nhất`}
+          aria-label={t('insights.chartLabel', { count: series.length })}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
           className="h-40 w-full min-w-[320px]"
         >
@@ -97,7 +100,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
             const createdH = point.createdCount > 0 ? Math.max(4, (point.createdCount / maxVal) * plotHeight) : 0;
             const completedH = point.completedCount > 0 ? Math.max(4, (point.completedCount / maxVal) * plotHeight) : 0;
             const showLabel = index % labelEvery === 0 || index === series.length - 1;
-            const tooltip = `${point.date}: ${point.createdCount} tạo mới, ${point.completedCount} hoàn thành, ${point.gitAutoMovesCount} Git tự chuyển`;
+            const tooltip = t('insights.point', { date: point.date, createdCount: point.createdCount, completedCount: point.completedCount, gitAutoMovesCount: point.gitAutoMovesCount });
 
             return (
               <g key={point.date}>
@@ -156,6 +159,7 @@ export function BoardInsightsPanel({
   onSelectTask,
   onClose,
 }: BoardInsightsPanelProps) {
+  const { t, locale } = useI18n();
   const { request } = useAuth();
   const [tab, setTab] = useState<InsightsTab>('progress');
   const [windowDays, setWindowDays] = useState<(typeof WINDOW_OPTIONS)[number]>(14);
@@ -184,7 +188,7 @@ export function BoardInsightsPanel({
       const data = await getBoardProgress(request, boardId, days, controller.signal);
       if (!controller.signal.aborted) {
         if (!Array.isArray(data?.dailySeries) || !Array.isArray(data?.priorities)) {
-          throw new Error('Không thể tải dữ liệu tiến độ.');
+          throw new Error(translate('insights.progressFailed'));
         }
         setProgress(data);
       }
@@ -212,7 +216,7 @@ export function BoardInsightsPanel({
     try {
       const data = await listBoardActivity(request, boardId, targetPage, ACTIVITY_PAGE_SIZE, controller.signal);
       if (controller.signal.aborted) return;
-      if (!Array.isArray(data?.items)) throw new Error('Không thể tải hoạt động của bảng.');
+      if (!Array.isArray(data?.items)) throw new Error(translate('insights.activityFailed'));
       setActivityItems((current) => (append ? [...current, ...data.items] : data.items));
       setActivityPage(data.page);
       setActivityTotal(data.totalElements);
@@ -252,13 +256,13 @@ export function BoardInsightsPanel({
   return (
     <section
       data-testid="board-insights-panel"
-      aria-label={`Tiến độ và lịch sử hoạt động của ${boardName}`}
+      aria-label={t('insights.dialogTitle', { boardName })}
       className="mb-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5"
     >
       {/* Header & Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Chế độ xem phân tích bảng" className="inline-flex rounded-xl bg-slate-100 p-1">
+          <div role="tablist" aria-label={t('insights.viewMode')} className="inline-flex rounded-xl bg-slate-100 p-1">
             <button
               type="button"
               role="tab"
@@ -272,7 +276,7 @@ export function BoardInsightsPanel({
               )}
             >
               <BarChartIcon className="size-3.5" />
-              <span>Tiến độ</span>
+              <span>{t('insights.progress')}</span>
             </button>
             <button
               type="button"
@@ -287,7 +291,7 @@ export function BoardInsightsPanel({
               )}
             >
               <HistoryIcon className="size-3.5" />
-              <span>Lịch sử hoạt động</span>
+              <span>{t('insights.activity')}</span>
               {activityTotal > 0 && (
                 <span className="tabular-nums rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
                   {activityTotal}
@@ -311,7 +315,7 @@ export function BoardInsightsPanel({
                       : 'text-slate-600 hover:bg-white hover:text-slate-900',
                   )}
                 >
-                  {days} ngày
+                  {t('insights.days', { days })}
                 </button>
               ))}
             </div>
@@ -323,16 +327,16 @@ export function BoardInsightsPanel({
             type="button"
             onClick={() => (tab === 'progress' ? void loadProgress(windowDays) : void loadActivity(0, false))}
             disabled={tab === 'progress' ? progressLoading : activityLoading}
-            aria-label="Làm mới dữ liệu"
+            aria-label={t('insights.refresh')}
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
           >
             <RefreshIcon className={(tab === 'progress' ? progressLoading : activityLoading) ? 'size-3.5 animate-spin' : 'size-3.5'} />
-            <span className="hidden sm:inline">Làm mới</span>
+            <span className="hidden sm:inline">{t('automation.refresh')}</span>
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng bảng tiến độ và hoạt động"
+            aria-label={t('insights.close')}
             className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <XIcon className="size-4" />
@@ -346,7 +350,7 @@ export function BoardInsightsPanel({
           {progressLoading && !progress && (
             <div className="flex items-center gap-2 py-6 text-sm text-slate-500" role="status">
               <LoadingSpinner className="size-4 text-indigo-600" />
-              <span>Đang tổng hợp tiến độ bảng…</span>
+              <span>{t('insights.loading')}</span>
             </div>
           )}
 
@@ -361,7 +365,7 @@ export function BoardInsightsPanel({
               {/* KPI Row */}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Hoàn thành</div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('charts.statusDone')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tabular-nums text-2xl font-extrabold text-emerald-700">
                       {progress.completionRatePercent}%
@@ -373,19 +377,19 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Đang thực hiện</div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('insights.doing')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tabular-nums text-2xl font-extrabold text-indigo-700">
                       {progress.inProgressTasks + progress.inReviewTasks}
                     </span>
                     <span className="tabular-nums text-xs text-slate-500">
-                      {progress.inProgressTasks} làm · {progress.inReviewTasks} review
+                      {t('insights.doingSplit', { inProgressTasks: progress.inProgressTasks, inReviewTasks: progress.inReviewTasks })}
                     </span>
                   </div>
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Còn chờ (Pending)</div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('insights.pending')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tabular-nums text-2xl font-extrabold text-slate-900">
                       {progress.pendingTasks}
@@ -397,7 +401,7 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Cần chú ý</div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('insights.attention')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className={clsx(
                       'tabular-nums text-2xl font-extrabold',
@@ -406,7 +410,7 @@ export function BoardInsightsPanel({
                       {progress.overdueTasks}
                     </span>
                     <span className="tabular-nums text-xs text-slate-500">
-                      quá hạn · {progress.unassignedTasks} chưa gán
+                      {t('insights.overdueSplit', { unassignedTasks: progress.unassignedTasks })}
                     </span>
                   </div>
                 </div>
@@ -415,7 +419,7 @@ export function BoardInsightsPanel({
               {/* Stacked Status Distribution Bar */}
               <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold uppercase tracking-wide text-slate-700">Phân bổ trạng thái</span>
+                  <span className="font-bold uppercase tracking-wide text-slate-700">{t('insights.byStatus')}</span>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
                     <span>To Do: <strong className="tabular-nums text-slate-900">{progress.todoTasks}</strong></span>
                     <span>In Progress: <strong className="tabular-nums text-indigo-700">{progress.inProgressTasks}</strong></span>
@@ -438,7 +442,7 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">Theo độ ưu tiên</h3>
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">{t('insights.byPriority')}</h3>
                   <ul className="mt-3 space-y-2.5">
                     {progress.priorities.map((entry) => {
                       const meta = PRIORITY_META[entry.priority];
@@ -447,10 +451,10 @@ export function BoardInsightsPanel({
                         <li key={entry.priority} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
                             <span className={clsx('inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset', meta.badge)}>
-                              {meta.label}
+                              {t(meta.labelKey)}
                             </span>
                             <span className="tabular-nums text-slate-600">
-                              <strong className="text-slate-900">{entry.doneCount}</strong>/{entry.totalCount} xong
+                              <strong className="text-slate-900">{entry.doneCount}</strong>/{entry.totalCount}{' '}{t('insights.doneOfTotal')}
                             </span>
                           </div>
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
@@ -473,7 +477,7 @@ export function BoardInsightsPanel({
           {activityLoading && activityItems.length === 0 && (
             <div className="flex items-center gap-2 py-6 text-sm text-slate-500" role="status">
               <LoadingSpinner className="size-4 text-indigo-600" />
-              <span>Đang tải lịch sử hoạt động bảng…</span>
+              <span>{t('insights.loadingActivity')}</span>
             </div>
           )}
 
@@ -484,7 +488,7 @@ export function BoardInsightsPanel({
           )}
 
           {!activityLoading && !activityError && activityItems.length === 0 && (
-            <p className="py-4 text-center text-xs text-slate-500">Chưa có hoạt động nào được ghi nhận trên bảng này.</p>
+            <p className="py-4 text-center text-xs text-slate-500">{t('insights.noActivity')}</p>
           )}
 
           {activityItems.length > 0 && (
@@ -492,7 +496,7 @@ export function BoardInsightsPanel({
               {activityItems.map((item) => {
                 const actor = resolveActivityActorName(item, membersById);
                 const isClickableTask = item.resourceType === 'TASK' && item.action !== 'DELETE' && Boolean(item.resourceLabel);
-                const exactTime = new Intl.DateTimeFormat('vi-VN', {
+                const exactTime = new Intl.DateTimeFormat(locale, {
                   dateStyle: 'short',
                   timeStyle: 'short',
                 }).format(new Date(item.createdAt));
@@ -516,7 +520,7 @@ export function BoardInsightsPanel({
                         <span className={actor.isGit ? 'font-bold text-indigo-700' : actor.isDeleted ? 'italic text-slate-500' : 'font-semibold text-slate-900'}>
                           {actor.label}
                         </span>
-                        <span>{describeActivityAction(item, !isClickableTask)}</span>
+                        <span>{describeActivityAction(item, !isClickableTask, t)}</span>
                         {isClickableTask && (
                           <button
                             type="button"
@@ -528,7 +532,7 @@ export function BoardInsightsPanel({
                         )}
                       </div>
                       <time dateTime={item.createdAt} title={exactTime} className="block text-xs tabular-nums text-slate-600">
-                        {formatRelativeTime(item.createdAt)} · {exactTime}
+                        {formatRelativeTime(item.createdAt, undefined, locale)} · {exactTime}
                       </time>
                     </div>
                   </li>
@@ -545,7 +549,7 @@ export function BoardInsightsPanel({
               className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
             >
               {activityLoadingMore && <LoadingSpinner className="size-3.5 text-indigo-600" />}
-              <span>{activityLoadingMore ? 'Đang tải thêm…' : 'Tải thêm hoạt động'}</span>
+              <span>{activityLoadingMore ? t('insights.loadingMore') : t('insights.loadMore')}</span>
             </button>
           )}
         </div>

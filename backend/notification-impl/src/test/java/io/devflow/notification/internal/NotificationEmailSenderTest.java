@@ -45,8 +45,8 @@ class NotificationEmailSenderTest {
     void buildsPrivateMultipartMailWithFixedHeadersAndApplicationLinks() throws Exception {
         var board = UUID.randomUUID();
         var task = UUID.randomUUID();
-        var item = new NotificationEmailSender.Detail(Category.MENTION, board, task);
-        var digest = new NotificationEmailSender.Delivery(true, Map.of(Category.MENTION, 70L), List.of(item), 70);
+        var item = new NotificationEmailSender.Detail(Category.MENTION, board, task, null);
+        var digest = new NotificationEmailSender.Delivery(true, Map.of(Category.MENTION, 70L), List.of(item), 70, "en");
 
         MimeMessage message = sender.message(transport, job, "one@example.test", digest);
 
@@ -59,6 +59,51 @@ class NotificationEmailSenderTest {
         assertThat(alternatives.getBodyPart(1).getContent().toString())
                 .contains("https://app.example.test/boards/" + board + "?task=" + task, "70")
                 .doesNotContain("one@example.test");
+    }
+
+    @Test
+    void writesTheAlertInVietnameseWithTheTaskTitle() throws Exception {
+        MimeMessage message = alert("vi", "Sửa lỗi đăng nhập & <b>phiên</b>");
+
+        assertThat(message.getSubject()).isEqualTo("DevFlow: Bạn được nhắc tên");
+        assertThat(part(message, 0)).contains("Bạn được nhắc tên: Sửa lỗi đăng nhập & <b>phiên</b> — https://app.example.test/");
+        assertThat(part(message, 1))
+                .contains("<html lang=\"vi\">", "Sửa lỗi đăng nhập &amp; &lt;b&gt;phiên&lt;/b&gt;", ">Mở trong DevFlow</a>")
+                .doesNotContain("<b>", "Open in DevFlow");
+    }
+
+    @Test
+    void writesTheVietnameseDigest() throws Exception {
+        var item = new NotificationEmailSender.Detail(Category.CI_FAILURE, UUID.randomUUID(), UUID.randomUUID(), null);
+        var message = sender.message(transport, job, "one@example.test", new NotificationEmailSender.Delivery(true,
+                Map.of(Category.CI_FAILURE, 2L), List.of(item), 2, "vi"));
+
+        assertThat(message.getSubject()).isEqualTo("Bản tin hằng ngày của DevFlow");
+        assertThat(part(message, 0)).contains("CI thất bại (2)", "Mở DevFlow để xem thêm hoạt động");
+    }
+
+    @Test
+    void aHostileTitleStaysOneShortLineWithoutLinksAndOutOfTheHeaders() throws Exception {
+        MimeMessage message = alert("en", "Fix\r\nBcc: victim@evil.example\u2028\u202E v1.2 https://evil.example/a www.evil.example "
+                + "x".repeat(200));
+
+        String text = part(message, 0);
+        assertThat(message.getSubject()).isEqualTo("DevFlow: Comment mention");
+        assertThat(message.getHeader("Bcc")).isNull();
+        assertThat(text.lines()).hasSize(1);
+        assertThat(text).contains("Comment mention: Fix Bcc: ", " v1.2 ", "x… — https://app.example.test/")
+                .doesNotContain("evil.example", "victim@evil", "https://evil", "\u202E", "x".repeat(120));
+        assertThat(part(message, 1)).doesNotContain("evil.example", "https://evil");
+    }
+
+    private MimeMessage alert(String language, String title) {
+        var item = new NotificationEmailSender.Detail(Category.MENTION, UUID.randomUUID(), UUID.randomUUID(), title);
+        return sender.message(transport, job, "one@example.test",
+                new NotificationEmailSender.Delivery(false, Map.of(), List.of(item), 1, language));
+    }
+
+    private static String part(MimeMessage message, int index) throws Exception {
+        return ((Multipart) message.getContent()).getBodyPart(index).getContent().toString();
     }
 
     @ParameterizedTest
@@ -74,7 +119,7 @@ class NotificationEmailSenderTest {
     @Test
     void rejectsInjectedRecipientAndUntrustedOrigin() {
         assertThatThrownBy(() -> sender.message(transport, job, "one@example.test\r\nBcc: two@example.test",
-                new NotificationEmailSender.Delivery(true, Map.of(), List.of(), 0)))
+                new NotificationEmailSender.Delivery(true, Map.of(), List.of(), 0, "en")))
                 .isInstanceOf(NotificationEmailSender.PermanentFailure.class);
         assertThatThrownBy(() -> sender("https://app.example.test@other.example.test", false))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -187,8 +232,8 @@ class NotificationEmailSenderTest {
 
     private boolean send(NotificationEmailSender sender) {
         when(auth.findVerifiedEmail(user)).thenReturn(Optional.of("one@example.test"));
-        var detail = new NotificationEmailSender.Detail(Category.MENTION, UUID.randomUUID(), UUID.randomUUID());
-        var delivery = new NotificationEmailSender.Delivery(false, Map.of(), List.of(detail), 1);
+        var detail = new NotificationEmailSender.Detail(Category.MENTION, UUID.randomUUID(), UUID.randomUUID(), null);
+        var delivery = new NotificationEmailSender.Delivery(false, Map.of(), List.of(detail), 1, "en");
         return sender.send(user, job, () -> new NotificationEmailSender.Handoff(delivery, Long.MAX_VALUE));
     }
 

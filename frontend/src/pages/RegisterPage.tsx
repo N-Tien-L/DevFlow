@@ -22,6 +22,7 @@ import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
 import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import type { RegisterResponse } from '../types/auth';
+import { useI18n, type I18nContextValue } from '../i18n/I18nProvider';
 
 type Values = Record<RegisterField, string>;
 
@@ -32,7 +33,7 @@ interface FormFailure {
   message: string;
 }
 
-function serverFieldErrors(reason: unknown, values: Values): FieldErrors<RegisterField> {
+function serverFieldErrors(reason: unknown, values: Values, t: I18nContextValue['t']): FieldErrors<RegisterField> {
   const code = problemCode(reason);
   const raw = fieldErrors(reason);
   const errors: FieldErrors<RegisterField> = {};
@@ -42,12 +43,13 @@ function serverFieldErrors(reason: unknown, values: Values): FieldErrors<Registe
     // Server messages are English; prefer our Vietnamese copy for the same rule.
     errors[field] = field === 'email' && (code === AuthErrorCode.DisposableEmail || code === AuthErrorCode.EmailDomainUndeliverable)
       ? authErrorMessage(reason)
-      : local[field] ?? 'Giá trị này không hợp lệ. Vui lòng kiểm tra lại.';
+      : local[field] ?? t('register.invalidValue');
   }
   return errors;
 }
 
 function RegisterForm({ onRegistered }: { onRegistered(response: RegisterResponse): void }) {
+  const { t } = useI18n();
   const [values, setValues] = useState<Values>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<RegisterField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -85,8 +87,8 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
     }
     if (!turnstile.satisfied) {
       setBotMessage(turnstile.status === 'misconfigured'
-        ? { text: 'Thiếu cấu hình kiểm tra bảo mật nên chưa thể đăng ký. Vui lòng liên hệ quản trị viên.' }
-        : { text: 'Vui lòng hoàn tất bước kiểm tra bảo mật bên dưới.', missing: true });
+        ? { text: t('register.noBotConfig') }
+        : { text: t('forgot.completeCheck'), missing: true });
       return;
     }
     setBusy(true);
@@ -95,7 +97,7 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       onRegistered(response);
     } catch (reason) {
       const code = problemCode(reason);
-      const fieldMessages = serverFieldErrors(reason, values);
+      const fieldMessages = serverFieldErrors(reason, values, t);
       if (Object.keys(fieldMessages).length > 0) {
         setServerErrors(fieldMessages);
         focusFirst(fieldMessages);
@@ -105,7 +107,7 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
         if (code === AuthErrorCode.DatabaseBusy || code === AuthErrorCode.RateLimitExceeded || code === AuthErrorCode.BotProtectionUnavailable) {
           wait.start(retryAfterSeconds(reason) ?? 30);
         }
-        setFailure({ message: authErrorMessage(reason, 'Không tạo được tài khoản. Vui lòng thử lại.') });
+        setFailure({ message: authErrorMessage(reason, t('register.failed')) });
       }
     } finally {
       setBusy(false);
@@ -120,9 +122,9 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
   return (
     <form className="space-y-4" onSubmit={handleSubmit} noValidate>
       <TextField
-        label="Email công việc"
+        label={t('register.workEmail')}
         type="email"
-        placeholder="an.nguyen@congty.vn"
+        placeholder={t('register.emailExample')}
         inputMode="email"
         autoComplete="email"
         autoCapitalize="none"
@@ -136,8 +138,8 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
         required
       />
       <PasswordField
-        label="Mật khẩu"
-        placeholder="Tạo mật khẩu mạnh"
+        label={t('login.password')}
+        placeholder={t('register.strongPassword')}
         autoComplete="new-password"
         maxLength={PASSWORD_MAX_LENGTH}
         value={values.password}
@@ -156,14 +158,15 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
         <FormAlert tone="error">{failure.message}</FormAlert>
       )}
 
-      <SubmitButton busy={busy} busyLabel="Đang tạo tài khoản…" disabled={wait.active || turnstile.status === 'misconfigured'}>
-        {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Tạo tài khoản'}
+      <SubmitButton busy={busy} busyLabel={t('register.creating')} disabled={wait.active || turnstile.status === 'misconfigured'}>
+        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('register.submit')}
       </SubmitButton>
     </form>
   );
 }
 
 export default function RegisterPage() {
+  const { t } = useI18n();
   const [registered, setRegistered] = useState<RegisterResponse | null>(null);
   const [formKey, setFormKey] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -178,22 +181,22 @@ export default function RegisterPage() {
     return (
       <AuthLayout
         headingRef={headingRef}
-        title="Kiểm tra hộp thư"
-        description={<>Chúng tôi đã gửi hướng dẫn tới <strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>. Nếu đây là email mới, hãy mở liên kết xác minh để kích hoạt tài khoản. Nếu email này đã có tài khoản, chúng tôi đã gửi hướng dẫn đăng nhập thay thế.</>}
+        title={t('forgot.checkInbox')}
+        description={<>{t('register.sentStart')}{' '}<strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>{t('register.sentEnd')}</>}
         footer={(
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Đã xác minh email?</span>
-            <Link className={linkClass} to="/login" state={{ email: registered.email }}>Đăng nhập ngay</Link>
+            <span>{t('register.verified')}</span>
+            <Link className={linkClass} to="/login" state={{ email: registered.email }}>{t('register.signInNow')}</Link>
           </div>
         )}
       >
         <div className="space-y-4">
           <FormAlert tone="info">
-            Không thấy email? Hãy kiểm tra thư mục spam hoặc nhấn gửi lại bên dưới. Liên kết có thời hạn và chỉ dùng được một lần.
+            {t('register.noEmail')}
           </FormAlert>
           <ResendVerification email={registered.email} />
           <SecondaryButton className="w-full" onClick={() => { setRegistered(null); setFormKey((value) => value + 1); }}>
-            Dùng email khác
+            {t('register.otherEmail')}
           </SecondaryButton>
         </div>
       </AuthLayout>
@@ -204,8 +207,8 @@ export default function RegisterPage() {
     <AuthLayout
       illustrated
       headingRef={headingRef}
-      title="Tạo tài khoản"
-      description={<>Đã có tài khoản? <Link className={linkClass} to="/login">Đăng nhập</Link></>}
+      title={t('register.submit')}
+      description={<>{t('register.haveAccount')}{' '}<Link className={linkClass} to="/login">{t('verifyEmail.signIn')}</Link></>}
     >
       {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
       <GitHubSignIn returnTo={returnToFromSearch(location.search)} />

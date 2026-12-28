@@ -9,6 +9,8 @@ import {
 } from '../../types/board';
 import { AlertCircleIcon, CheckCircleIcon, ListIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
 
 const STRICT_ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_TEXT_LENGTH = 500;
@@ -46,17 +48,18 @@ function isValidIsoCalendarDate(raw: string): boolean {
 function validateAndConvertDraft(
   entry: TaskCustomFieldEntry,
   rawDraft: string,
+  t: Translate,
 ): { ok: true; value: string | number | null } | { ok: false; error: string } {
   if (entry.fieldType === 'TEXT') {
     const trimmed = rawDraft.trim();
     if (!trimmed) {
       if (entry.required) {
-        return { ok: false, error: `Trường "${entry.name}" là bắt buộc và không được để trống.` };
+        return { ok: false, error: t('taskCustomFields.theFieldIsRequiredAnd', { name: entry.name }) };
       }
       return { ok: true, value: null };
     }
     if ([...trimmed].length > MAX_TEXT_LENGTH) {
-      return { ok: false, error: `Trường "${entry.name}" tối đa ${MAX_TEXT_LENGTH} ký tự.` };
+      return { ok: false, error: t('taskCustomFields.theFieldAllowsAtMost', { name: entry.name, maxTextLength: MAX_TEXT_LENGTH }) };
     }
     return { ok: true, value: trimmed };
   }
@@ -65,23 +68,23 @@ function validateAndConvertDraft(
     const trimmed = rawDraft.trim();
     if (!trimmed) {
       if (entry.required) {
-        return { ok: false, error: `Trường "${entry.name}" là bắt buộc và không được để trống.` };
+        return { ok: false, error: t('taskCustomFields.theFieldIsRequiredAnd', { name: entry.name }) };
       }
       return { ok: true, value: null };
     }
     if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(trimmed)) {
-      return { ok: false, error: `Trường "${entry.name}" phải là một số hợp lệ.` };
+      return { ok: false, error: t('taskCustomFields.theFieldMustBeA', { name: entry.name }) };
     }
     const dotIndex = trimmed.indexOf('.');
     if (dotIndex >= 0) {
       const fractional = trimmed.slice(dotIndex + 1).replace(/0+$/, '');
       if (fractional.length > 4) {
-        return { ok: false, error: `Trường "${entry.name}" chỉ hỗ trợ tối đa 4 chữ số thập phân.` };
+        return { ok: false, error: t('taskCustomFields.theFieldSupportsAtMost', { name: entry.name }) };
       }
     }
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || Math.abs(parsed) > MAX_NUMBER_ABS) {
-      return { ok: false, error: `Giá trị của "${entry.name}" vượt quá giới hạn cho phép.` };
+      return { ok: false, error: t('taskCustomFields.theValueOfIsOutside', { name: entry.name }) };
     }
     return { ok: true, value: parsed };
   }
@@ -89,12 +92,12 @@ function validateAndConvertDraft(
   if (entry.fieldType === 'SELECT') {
     if (!rawDraft) {
       if (entry.required) {
-        return { ok: false, error: `Trường "${entry.name}" là bắt buộc. Hãy chọn một giá trị.` };
+        return { ok: false, error: t('taskCustomFields.theFieldIsRequiredSelect', { name: entry.name }) };
       }
       return { ok: true, value: null };
     }
     if (!entry.options.includes(rawDraft)) {
-      return { ok: false, error: `Giá trị đã chọn cho "${entry.name}" không còn trong danh sách cấu hình.` };
+      return { ok: false, error: t('taskCustomFields.theSelectedValueOfIs', { name: entry.name }) };
     }
     return { ok: true, value: rawDraft };
   }
@@ -103,52 +106,52 @@ function validateAndConvertDraft(
   const trimmed = rawDraft.trim();
   if (!trimmed) {
     if (entry.required) {
-      return { ok: false, error: `Trường "${entry.name}" là bắt buộc. Hãy chọn ngày.` };
+      return { ok: false, error: t('taskCustomFields.theFieldIsRequiredSelect2', { name: entry.name }) };
     }
     return { ok: true, value: null };
   }
   if (!isValidIsoCalendarDate(trimmed)) {
-    return { ok: false, error: `Trường "${entry.name}" phải là ngày hợp lệ (YYYY-MM-DD, năm 0001–9999).` };
+    return { ok: false, error: t('taskCustomFields.theFieldMustBeA2', { name: entry.name }) };
   }
   return { ok: true, value: trimmed };
 }
 
-function taskCustomFieldsErrorMessage(reason: unknown): string {
+function taskCustomFieldsErrorMessage(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
   if (code === 'CUSTOM_FIELD_REQUIRED') {
-    return 'Không thể xóa trống trường tùy chỉnh bắt buộc.';
+    return t('taskCustomFields.aRequiredCustomFieldCannot');
   }
   if (code === 'CUSTOM_FIELD_TYPE_MISMATCH') {
-    return 'Giá trị nhập không khớp kiểu dữ liệu của trường.';
+    return t('taskCustomFields.theValueDoesNotMatch');
   }
   if (code === 'CUSTOM_FIELD_NUMBER_OUT_OF_RANGE') {
-    return 'Giá trị số vượt quá giới hạn hoặc quá 4 chữ số thập phân.';
+    return t('taskCustomFields.theNumberIsOutOf');
   }
   if (code === 'INVALID_CUSTOM_FIELD_OPTION') {
-    return 'Giá trị lựa chọn không thuộc danh sách đã cấu hình trên bảng.';
+    return t('taskCustomFields.theSelectedValueIsNot');
   }
   if (code === 'INVALID_CUSTOM_FIELD_DATE') {
-    return 'Ngày không hợp lệ. Vui lòng nhập theo định dạng YYYY-MM-DD.';
+    return t('taskCustomFields.theDateIsNotValid');
   }
   if (code === 'CUSTOM_FIELD_VALUE_TOO_LONG') {
-    return `Giá trị văn bản vượt quá ${MAX_TEXT_LENGTH} ký tự.`;
+    return t('taskCustomFields.theTextIsLongerThan', { maxTextLength: MAX_TEXT_LENGTH });
   }
   if (code === 'INVALID_CUSTOM_FIELD') {
-    return 'Trường tùy chỉnh không còn tồn tại trên bảng. Hãy tải lại công việc.';
+    return t('taskCustomFields.theCustomFieldNoLonger');
   }
   if (code === 'TASK_ARCHIVED' || code === 'BOARD_ARCHIVED') {
-    return 'Công việc hoặc bảng đã lưu trữ nên không thể cập nhật trường tùy chỉnh.';
+    return t('taskCustomFields.theTaskOrBoardIs');
   }
   if (code === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
-    return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+    return t('boardBulkErrors.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
   }
   if (reason instanceof ApiError && reason.status === 401) {
-    return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    return t('boardBulkErrors.yourSessionHasExpiredPlease');
   }
   if (reason instanceof ApiError && reason.status === 404) {
-    return 'Công việc không còn tồn tại hoặc bạn không có quyền truy cập.';
+    return t('taskCustomFields.theTaskNoLongerExists');
   }
-  return 'Không lưu được trường tùy chỉnh. Vui lòng thử lại.';
+  return t('taskCustomFields.couldNotSaveTheCustom');
 }
 
 export function TaskCustomFieldsSection({
@@ -157,6 +160,7 @@ export function TaskCustomFieldsSection({
   refreshVersion = 0,
   onDirtyChange,
 }: TaskCustomFieldsSectionProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const mountedRef = useRef(true);
   const activeTaskIdRef = useRef(taskId);
@@ -235,7 +239,7 @@ export function TaskCustomFieldsSection({
     } catch {
       if (!signal?.aborted && mountedRef.current && activeTaskIdRef.current === requestedTaskId) {
         if (!preserveDirty) {
-          setLoadError('Không tải được trường tùy chỉnh.');
+          setLoadError(t('taskCustomFields.couldNotLoadTheCustom'));
         }
       }
     } finally {
@@ -243,7 +247,7 @@ export function TaskCustomFieldsSection({
         setLoading(false);
       }
     }
-  }, [request, taskId]);
+  }, [request, taskId, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -270,7 +274,7 @@ export function TaskCustomFieldsSection({
 
     for (const entry of dirtyEntries) {
       const rawDraft = drafts[entry.fieldId] ?? '';
-      const result = validateAndConvertDraft(entry, rawDraft);
+      const result = validateAndConvertDraft(entry, rawDraft, t);
       if ('error' in result) {
         setSaveError(result.error);
         setSaveNotice(null);
@@ -299,10 +303,10 @@ export function TaskCustomFieldsSection({
       loadedTaskIdRef.current = requestedTaskId;
       setFields(nextFields);
       setDrafts(nextDrafts);
-      setSaveNotice('Đã lưu trường tùy chỉnh.');
+      setSaveNotice(t('taskCustomFields.customFieldsSaved'));
     } catch (reason) {
       if (!controller.signal.aborted && mountedRef.current && activeTaskIdRef.current === requestedTaskId) {
-        setSaveError(taskCustomFieldsErrorMessage(reason));
+        setSaveError(taskCustomFieldsErrorMessage(reason, t));
       }
     } finally {
       if (saveControllerRef.current === controller) {
@@ -317,10 +321,10 @@ export function TaskCustomFieldsSection({
 
   if (loading && fields.length === 0) {
     return (
-      <div className="space-y-2 border-t border-slate-200/80 pt-3.5" aria-label="Trường tùy chỉnh">
+      <div className="space-y-2 border-t border-slate-200/80 pt-3.5" aria-label={t('board.customFields')}>
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600" role="status">
           <LoadingSpinner className="size-3 text-indigo-600" />
-          <span>Đang tải trường tùy chỉnh…</span>
+          <span>{t('boardCustomFields.loadingCustomFields')}</span>
         </div>
       </div>
     );
@@ -328,7 +332,7 @@ export function TaskCustomFieldsSection({
 
   if (loadError && fields.length === 0) {
     return (
-      <div className="space-y-1.5 border-t border-slate-200/80 pt-3.5" aria-label="Trường tùy chỉnh">
+      <div className="space-y-1.5 border-t border-slate-200/80 pt-3.5" aria-label={t('board.customFields')}>
         <div className="flex items-center justify-between gap-2 text-xs text-amber-800" role="status">
           <span>{loadError}</span>
           <button
@@ -337,7 +341,7 @@ export function TaskCustomFieldsSection({
             className="inline-flex items-center gap-1 font-semibold text-indigo-700 hover:underline"
           >
             <RefreshIcon className="size-3" />
-            <span>Thử lại</span>
+            <span>{t('common.retry')}</span>
           </button>
         </div>
       </div>
@@ -349,11 +353,11 @@ export function TaskCustomFieldsSection({
   }
 
   return (
-    <section className="space-y-2.5 border-t border-slate-200/80 pt-3.5" aria-label="Trường tùy chỉnh">
+    <section className="space-y-2.5 border-t border-slate-200/80 pt-3.5" aria-label={t('board.customFields')}>
       <div className="flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
           <ListIcon className="size-3.5 text-indigo-600" />
-          <span>Trường tùy chỉnh</span>
+          <span>{t('board.customFields')}</span>
         </h4>
         {canEdit && isDirty && (
           <button
@@ -363,7 +367,7 @@ export function TaskCustomFieldsSection({
             className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
           >
             {saving && <LoadingSpinner className="size-3 text-white" />}
-            <span>{saving ? 'Đang lưu…' : 'Lưu trường tùy chỉnh'}</span>
+            <span>{saving ? t('workspaceSettings.saving') : t('taskCustomFields.saveCustomFields')}</span>
           </button>
         )}
       </div>
@@ -399,7 +403,7 @@ export function TaskCustomFieldsSection({
             <div key={entry.fieldId} className="space-y-1">
               <label htmlFor={inputId} className="flex items-center justify-between gap-1 text-xs font-semibold text-slate-700">
                 <span className="truncate">{entry.name}</span>
-                {entry.required && <span className="text-[10px] font-semibold text-amber-700">* Bắt buộc</span>}
+                {entry.required && <span className="text-[10px] font-semibold text-amber-700">{t('taskCustomFields.required')}</span>}
               </label>
 
               {entry.fieldType === 'TEXT' && (
@@ -409,7 +413,7 @@ export function TaskCustomFieldsSection({
                   maxLength={MAX_TEXT_LENGTH}
                   disabled={!canEdit || saving}
                   value={draftValue}
-                  placeholder="Nhập nội dung…"
+                  placeholder={t('taskCustomFields.typeSomething')}
                   onChange={(event) => updateDraft(event.target.value)}
                   className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                 />
@@ -422,7 +426,7 @@ export function TaskCustomFieldsSection({
                   step="any"
                   disabled={!canEdit || saving}
                   value={draftValue}
-                  placeholder="Nhập số…"
+                  placeholder={t('taskCustomFields.enterANumber')}
                   onChange={(event) => updateDraft(event.target.value)}
                   className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                 />
@@ -436,9 +440,9 @@ export function TaskCustomFieldsSection({
                   onChange={(event) => updateDraft(event.target.value)}
                   className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                 >
-                  <option value="">-- Chưa chọn --</option>
+                  <option value="">{t('taskCustomFields.notSelected')}</option>
                   {legacySelectValue && (
-                    <option value={draftValue}>{draftValue} (giá trị cũ)</option>
+                    <option value={draftValue}>{t('taskCustomFields.oldValue', { draftValue })}</option>
                   )}
                   {entry.options.map((option) => (
                     <option key={option} value={option}>{option}</option>

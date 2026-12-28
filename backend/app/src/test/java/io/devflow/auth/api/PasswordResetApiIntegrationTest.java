@@ -21,6 +21,7 @@ import io.devflow.auth.internal.passwordreset.PasswordResetEmailRequestedEvent;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.testsupport.SharedPostgresDatabase;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
@@ -158,6 +159,24 @@ class PasswordResetApiIntegrationTest extends SharedPostgresDatabase {
     }
 
     @Test
+    void forgotPasswordUsesTheLanguageOfThePageOnlyInTheEmail() throws Exception {
+        TestUser active = user("english", "ACTIVE");
+
+        String known = forgotIn("en", active.email());
+        assertThat(applicationEvents.stream(PasswordResetEmailRequestedEvent.class))
+                .singleElement().satisfies(event -> assertThat(event.language()).isEqualTo(EmailLanguage.EN));
+        assertThat(known).isEqualTo(forgotIn("en", "nobody-" + UUID.randomUUID() + "@example.test"))
+                .isEqualTo(forgotIn("vi", active.email()))
+                .isEqualTo(forgotIn("xx", "nobody-" + UUID.randomUUID() + "@example.test"));
+    }
+
+    private String forgotIn(String language, String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("email", email, "language", language))))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
     void forgotPasswordValidatesAndRateLimitsPerEmailAndPerIp() throws Exception {
         forgot("not-an-email").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
@@ -226,7 +245,10 @@ class PasswordResetApiIntegrationTest extends SharedPostgresDatabase {
                 .isEqualTo(1);
         assertThat(applicationEvents.stream(PasswordChangedEmailRequestedEvent.class))
                 .singleElement()
-                .satisfies(event -> assertThat(event.userId()).isEqualTo(user.id()));
+                .satisfies(event -> {
+                    assertThat(event.userId()).isEqualTo(user.id());
+                    assertThat(event.language()).isEqualTo(EmailLanguage.VI);
+                });
         verify(mailSender, timeout(5000).times(2)).send(any(MimeMessage.class));
         assertThat(output).doesNotContain(token).doesNotContain(user.email());
     }

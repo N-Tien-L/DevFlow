@@ -15,6 +15,8 @@ import {
 import { Avatar, EmptyStatePanel, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceSummary } from '../types/board';
 import { isFeatureAvailable } from '../config/features';
+import { translate } from '../i18n/translate';
+import { useI18n } from '../i18n/I18nProvider';
 
 type State =
   | { kind: 'loading' }
@@ -26,6 +28,7 @@ function workspaceBoardsPath(workspaceId: string) {
 }
 
 export default function WorkspaceSelectionPage() {
+  const { t } = useI18n();
   const { request, user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -41,7 +44,7 @@ export default function WorkspaceSelectionPage() {
         });
       }
     }).catch((reason: unknown) => {
-      if (active) setState({ kind: 'error', message: authErrorMessage(reason, 'Không tải được danh sách workspace.') });
+      if (active) setState({ kind: 'error', message: authErrorMessage(reason, translate('wsSelect.loadFailed')) });
     });
     return () => { active = false; };
   }, [attempt, request]);
@@ -63,7 +66,7 @@ export default function WorkspaceSelectionPage() {
 
   return (
     <SettingsPage
-      title="Chọn workspace"
+      title={t('wsSelect.title')}
       description={user ? (
         <div className="mt-1 inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-300">
           <Avatar seed={user.id} name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="xs" />
@@ -77,12 +80,12 @@ export default function WorkspaceSelectionPage() {
           className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:text-sm"
         >
           <PlusIcon className="size-4" />
-          <span>Tạo workspace</span>
+          <span>{t('wsCreate.submit')}</span>
         </Link>
       )}
     >
       {state.kind === 'loading' && (
-        <div role="status" aria-label="Đang tải workspace">
+        <div role="status" aria-label={t('wsSelect.loading')}>
           <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
             {[0, 1, 2, 3].map((item) => (
               <li key={item} className="h-[88px] animate-pulse rounded-2xl border border-slate-200/80 bg-slate-100/80 motion-reduce:animate-none dark:border-slate-800 dark:bg-slate-800/70" />
@@ -96,7 +99,7 @@ export default function WorkspaceSelectionPage() {
           <FormAlert tone="error">{state.message}</FormAlert>
           <SecondaryButton onClick={retry}>
             <RefreshIcon className="size-4" />
-            <span>Thử tải lại</span>
+            <span>{t('common.reload')}</span>
           </SecondaryButton>
         </div>
       )}
@@ -104,15 +107,15 @@ export default function WorkspaceSelectionPage() {
       {state.kind === 'ready' && state.workspaces.length === 0 && (
         <EmptyStatePanel
           icon={<LayoutGridIcon className="size-6" />}
-          title="Bạn chưa thuộc workspace nào"
-          description="Tạo workspace mới để quản lý board Kanban và kết nối Git/CI, hoặc mở liên kết lời mời từ quản trị viên của nhóm."
+          title={t('wsSelect.emptyTitle')}
+          description={t('wsSelect.emptyBody')}
           actions={(
             <Link
               to="/workspaces/new"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
             >
               <PlusIcon className="size-4" />
-              <span>Tạo workspace đầu tiên</span>
+              <span>{t('wsSelect.createFirst')}</span>
             </Link>
           )}
         />
@@ -122,13 +125,13 @@ export default function WorkspaceSelectionPage() {
         <div className="space-y-4">
           {state.workspaces.length >= 4 && (
             <label className="relative block">
-              <span className="sr-only">Tìm workspace theo tên hoặc mã</span>
+              <span className="sr-only">{t('wsSelect.searchLabel')}</span>
               <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Tìm nhanh workspace…"
+                placeholder={t('wsSelect.searchPlaceholder')}
                 className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-10 pr-4 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 sm:text-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
               />
             </label>
@@ -136,9 +139,9 @@ export default function WorkspaceSelectionPage() {
 
           {filteredWorkspaces.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400">
-              <p className="[overflow-wrap:anywhere]">Không tìm thấy workspace phù hợp với “{query.trim()}”.</p>
+              <p className="[overflow-wrap:anywhere]">{t('wsSelect.noMatch', { value: query.trim() })}</p>
               <button type="button" onClick={() => setQuery('')} className={`${linkClass} mt-2 inline-block text-xs`}>
-                Xóa từ khóa tìm kiếm
+                {t('board.filters.clearSearch')}
               </button>
             </div>
           ) : (
@@ -167,19 +170,19 @@ export default function WorkspaceSelectionPage() {
                     <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-[var(--df-border)] px-4 py-2">
                       <div className="flex flex-wrap items-center gap-x-3">
                         <Link to={`/workspaces/${workspace.id}/members`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                          Thành viên và lời mời
+                          {t('wsSelect.members')}
                         </Link>
                         <Link to={`/workspaces/${workspace.id}/repositories`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                          Kho mã nguồn
+                          {t('shell.repositories')}
                         </Link>
                         {(workspace.role === 'OWNER' || workspace.role === 'ADMIN') && (
                           <>
                             <Link to={`/workspaces/${workspace.id}/settings`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                              Cài đặt workspace
+                              {t('workspaceSettings.title')}
                             </Link>
                             {isFeatureAvailable('auditLog') && (
                               <Link to={`/workspaces/${workspace.id}/audit-logs`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                                Nhật ký kiểm toán
+                                {t('workspaceSettings.navAudit')}
                               </Link>
                             )}
                           </>

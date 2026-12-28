@@ -15,11 +15,19 @@ public record ForgotPasswordRequest(
 
         // Cloudflare Turnstile response token from the form; required when bot protection is on.
         @Size(max = 2048, message = "Security check token is too long")
-        String turnstileToken
+        String turnstileToken,
+
+        // Language of the page that sent this, for the email. Anything but "en" means Vietnamese.
+        @Size(max = 16, message = "Language is too long")
+        String language
 ) {
 
     public ForgotPasswordRequest(String email) {
         this(email, null);
+    }
+
+    public ForgotPasswordRequest(String email, String turnstileToken) {
+        this(email, turnstileToken, null);
     }
 
     @Override

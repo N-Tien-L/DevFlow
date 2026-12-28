@@ -13,6 +13,8 @@ import {
   StatusCategoryBadge,
   StoryPointsBadge,
 } from '../common/UiPrimitives';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
 
 export interface TaskDependenciesSectionProps {
   taskId: string;
@@ -26,33 +28,33 @@ export interface TaskDependenciesSectionProps {
   onLinksChanged?(relatedColumnId?: string | null): void;
 }
 
-function linkErrorMessage(reason: unknown): string {
+function linkErrorMessage(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
   if (code === 'TASK_DEPENDENCY_CYCLE') {
-    return 'Không thể thêm liên kết vì sẽ tạo vòng lặp phụ thuộc (cycle).';
+    return t('taskDependencies.theLinkCannotBeAdded');
   }
   if (code === 'TASK_SELF_LINK') {
-    return 'Một công việc không thể tự phụ thuộc vào chính nó.';
+    return t('taskDependencies.aTaskCannotDependOn');
   }
   if (code === 'TASK_LINK_ALREADY_EXISTS') {
-    return 'Liên kết phụ thuộc này đã tồn tại.';
+    return t('taskDependencies.thisDependencyLinkAlreadyExists');
   }
   if (code === 'TASK_LINK_LIMIT_REACHED') {
-    return 'Công việc đã đạt giới hạn tối đa 25 liên kết theo hướng này.';
+    return t('taskDependencies.theTaskHasReachedThe');
   }
   if (code === 'TASK_ARCHIVED') {
-    return 'Không thể thay đổi liên kết khi một trong hai công việc đã lưu trữ.';
+    return t('taskDependencies.linksCannotBeChangedWhile');
   }
   if (code === 'BOARD_ARCHIVED') {
-    return 'Board đã lưu trữ nên không thể thay đổi liên kết.';
+    return t('taskDependencies.theBoardIsArchivedSo');
   }
   if (code === 'RATE_LIMIT_EXCEEDED' || (reason instanceof ApiError && reason.status === 429)) {
-    return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+    return t('boardBulkErrors.youAreDoingThatToo', { value: retryAfterSeconds(reason) ?? 5 });
   }
   if (code === 'RESOURCE_NOT_FOUND') {
-    return 'Không tìm thấy công việc đích trên cùng bảng này.';
+    return t('taskDependencies.theTargetTaskWasNot');
   }
-  return 'Không cập nhật được liên kết phụ thuộc. Vui lòng thử lại.';
+  return t('taskDependencies.couldNotUpdateTheDependency');
 }
 
 export function TaskDependenciesSection({
@@ -64,6 +66,7 @@ export function TaskDependenciesSection({
   onBlockedStateChange,
   onLinksChanged,
 }: TaskDependenciesSectionProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const [links, setLinks] = useState<TaskLinksResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,14 +106,14 @@ export function TaskDependenciesSection({
       }
     } catch {
       if (!signal?.aborted) {
-        setLoadError('Không tải được danh sách liên kết phụ thuộc.');
+        setLoadError(t('taskDependencies.couldNotLoadTheDependency'));
       }
     } finally {
       if (!signal?.aborted) {
         setLoading(false);
       }
     }
-  }, [request, taskId]);
+  }, [request, taskId, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -155,7 +158,7 @@ export function TaskDependenciesSection({
       if (problemCode(reason) === 'RATE_LIMIT_EXCEEDED' || (reason instanceof ApiError && reason.status === 429)) {
         wait.start(retryAfterSeconds(reason) ?? 5);
       }
-      setActionError(linkErrorMessage(reason));
+      setActionError(linkErrorMessage(reason, t));
     } finally {
       if (mutationControllerRef.current === controller) {
         mutationControllerRef.current = null;
@@ -185,7 +188,7 @@ export function TaskDependenciesSection({
       if (problemCode(reason) === 'RATE_LIMIT_EXCEEDED' || (reason instanceof ApiError && reason.status === 429)) {
         wait.start(retryAfterSeconds(reason) ?? 5);
       }
-      setActionError(linkErrorMessage(reason));
+      setActionError(linkErrorMessage(reason, t));
     } finally {
       if (mutationControllerRef.current === controller) {
         mutationControllerRef.current = null;
@@ -232,15 +235,15 @@ export function TaskDependenciesSection({
                 <StatusCategoryBadge category={item.statusCategory} />
                 <IssueTypeBadge issueType={item.issueType} />
                 <StoryPointsBadge storyPoints={item.storyPoints} />
-                {item.archived && <Badge tone="warning">Đã lưu trữ</Badge>}
+                {item.archived && <Badge tone="warning">{t('common.archived')}</Badge>}
               </div>
               {canEdit && (
                 <button
                   type="button"
                   disabled={item.archived || adding || deletingId !== null || wait.active}
-                  title={item.archived ? 'Khôi phục công việc đã lưu trữ trước khi gỡ liên kết' : 'Gỡ liên kết'}
+                  title={item.archived ? t('taskDependencies.restoreTheArchivedTaskBefore') : t('taskDependencies.removeLink')}
                   onClick={() => void handleDeleteLink(item)}
-                  aria-label={`Gỡ liên kết với ${item.taskKey ?? item.title}`}
+                  aria-label={t('taskDependencies.removeLinkTo', { value: item.taskKey ?? item.title })}
                   className="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {deletingId === item.linkId ? <LoadingSpinner className="size-3.5" /> : <XIcon className="size-3.5" />}
@@ -264,13 +267,13 @@ export function TaskDependenciesSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <LinkIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">Phụ thuộc (Dependencies)</h3>
+          <h3 className="text-sm font-bold text-slate-900">{t('taskDependencies.dependencies')}</h3>
           {links?.blocked && <BlockedBadge blockedByCount={links.blockedByCount} />}
         </div>
         {loading && (
           <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500" role="status">
             <LoadingSpinner className="size-3 text-indigo-600" />
-            <span>Đang tải…</span>
+            <span>{t('common.loading')}</span>
           </span>
         )}
       </div>
@@ -295,15 +298,15 @@ export function TaskDependenciesSection({
 
       <div className="mt-3 space-y-3">
         {renderLinkGroup(
-          'Bị chặn bởi (Blocked by)',
+          t('taskDependencies.blockedBy'),
           blockedBy,
-          'Không bị chặn bởi công việc nào.',
+          t('taskDependencies.notBlockedByAnyTask'),
           'task-links-blocked-by',
         )}
         {renderLinkGroup(
-          'Đang chặn (Blocks)',
+          t('taskDependencies.blocks'),
           blocks,
-          'Không chặn công việc nào.',
+          t('taskDependencies.doesNotBlockAnyTask'),
           'task-links-blocks',
         )}
       </div>
@@ -312,7 +315,7 @@ export function TaskDependenciesSection({
         <div className="mt-3.5 border-t border-slate-100 pt-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <select
-              aria-label="Hướng phụ thuộc"
+              aria-label={t('taskDependencies.dependencyDirection')}
               value={direction}
               disabled={adding || deletingId !== null}
               onChange={(event) => {
@@ -321,12 +324,12 @@ export function TaskDependenciesSection({
               }}
               className="min-h-9 rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
             >
-              <option value="BLOCKED_BY">Bị chặn bởi</option>
-              <option value="BLOCKS">Đang chặn</option>
+              <option value="BLOCKED_BY">{t('taskDependencies.blockedBy2')}</option>
+              <option value="BLOCKS">{t('taskDependencies.blocks2')}</option>
             </select>
 
             <select
-              aria-label="Chọn công việc liên kết"
+              aria-label={t('taskDependencies.selectATaskToLink')}
               value={effectiveTargetId}
               disabled={adding || deletingId !== null || candidateTasks.length === 0}
               onChange={(event) => {
@@ -336,7 +339,7 @@ export function TaskDependenciesSection({
               className="min-h-9 min-w-0 flex-1 rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-500"
             >
               <option value="">
-                {candidateTasks.length === 0 ? 'Không có công việc khả dụng' : 'Chọn công việc trên bảng…'}
+                {candidateTasks.length === 0 ? t('taskDependencies.noTasksAvailable') : t('taskDependencies.selectATaskOnThe')}
               </option>
               {candidateTasks.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
@@ -352,7 +355,7 @@ export function TaskDependenciesSection({
               className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {adding ? <LoadingSpinner className="size-3.5 text-white" /> : <PlusIcon className="size-3.5" />}
-              <span>{wait.active ? `Thử lại sau ${wait.remaining}s` : 'Thêm liên kết'}</span>
+              <span>{wait.active ? t('boardTimeline.retryInS', { remaining: wait.remaining }) : t('taskDependencies.addLink')}</span>
             </button>
           </div>
         </div>

@@ -14,9 +14,12 @@ import type {
   CiFailureMatchMethod,
   TaskGitCiRunItem,
 } from '../../types/gitci';
+import { useI18n } from '../../i18n/I18nProvider';
+import { useStableT } from '../../utils/useStableT';
+import { type Translate } from '../../utils/translate';
 
-const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' });
-const similarityFormat = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
+const dateFormat = (locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+const similarityFormat = (locale: string) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
 const actionStyle = 'min-h-9 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 font-semibold text-[var(--df-brand)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-45';
 
 interface CiFailureClustersPanelProps {
@@ -37,36 +40,38 @@ interface SubmissionState {
   error?: { message: string; throttled: boolean };
 }
 
-function matchLabel({ method, similarity }: { method: CiFailureMatchMethod; similarity: number | null }) {
-  if (similarity !== null) return 'Độ tương đồng ' + similarityFormat.format(similarity);
-  return method === 'STACK_HASH' ? 'Khớp mã băm' : 'Lần lỗi đầu tiên';
+function matchLabel({ method, similarity }: { method: CiFailureMatchMethod; similarity: number | null }, t: Translate) {
+  if (similarity !== null) return t('ciFailureClusters.similarity') + similarityFormat(t('board.numberLocale')).format(similarity);
+  return method === 'STACK_HASH' ? t('ciFailureClusters.hashMatch') : t('ciFailureClusters.firstFailure');
 }
 
 function FailureTime({ value }: { value: string }) {
-  return <time dateTime={value}>{dateFormat.format(new Date(value))}</time>;
+  const { t } = useI18n();
+  return <time dateTime={value}>{dateFormat(t('board.numberLocale')).format(new Date(value))}</time>;
 }
 
-function errorMessage(reason: unknown, submission = false): string {
+function errorMessage(reason: unknown, submission = false, t: Translate): string {
   if (reason instanceof ApiError) {
     switch (reason.status) {
-      case 401: return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-      case 404: return submission ? 'Không tìm thấy lỗi CI trong kho mã này.' : 'Kho mã này không còn khả dụng.';
+      case 401: return t('boardBulkErrors.yourSessionHasExpiredPlease');
+      case 404: return submission ? t('ciFailureClusters.theCiFailureWasNot') : t('ciFailureClusters.thisRepositoryIsNoLonger');
       case 409:
-        if (submission) return 'Lỗi CI này không đủ điều kiện phân nhóm.';
+        if (submission) return t('ciFailureClusters.thisCiFailureIsNot');
         break;
       case 503:
-        if (submission) return 'Dịch vụ phân nhóm đang bận. Vui lòng thử lại sau.';
+        if (submission) return t('ciFailureClusters.theClusteringServiceIsBusy');
         break;
     }
   }
-  return submission ? 'Không gửi được yêu cầu phân nhóm.' : 'Không tải được nhóm lỗi CI.';
+  return submission ? t('ciFailureClusters.couldNotSendTheClustering') : t('ciFailureClusters.couldNotLoadCiFailure');
 }
 
-function retryMessage(message: string, remaining: number): string {
-  return message + (remaining > 0 ? ' Thử lại sau ' + remaining + ' giây.' : ' Bạn có thể thử lại.');
+function retryMessage(message: string, remaining: number, t: Translate): string {
+  return message + (remaining > 0 ? t('ciFailureClusters.tryAgainIn') + remaining + t('ciFailureClusters.seconds') : t('ciFailureClusters.youCanTryAgain'));
 }
 
 export function CiFailureClustersPanel({ id, workspaceId, repositoryId, repositoryName, runs }: CiFailureClustersPanelProps) {
+  const t = useStableT();
   const { request } = useAuth();
   const [list, setList] = useState<ClusterList>({ page: 0, state: 'loading' });
   const [hasPages, setHasPages] = useState(false);
@@ -93,10 +98,10 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
       if (controller.signal.aborted) return;
       const throttled = reason instanceof ApiError && reason.status === 429;
       if (throttled) startListWait(retryAfterSeconds(reason) ?? 5);
-      const message = throttled ? 'Đã đạt giới hạn tải nhóm lỗi.' : errorMessage(reason);
+      const message = throttled ? t('ciFailureClusters.theClusterLoadingLimitHas') : errorMessage(reason, undefined, t);
       setList({ page, state: 'error', message, throttled });
     }
-  }, [request, workspaceId, repositoryId, startListWait]);
+  }, [request, workspaceId, repositoryId, startListWait, t]);
 
   useEffect(() => {
     void load(0);
@@ -118,7 +123,7 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
       const throttled = reason instanceof ApiError && reason.status === 429;
       if (throttled) submitWait.start(retryAfterSeconds(reason) ?? 5);
       const ineligible = reason instanceof ApiError && reason.status === 409;
-      const message = throttled ? 'Đã đạt giới hạn gửi yêu cầu.' : errorMessage(reason, true);
+      const message = throttled ? t('ciFailureClusters.theRequestLimitHasBeen') : errorMessage(reason, true, t);
       setSubmissions((current) => ({
         ...current,
         [failureId]: {
@@ -141,22 +146,22 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
   const hasNext = list.state === 'ready' && list.data.hasNext && page < CI_FAILURE_CLUSTER_MAX_PAGE;
 
   return (
-    <section id={id} aria-label={'Nhóm lỗi CI của ' + repositoryName} className="min-w-0 space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3">
+    <section id={id} aria-label={t('ciFailureClusters.ciFailureClustersOf') + repositoryName} className="min-w-0 space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">Nhóm lỗi CI · {repositoryName}</h4>
+        <h4 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{t('ciFailureClusters.ciFailureClusters', { repositoryName })}</h4>
         <button type="button" className={actionStyle} onClick={() => void load(page)} disabled={loading || listWait.active}>
-          Tải lại nhóm lỗi
+          {t('ciFailureClusters.reloadClusters')}
         </button>
       </div>
 
       {eligible.size > 0 && (
         <div className="space-y-1.5 border-b border-[var(--df-border)] pb-2">
-          <h5 className="font-semibold text-[var(--df-ink-secondary)]">Lỗi CI liên kết với công việc</h5>
+          <h5 className="font-semibold text-[var(--df-ink-secondary)]">{t('ciFailureClusters.ciFailuresLinkedToThis')}</h5>
           <ul className="space-y-1.5">
             {Array.from(eligible, ([failureId, run]) => {
               const { result, error } = submissions[failureId] ?? {};
-              const runLabel = 'Run #' + run.runId + ' (lần ' + run.runAttempt + ')';
-              const action = result?.status === 'PENDING' ? 'Kiểm tra trạng thái' : 'Gửi phân nhóm';
+              const runLabel = 'Run #' + run.runId + t('ciFailureClusters.attempt') + run.runAttempt + ')';
+              const action = result?.status === 'PENDING' ? t('ciFailureClusters.checkStatus') : t('ciFailureClusters.submitForClustering');
               return (
                 <li key={failureId} className="space-y-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -169,15 +174,15 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
                         aria-label={action + ' · ' + runLabel}
                         onClick={() => void submit(failureId)}
                       >
-                        {sendingFailureId === failureId ? 'Đang gửi…' : action}
+                        {sendingFailureId === failureId ? t('ciFailureClusters.sending') : action}
                       </button>
                     )}
                   </div>
                   {result && <p role="status" className="text-[var(--df-brand)]">
-                    {result.status === 'PENDING' ? 'Đang chờ phân nhóm' : 'Đã phân nhóm · ' + matchLabel(result)}
+                    {result.status === 'PENDING' ? t('ciFailureClusters.waitingToBeClustered') : t('ciFailureClusters.clustered') + matchLabel(result, t)}
                   </p>}
                   {error && <p role="alert" className="text-[var(--destructive)]">
-                    {error.throttled ? retryMessage(error.message, submitWait.remaining) : error.message}
+                    {error.throttled ? retryMessage(error.message, submitWait.remaining, t) : error.message}
                   </p>}
                 </li>
               );
@@ -186,30 +191,30 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
         </div>
       )}
 
-      {loading && <p role="status" className="text-[var(--df-ink-muted)]">Đang tải nhóm lỗi CI…</p>}
+      {loading && <p role="status" className="text-[var(--df-ink-muted)]">{t('ciFailureClusters.loadingCiFailureClusters')}</p>}
       {list.state === 'error' && (
         <p role="alert" className="text-[var(--destructive)]">
-          {list.throttled ? retryMessage(list.message, listWait.remaining) : list.message}
+          {list.throttled ? retryMessage(list.message, listWait.remaining, t) : list.message}
         </p>
       )}
       {list.state === 'ready' && (list.data.items.length === 0
-        ? <p className="text-[var(--df-ink-muted)]">{page === 0 ? 'Chưa có nhóm lỗi CI trong kho mã này.' : 'Trang này không còn nhóm lỗi CI.'}</p>
+        ? <p className="text-[var(--df-ink-muted)]">{page === 0 ? t('ciFailureClusters.thisRepositoryHasNoCi') : t('ciFailureClusters.thereAreNoMoreCi')}</p>
         : <ul className="space-y-2">
             {list.data.items.map((item) => (
               <li key={item.clusterId} className="space-y-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <h5 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{item.label}</h5>
-                  <span className="font-semibold text-[var(--df-brand)]">{item.count.toLocaleString('vi-VN')} lần lỗi</span>
+                  <span className="font-semibold text-[var(--df-brand)]">{t('ciFailureClusters.failures', { count: item.count.toLocaleString(t('board.numberLocale')) })}</span>
                 </div>
-                <p className="text-[var(--df-ink-secondary)]">Gần nhất <FailureTime value={item.latestAt} /> · {matchLabel(item)}</p>
+                <p className="text-[var(--df-ink-secondary)]">{t('ciFailureClusters.latest')}{' '}<FailureTime value={item.latestAt} /> · {matchLabel(item, t)}</p>
                 {item.attempts.length > 0 && (
                   <div className="border-t border-[var(--df-border)] pt-1.5">
-                    <p className="font-medium text-[var(--df-ink-secondary)]">Các lần chạy liên quan</p>
+                    <p className="font-medium text-[var(--df-ink-secondary)]">{t('ciFailureClusters.relatedRuns')}</p>
                     <ul className="mt-1 space-y-1">
                       {item.attempts.map((attempt) => (
                         <li key={attempt.failureId} className="flex flex-wrap gap-x-2 text-[var(--df-ink-muted)]">
-                          <span className="break-all font-medium text-[var(--df-ink-secondary)]">Run #{attempt.runId} (lần {attempt.runAttempt})</span>
-                          <span><FailureTime value={attempt.occurredAt} /> · {matchLabel(attempt)}</span>
+                          <span className="break-all font-medium text-[var(--df-ink-secondary)]">{t('ciFailureClusters.runAttempt', { runId: attempt.runId, runAttempt: attempt.runAttempt })}</span>
+                          <span><FailureTime value={attempt.occurredAt} /> · {matchLabel(attempt, t)}</span>
                         </li>
                       ))}
                     </ul>
@@ -221,13 +226,13 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
       )}
 
       {hasPages && (
-        <nav aria-label="Phân trang nhóm lỗi CI" className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label={t('ciFailureClusters.ciFailureClusterPages')} className="flex flex-wrap items-center justify-between gap-2">
           <button type="button" className={actionStyle} disabled={page === 0 || loading || listWait.active} onClick={() => void load(page - 1)}>
-            Trang trước
+            {t('audit.prev')}
           </button>
-          <span className="text-slate-600" role="status">Trang {page + 1}</span>
+          <span className="text-slate-600" role="status">{t('board.page', { page: page + 1 })}</span>
           <button type="button" className={actionStyle} disabled={!hasNext || listWait.active} onClick={() => void load(page + 1)}>
-            Trang sau
+            {t('board.nextPage')}
           </button>
         </nav>
       )}

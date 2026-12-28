@@ -7,6 +7,7 @@ import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
 import type { ApiRequest, ApiRequestInit } from '../api/boardApi';
 import { AuthMutationRetryRequired } from './AuthMutationRetryRequired';
+import { translate } from '../i18n/translate';
 
 interface Session {
   accessToken: string;
@@ -167,7 +168,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return null;
         }
         if (reason instanceof ApiError && reason.status !== 0) throw reason;
-        throw new ApiError('Không thể làm mới phiên do lỗi kết nối. Hãy thử lại khi mạng ổn định.', 0);
+        throw new ApiError(translate('authSession.refreshNetwork'), 0);
       } finally {
         if (refreshPromise.current === refresh) refreshPromise.current = null;
       }
@@ -179,15 +180,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const getValidAccessToken = useCallback(async ({ minValidityMs = 30_000, signal }: { minValidityMs?: number; signal?: AbortSignal } = {}) => {
     if (signal?.aborted) throw new DOMException('Token request was cancelled.', 'AbortError');
     const current = sessionRef.current;
-    if (!current) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    if (!current) throw new ApiError(translate('authSession.ended'), 401);
     const generation = sessionGenerationRef.current;
     const expiresAt = accessTokenExpiresAt(current.accessToken);
     if (expiresAt === null || expiresAt - Date.now() > minValidityMs) return current.accessToken;
 
     const refreshed = await refreshSession();
     if (signal?.aborted) throw new DOMException('Token request was cancelled.', 'AbortError');
-    if (generation !== sessionGenerationRef.current) throw new ApiError('Phiên đăng nhập đã thay đổi.', 401);
-    if (!refreshed) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    if (generation !== sessionGenerationRef.current) throw new ApiError(translate('authSession.changed'), 401);
+    if (!refreshed) throw new ApiError(translate('authSession.ended'), 401);
     return refreshed.accessToken;
   }, [refreshSession]);
 
@@ -330,13 +331,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const sendRequest = useCallback(async <T,>(path: string, init: ApiRequestInit = {}, allowRefresh = true): Promise<T> => {
     let current = sessionRef.current;
-    if (!current) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    if (!current) throw new ApiError(translate('authSession.ended'), 401);
     const generation = sessionGenerationRef.current;
     // Per-call override for the two AI endpoints (T-060 D4). Every other caller keeps REQUEST_TIMEOUT_MS.
     const { timeoutMs, manualAuthRetry, onResponseHeaders, ...fetchInit } = init;
     const timeoutForCall = timeoutMs ?? REQUEST_TIMEOUT_MS;
     const method = (init.method ?? 'GET').toUpperCase();
     const mutation = method !== 'GET';
+    const timeoutMessage = () => translate(mutation ? 'authSession.timeout' : 'authSession.timeoutRead');
     // One attempt = fetch + body read under the same timeout and caller signal, so a server that sends
     // headers and then stalls still times out. Only access-token failures trigger ordinary renewal.
     const attempt = async (accessToken: string): Promise<{ value: T } | { unauthorized: string | undefined }> => {
@@ -357,15 +359,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
         try {
           response = await fetch(path, { ...fetchInit, headers, signal: controller.signal });
         } catch {
-          throw new ApiError(timedOut ? 'Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.' : 'Không kết nối được máy chủ. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
+          throw new ApiError(timedOut ? timeoutMessage() : translate(mutation ? 'authSession.offline' : 'authSession.offlineRead'), 0, undefined, mutation);
         }
         try {
           if (response.ok) onResponseHeaders?.(response.headers);
           return { value: await readJsonResponse<T>(response, mutation && (response.ok || response.status >= 500)) };
         } catch (reason) {
           // The server answered, so a mutation may already be applied; the body just never arrived in full.
-          if (timedOut) throw new ApiError('Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
-          if (fetchInit.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
+          if (timedOut) throw new ApiError(timeoutMessage(), 0, undefined, mutation);
+          if (fetchInit.signal?.aborted) throw new ApiError(translate('authSession.cancelled'), 0, undefined, mutation);
           const code = sessionProblemCode(problemCode(reason));
           if (response.status === 401 && code === AuthErrorCode.SessionInactive) {
             if (generation === sessionGenerationRef.current) applySession(null, false, 'expired');
@@ -385,7 +387,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const resultForCurrentSession = (value: T) => {
       if (generation !== sessionGenerationRef.current) {
-        throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng tải lại dữ liệu.', 401, undefined, mutation);
+        throw new ApiError(translate('authSession.changedReload'), 401, undefined, mutation);
       }
       return value;
     };
@@ -402,15 +404,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!upgraded || upgraded.user.id !== current.user.id || !decodeJwtPayload(upgraded.accessToken)?.sid
         || generation !== sessionGenerationRef.current || fetchInit.signal?.aborted) throw reason;
       const retried = await attempt(upgraded.accessToken);
-      if ('unauthorized' in retried) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+      if ('unauthorized' in retried) throw new ApiError(translate('authSession.ended'), 401);
       return resultForCurrentSession(retried.value);
     }
     if ('value' in first) return resultForCurrentSession(first.value);
-    if (!allowRefresh) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    if (!allowRefresh) throw new ApiError(translate('authSession.ended'), 401);
     if (generation !== sessionGenerationRef.current) {
-      throw new ApiError('Phiên đăng nhập đã thay đổi. Hãy tải lại dữ liệu trước khi tiếp tục.', 401, undefined, mutation);
+      throw new ApiError(translate('authSession.changedBeforeContinue'), 401, undefined, mutation);
     }
-    if (fetchInit.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
+    if (fetchInit.signal?.aborted) throw new ApiError(translate('authSession.cancelled'), 0, undefined, mutation);
     if (mutation) {
       const latest = sessionRef.current;
       const renewed = latest && latest.accessToken !== current.accessToken ? latest : await refreshSession();
@@ -418,14 +420,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (renewed && generation === sessionGenerationRef.current && !fetchInit.signal?.aborted) {
           throw new AuthMutationRetryRequired();
         }
-        throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+        throw new ApiError(translate('authSession.ended'), 401);
       }
-      throw new ApiError('Phiên đăng nhập hết hạn. Hãy kiểm tra board rồi thử lại thao tác.', 401, undefined, true);
+      throw new ApiError(translate('authSession.expiredCheckBoard'), 401, undefined, true);
     }
     current = await refreshSession();
-    if (!current || generation !== sessionGenerationRef.current) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    if (!current || generation !== sessionGenerationRef.current) throw new ApiError(translate('authSession.ended'), 401);
     const retried = await attempt(current.accessToken);
-    if ('unauthorized' in retried) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    if ('unauthorized' in retried) throw new ApiError(translate('authSession.ended'), 401);
     return resultForCurrentSession(retried.value);
   }, [applySession, refreshSession]);
 

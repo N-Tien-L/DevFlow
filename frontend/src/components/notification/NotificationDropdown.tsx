@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ApiRequest } from '../../api/boardApi';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -23,7 +24,7 @@ interface NotificationDropdownProps {
   request: ApiRequest;
   triggerRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
-  onSelectNotification?: (notification: NotificationResponse) => void;
+  onSelectNotification?: (notification: NotificationResponse) => Promise<void>;
 }
 
 export function NotificationDropdown({
@@ -32,6 +33,7 @@ export function NotificationDropdown({
   onClose,
   onSelectNotification,
 }: NotificationDropdownProps) {
+  const { t } = useI18n();
   const {
     notifications,
     unreadCount,
@@ -48,7 +50,7 @@ export function NotificationDropdown({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const didAttemptFetchRef = useRef(false);
-  const [markReadError, setMarkReadError] = useState(false);
+  const [failedAction, setFailedAction] = useState<'read' | 'open' | null>(null);
   const [filter, setFilter] = useState<InboxFilter>('all');
   const hasUnread = unreadCount > 0 || notifications.some((notification) => !notification.isRead);
   const visibleNotifications = useMemo(
@@ -58,7 +60,7 @@ export function NotificationDropdown({
 
   // Lazy load notifications once on open when not yet loaded (guards against infinite loop on empty/error)
   useEffect(() => {
-    if (!didAttemptFetchRef.current && !hasLoaded && !isLoading && !error) {
+    if (!didAttemptFetchRef.current && !hasLoaded && !isLoading && error === null) {
       didAttemptFetchRef.current = true;
       void fetchNotifications(request, 0);
     }
@@ -95,13 +97,17 @@ export function NotificationDropdown({
   }, [onClose, triggerRef]);
 
   const handleMarkAll = () => {
-    setMarkReadError(false);
-    void markAllAsRead(request).catch(() => setMarkReadError(true));
+    setFailedAction(null);
+    void markAllAsRead(request).catch(() => setFailedAction('read'));
   };
 
   const handleMarkItemRead = (id: string) => {
-    setMarkReadError(false);
-    void markAsRead(request, id).catch(() => setMarkReadError(true));
+    setFailedAction(null);
+    void markAsRead(request, id).catch(() => setFailedAction('read'));
+  };
+
+  const handleSelect = (notification: NotificationResponse) => {
+    void onSelectNotification?.(notification).catch(() => setFailedAction('open'));
   };
 
   return (
@@ -110,21 +116,21 @@ export function NotificationDropdown({
       id="notification-dropdown"
       className="fixed inset-x-3 top-16 z-50 flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] shadow-xl shadow-slate-900/12 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
       role="region"
-      aria-label="Danh sách thông báo"
+      aria-label={t('notification.list')}
     >
       {/* Header */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-[var(--df-border)] px-3 py-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-base font-bold text-[var(--df-ink)]">Thông báo</h2>
+          <h2 className="text-base font-bold text-[var(--df-ink)]">{t('notification.title')}</h2>
           {unreadCount > 0 && (
             <span className="tabular-nums text-xs font-semibold text-[var(--df-brand)]">
-              {unreadCount > 99 ? '99+' : unreadCount} mới
+              {t('notification.new', { count: unreadCount > 99 ? '99+' : unreadCount })}
             </span>
           )}
         </div>
         <button
           type="button"
-          aria-label="Đóng thông báo"
+          aria-label={t('notification.close')}
           onClick={() => {
             onClose();
             triggerRef?.current?.focus();
@@ -139,20 +145,20 @@ export function NotificationDropdown({
           onClick={handleMarkAll}
           className="w-full rounded-lg py-2 text-left text-xs font-semibold text-[var(--df-brand)] sm:ml-auto sm:w-auto sm:px-1.5 transition hover:bg-[var(--df-tint)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:opacity-40 disabled:hover:bg-transparent"
         >
-          Đánh dấu tất cả đã đọc
+          {t('notification.markAll')}
         </button>
       </div>
 
       {/* Inbox Filter Tabs */}
       <div
         role="tablist"
-        aria-label="Lọc thông báo"
+        aria-label={t('notification.filter')}
         className="flex shrink-0 items-center gap-1 border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2.5 py-1.5"
       >
         {([
-          ['all', 'Tất cả'],
-          ['unread', 'Chưa đọc'],
-          ['mention', 'Nhắc tên'],
+          ['all', t('audit.sourceAll')],
+          ['unread', t('notification.filterUnread')],
+          ['mention', t('preferences.mention')],
           ['ci', 'CI / PR'],
         ] as const).map(([key, label]) => {
           const active = filter === key;
@@ -176,23 +182,23 @@ export function NotificationDropdown({
         })}
       </div>
 
-      {markReadError && (
+      {failedAction && (
         <p className="shrink-0 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:bg-rose-950/60 dark:text-rose-200" role="alert">
-          Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.
+          {t(failedAction === 'read' ? 'notification.readError' : 'notification.openError')}
         </p>
       )}
 
       {/* Content Area */}
       <div className="devflow-scroll flex max-h-[min(65dvh,400px)] min-h-0 flex-col overscroll-contain divide-y divide-[var(--df-border)] overflow-y-auto">
-        {error && (
+        {error !== null && (
           <div className="bg-rose-50/75 p-4 text-center text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-200" role="alert">
-            <p className="font-medium">{error}</p>
+            <p className="font-medium">{error || t('notification.loadError')}</p>
             <button
               type="button"
               onClick={() => void fetchNotifications(request, 0)}
               className="mt-2 inline-flex min-h-8 items-center rounded-lg bg-[var(--df-surface)] px-3 py-1 font-semibold text-[var(--destructive)] ring-1 ring-inset ring-[var(--df-border)] hover:bg-[var(--df-surface-subtle)]"
             >
-              Thử tải lại
+              {t('common.reload')}
             </button>
           </div>
         )}
@@ -204,32 +210,32 @@ export function NotificationDropdown({
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
-              <span>Đang tải thông báo…</span>
+              <span>{t('notification.loading')}</span>
             </div>
           </div>
         )}
 
-        {!isLoading && !error && notifications.length === 0 && (
+        {!isLoading && error === null && notifications.length === 0 && (
           <div className="grid flex-1 place-items-center px-4 py-10 text-center">
             <div className="mb-2.5 grid size-10 place-items-center rounded-xl bg-[var(--df-surface-subtle)] text-[var(--df-ink-muted)]">
               <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
               </svg>
             </div>
-            <p className="text-xs font-semibold text-[var(--df-ink)]">Bạn chưa có thông báo nào</p>
-            <p className="mt-1 text-[11px] leading-4 text-[var(--df-ink-muted)]">Thông báo sẽ xuất hiện khi có cập nhật công việc, PR hoặc cảnh báo CI.</p>
+            <p className="text-xs font-semibold text-[var(--df-ink)]">{t('notification.empty')}</p>
+            <p className="mt-1 text-[11px] leading-4 text-[var(--df-ink-muted)]">{t('notification.emptyHint')}</p>
           </div>
         )}
 
-        {!isLoading && !error && notifications.length > 0 && visibleNotifications.length === 0 && (
+        {!isLoading && error === null && notifications.length > 0 && visibleNotifications.length === 0 && (
           <div className="grid flex-1 place-items-center px-4 py-8 text-center">
-            <p className="text-xs font-semibold text-[var(--df-ink)]">Không có thông báo trong mục này</p>
+            <p className="text-xs font-semibold text-[var(--df-ink)]">{t('notification.emptyFilter')}</p>
             <button
               type="button"
               onClick={() => setFilter('all')}
               className="mt-2 inline-flex min-h-8 items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-1 text-xs font-semibold text-[var(--df-brand)] hover:bg-[var(--df-surface-subtle)]"
             >
-              Xem tất cả thông báo
+              {t('notification.showAll')}
             </button>
           </div>
         )}
@@ -239,7 +245,7 @@ export function NotificationDropdown({
             key={item.id}
             notification={item}
             onMarkRead={handleMarkItemRead}
-            onSelect={onSelectNotification}
+            onSelect={handleSelect}
           />
         ))}
 
@@ -251,7 +257,7 @@ export function NotificationDropdown({
               onClick={() => void loadMore(request)}
               className="min-h-9 w-full rounded-xl py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:opacity-50"
             >
-              {isLoadingMore ? 'Đang tải thêm…' : 'Xem thêm thông báo'}
+              {isLoadingMore ? t('notification.loadingMore') : t('notification.loadMore')}
             </button>
           </div>
         )}

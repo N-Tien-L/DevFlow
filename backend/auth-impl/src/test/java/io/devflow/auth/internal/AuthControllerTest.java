@@ -202,7 +202,7 @@ class AuthControllerTest {
             VerificationTokenEntity token = tokenRepository.findByTokenHash(tokenGenerator.hash(rawToken)).orElseThrow();
             assertThat(token.getUser().getId()).isEqualTo(saved.getId());
 
-            assertThat(mailTo("new.user@devflow.io").getSubject()).contains("Verify");
+            assertThat(mailTo("new.user@devflow.io").getSubject()).contains("Xác minh");
         }
 
         @Test
@@ -210,7 +210,8 @@ class AuthControllerTest {
         void register_duplicateEmail_returns201WithoutEnumeration() throws Exception {
             saveActiveUser("existing@devflow.io", "Password123!", "Existing");
 
-            RegisterRequest request = new RegisterRequest("EXISTING@devflow.io", STRONG_PASSWORD, "Duplicate Person");
+            RegisterRequest request = new RegisterRequest(
+                    "EXISTING@devflow.io", STRONG_PASSWORD, "Duplicate Person", null, "en");
 
             postJson("/api/v1/auth/register", request)
                     .andExpect(status().isCreated())

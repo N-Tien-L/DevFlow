@@ -10,6 +10,7 @@ import {
   type TaskSummaryProposal,
 } from '../types/ai';
 import { ApiError } from '../types/board';
+import { translate as t } from '../i18n/translate';
 
 /**
  * Per-call wait for AI endpoints (T-060 D4, T-073 D10). Model calls take longer than the 10 s global timeout, so
@@ -65,7 +66,7 @@ export async function requestSuggestedFix(
 ): Promise<SuggestedFix> {
   const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/suggested-fix`, init(options));
   const fix = parseSuggestedFix(raw, taskId);
-  if (!fix) throw malformed('Máy chủ trả về gợi ý sửa lỗi không đúng định dạng.');
+  if (!fix) throw malformed(t('apiAi.badFix'));
   return fix;
 }
 
@@ -77,7 +78,7 @@ export async function requestAiChecklist(
 ): Promise<AiChecklistProposal> {
   const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/checklist`, init(options));
   const proposal = parseAiChecklistProposal(raw, taskId);
-  if (!proposal) throw malformed('Máy chủ trả về checklist gợi ý không đúng định dạng.');
+  if (!proposal) throw malformed(t('apiAi.badChecklist'));
   return proposal;
 }
 
@@ -96,7 +97,7 @@ export async function summarizeTask(
     ...(options.signal ? { signal: options.signal } : {}),
   });
   const proposal = parseTaskSummaryProposal(raw, taskId, workspaceId || undefined);
-  if (!proposal) throw malformed('Máy chủ trả về bản tóm tắt công việc không đúng định dạng.');
+  if (!proposal) throw malformed(t('apiAi.badSummary'));
   return proposal;
 }
 
@@ -118,6 +119,6 @@ export async function proposeBoardDraft(
     ...(options.signal ? { signal: options.signal } : {}),
   });
   const proposal = parseBoardDraftProposal(raw, trimmedWorkspaceId);
-  if (!proposal) throw malformed('Máy chủ trả về bản nháp board không đúng định dạng.');
+  if (!proposal) throw malformed(t('apiAi.badDraft'));
   return proposal;
 }

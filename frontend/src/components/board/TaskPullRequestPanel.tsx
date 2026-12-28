@@ -8,6 +8,8 @@ import {
 } from '../../stores/taskPullRequestCache';
 import { ExternalLinkIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
+import { type Translate } from '../../utils/translate';
 
 const reviewLabel: Record<ReviewState, string> = {
   APPROVED: 'Approved',
@@ -18,21 +20,22 @@ const reviewLabel: Record<ReviewState, string> = {
 const actionStyle = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-45';
 const linkStyle = 'inline-flex items-center gap-1 font-semibold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-indigo-600';
 
-function errorText(error: unknown) {
+function errorText(error: unknown, t: Translate) {
   const seconds = retryAfterSeconds(error);
-  return seconds ? `Đã đạt giới hạn tải dữ liệu. Hãy thử lại sau ${seconds} giây.`
-    : 'Không tải được dữ liệu Pull Request.';
+  return seconds ? t('taskPullRequest.theDataLoadingLimitHas', { seconds })
+    : t('taskPullRequest.couldNotLoadPullRequest');
 }
 
-function providerMessage(availability: Availability, source: 'review' | 'checks') {
-  if (availability === 'NOT_CONFIGURED') return 'Repository chưa bật tích hợp GitHub App cho dữ liệu này.';
-  return source === 'review' ? 'Hiện không thể tải đánh giá từ GitHub.'
-    : 'Hiện không thể tải check runs từ GitHub cho commit đầu nhánh của Pull Request.';
+function providerMessage(availability: Availability, source: 'review' | 'checks', t: Translate) {
+  if (availability === 'NOT_CONFIGURED') return t('taskPullRequest.theGithubAppIntegrationIs');
+  return source === 'review' ? t('taskPullRequest.reviewsCannotBeLoadedFrom')
+    : t('taskPullRequest.checkRunsForThePull');
 }
 
 function Loading() {
+  const { t } = useI18n();
   return <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
-    <LoadingSpinner className="size-4 text-indigo-600" /> Đang tải dữ liệu GitHub…
+    <LoadingSpinner className="size-4 text-indigo-600" />{' '}{t('taskPullRequest.loadingGithubData')}
   </p>;
 }
 
@@ -42,17 +45,18 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
   reviewsNeedRetry?: boolean;
   checksNeedRetry?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <section aria-label="Đánh giá" className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 p-4">
-        <h3 className="font-semibold text-slate-900">Đánh giá</h3>
+      <section aria-label={t('taskPullRequest.reviews')} className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 p-4">
+        <h3 className="font-semibold text-slate-900">{t('taskPullRequest.reviews')}</h3>
         {reviewsNeedRetry && details.reviewAvailability === 'AVAILABLE' && (
-          <p className="text-sm text-slate-600">Chưa làm mới được đánh giá. Đang hiển thị kết quả đã tải.</p>
+          <p className="text-sm text-slate-600">{t('taskPullRequest.couldNotRefreshReviewsShowing')}</p>
         )}
         {details.reviewAvailability !== 'AVAILABLE' ? (
-          <p className="text-sm text-slate-600">{providerMessage(details.reviewAvailability, 'review')}</p>
+          <p className="text-sm text-slate-600">{providerMessage(details.reviewAvailability, 'review', t)}</p>
         ) : details.reviewers.length === 0 ? (
-          <p className="text-sm text-slate-600">Chưa có người đánh giá hoặc quyết định đánh giá.</p>
+          <p className="text-sm text-slate-600">{t('taskPullRequest.noReviewersOrReviewDecisions')}</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {details.reviewers.map((reviewer) => (
@@ -68,16 +72,16 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
       </section>
       <section aria-label="CI checks" className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 p-4">
         <h3 className="font-semibold text-slate-900">CI checks</h3>
-        <p className="text-xs text-slate-500">Check runs trên commit đầu nhánh {details.headSha && (
+        <p className="text-xs text-slate-500">{t('taskPullRequest.checkRunsOnTheHead')}{' '}{details.headSha && (
           <code className="font-medium text-slate-700">{details.headSha.slice(0, 12)}</code>
-        )}. Phạm vi hỗ trợ là nhánh cùng repository.</p>
+        )}{t('taskPullRequest.onlyBranchesInTheSame')}</p>
         {checksNeedRetry && details.checksAvailability === 'AVAILABLE' && (
-          <p className="text-sm text-slate-600">Chưa làm mới được check runs. Đang hiển thị kết quả đã tải.</p>
+          <p className="text-sm text-slate-600">{t('taskPullRequest.couldNotRefreshCheckRuns')}</p>
         )}
         {details.checksAvailability !== 'AVAILABLE' ? (
-          <p className="text-sm text-slate-600">{providerMessage(details.checksAvailability, 'checks')}</p>
+          <p className="text-sm text-slate-600">{providerMessage(details.checksAvailability, 'checks', t)}</p>
         ) : details.checks.length === 0 ? (
-          <p className="text-sm text-slate-600">Chưa có check run cho commit này.</p>
+          <p className="text-sm text-slate-600">{t('taskPullRequest.noCheckRunsForThis')}</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {details.checks.map((check) => {
@@ -87,19 +91,19 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
                 <li key={check.id} className="space-y-1.5 py-2.5 text-sm">
                   <p className="break-words font-medium text-slate-800">{check.name}</p>
                   <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                    <div><dt className="sr-only">Trạng thái</dt><dd>{check.status}</dd></div>
-                    {check.conclusion && <div><dt className="sr-only">Kết quả</dt><dd>{check.conclusion}</dd></div>}
-                    <div><dt className="sr-only">Thời lượng</dt><dd>{check.durationMillis === null
-                      ? 'Chưa rõ thời lượng'
-                      : `${(check.durationMillis / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} giây`}
+                    <div><dt className="sr-only">{t('boardTaskPreview.status')}</dt><dd>{check.status}</dd></div>
+                    {check.conclusion && <div><dt className="sr-only">{t('taskPullRequest.result')}</dt><dd>{check.conclusion}</dd></div>}
+                    <div><dt className="sr-only">{t('taskPullRequest.duration')}</dt><dd>{check.durationMillis === null
+                      ? t('taskPullRequest.unknownDuration')
+                      : t('taskPullRequest.seconds', { value: (check.durationMillis / 1000).toLocaleString(t('board.numberLocale'), { maximumFractionDigits: 3 }) })}
                     </dd></div>
                   </dl>
                   {(log || page) && <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                     {log && <a href={log} target="_blank" rel="noopener noreferrer" className={linkStyle}>
-                      Nhật ký job <ExternalLinkIcon className="size-3" />
+                      {t('taskPullRequest.jobLog')}{' '}<ExternalLinkIcon className="size-3" />
                     </a>}
                     {page && <a href={page} target="_blank" rel="noopener noreferrer" className={linkStyle}>
-                      Trang check trên GitHub <ExternalLinkIcon className="size-3" />
+                      {t('taskPullRequest.checkPageOnGithub')}{' '}<ExternalLinkIcon className="size-3" />
                     </a>}
                   </div>}
                 </li>
@@ -113,6 +117,7 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
 }
 
 export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspaceId: string; taskId: string; boardId: string }) {
+  const { t } = useI18n();
   const { request, user, sessionGeneration } = useAuth();
   const userId = user?.id;
   const key = useMemo(() => userId ? getTaskPullRequestKey(sessionGeneration, userId, workspaceId, taskId, boardId) : null,
@@ -148,9 +153,9 @@ export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspa
 
   if (!key || accessError) {
     return <div className="space-y-2">
-      <p role="alert" className="text-sm text-slate-600">Pull Request không còn khả dụng.</p>
+      <p role="alert" className="text-sm text-slate-600">{t('taskPullRequest.thePullRequestIsNo')}</p>
       {key && <button type="button" className={actionStyle}
-        onClick={() => void loadPullRequestPage(key, page, request, true)}>Thử tải lại Pull Request</button>}
+        onClick={() => void loadPullRequestPage(key, page, request, true)}>{t('taskPullRequest.retryLoadingPullRequests')}</button>}
     </div>;
   }
 
@@ -162,7 +167,7 @@ export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspa
       <div className="flex flex-wrap items-end justify-between gap-3">
         {list && list.length > 0 && (
           <label className="flex min-w-0 basis-full flex-col gap-1 text-sm font-semibold text-slate-700 sm:flex-1">
-            Pull Request liên kết
+            {t('taskPullRequest.linkedPullRequests')}
             <select className="w-full max-w-xl truncate rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               value={prId} onChange={(event) => setSelected(event.currentTarget.value)}>
               {list.map((item) => <option key={item.id} value={item.id}>
@@ -173,31 +178,31 @@ export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspa
         )}
         <button type="button" className={actionStyle} disabled={!!savedPage?.pending || !!detail?.pending}
           onClick={() => invalidateTaskPullRequests(workspaceId, taskId)}>
-          <RefreshIcon className="size-3.5" /> Tải lại Pull Request
+          <RefreshIcon className="size-3.5" />{' '}{t('taskPullRequest.reloadPullRequests')}
         </button>
       </div>
       {(!savedPage || savedPage.pending) && <Loading />}
       {savedPage?.data && !freshPage && (
-        <p className="text-sm text-slate-600">Danh sách Pull Request đã hết hạn. Hãy tải lại để tiếp tục.</p>
+        <p className="text-sm text-slate-600">{t('taskPullRequest.thePullRequestListHas')}</p>
       )}
-      {savedPage?.error != null && <p role="alert" className="text-sm text-rose-700">{errorText(savedPage.error)}</p>}
+      {savedPage?.error != null && <p role="alert" className="text-sm text-rose-700">{errorText(savedPage.error, t)}</p>}
       {list?.length === 0 && <p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
-        {page === 0 ? 'Chưa có Pull Request liên kết.' : 'Trang này không còn Pull Request.'}
+        {page === 0 ? t('taskPullRequest.noLinkedPullRequestsYet') : t('taskPullRequest.thereAreNoMorePull')}
       </p>}
       {(page > 0 || freshPage?.hasMore) && (
-        <nav aria-label="Trang Pull Request" className="flex items-center gap-2 text-xs text-slate-600">
+        <nav aria-label={t('board.pullRequestPages')} className="flex items-center gap-2 text-xs text-slate-600">
           <button type="button" className={actionStyle} disabled={page === 0}
-            onClick={() => { setSelected(''); setPage(page - 1); }}>Trang trước</button>
-          <span>Trang {page + 1}</span>
+            onClick={() => { setSelected(''); setPage(page - 1); }}>{t('audit.prev')}</button>
+          <span>{t('board.page', { page: page + 1 })}</span>
           <button type="button" className={actionStyle} disabled={!freshPage?.hasMore}
-            onClick={() => { setSelected(''); setPage(page + 1); }}>Trang sau</button>
+            onClick={() => { setSelected(''); setPage(page + 1); }}>{t('board.nextPage')}</button>
         </nav>
       )}
       {pr && (
         <div className="space-y-3">
           <p className="text-sm font-semibold text-[var(--df-ink)] [overflow-wrap:anywhere] sm:hidden">{pr.title}</p>
           {(!detail || detail.pending) && <Loading />}
-          {detail?.error != null && <p role="alert" className="text-sm text-rose-700">{errorText(detail.error)}</p>}
+          {detail?.error != null && <p role="alert" className="text-sm text-rose-700">{errorText(detail.error, t)}</p>}
           {details && <CheckAndReviewResults details={details} pr={pr}
             reviewsNeedRetry={detail?.data?.reviewsNeedRetry} checksNeedRetry={detail?.data?.checksNeedRetry} />}
           {(detail?.error != null || providerRetry) && (
@@ -205,7 +210,7 @@ export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspa
               onClick={() => {
                 if (pageExpiresAt <= Date.now()) void loadPullRequestPage(key, page, request);
                 else void loadPullRequestDetails(key, pr.id, request, true);
-              }}>Thử tải lại đánh giá và checks</button>
+              }}>{t('taskPullRequest.retryLoadingReviewsAndChecks')}</button>
           )}
         </div>
       )}
