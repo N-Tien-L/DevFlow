@@ -16,6 +16,7 @@ import { useCountdown } from '../../hooks/useCountdown';
 import type { BoardResponse, BoardState } from '../../types/board';
 import { AlertCircleIcon, AlertTriangleIcon, ArchiveIcon, RotateCcwIcon, SettingsIcon, TrashIcon, XIcon } from '../common/Icons';
 import { Badge, LoadingSpinner } from '../common/UiPrimitives';
+import { isFeatureAvailable } from '../../config/features';
 
 type PendingAction = 'save' | 'archive' | 'delete' | null;
 
@@ -367,7 +368,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
           </section>
 
           {/* 3. Danger zone */}
-          <section className="rounded-2xl border border-rose-200/90 bg-rose-50/40 p-4">
+          {isFeatureAvailable('boardDeletion') && <section className="rounded-2xl border border-rose-200/90 bg-rose-50/40 p-4">
             <div className="flex items-center gap-2">
               <TrashIcon className="size-4 text-rose-600" />
               <h3 className="text-sm font-bold text-rose-900">Vùng nguy hiểm — Xóa board</h3>
@@ -422,7 +423,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
                 <span>{pending === 'delete' ? 'Đang xóa…' : 'Xóa board vĩnh viễn'}</span>
               </button>
             </div>
-          </section>
+          </section>}
         </div>
       </div>
     </dialog>

@@ -164,6 +164,7 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await act(async () => root?.unmount());
   root = null;
   container?.remove();
@@ -249,6 +250,14 @@ describe('AccountPage', () => {
     await act(async () => buttonNamed(retry).click());
     expect(setup).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain('TESTKEY23456');
+  });
+
+  it.each([['', true], ['true', false]])('offers account deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
+    vi.stubEnv('VITE_SPLIT_STACK', split);
+    stubServer(() => new Response(null, { status: 204 }));
+    await mountAccountPage();
+    expect(container.querySelector('#account-delete-heading') !== null).toBe(offered);
+    expect(container.querySelector('[aria-labelledby="account-mfa-heading"]')).not.toBeNull();
   });
 
   it('asks for fresh GitHub proof after an ambiguous enrollment setup', async () => {

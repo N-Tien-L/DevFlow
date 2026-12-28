@@ -14,6 +14,7 @@ import {
 } from '../components/common/Icons';
 import { Avatar, EmptyStatePanel, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceSummary } from '../types/board';
+import { isFeatureAvailable } from '../config/features';
 
 type State =
   | { kind: 'loading' }
@@ -176,9 +177,11 @@ export default function WorkspaceSelectionPage() {
                             <Link to={`/workspaces/${workspace.id}/settings`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
                               Cài đặt workspace
                             </Link>
-                            <Link to={`/workspaces/${workspace.id}/audit-logs`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                              Nhật ký kiểm toán
-                            </Link>
+                            {isFeatureAvailable('auditLog') && (
+                              <Link to={`/workspaces/${workspace.id}/audit-logs`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                                Nhật ký kiểm toán
+                              </Link>
+                            )}
                           </>
                         )}
                       </div>

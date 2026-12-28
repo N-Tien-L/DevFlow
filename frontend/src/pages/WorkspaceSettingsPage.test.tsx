@@ -143,6 +143,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (root) {
     act(() => root?.unmount());
     root = null;
@@ -177,6 +178,23 @@ describe('WorkspaceSettingsPage', () => {
     expect(container?.textContent).toContain('Workspace settings');
     expect(container?.textContent).toContain('Owner');
     expect(container?.textContent).not.toContain('Chủ sở hữu');
+  });
+
+  it.each([['', true], ['true', false]])('offers deletion and the audit log unless the split stack keeps them closed (%s)', async (split, offered) => {
+    vi.stubEnv('VITE_SPLIT_STACK', split);
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [{ id: WS_1, role: 'OWNER' }];
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return SETTINGS;
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+    expect(container?.textContent).toContain('Chủ sở hữu');
+    expect(container?.textContent?.includes('Xoá workspace vĩnh viễn')).toBe(offered);
+    expect(container?.querySelector('a[href$="/audit-logs"]') !== null).toBe(offered);
   });
 
   it('lets an OWNER rename the workspace and save a default board with only changed fields', async () => {

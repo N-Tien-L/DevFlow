@@ -7,6 +7,8 @@ COPY . .
 # Public site key, baked into the bundle. Sign-in always needs the bot check here.
 ARG VITE_TURNSTILE_SITE_KEY
 ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY VITE_TURNSTILE_REQUIRED=true
+# Hides the actions whose routes this gateway keeps closed (src/config/features.ts).
+ENV VITE_SPLIT_STACK=true
 RUN test -n "$VITE_TURNSTILE_SITE_KEY" && npm run build
 
 FROM nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8

@@ -102,6 +102,7 @@ describe('ColumnModal', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (root) {
       act(() => root?.unmount());
       root = null;
@@ -249,6 +250,16 @@ describe('ColumnModal', () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(onDeleted).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['', true], ['true', false]])('offers deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
+    vi.stubEnv('VITE_SPLIT_STACK', split);
+    mockAuth(async () => undefined);
+    await renderModal(
+      <ColumnModal mode="edit" column={baseColumn} onClose={vi.fn()} onSaved={vi.fn()} onDeleted={vi.fn()} />,
+    );
+    expect(nameInput()?.value).toBe(baseColumn.name);
+    expect(container?.textContent?.includes('Xóa cột')).toBe(offered);
   });
 
   it('deletes an empty column only after the inline two-step confirmation', async () => {

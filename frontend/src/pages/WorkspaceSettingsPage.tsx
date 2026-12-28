@@ -18,6 +18,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { activeBoardsOf } from '../board/workspaceDefaultBoard';
 import { ApiError, type BoardSummary } from '../types/board';
 import type { UpdateWorkspaceSettingsPatch, WorkspaceSettingsResponse } from '../types/audit';
+import { isFeatureAvailable } from '../config/features';
 
 type LoadState =
   | { kind: 'loading' }
@@ -192,7 +193,7 @@ export default function WorkspaceSettingsPage() {
   const nameChanged = settings !== null && normalizeNfc(nameDraft) !== normalizeNfc(baselineName);
   const boardChanged = settings !== null && defaultBoardDraft !== baselineBoardId;
   const hasChanges = nameChanged || boardChanged;
-  const canDelete = role === 'OWNER';
+  const canDelete = role === 'OWNER' && isFeatureAvailable('workspaceDeletion');
 
   useEffect(() => {
     if (!hasChanges) {
@@ -353,13 +354,15 @@ export default function WorkspaceSettingsPage() {
       )}
       action={state.kind !== 'forbidden' && (
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            className={linkClass}
-            to={`/workspaces/${workspaceId}/audit-logs`}
-            onClick={handleGuardedLinkClick(`/workspaces/${workspaceId}/audit-logs`)}
-          >
-            {t('workspaceSettings.navAudit')}
-          </Link>
+          {isFeatureAvailable('auditLog') && (
+            <Link
+              className={linkClass}
+              to={`/workspaces/${workspaceId}/audit-logs`}
+              onClick={handleGuardedLinkClick(`/workspaces/${workspaceId}/audit-logs`)}
+            >
+              {t('workspaceSettings.navAudit')}
+            </Link>
+          )}
           <Link
             className={linkClass}
             to="/workspaces"

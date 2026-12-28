@@ -117,6 +117,7 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await act(async () => root?.unmount());
   root = null;
   container?.remove();
@@ -133,6 +134,14 @@ describe('WorkspaceManagementPage', () => {
     expect(container.textContent).not.toContain('Lời mời đang chờ');
     expect(callsTo(fetchMock, 'GET', '/invitations')).toHaveLength(0);
     expect(callsTo(fetchMock, 'GET', '/members?').length).toBeGreaterThan(0);
+  });
+
+  it.each([['', true], ['true', false]])('links to the audit log unless the split stack keeps it closed (%s)', async (split, offered) => {
+    vi.stubEnv('VITE_SPLIT_STACK', split);
+    stubServer({ 'GET /api/v1/auth/workspaces/ws-1/invitations': () => json(200, [invitation]) });
+    await mountPage();
+    expect(container.querySelector('a[href="/workspaces/ws-1/settings"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/workspaces/ws-1/audit-logs"]') !== null).toBe(offered);
   });
 
   it('keeps owner controls and role scoped to the workspace while paging and filtering the roster', async () => {
