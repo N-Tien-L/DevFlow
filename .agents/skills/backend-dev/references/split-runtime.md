@@ -140,8 +140,7 @@ retry a broken answer.
 Both SEND destinations check the session at Auth first, after the user's request budget. A refused
 question gets no ERROR while the same conversation still has an answer in progress.
 
-`ChatIntentClassifier` reads only the question. `MyTasksService` serves MCP and is not
-wired in the split AI service yet.
+`ChatIntentClassifier` reads only the question. `MyTasksService` serves MCP only.
 
 ### Inbox push
 
