@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deletedBoardFor, rememberDeletedBoard } from '../board/deletedBoardNotice';
 import { AuthProvider, useAccountSecurity, useAuth } from './AuthProvider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -186,6 +187,23 @@ describe('AuthProvider', () => {
     await act(async () => refresh.resolve(json(200, { accessToken: 'access-2', refreshToken: 'refresh-2', tokenType: 'Bearer', expiresIn: 900, user })));
     expect(await tokens).toEqual(['access-2', 'access-2', 'access-2']);
     expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}').refreshToken).toBe('refresh-2');
+  });
+
+  it.each(['signing out', 'signing in as someone else'])('forgets the name of a deleted board on %s', async (change) => {
+    const other = { ...user, id: 'user-other' };
+    routeFetch({
+      '/api/v1/auth/me': () => json(200, user),
+      '/api/v1/auth/refresh': () => json(200, { accessToken: expiringToken(), refreshToken: 'refresh-2', tokenType: 'Bearer', expiresIn: 900, user }),
+      '/api/v1/auth/logout': () => new Response(null, { status: 204 }),
+      '/api/v1/auth/login': () => json(200, { accessToken: expiringToken(), refreshToken: 'refresh-3', user: other }),
+    });
+    await mount();
+    rememberDeletedBoard(user.id, 'Alpha');
+    await act(async () => { await auth.getValidAccessToken(); });
+    expect(deletedBoardFor(user.id, undefined)).toBe('Alpha');
+    await act(async () => { await (change === 'signing out' ? auth.signOut() : auth.signIn('other@devflow.test', 'Password123')); });
+    expect(auth.user?.id).toBe(change === 'signing out' ? undefined : other.id);
+    expect(Object.values(sessionStorage).join()).not.toContain('Alpha');
   });
 
   it('does not resurrect the session when sign-out happens during a refresh', async () => {

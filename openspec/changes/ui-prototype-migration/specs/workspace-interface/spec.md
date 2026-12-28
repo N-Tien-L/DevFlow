@@ -91,8 +91,8 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 
 #### Scenario: Releasing a card outside the board
 
-- **WHEN** a person drags a card with a pointer over another column and releases it outside the board
-- **THEN** the card returns to its place and no move is sent
+- **WHEN** a person drags a card or a column with a pointer and releases it where the board is not visible, however quickly
+- **THEN** the card or column returns to its place and no move is sent
 
 #### Scenario: Ctrl+Enter while an input method is composing
 
@@ -118,6 +118,7 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 #### Scenario: Open board is deleted by someone else
 - **WHEN** the board a user is viewing is deleted and another board opens
 - **THEN** a notice names the deleted board and stays until the user dismisses it or chooses another board
+- **AND** after that, or after a sign-out or an account switch, going back, going forward or reloading does not show the name again
 
 #### Scenario: Board beyond the first page of boards
 - **WHEN** the open board is not among the first boards that the workspace returns

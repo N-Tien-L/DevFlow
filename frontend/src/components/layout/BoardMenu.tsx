@@ -16,13 +16,15 @@ function BoardLinks({ page, onSelect }: { page: PageAccount; onSelect(): void })
   const { t } = useI18n();
   const { request } = useAuth();
   const [more, setMore] = useState<BoardSummary[]>([]);
-  const [pages, setPages] = useState({ loaded: 1, total: page.boardPages ?? 1 });
+  const [pages, setPages] = useState<{ loaded: number; total?: number }>({ loaded: 1 });
   const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle');
   const listRef = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
   const focusFrom = useRef<number | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
+  // Until a further page has answered, the first one tells, and it can arrive while the menu is open.
+  const totalPages = pages.total ?? page.boardPages ?? 1;
   const active = openBoardOf(page);
   const boards = [...new Map([...page.boards, ...(active ? [active] : []), ...more].map((board) => [board.id, board])).values()];
 
@@ -70,7 +72,7 @@ function BoardLinks({ page, onSelect }: { page: PageAccount; onSelect(): void })
         </Link>
       ))}
       {status === 'failed' && <p role="alert" className="px-2.5 py-2 text-xs text-rose-700">{t('shell.loadMoreBoardsFailed')}</p>}
-      {pages.loaded < pages.total && (
+      {pages.loaded < totalPages && (
         <button type="button" role="menuitem" aria-disabled={status === 'loading'} onClick={() => void loadMore()} className={itemClass}>
           <ChevronDownIcon className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{t(status === 'loading' ? 'common.loading' : 'shell.loadMoreBoards')}</span>

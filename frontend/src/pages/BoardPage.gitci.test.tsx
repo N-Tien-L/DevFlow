@@ -19,6 +19,7 @@ vi.mock('@dnd-kit/react', () => ({
     drag.current = handlers;
     return <div>{children}</div>;
   },
+  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -79,10 +80,11 @@ describe('BoardPage Git & CI integration', () => {
     container?.remove();
     container = null;
     clearTaskPullRequests();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
-  function setupAuthMock(options?: { failGitSummaries?: boolean; ciStatusRef?: { current: 'FAILED' | 'SUCCESS' }; denied?: { current: boolean } }) {
+  function setupAuthMock(options?: { failGitSummaries?: boolean; ciStatusRef?: { current: 'FAILED' | 'SUCCESS' }; denied?: { current: boolean }; secondColumn?: string }) {
     const columnFetchCalls: string[] = [];
     const summaryFetchCalls: string[] = [];
 
@@ -109,11 +111,17 @@ describe('BoardPage Git & CI integration', () => {
           archived: false,
           createdAt: '2026-11-27T08:00:00Z',
           updatedAt: '2026-11-27T08:00:00Z',
-          columns: [{ id: COL_ID, boardId: BOARD_ID, name: 'In Progress', position: 0, statusCategory: 'IN_PROGRESS' }],
+          columns: [
+            { id: COL_ID, boardId: BOARD_ID, name: 'In Progress', position: 0, statusCategory: 'IN_PROGRESS' },
+            ...(options?.secondColumn ? [{ id: options.secondColumn, boardId: BOARD_ID, name: 'Review', position: 1, statusCategory: 'IN_REVIEW' }] : []),
+          ],
         };
       }
       if (path === `/api/v1/boards/${OTHER_BOARD}`) {
         return { id: OTHER_BOARD, workspaceId: OTHER_WS, name: 'Other board', archived: false, columns: [] };
+      }
+      if (options?.secondColumn && path.startsWith(`/api/v1/columns/${options.secondColumn}/tasks`)) {
+        return { items: [], page: 0, size: 50, totalElements: 0, totalPages: 0 };
       }
       if (path.startsWith(`/api/v1/columns/${COL_ID}/tasks`)) {
         columnFetchCalls.push(path);
@@ -194,9 +202,11 @@ describe('BoardPage Git & CI integration', () => {
 
   function TestBoardRoute({ remount }: { remount: boolean }) {
     const navigate = useNavigate();
-    const { pathname } = useLocation();
+    const { pathname, state } = useLocation();
     return <>
       <button type="button" onClick={() => void navigate(`/boards/${OTHER_BOARD}`)}>Open other board</button>
+      <button type="button" onClick={() => void navigate(-1)}>Go back</button>
+      <output data-testid="history-state">{JSON.stringify(state)}</output>
       {remount ? <BoardPage key={pathname} /> : <BoardPage />}
     </>;
   }
@@ -283,35 +293,101 @@ describe('BoardPage Git & CI integration', () => {
     expect(notice()).toBeNull();
   });
 
-  it.each(['the sidebar', 'the header', 'a column'] as const)('handles a card released over %s', async (place) => {
+  it('does not bring the name of a deleted board back through the browser history', async () => {
     setupAuthMock({});
-    const move = vi.spyOn(boardApi, 'moveTask').mockResolvedValue(undefined as never);
-    await renderBoard();
+    await renderBoard(true);
     await settle();
-    await act(async () => { capturedOnStatus?.('connected'); capturedOnConnected?.(false); });
-    // Dragging starts once the first sync after connecting is done.
-    const locked = () => container!.querySelector<HTMLButtonElement>('article button[aria-label^="Kéo"]')?.disabled ?? true;
-    for (let tries = 0; tries < 60 && locked(); tries += 1) await settle();
-    expect(locked()).toBe(false);
-    const board = container!.querySelector('[aria-label="Kanban board"]')!;
-    board.getBoundingClientRect = () => new DOMRect(200, 100, 800, 600);
-    const header = document.createElement('div');
-    header.className = 'df-utilities';
-    document.elementsFromPoint = () => (place === 'the header' ? [header] : []);
-    const titles = () => Array.from(board.querySelectorAll('article h3')).map((item) => item.textContent);
-    const before = titles();
-    const position = { current: place === 'the sidebar' ? { x: 40, y: 300 } : { x: 400, y: 300 } };
-    const source = { data: { kind: 'task', taskId: TASK_1, columnId: COL_ID } };
-    const over = { operation: { source, position, target: { data: { kind: 'column', columnId: COL_ID } } }, preventDefault: vi.fn() };
-    await act(async () => drag.current!.onDragStart!(over as never, {} as never));
-    await act(async () => drag.current!.onDragOver!(over as never, {} as never));
-    expect(titles()).toEqual([...before].reverse());
-    const activatorEvent = new MouseEvent('pointerdown');
-    await act(async () => drag.current!.onDragEnd!({ canceled: false, operation: { ...over.operation, activatorEvent } } as never, {} as never));
+    await act(async () => capturedOnStatus?.('connected'));
+    const pressed = async (label: string) => {
+      await act(async () => Array.from(container!.querySelectorAll('button')).find((button) => button.textContent === label)!.click());
+      await settle();
+    };
+    await act(async () => capturedOnMessage?.({
+      schemaVersion: 1, eventId: 'board-gone', type: 'BOARD_DELETED', boardId: BOARD_ID,
+      occurredAt: '2026-11-27T09:10:00Z', correlationId: 'corr', actorId: null,
+      data: { taskId: null, columnId: null, sourceColumnId: null, destinationColumnId: null, fromPosition: null,
+        toPosition: null, affectedColumnIds: [], changedFields: [], refresh: ['BOARD'] },
+    }));
     await settle();
-    expect(move).toHaveBeenCalledTimes(place === 'a column' ? 1 : 0);
-    if (place !== 'a column') expect(titles()).toEqual(before);
-    Reflect.deleteProperty(document, 'elementsFromPoint');
+    expect(container?.querySelector('[data-testid="board-deleted-notice"]')).not.toBeNull();
+    expect(container?.querySelector('[data-testid="history-state"]')?.textContent).toBe('null');
+    await pressed('Open other board');
+    await pressed('Go back');
+    expect(container?.textContent).toContain('Render Git badges');
+    expect(container?.querySelector('[data-testid="board-deleted-notice"]')).toBeNull();
+  });
+
+  describe('releasing a drag', () => {
+    const SECOND = '66666666-6666-4666-8666-666666666666';
+    const stop = vi.fn();
+
+    /** Drags the first card over the end of its column, then lets go at a point with these elements under it. */
+    async function release(under: (board: HTMLElement) => Element[], options: { kind?: 'task' | 'column'; init?: MouseEventInit } = {}) {
+      setupAuthMock({ secondColumn: SECOND });
+      const move = vi.spyOn(boardApi, 'moveTask').mockResolvedValue(undefined as never);
+      await renderBoard();
+      await settle();
+      await act(async () => { capturedOnStatus?.('connected'); capturedOnConnected?.(false); });
+      // Dragging starts once the first sync after connecting is done.
+      const locked = () => container!.querySelector<HTMLButtonElement>('article button[aria-label^="Kéo"]')?.disabled ?? true;
+      for (let tries = 0; tries < 60 && locked(); tries += 1) await settle();
+      expect(locked()).toBe(false);
+      const board = container!.querySelector<HTMLElement>('[aria-label="Kanban board"]')!;
+      const titles = () => Array.from(board.querySelectorAll('article h3')).map((item) => item.textContent);
+      const before = titles();
+      const operation = {
+        source: { data: options.kind === 'column' ? { kind: 'column', columnId: COL_ID } : { kind: 'task', taskId: TASK_1, columnId: COL_ID } },
+        // The library keeps the last position and target that it has processed.
+        position: { current: { x: 400, y: 300 } },
+        target: { data: { kind: 'column', columnId: COL_ID } },
+      };
+      const event = new MouseEvent('pointerup', { bubbles: true, clientX: 420, clientY: 310, ...options.init });
+      const end = (canceled: boolean) => drag.current!.onDragEnd!({ canceled, operation, nativeEvent: event } as never, {} as never);
+      let ended = false;
+      stop.mockReset().mockImplementation(({ canceled }: { canceled: boolean }) => { ended = true; end(canceled); });
+      await act(async () => drag.current!.onDragStart!({ operation } as never, { actions: { stop } } as never));
+      await act(async () => drag.current!.onDragOver!({ operation, preventDefault: vi.fn() } as never, {} as never));
+      if (options.kind !== 'column') expect(titles()).toEqual([...before].reverse());
+      document.elementsFromPoint = vi.fn(() => under(board));
+      await act(async () => {
+        document.body.dispatchEvent(event);
+        if (!ended) end(false);
+      });
+      expect(document.elementsFromPoint).toHaveBeenCalledWith(event.clientX, event.clientY);
+      await settle();
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+      return { move, titles, before };
+    }
+    const layer = (className: string) => Object.assign(document.createElement('div'), { className });
+
+    it.each([
+      ['outside the board', () => []],
+      ['over something that covers the board', (board: HTMLElement) => [layer('df-utilities'), board.querySelector('section')!, board]],
+    ])('puts the card back when it is released %s', async (_, under) => {
+      const { move, titles, before } = await release(under);
+      expect(stop).toHaveBeenCalledWith(expect.objectContaining({ canceled: true }));
+      expect(move).not.toHaveBeenCalled();
+      expect(titles()).toEqual(before);
+    });
+
+    it('cancels a column that is released outside the board', async () => {
+      await release(() => [], { kind: 'column' });
+      expect(stop).toHaveBeenCalledWith(expect.objectContaining({ canceled: true }));
+    });
+
+    it('moves the card to the column under the pointer, not to the last one that was processed', async () => {
+      const dragged = document.createElement('div');
+      dragged.setAttribute('data-dnd-dragging', 'true');
+      const { move } = await release((board) => [dragged, board.querySelectorAll('section')[1], board]);
+      expect(stop).not.toHaveBeenCalled();
+      expect(move).toHaveBeenCalledTimes(1);
+      expect(move).toHaveBeenCalledWith(expect.anything(), TASK_1, SECOND, 0);
+    });
+
+    it('keeps the processed target when the card is released in its column', async () => {
+      const { move } = await release((board) => [board.querySelector('section')!, board]);
+      expect(move).toHaveBeenCalledWith(expect.anything(), TASK_1, COL_ID, 1);
+    });
   });
 
   it('refreshes badges on CARD_UPDATED(gitActivity) without refetching columns and preserves badges across filters (RT-07, UI-09)', async () => {

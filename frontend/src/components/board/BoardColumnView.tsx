@@ -86,6 +86,7 @@ export function BoardColumnView({
   return (
     <section
       ref={ref}
+      data-column-id={column.id}
       data-wip-exceeded={wipExceeded ? 'true' : undefined}
       className={clsx(
         'flex w-[min(86vw,292px)] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-[var(--df-surface-subtle)] transition sm:w-[284px] @[58rem]/kanban:w-[clamp(230px,calc((100cqw-3rem)/4),306px)]',

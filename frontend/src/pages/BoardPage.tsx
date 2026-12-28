@@ -1,9 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DragDropProvider } from '@dnd-kit/react';
-import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react';
+import type { DragDropManager, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react';
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
+import { deletedBoardFor, forgetDeletedBoard, rememberDeletedBoard, showDeletedBoardOn } from '../board/deletedBoardNotice';
+import { dropTargetAt, isOverBoard } from '../board/dropPoint';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
 import {
   createBoardFilterPreset,
@@ -206,12 +208,12 @@ function errorMessage(reason: unknown, t: Translate) {
 export default function BoardPage({ initialView = 'kanban' }: { initialView?: BoardViewMode }) {
   const { boardId } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
   // Chosen on /workspaces; ignored unless it is one of the caller's workspaces.
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedWorkspaceId = searchParams.get('workspace');
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
+  const userId = user?.id;
   const t = useStableT();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -225,6 +227,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const boardRef = useRef<BoardState | null>(null);
   const [previewColumns, setPreviewColumns] = useState<BoardColumn[] | null>(null);
   const kanbanRef = useRef<HTMLDivElement>(null);
+  const releaseWatchRef = useRef<AbortController | null>(null);
+  useEffect(() => () => releaseWatchRef.current?.abort(), []);
   const previewRef = useRef<BoardColumn[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -264,13 +268,13 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [notice, setNotice] = useState<string | null>(null);
   // Deep-link rejections are user-initiated and must survive background sync, which owns `notice`.
   const [linkWarning, setLinkWarning] = useState<{ boardId: string; message: string } | null>(null);
-  // The app mounts a new page for each address, so the redirects after a deletion carry the name in the
-  // navigation state. Any other navigation starts without it. Empty when the name is not known.
-  const [deletedBoardName, setDeletedBoardName] = useState<string | null>(
-    () => (location.state as { deletedBoardName?: string | null } | null)?.deletedBoardName ?? null,
-  );
-  const deletedBoardNameRef = useRef(deletedBoardName);
-  useEffect(() => { deletedBoardNameRef.current = deletedBoardName; }, [deletedBoardName]);
+  // The app mounts a new page for each address, so the name is kept with the session across the redirects.
+  // Empty when it is not known.
+  const [deletedBoardName, setDeletedBoardName] = useState(() => deletedBoardFor(userId, boardId));
+  useEffect(() => {
+    // Opening any other board ends the notice, so going back does not bring it up again.
+    if (deletedBoardFor(userId, boardId) === null) forgetDeletedBoard();
+  }, [boardId, userId]);
   const [activeDragName, setActiveDragName] = useState('');
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -576,7 +580,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setBoardPages(response.totalPages);
       if (!boardId) {
         const entry = pickEntryBoard(response.items, activeWorkspace);
-        if (entry) navigate(`/boards/${entry.id}`, { replace: true, state: { deletedBoardName: deletedBoardNameRef.current } });
+        if (entry) {
+          showDeletedBoardOn(entry.id);
+          navigate(`/boards/${entry.id}`, { replace: true });
+        }
       }
     }).catch((reason: unknown) => {
       if (active) setError(errorMessage(reason, t));
@@ -810,11 +817,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setSyncBlocked(true);
       syncBlockedRef.current = true;
       setDeletedBoardName(deletedName);
+      if (userId) rememberDeletedBoard(userId, deletedName);
       if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => { setBoards(result.items); setBoardPages(result.totalPages); }).catch(() => undefined);
-      navigate(workspaceIdRef.current ? `/boards?workspace=${encodeURIComponent(workspaceIdRef.current)}` : '/boards', {
-        replace: true,
-        state: { deletedBoardName: deletedName },
-      });
+      navigate(workspaceIdRef.current ? `/boards?workspace=${encodeURIComponent(workspaceIdRef.current)}` : '/boards', { replace: true });
       return;
     }
 
@@ -924,7 +929,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       selectedTaskDependencyAffected,
     );
     scheduleBoardSync(scopes);
-  }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId]);
+  }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId, userId]);
 
   const handleConnectionStatus = useCallback((status: BoardConnectionStatus) => {
     connectionStatusRef.current = status;
@@ -1220,17 +1225,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     }
   };
 
-  const releasedOutside = ({ operation }: DragEndEvent) => {
-    const area = kanbanRef.current?.getBoundingClientRect();
-    // Keyboard moves go from target to target and have no pointer that could leave the board.
-    if (!area || !(operation.activatorEvent instanceof MouseEvent)) return false;
-    const { x, y } = operation.position.current;
-    return x < area.left || x > area.right || y < area.top || y > area.bottom
-      // The header stays on top of a board that was scrolled.
-      || document.elementsFromPoint(x, y).some((element) => element.classList.contains('df-utilities'));
-  };
-
   const onDragEnd = (event: DragEndEvent) => {
+    releaseWatchRef.current?.abort();
     activeDragRef.current = false;
     if (dragInvalidatedRef.current) {
       dragInvalidatedRef.current = false;
@@ -1248,17 +1244,17 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       return;
     }
     const sourceData = source.data as DragData;
-    const targetData = target?.data as DragData | undefined;
-    // The last column passed stays the target after the pointer has left the board.
-    if (sourceData.kind === 'task' && releasedOutside(event)) {
-      previewRef.current = null;
-      setPreviewColumns(null);
-      setActiveDragName('');
-      return;
-    }
+    let targetData = target?.data as DragData | undefined;
     if (sourceData.kind === 'task' && sourceData.taskId) {
       const original = board?.columns ?? [];
       let draft = previewRef.current ?? cloneColumns(original);
+      const released = event.nativeEvent instanceof MouseEvent ? event.nativeEvent : null;
+      const under = released && kanbanRef.current ? dropTargetAt(kanbanRef.current, released.clientX, released.clientY) : null;
+      // After a quick release the library still has the column that the pointer was over before.
+      if (under && under.columnId !== (targetData?.columnId ?? locateTask(draft, sourceData.taskId)?.columnId)) {
+        targetData = under;
+        draft = cloneColumns(original);
+      }
       if (targetData) {
         let beforeTaskId = targetData.kind === 'task' ? targetData.taskId : undefined;
         if (targetData.kind === 'task' && targetData.taskId) {
@@ -1266,7 +1262,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           const destinationTasks = draft.find((column) => column.id === targetData.columnId)?.tasks.filter((task) => task.id !== sourceData.taskId) ?? [];
           const targetIndex = destinationTasks.findIndex((task) => task.id === targetData.taskId);
           const targetRect = targetElement?.getBoundingClientRect();
-          if (targetRect && event.operation.position.current.y > targetRect.top + targetRect.height / 2) {
+          if (targetRect && (released?.clientY ?? event.operation.position.current.y) > targetRect.top + targetRect.height / 2) {
             beforeTaskId = destinationTasks[targetIndex + 1]?.id;
           }
         }
@@ -1307,7 +1303,18 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     }
   };
 
-  const handleDragStart = (event: DragStartEvent) => {
+  const handleDragStart = (event: DragStartEvent, manager: DragDropManager) => {
+    // Decided at the release itself: the library handles moves once per frame and keeps its last target.
+    // It listens on the document, so this runs first, and a canceled drag puts cards and columns back.
+    releaseWatchRef.current?.abort();
+    const watch = new AbortController();
+    releaseWatchRef.current = watch;
+    const byKeyboard = event.operation.activatorEvent instanceof KeyboardEvent;
+    window.addEventListener('pointerup', (release) => {
+      if (!byKeyboard && kanbanRef.current && !isOverBoard(kanbanRef.current, release.clientX, release.clientY)) {
+        manager.actions.stop({ event: release, canceled: true });
+      }
+    }, { capture: true, signal: watch.signal });
     if (syncBlockedRef.current || connectionStatusRef.current !== 'connected') return;
     const source = event.operation.source?.data as DragData | undefined;
     activeDragRef.current = true;
@@ -1324,8 +1331,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
   const handleWorkspaceChange = (nextWorkspaceId: string) => {
     setDeletedBoardName(null);
+    forgetDeletedBoard();
     setWorkspaceId(nextWorkspaceId);
     setBoards([]);
+    setBoardPages(1);
     setBoard(null);
     setBoardSettingsOpen(false);
     setAiBoardDraftOpen(false);
@@ -2313,8 +2322,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               type="button"
               onClick={() => {
                 setDeletedBoardName(null);
-                // Also from the history entry, so that a reload does not bring it back.
-                navigate({ search: location.search }, { replace: true, state: null });
+                forgetDeletedBoard();
               }}
               aria-label={t('board.dismissWarning')}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
