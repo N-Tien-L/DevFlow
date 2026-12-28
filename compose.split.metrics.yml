@@ -20,7 +20,7 @@ services:
     user: "65534:65534"
     read_only: true
     tmpfs: [/tmp:size=16m]
-    mem_limit: 384m
+    mem_limit: 256m
     networks: [apps, monitor]
     # Samples older than a day go, and so do the oldest ones above the size limit.
     command:
@@ -47,7 +47,7 @@ services:
     tmpfs:
       - /var/lib/grafana:size=64m,uid=472,gid=0,mode=0770
       - /tmp:size=16m
-    mem_limit: 384m
+    mem_limit: 256m
     networks: [monitor]
     ports: ["127.0.0.1:${DEVFLOW_GRAFANA_PORT:-3001}:3000"]
     environment:

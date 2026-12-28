@@ -190,6 +190,16 @@ Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.ref
 sender, `.presence.viewers` and `.presence.rejected` at Board, and
 `devflow.split.gitci.activity.dropped` at GitCI.
 
+## Metrics
+
+`Management` creates the only registry (`Management.meters`), a Prometheus one with JVM binders, and serves
+`/actuator/prometheus` on 8081. `Database.launch` binds its pool to it, so a second pool in a running service
+needs the same call. `RequestTimings` records `http.server.requests` around the route filter, because the gateway
+answers proxied routes before any handler. Its `uri` is the matched matrix route. Keep every new tag to a fixed
+set of values, and give meters of one name the same tag keys, or Prometheus drops them. The tests in
+`backend/split/metrics-test` run in all six deployables. Prometheus and Grafana are in
+`compose.split.metrics.yml` (`DEVFLOW_METRICS=true`, see `scripts/split/README.md`).
+
 ## GitHub webhook
 
 `POST /api/v1/gitci/webhook/github` is the only write without a session. The edge

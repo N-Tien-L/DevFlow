@@ -132,7 +132,7 @@ mcp_users = re.compile(rf'\s*(\*|{user_id}(\s*,\s*{user_id})*)?\s*', re.IGNORECA
 
 if metrics_mode:
     root = scripts.parents[1]
-    memory_caps.update({'prometheus': 384, 'grafana': 384})
+    memory_caps.update({'prometheus': 256, 'grafana': 256})  # Together the metrics budget of section 8.
     users.update({'prometheus': '65534:65534', 'grafana': '472:0'})
     volume_mounts['prometheus'] = ('promdata', '/prometheus')
     bind_mounts['prometheus'] = {(str(root / 'infra/split/prometheus.yml'), '/etc/prometheus/prometheus.yml')}

@@ -355,7 +355,9 @@ An encoded path such as `/mcp/%6Dessage` gets 403 from the route filter. The mon
 - Propagate correlation IDs through HTTP, jobs and broker records. Provide structured
   logs and bounded-cardinality Micrometer metrics for latency, auth denials, outbox age,
   gaps, DLQs, duplicates, provider failures and push suppression. Keep health checks,
-  Prometheus and Grafana private with bounded retention.
+  Prometheus and Grafana private with bounded retention. Every service and the gateway serve
+  `/actuator/prometheus` on 8081 only. The opt-in `compose.split.metrics.yml` publishes Prometheus
+  (24 h or 256 MB) and Grafana on loopback, within 512 MiB.
 - Bound pools and queues. Drain dispatchers on shutdown. Require explicit connect/read
   timeouts and circuit breakers for GitHub, LLM, SMTP and Expo. Use backoff only for
   safe retries. Treat log text as untrusted data. Reject arbitrary log URLs and
