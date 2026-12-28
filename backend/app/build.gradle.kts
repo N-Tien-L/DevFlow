@@ -64,7 +64,7 @@ tasks.named<Test>("test") {
     jvmArgs("-XX:FlightRecorderOptions:stackdepth=256")
 
     ciAppShard.orNull?.let { shard ->
-        val pgShards = listOf("app-pg-a", "app-pg-b")
+        val pgShards = listOf("app-pg-a", "app-pg-b", "app-pg-c")
         require(shard == "app-h2" || shard in pgShards) { "Unknown app CI shard" }
         val planDirectory = file(ciAppPlan.get())
         val selectedParts = if (shard == "app-h2") pgShards else listOf(shard)

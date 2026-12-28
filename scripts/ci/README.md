@@ -18,19 +18,20 @@ PR title and body edits leave in-flight runs alone and receive a non-required
 metadata check. Base changes run full CI against the new base. Pushes each get
 their own concurrency group.
 
-Backend selection requires the split rehearsal and six successful jobs with
+Backend selection requires the split rehearsal and eight successful jobs with
 inventory proof. The [split check](../split/README.md) runs as four
 parallel stages: static checks, one rehearsal per PostgreSQL image and the Gate A
 smoke. Each stage must produce its own proof. `scripts/split/check.sh` without an
 argument still runs the first three in order. Modules
 runs the root checks, including module boundaries, and those of every project that is
 neither the app nor a split service. Services A runs the
-checks of service-auth and service-board, services B those of the other three
-services. These three jobs run two Gradle workers at most, because more test JVMs
-on one runner starve the tests with a time limit. App H2/general runs
-app checks with PostgreSQL classes excluded. App PostgreSQL A covers auth, board
-and cross-module integration. PostgreSQL B covers AI, configuration, GitCI,
-notification and schema. Each app job compares its report with its share of the
+checks of service-board, services B those of service-auth and service-notification,
+services C those of service-ai and service-gitci. Each service shard divides the
+test classes over two JVMs. These jobs and modules run two Gradle workers at most,
+because more test JVMs on one runner starve the tests with a time limit. App
+H2/general runs app checks with PostgreSQL classes excluded. App PostgreSQL A covers
+board, B covers AI, configuration, GitCI, notification and schema, C covers auth and
+cross-module integration. Each app job compares its report with its share of the
 JUnit inventory, including nested classes and parameterized-only classes.
 
 CI publishes report counts and Gradle elapsed time in each backend job's
