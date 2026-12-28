@@ -1,4 +1,11 @@
+import { boardVi } from './areas/board.vi';
+import { pagesVi } from './areas/pages.vi';
+import { shellVi } from './areas/shell.vi';
+
 export const messagesVi = {
+  ...boardVi,
+  ...pagesVi,
+  ...shellVi,
   'shell.closeNav': 'Đóng điều hướng',
   'shell.mainNav': 'Điều hướng chính',
   'shell.openNav': 'Mở điều hướng',
