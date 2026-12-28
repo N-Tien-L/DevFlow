@@ -6,6 +6,7 @@
 // The context may also name what differs between the monolith and the split stack:
 //   connectTo      address for the API host only, like curl --resolve
 //   chat           false skips the chat check
+//   chatOffline    the stack has no AI provider key: the END frame must say that the answer is an offline one
 //   bRefreshToken  signs user B out at the end and expects B's socket to close, while A's stays open
 // For a self-signed certificate set NODE_EXTRA_CA_CERTS. Certificates are always verified.
 
@@ -211,6 +212,7 @@ async function probeChat() {
   });
   const chunks = [];
   let ended = false;
+  let offline = false;
   const deadline = Date.now() + 20000;
   while (!ended && Date.now() < deadline) {
     const frame = await a.message(10000);
@@ -218,11 +220,15 @@ async function probeChat() {
     if (message.conversationId !== conversationId) continue;
     if (message.type === 'ERROR') throw new Error(`chat error: ${JSON.stringify(message)}`);
     if (message.type === 'CHUNK') chunks.push(message.content);
-    if (message.type === 'END') ended = true;
+    if (message.type === 'END') {
+      ended = true;
+      offline = message.metadata?.offline === true;
+    }
   }
   ok = check('G11-08', 'chat streams CHUNK frames and terminates with END',
     ended && chunks.length > 0 && chunks.join('').trim().length > 0,
     `chunks=${chunks.length}`) && ok;
+  if (ctx.chatOffline) ok = check('G11-21', 'the chat answer is labelled offline', offline) && ok;
 }
 
 async function probeSignOut() {

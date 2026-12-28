@@ -338,7 +338,8 @@ docker rm -f "$first_client" "$second_client" >/dev/null
     { echo "FAIL login limit per client address: $first_codes/ $second_codes" >&2; exit 1; }
 echo "Web edge, TLS, headers, WebSocket origin and client addresses: PASS"
 
-# Two signed-in people on one board, through the edge: a card hint, one inbox item, and a socket that ends with its session.
+# Two signed-in people on one board, through the edge: a card hint, one inbox item, an offline chat answer, and a socket
+# that ends with its session.
 # This address has used its five sign-ins, so the creator keeps the token from above. The assignee signs in inside the
 # gateway container, which is another address with its own limit.
 assignee=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")
@@ -349,7 +350,7 @@ probe_context="$SPLIT_SECRETS/realtime-probe.json"
         python3 -c 'import json, os, sys
 api, workspace, board, column, assignee = sys.argv[1:]
 creator_token, assignee_token, refresh_token = os.environ["REALTIME_TOKENS"].split()
-json.dump({"api": api, "connectTo": "127.0.0.1", "chat": False, "workspaceId": workspace, "boardId": board,
+json.dump({"api": api, "connectTo": "127.0.0.1", "chatOffline": True, "workspaceId": workspace, "boardId": board,
            "columnId": column, "bUserId": assignee, "aToken": creator_token, "bToken": assignee_token,
            "bRefreshToken": refresh_token}, sys.stdout)' \
         "$origin" "$workspace_id" "$board_id" "$(new_column 'Smoke realtime' TODO)" "$user_id" > "$probe_context"
@@ -359,7 +360,7 @@ node_flags=()
 [[ "$(node -p 'typeof WebSocket')" == function ]] || node_flags=(--experimental-websocket)
 NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" node "${node_flags[@]}" scripts/smoke/realtime-probe.mjs "$probe_context"
 rm -f "$probe_context"
-echo "Card hint, inbox item and the end of a session over the WebSocket: PASS"
+echo "Card hint, inbox item, offline chat and the end of a session over the WebSocket: PASS"
 
 # The newcomer loses a role and then the workspace. Every service must notice on the next request, with the same token.
 member_path="/auth/workspaces/$shared/members/$(edge_as "$newcomer_access" GET /auth/me | token id)"
