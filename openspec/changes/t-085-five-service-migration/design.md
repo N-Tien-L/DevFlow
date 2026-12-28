@@ -395,9 +395,9 @@ connection of the monolith apply to every attempt.
   public. Connection pools 4/6/4/3/3 = 20 total. Override per-service `DB_POOL_SIZE` (current
   default 20 per service would total 100). Memory caps per approved budget (total 8192 MiB) and
   cold-boot/2-5-10-user measurements.
-- Memory in MiB follows Auth 512, Board 640, GitCI 512, AI 640, Notification 448,
+- Memory in MiB follows Auth 576, Board 640, GitCI 512, AI 640, Notification 448,
   gateway 448, Nginx 64, PostgreSQL 1280, RabbitMQ 512, Redis 192, metrics 512,
-  OS/cache/headroom 2432. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
+  OS/cache/headroom 2368. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
   queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
   stopped Notification. Rebudget optional storage before enabling it.
 - Attachment storage (W2B.4) is MinIO in `compose.split.web.yml` only, 384 MiB out of the headroom
@@ -618,6 +618,10 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
   committed 180 of its 247 MiB, the rest needs about 290 MiB. So a full heap would not fit. Before the
   slots were shared the peak was the same (480 MiB), because a healthy Board answers before many reads
   overlap. The slots limit what a slow Board can pile up, not the size of the heap.
+  Auth therefore has 576 MiB and 35 instead of 50 percent of it for the heap, about 201 MiB. The other
+  services keep the default of the image. With the same load Auth peaked at 484 MiB, which leaves 92, and
+  the heap had committed 178 MiB. A full heap would leave about 69. With 512 MiB and 40 percent the peak
+  was 471 and left 41. Neither run had an OOM event or a restart.
 #### W6.5 Workspace deletion
 
 The monolith erases a workspace in one transaction over all modules. The split uses a saga that

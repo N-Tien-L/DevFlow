@@ -140,7 +140,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
   - [x] 14.7.5 W5.5: MCP over SSE (2 paths outside Appendix D). Closed to everybody until `MCP_APPROVED_USERS` names accounts.
   - [x] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
-- [ ] 14.8 W6, planned in design section 9 as W6.1 to W6.6 and still deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
+- [x] 14.8 W6, planned in design section 9 as W6.1 to W6.6 and still deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
   - [x] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
     - [x] 14.8.1.1 W6.1: Write failing split tests for column deletion in `BoardSplitHttpIntegrationTest`: success with positions, audit, one hint and no outbox row; active and archived cards; archived board; missing session, outsider and missing column; Auth down; decision expired behind the board lock.
     - [x] 14.8.1.2 W6.1: Add a PostgreSQL test that runs a Git move and the column deletion concurrently in both orders.

@@ -174,7 +174,7 @@ class DeployPolicyTests(unittest.TestCase):
         image = re.search(r'^ENTRYPOINT (\[.*\])$', ROOT.joinpath('backend/Dockerfile.split').read_text(encoding='utf-8'),
                           re.MULTILINE).group(1)
         self.assertIn('MaxRAMPercentage=50', image)
-        self.assertEqual(json.loads(image.replace('MaxRAMPercentage=50', 'MaxRAMPercentage=40')),
+        self.assertEqual(json.loads(image.replace('MaxRAMPercentage=50', 'MaxRAMPercentage=35')),
                          self.config['services']['auth']['entrypoint'])
         self.reject('Unreviewed setting: auth entrypoint', 'auth', entrypoint=['sh'])
         self.reject('Unreviewed setting: board entrypoint', 'board', entrypoint=['sh'])
