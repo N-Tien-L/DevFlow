@@ -111,6 +111,52 @@ Once its Appendix D row is Required, `DELETE /api/v1/boards/{boardId}` SHALL let
 - **WHEN** the deleted board was the default board of the workspace or the board of a repository
 - **THEN** the workspace and repository pages still open and let the member choose another board
 
+### Requirement: Workspace deletion on the split stack
+Once its Appendix D row is Required, `DELETE /api/v1/workspaces/{workspaceId}` SHALL let only the current owner delete a workspace, after typing its exact name. Auth SHALL delete its own rows and store an erasure job in one transaction, and access SHALL end with that commit. Board, GitCI, AI and Notification SHALL each erase their data in two passes, and a job SHALL stay open until all of them have confirmed both. A committed deletion SHALL be final.
+
+#### Scenario: Workspace deleted
+- **WHEN** the owner sends the exact name
+- **THEN** the response is 202 without a body, no member can open the workspace any more, and other workspaces are unchanged
+
+#### Scenario: Refused
+- **WHEN** the caller has no session, is not the owner, or sends another name
+- **THEN** the response is 401, 403 or 409, a missing workspace answers 403 like one of others, nothing changes and no job exists
+
+#### Scenario: Data of the other services
+- **WHEN** all four services have confirmed their second pass, which starts three minutes after their own first one
+- **THEN** no row of any table with a workspace column names the workspace except the marker of each service, its files are gone from storage, and one receipt without a name or ID exists for 90 days
+
+#### Scenario: Service stopped
+- **WHEN** a service is stopped, or Auth restarts, while a job is open
+- **THEN** the other services finish, the job stays open and visible in the metrics, and it completes after the restart without an operator
+
+#### Scenario: Large workspace
+- **WHEN** the data of a workspace needs more time than one call or statement may take
+- **THEN** what was erased stays erased, and the next call continues with the rest
+
+#### Scenario: Late write
+- **WHEN** a request, webhook, scan or event that started before the deletion arrives while a service erases or afterwards
+- **THEN** it has no effect or the second pass removes what it wrote, and it blocks no event of another workspace
+
+#### Scenario: Forged erase call
+- **WHEN** a private erase call has a wrong signature, names a caller other than Auth, or names a workspace that Auth still has
+- **THEN** the service refuses it and erases nothing
+
+### Requirement: Account deletion on the split stack
+Once its Appendix D row is Required, `DELETE /api/v1/auth/me` SHALL let a user delete their own account after a password or GitHub reauthentication. Workspaces that only this user belongs to SHALL be deleted with it, each with its own job. Board and Notification SHALL erase the personal rows of the user by the rules of workspace deletion. Content that belongs to a team SHALL stay without naming the user, except for what the limitations document lists.
+
+#### Scenario: Account deleted
+- **WHEN** the user confirms with a valid proof
+- **THEN** the response is 202, every session, token, personal access token, MCP connection and open socket ends, and the same address can register again
+
+#### Scenario: Refused
+- **WHEN** the proof is wrong or missing, or the user owns a workspace with other members
+- **THEN** the account, its workspaces and its sessions are unchanged and no job exists
+
+#### Scenario: Other people
+- **WHEN** the erasure is complete
+- **THEN** the cards, comments and notifications of every other user are still there, and no personal row of the deleted user is left in Board or Notification
+
 ### Requirement: Combined audit log on the split stack
 Once their Appendix D rows are Required, the audit list and export routes SHALL merge the audit rows of Auth and Board with the filters, order, limits and access rules of the monolith. Auth SHALL hold no database transaction while it waits for Board. An incomplete result SHALL NOT be presented as complete.
 

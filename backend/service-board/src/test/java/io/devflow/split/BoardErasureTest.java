@@ -1,16 +1,19 @@
 package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -54,6 +57,55 @@ class BoardErasureTest extends ErasureContract {
         });
         board = app.run("--devflow.split.auth-url=http://127.0.0.1:9", "--devflow.board.recurring.enabled=false",
                 "--devflow.split.internal-secret-file=" + Files.write(temp.resolve("split.key"), new byte[32]));
+    }
+
+    /** A workspace can hold 9,999 cards with 20 files each. One transaction for all of them does not fit its limit. */
+    @Test
+    void anErasureThatStopsLateHasQueuedTheFilesBefore() throws Exception {
+        UUID workspace = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        int files = BoardErasure.FILES + 1;
+        for (UUID owner : List.of(workspace, kept)) {
+            UUID board = jdbc.queryForObject("INSERT INTO boards (workspace_id, name) VALUES (?, 'Files') RETURNING id",
+                    UUID.class, owner);
+            jdbc.update("""
+                    WITH col AS (
+                        INSERT INTO columns (board_id, name, position, status_category) VALUES (?, 'To do', 0, 'TODO')
+                        RETURNING id),
+                    task AS (
+                        INSERT INTO tasks (column_id, title, position) SELECT id, 'Card', 0 FROM col RETURNING id)
+                    INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename, content_type,
+                        byte_size, status, uploader_id)
+                    SELECT task.id, ?, ? || '/' || n, 'a.png', 'image/png', 1, 'READY', gen_random_uuid()
+                    FROM task, generate_series(1, ?) n
+                    """, board, owner, owner.toString(), files);
+        }
+        jdbc.execute("""
+                CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'out of time'; END $$;
+                CREATE TRIGGER refuse BEFORE DELETE ON boards FOR EACH ROW EXECUTE FUNCTION refuse()
+                """);
+        try {
+            assertThatThrownBy(() -> erasure.workspace(workspace)).hasMessageContaining("out of time");
+        } finally {
+            jdbc.execute("DROP TRIGGER refuse ON boards; DROP FUNCTION refuse()");
+        }
+        assertThat(rows("task_attachments", workspace)).isZero();
+        assertThat(rows("attachment_deletion_outbox", workspace)).isEqualTo(files);
+
+        assertThat(erasure.workspace(workspace)).isEqualTo(ErasureCalls.Answer.PENDING);
+
+        assertThat(rows("boards", workspace)).isZero();
+        assertThat(rows("attachment_deletion_outbox", workspace)).isEqualTo(files);
+        assertThat(List.of(rows("boards", kept), rows("task_attachments", kept), rows("attachment_deletion_outbox", kept)))
+                .containsExactly(1L, (long) files, 0L);
+        for (String table : List.of("attachment_deletion_outbox", "boards", "split_erased_workspaces")) {
+            jdbc.update("DELETE FROM " + table + " WHERE workspace_id IN (?, ?)", workspace, kept);
+        }
+    }
+
+    private static long rows(String table, UUID workspace) {
+        return jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE workspace_id=?", Long.class, workspace);
     }
 
     @AfterAll

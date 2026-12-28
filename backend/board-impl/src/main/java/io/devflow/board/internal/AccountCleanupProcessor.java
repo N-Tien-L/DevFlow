@@ -328,6 +328,13 @@ public class AccountCleanupProcessor {
         log.info("Synchronous Board account cleanup done for {}", cleanup(AccountCleanupKind.USER, userId));
     }
 
+    /** Queues some of the files of a deleted workspace. Returns zero when none is left for {@link #eraseBoardSynchronously}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int eraseFilesSynchronously(UUID workspaceId, int limit) {
+        workspaceAttachmentLock.lock(workspaceId);
+        return attachmentDeletionWorker.enqueueBatchForWorkspaceAndDeleteMetadata(workspaceId, limit);
+    }
+
     /**
      * Deletes one board of a deleted workspace, so that a large workspace does not need one long transaction. Finish
      * with {@link #eraseWorkspaceSynchronously}.

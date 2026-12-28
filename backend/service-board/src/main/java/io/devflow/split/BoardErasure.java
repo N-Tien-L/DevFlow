@@ -22,6 +22,9 @@ final class BoardErasure implements ApplicationListener<ContextRefreshedEvent> {
     /** The limit of the pool ends a request after two seconds, which is too short for a large board. */
     private static final int TIMEOUT_SECONDS = 25;
 
+    /** Files are queued one by one, so a workspace with many of them needs more than one transaction. */
+    static final int FILES = 2_000;
+
     private record Board(AccountCleanupProcessor rows, TransactionTemplate transactions) {}
 
     private final DataSource data;
@@ -49,6 +52,10 @@ final class BoardErasure implements ApplicationListener<ContextRefreshedEvent> {
     /** The files follow in the background. The answer is {@code PENDING} until storage has confirmed all of them. */
     Answer workspace(UUID workspace) throws SQLException {
         ErasedWorkspaces.inTransaction(data, conn -> ErasedWorkspaces.remember(conn, workspace));
+        var files = new int[1];
+        do {
+            run(rows -> files[0] = rows.eraseFilesSynchronously(workspace, FILES));
+        } while (files[0] > 0);
         for (UUID id : jdbc.queryForList("SELECT id FROM boards WHERE workspace_id = ? ORDER BY id", UUID.class, workspace)) {
             run(rows -> rows.eraseBoardSynchronously(workspace, id));
         }

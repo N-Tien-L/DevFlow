@@ -46,8 +46,9 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   36 MB of text is refused with 413.
 - An AI question about a project with more than 2,000 active tasks answers 503.
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
-- A bulk edit of 50 cards with two automation rules takes 0.5 to 1 s on an idle machine, the first one after a start being
-  the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written.
+- A bulk edit of 50 cards with two automation rules takes 0.6 to 1.2 s, whatever the size of the columns. A rule that
+  moves each card on into a column of 900 makes it 1.3 to 1.5 s. The first one after a start is the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with
+  nothing written. Try again.
 - Deleting a board with 2,000 cards and files takes about 0.9 s. A much larger board can pass the 2 s budget and
   answer 503, with nothing deleted.
 - At most four reads of the audit log run at once in the whole Auth service, and two per user, counting exports and
@@ -117,6 +118,11 @@ Not measured: a longer stop, two services at once, and object storage.
 - An erasure that a service does not confirm is tried again without end, at least every 5 minutes. No alert fires.
   `devflow_split_erasure_jobs_open` and `devflow_split_erasure_jobs_oldest_age_seconds` of Auth show it, and the log of
   Auth names the service.
+- Before you start an older version of a service that does not know deleted workspaces, close the two deletion routes and
+  wait until no erasure is open. Even then that version would store an old event of a deleted workspace again if an
+  operator replays one, and nothing would delete it.
+- All services share one key for their private calls. Whoever holds it can pretend to be Auth and ask a service to erase a
+  workspace or account, but a service first asks Auth and refuses while Auth still has it.
 - A backup made before a deletion still holds the workspace or account. After a restore, delete it again.
 
 **Personal data that stays after an account is deleted**
@@ -125,6 +131,10 @@ Not measured: a longer stop, two services at once, and object storage.
 - AI keeps a deadline-risk flag with the ID of the user until its purge, four days after the due date, as the monolith does.
 - Stored events of workspaces that go on keep the ID of the user who caused them, without a name or an address. The
   split never purges its events.
+- GitCI keeps the GitHub account ID of whoever opened or merged a pull request on a linked card in its event until 7 days
+  after the event was sent, and without a limit if it could not be sent. That number leads to the public GitHub profile.
+- A saved board filter for cards of the deleted user keeps their ID, as in the monolith. Without it the filter would show
+  more cards than its owner chose. It now finds none, and the ID has no name any more.
 - Auth keeps the ID, the time and a shortened IP address of the deletion, as the monolith does.
 - No open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody who has seen one signed URL
   write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
