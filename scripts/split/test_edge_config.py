@@ -47,8 +47,6 @@ class EdgeTlsConfigTests(unittest.TestCase):
         features = {
             "DELETE /api/v1/auth/me": "accountDeletion",
             "DELETE /api/v1/workspaces/{workspaceId}": "workspaceDeletion",
-            "DELETE /api/v1/boards/{boardId}": "boardDeletion",
-            "DELETE /api/v1/tasks/{taskId}": "taskDeletion",
             "GET /api/v1/audit-logs": "auditLog",
             "GET /api/v1/audit-logs/export": "auditLog",
         }

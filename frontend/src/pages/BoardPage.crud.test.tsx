@@ -1051,6 +1051,35 @@ describe('BoardPage CRUD integration', () => {
     expect(request.mock.calls.some(([path]) => String(path).includes('/settings'))).toBe(false);
   });
 
+  it('falls back to the first active board when the default board was deleted', async () => {
+    const BOARD_GONE = '22222222-2222-4222-8222-999999999999';
+    const activeFirst: BoardResponse = {
+      id: BOARD_1, workspaceId: WS_1, name: 'Active Fallback', description: null, archived: false,
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z', columns: [],
+    };
+
+    const request = mockAuthRequest(async (path, init) => {
+      const method = init?.method ?? 'GET';
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'MEMBER', createdAt: '2026-12-01T00:00:00Z', defaultBoardId: BOARD_GONE }];
+      }
+      if (path.includes('/members')) return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards`)) {
+        return { items: [activeFirst], page: 0, size: 100, totalElements: 1, totalPages: 1 };
+      }
+      if (path === `/api/v1/boards/${BOARD_1}` && method === 'GET') return activeFirst;
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
+      return {};
+    });
+
+    await renderAt(`/boards?workspace=${WS_1}`);
+    await waitFor(() => (currentUrl === `/boards/${BOARD_1}` ? currentUrl : null));
+
+    expect(container?.textContent).toContain('Active Fallback');
+    expect(request.mock.calls.some(([path]) => String(path).includes(BOARD_GONE))).toBe(false);
+  });
+
   async function openTaskForFocusTest() {
     const task: TaskListItem = {
       id: TASK_NEW,

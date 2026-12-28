@@ -76,7 +76,6 @@ export const boardVi = {
   'boardValidation.theBoardIsArchivedAnd': 'Board đang ở trạng thái lưu trữ nên không thể thay đổi. Hãy khôi phục board trước.',
   'boardValidation.anotherActionIsUpdatingThe': 'Board đang được cập nhật bởi thao tác khác. Vui lòng thử lại sau giây lát.',
   'boardValidation.theColumnStillHasTasks': 'Cột vẫn còn công việc nên chưa thể xóa hoặc đổi nhóm trạng thái. Hãy chuyển hoặc xóa công việc trước. Công việc đã lưu trữ cũng được tính, hãy khôi phục rồi mới chuyển.',
-  'boardValidation.theColumnStillHasTasks2': 'Cột vẫn còn công việc nên chưa thể xóa hoặc đổi nhóm trạng thái. Hãy chuyển công việc sang cột khác trước. Công việc đã lưu trữ cũng được tính, hãy khôi phục rồi mới chuyển.',
   'boardValidation.theBoardHasReachedThe': 'Board đã đạt giới hạn tối đa 100 cột.',
   'boardValidation.theDestinationColumnHasReached': 'Cột đích đã đạt giới hạn số lượng công việc.',
   'boardValidation.theWorkspaceHasUsedUp': 'Workspace đã sử dụng hết giới hạn mã công việc (9999).',

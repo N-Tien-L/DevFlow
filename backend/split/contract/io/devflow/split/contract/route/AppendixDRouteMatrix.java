@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (185 Required, 0 Optional, 12 Closed across ai/auth/board/gitci/notification).
+ * (187 Required, 0 Optional, 10 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 185;
+    public static final int EXPECTED_REQUIRED = 187;
     public static final int EXPECTED_OPTIONAL = 0;
-    public static final int EXPECTED_CLOSED = 12;
+    public static final int EXPECTED_CLOSED = 10;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -74,7 +74,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/invitations", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/transfer-ownership", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/attachments/{id}", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}/automation-rules/{ruleId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}/custom-fields/{fieldId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}/filter-presets/{presetId}", RouteDisposition.REQUIRED),
@@ -84,7 +84,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/columns/{columnId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/sprints/{sprintId}/tasks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/sprints/{sprintId}/tasks/{taskId}", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}/archive", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}/checklist-items/{itemId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}/comments/{commentId}", RouteDisposition.REQUIRED),

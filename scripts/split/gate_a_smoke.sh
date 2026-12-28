@@ -164,7 +164,7 @@ assert_service_deny() {
 assert_service_deny gateway 404 DELETE /api/v1/auth/me
 assert_service_deny gateway 404 GET /api/v1/audit-logs
 assert_service_deny gateway 404 GET /api/v1/boards/health
-assert_service_deny gateway 404 DELETE /api/v1/tasks/00000000-0000-4000-8000-000000000085
+assert_service_deny gateway 404 POST /api/v1/gitci/webhooks/git
 assert_service_deny gateway 403 GET /api/v1/auth/me "X-DevFlow-Actor-Id: 00000000-0000-4000-8000-000000000001"
 assert_service_deny gateway 403 POST /api/v1/boards "X-HTTP-Method-Override: DELETE"
 assert_service_deny gateway 403 GET '/api/v1/tasks/me;jsessionid=abc'

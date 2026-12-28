@@ -78,7 +78,6 @@ export const boardEn: Record<keyof typeof boardVi, string> = {
   'boardValidation.theBoardIsArchivedAnd': 'The board is archived and cannot be changed. Restore the board first.',
   'boardValidation.anotherActionIsUpdatingThe': 'Another action is updating the board. Please try again in a moment.',
   'boardValidation.theColumnStillHasTasks': 'The column still has tasks, so it cannot be deleted or change status category. Move or delete the tasks first. Archived tasks count too, so restore them before you move them.',
-  'boardValidation.theColumnStillHasTasks2': 'The column still has tasks, so it cannot be deleted or change status category. Move the tasks to another column first. Archived tasks count too, so restore them before you move them.',
   'boardValidation.theBoardHasReachedThe': 'The board has reached the limit of 100 columns.',
   'boardValidation.theDestinationColumnHasReached': 'The destination column has reached its task limit.',
   'boardValidation.theWorkspaceHasUsedUp': 'The workspace has used up its task keys (9999).',

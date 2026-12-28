@@ -146,14 +146,14 @@ Each wave starts with failing gateway tests for its routes and ends with the App
     - [x] 14.8.1.2 W6.1: Add a PostgreSQL test that runs a Git move and the column deletion concurrently in both orders.
     - [x] 14.8.1.3 W6.1: Open the column route in Appendix D and `AppendixDRouteMatrix` with its counts. Remove `columnDeletion` from `features.ts`, its two UI conditions, `ColumnModal.test.tsx` and `test_edge_config.py`. Mention archived cards in the `COLUMN_NOT_EMPTY` message.
     - [ ] 14.8.1.4 W6.1: Check two browsers and an Auth stop on the demo stack, then update `docs/SPLIT_STACK_LIMITATIONS.md` and `scripts/split/README.md`.
-    - [ ] 14.8.1.5 W6.2: Classify `task.references_removed` as distributed (Appendix C, `EventClassification`, the counts in the transport spec). Write failing tests for the payload limits and the atomic Board write and rollback.
-    - [ ] 14.8.1.6 W6.2: Add the GitCI consumer with its migration, bound queue, tombstones and per-card lock. Test cleanup, repeat, restart, a pending Git event that must not block the relay, and the webhook race on PostgreSQL in both orders.
-    - [ ] 14.8.1.7 W6.2: Handle the event in the AI consumer. Test order after a pending status change, repeat and restart.
-    - [ ] 14.8.1.8 W6.2: Register `TaskReferenceLifecycle`, open the task route and show the UI action. Move the closed-route examples in the Board, gateway and `gate_a_smoke.sh` tests to routes that stay closed after W6: a `health` route and the GitCI webhook stubs.
+    - [x] 14.8.1.5 W6.2: Classify `task.references_removed` as distributed (Appendix C, `EventClassification`, the counts in the transport spec). Write failing tests for the payload limits and the atomic Board write and rollback.
+    - [x] 14.8.1.6 W6.2: Add the GitCI consumer with its migration, bound queue, tombstones and per-card lock. Test cleanup, repeat, restart, a pending Git event that must not block the relay, and the webhook race on PostgreSQL in both orders.
+    - [x] 14.8.1.7 W6.2: Handle the event in the AI consumer. Test order after a pending status change, repeat and restart.
+    - [x] 14.8.1.8 W6.2: Register `TaskReferenceLifecycle`, open the task route and show the UI action. Move the closed-route examples in the Board, gateway and `gate_a_smoke.sh` tests to routes that stay closed after W6: a `health` route and the GitCI webhook stubs.
     - [ ] 14.8.1.9 W6.2: On the demo stack delete a card with a commit, a pull request and a file while GitCI is stopped, restart it, check both databases and the bucket, and update the limitations.
-    - [ ] 14.8.1.10 W6.3: Write failing tests for the batch limits, archived boards and cards, rollback and a late status change. Add the AI tombstones with their migration.
-    - [ ] 14.8.1.11 W6.3: Measure a board with 2,000 cards and attachments. Record the time and give the route a longer budget only if it needs one.
-    - [ ] 14.8.1.12 W6.3: Open the board route and show the UI action. Test the workspace and repository pages when their board is gone.
+    - [x] 14.8.1.10 W6.3: Write failing tests for the batch limits, archived boards and cards, rollback and a late status change. Add the AI tombstones with their migration.
+    - [x] 14.8.1.11 W6.3: Measure a board with 2,000 cards and attachments. Record the time and give the route a longer budget only if it needs one.
+    - [x] 14.8.1.12 W6.3: Open the board route and show the UI action. Test the workspace and repository pages when their board is gone.
     - [ ] 14.8.1.13 W6.3: Check two browsers and the cleanup in GitCI, AI and the bucket on the demo stack, then update the limitations.
   - [ ] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
     - [ ] 14.8.2.1 W6.5: Write failing tests for the private erase call of each participant: caller, signature, repeat, other workspaces untouched, and a row count of zero over every table with a workspace. Then add the calls.

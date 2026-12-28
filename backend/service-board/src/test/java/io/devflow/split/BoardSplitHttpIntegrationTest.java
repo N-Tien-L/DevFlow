@@ -46,8 +46,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -2794,6 +2797,257 @@ class BoardSplitHttpIntegrationTest {
                 member);
     }
 
+    @Test
+    void deletingACardRemovesItsRowsAndRecordsOneRemovalForGitCiAndAi() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Card deletion", WORKSPACE, member);
+        var other = featureBoard("Untouched by a card deletion", WORKSPACE, member);
+        UUID doomed = responseId(featureJson("POST", fixture.columnTasks(), member, Map.of("title", "Doomed"), 201));
+        UUID last = responseId(featureJson("POST", fixture.columnTasks(), member, Map.of("title", "Last"), 201));
+        for (UUID task : List.of(fixture.taskId(), doomed, last, other.taskId())) dress(task);
+        featureCall("POST", "/api/v1/tasks/" + doomed + "/links", member,
+                Map.of("direction", "BLOCKS", "targetTaskId", last), 201);
+        var untouched = boardRows(other.boardId());
+        var kept = List.of(cardRows(fixture.taskId()), cardRows(last));
+        long events = outboxRows();
+        int hints = HINTS.size();
+
+        featureCall("DELETE", "/api/v1/tasks/" + doomed, member, null, 204);
+
+        assertThat(cardRows(doomed).values()).allSatisfy(rows -> assertThat((List<?>) rows).isEmpty());
+        assertThat(count("SELECT count(*) FROM task_links WHERE blocker_task_id=?", doomed)).isZero();
+        assertThat(List.of(cardRows(fixture.taskId()), cardRows(last))).isEqualTo(kept);
+        assertThat(jdbc.queryForList("SELECT id || ' ' || \"position\" FROM tasks WHERE column_id=? ORDER BY \"position\"",
+                String.class, fixture.columnId())).containsExactly(fixture.taskId() + " 0", last + " 1");
+        // The log of the automation outlives its card.
+        assertThat(jdbc.queryForList("SELECT trigger_task_id FROM board_automation_executions WHERE board_id=?",
+                UUID.class, fixture.boardId())).containsExactlyInAnyOrder(fixture.taskId(), last, null);
+        assertThat(jdbc.queryForList("SELECT action || ' ' || resource_type || ' ' || actor_id FROM board_audit_events"
+                + " WHERE resource_id=? AND action='DELETE'", String.class, doomed))
+                .containsExactly("DELETE TASK " + member);
+        assertThat(outboxRows()).isEqualTo(events + 1);
+        assertThat(removals(doomed)).containsExactly(List.of(doomed));
+        assertThat(jdbc.queryForList("SELECT d.destination FROM split_transport_deliveries d"
+                + " JOIN split_transport_outbox o USING (event_id) WHERE o.aggregate_id=? AND o.event_type=?"
+                + " ORDER BY 1", String.class, doomed, "task.references_removed")).containsExactly("ai", "gitci");
+        assertThat(jdbc.queryForMap("SELECT workspace_id, producer, payload_json - 'taskIds' = '{}' AS only_ids"
+                + " FROM split_transport_outbox WHERE aggregate_id=? AND event_type='task.references_removed'", doomed))
+                .isEqualTo(Map.of("workspace_id", WORKSPACE, "producer", "board", "only_ids", true));
+        assertThat(HINTS.subList(hints, HINTS.size())).singleElement().satisfies(hint -> {
+            assertThat(hint.type().name()).isEqualTo("CARD_DELETED");
+            assertThat(hint.boardId()).isEqualTo(fixture.boardId());
+        });
+        assertThat(boardRows(other.boardId())).isEqualTo(untouched);
+
+        // A repeated click finds nothing and tells nobody.
+        rejectFeature("DELETE", "/api/v1/tasks/" + doomed, member, null, 404, "RESOURCE_NOT_FOUND");
+        assertThat(outboxRows()).isEqualTo(events + 1);
+    }
+
+    @Test
+    void anArchivedCardOrACardOfAnArchivedBoardStays() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Card refusal", WORKSPACE, member);
+        UUID archived = responseId(featureJson("POST", fixture.columnTasks(), member, Map.of("title", "Old"), 201));
+        String path = "/api/v1/tasks/" + archived;
+        call(gateway, "PUT", path + "/archive", member, null, etag(path, member), 200);
+        var before = boardRows(fixture.boardId());
+        long events = outboxRows();
+        rejectFeature("DELETE", path, member, null, 409, "TASK_ARCHIVED");
+        assertThat(boardRows(fixture.boardId())).isEqualTo(before);
+
+        jdbc.update("UPDATE boards SET is_archived=true WHERE id=?", fixture.boardId());
+        before = boardRows(fixture.boardId());
+        rejectFeature("DELETE", fixture.taskPath(), member, null, 409, "BOARD_ARCHIVED");
+        assertThat(boardRows(fixture.boardId())).isEqualTo(before);
+        assertThat(outboxRows()).isEqualTo(events);
+        assertThat(hintCount(fixture.boardId(), "CARD_DELETED")).isZero();
+    }
+
+    @Test
+    void cardAndBoardDeletionNeedASessionAccessAndALiveDecision() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Deletion access", WORKSPACE, member);
+        dress(fixture.taskId());
+        assertDeletionRefused(fixture.boardId(), fixture.taskPath(), "/api/v1/tasks/" + UUID.randomUUID(), member);
+        assertDeletionRefused(fixture.boardId(), fixture.boardPath(), "/api/v1/boards/" + UUID.randomUUID(), member);
+    }
+
+    @Test
+    void aDeletionWhoseRemovalEventCannotBeStoredChangesNothing() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Deletion rollback", WORKSPACE, member);
+        dress(fixture.taskId());
+        seedCards(fixture.columnId(), 100);
+        var before = boardRows(fixture.boardId());
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE);
+        long events = outboxRows();
+        int hints = HINTS.size();
+        // The board has two batches. The first one is stored before the second one fails.
+        jdbc.execute("ALTER TABLE split_transport_outbox ADD CONSTRAINT reject_removal CHECK (event_type <>"
+                + " 'task.references_removed' OR jsonb_array_length(payload_json -> 'taskIds') > 1) NOT VALID");
+        try {
+            for (String path : List.of(fixture.taskPath(), fixture.boardPath())) {
+                assertThat(call(gateway, "DELETE", path, member, null, null, 409).body()).doesNotContain("reject_removal");
+                assertThat(boardRows(fixture.boardId())).isEqualTo(before);
+            }
+        } finally {
+            jdbc.execute("ALTER TABLE split_transport_outbox DROP CONSTRAINT reject_removal");
+        }
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE)).isEqualTo(audits);
+        assertThat(outboxRows()).isEqualTo(events);
+        assertThat(count("SELECT count(*) FROM split_transport_sequences WHERE aggregate_id=?", fixture.boardId())).isZero();
+        assertThat(HINTS).hasSize(hints);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0", "1,1", "100,1", "101,2"})
+    void deletingABoardNamesEveryCardInOneBatch(int cards, int batches) throws Exception {
+        UUID member = UUID.randomUUID();
+        var other = featureBoard("Untouched by a board deletion", WORKSPACE, member);
+        var fixture = featureBoard("Board deletion", WORKSPACE, member);
+        dress(other.taskId());
+        jdbc.update("DELETE FROM tasks WHERE id=?", fixture.taskId());
+        seedCards(fixture.columnId(), cards);
+        var tasks = jdbc.queryForList("SELECT id FROM tasks WHERE column_id=?", UUID.class, fixture.columnId());
+        assertThat(tasks).hasSize(cards);
+        if (cards > 0) dress(tasks.get(0));
+        // An archived board can go, and its archived cards go with it.
+        jdbc.update("UPDATE boards SET is_archived=? WHERE id=?", cards == 101, fixture.boardId());
+        var untouched = boardRows(other.boardId());
+        long events = outboxRows();
+        int hints = HINTS.size();
+
+        featureCall("DELETE", fixture.boardPath(), member, null, 204);
+
+        assertThat(boardRows(fixture.boardId()).values()).allSatisfy(rows -> assertThat((List<?>) rows).isEmpty());
+        if (cards > 0) {
+            assertThat(cardRows(tasks.get(0)).values()).allSatisfy(rows -> assertThat((List<?>) rows).isEmpty());
+        }
+        var removed = removals(fixture.boardId());
+        assertThat(removed).hasSize(batches).allSatisfy(batch -> assertThat(batch).hasSizeBetween(1, 100));
+        assertThat(removed.stream().flatMap(List::stream)).containsExactlyInAnyOrderElementsOf(tasks);
+        assertThat(outboxRows()).isEqualTo(events + batches);
+        assertThat(jdbc.queryForList("SELECT action || ' ' || resource_type || ' ' || actor_id FROM board_audit_events"
+                + " WHERE resource_id=? AND action='DELETE'", String.class, fixture.boardId()))
+                .containsExactly("DELETE BOARD " + member);
+        assertThat(HINTS.subList(hints, HINTS.size())).singleElement().satisfies(hint -> {
+            assertThat(hint.type().name()).isEqualTo("BOARD_DELETED");
+            assertThat(hint.boardId()).isEqualTo(fixture.boardId());
+        });
+        assertThat(boardRows(other.boardId())).isEqualTo(untouched);
+        rejectFeature("DELETE", fixture.boardPath(), member, null, 404, "RESOURCE_NOT_FOUND");
+        assertThat(outboxRows()).isEqualTo(events + batches);
+    }
+
+    /** A slower deletion would need a route budget of its own. The gateway allows two seconds. */
+    @Test
+    void aBoardWith2000CardsAndFilesIsDeletedWithinTheNormalBudget() throws Exception {
+        UUID member = UUID.randomUUID();
+        for (int run = 1; run <= 3; run++) {
+            var fixture = featureBoard("Large board " + run, WORKSPACE, member);
+            seedCards(fixture.columnId(), 1_999);
+            String cards = " FROM tasks t JOIN columns c ON c.id=t.column_id WHERE c.board_id=?";
+            jdbc.update("INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename, content_type,"
+                    + " byte_size, status, uploader_id) SELECT t.id, ?, 'large/' || gen_random_uuid(), 'a.png', 'image/png',"
+                    + " 1, 'READY', t.id" + cards, WORKSPACE, fixture.boardId());
+            jdbc.update("INSERT INTO task_comments (task_id, author_id, content) SELECT t.id, t.id, 'Text'" + cards,
+                    fixture.boardId());
+            jdbc.update("INSERT INTO task_status_transitions (board_id, task_id, to_category) SELECT c.board_id, t.id, 'TODO'"
+                    + cards, fixture.boardId());
+            jdbc.execute("ANALYZE");
+            long files = jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox", Long.class);
+
+            long start = System.nanoTime();
+            featureCall("DELETE", fixture.boardPath(), member, null, 204);
+            System.out.printf("Deleted 2,000 cards with files in %d ms%n",
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+
+            assertThat(removals(fixture.boardId())).hasSize(20);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox", Long.class))
+                    .isEqualTo(files + 2_000);
+        }
+    }
+
+    @RepeatedTest(4)
+    void aCardCreatedOrDeletedWhileItsBoardGoesIsNamedExactlyOnce() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Board race", WORKSPACE, member);
+        UUID second = responseId(featureJson("POST", fixture.columnTasks(), member, Map.of("title", "Second"), 201));
+        var board = new Racing("DELETE", fixture.boardPath(), null);
+
+        var answers = race(fixture.boardId(), member, new Racing("DELETE", fixture.taskPath(), null), board);
+
+        assertThat(answers.get(1).statusCode()).isEqualTo(204);
+        assertThat(answers.get(0).statusCode()).isIn(204, 404);
+        var named = new ArrayList<UUID>();
+        for (UUID aggregate : List.of(fixture.taskId(), fixture.boardId())) removals(aggregate).forEach(named::addAll);
+        assertThat(named).containsExactlyInAnyOrder(fixture.taskId(), second);
+        assertThat(boardRows(fixture.boardId()).values()).allSatisfy(rows -> assertThat((List<?>) rows).isEmpty());
+
+        var late = featureBoard("Board race with a new card", WORKSPACE, member);
+        answers = race(late.boardId(), member, new Racing("POST", late.columnTasks(), "{\"title\":\"New\"}"),
+                new Racing("DELETE", late.boardPath(), null));
+        assertThat(answers.get(1).statusCode()).isEqualTo(204);
+        assertThat(answers.get(0).statusCode()).isIn(201, 404);
+        var expected = new ArrayList<>(List.of(late.taskId()));
+        if (answers.get(0).statusCode() == 201) expected.add(responseId(json(answers.get(0))));
+        assertThat(removals(late.boardId()).stream().flatMap(List::stream)).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    /** One row for the card in every table that names it, except its links. */
+    private static void dress(UUID task) {
+        UUID board = jdbc.queryForObject("SELECT c.board_id FROM tasks t JOIN columns c ON c.id=t.column_id WHERE t.id=?",
+                UUID.class, task);
+        UUID comment = insertComment(task);
+        jdbc.update("INSERT INTO task_comment_reactions (comment_id, user_id, emoji) VALUES (?, ?, 'HEART')", comment, USER);
+        jdbc.update("INSERT INTO task_checklist_items (task_id, title, \"position\") VALUES (?, 'Step', 0)", task);
+        jdbc.update("INSERT INTO task_watchers (task_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", task, USER);
+        jdbc.update("INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", task, USER);
+        jdbc.update("INSERT INTO task_status_transitions (board_id, task_id, to_category) VALUES (?, ?, 'TODO')", board, task);
+        jdbc.update("INSERT INTO board_automation_executions (board_id, trigger_task_id, status) VALUES (?, ?, 'SUCCEEDED')",
+                board, task);
+        UUID tag = jdbc.queryForObject("INSERT INTO task_tags (board_id, name, color) VALUES (?, ?, '#112233') RETURNING id",
+                UUID.class, board, "Tag " + task);
+        jdbc.update("INSERT INTO task_tag_mappings (task_id, tag_id) VALUES (?, ?)", task, tag);
+        UUID field = jdbc.queryForObject("INSERT INTO board_custom_fields (board_id, name, field_type, created_by)"
+                + " VALUES (?, ?, 'TEXT', ?) RETURNING id", UUID.class, board, "Field " + task, USER);
+        jdbc.update("INSERT INTO task_custom_field_values (task_id, field_id, text_value) VALUES (?, ?, 'x')", task, field);
+        jdbc.update("INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename, content_type,"
+                + " byte_size, status, uploader_id) VALUES (?, ?, ?, 'a.png', 'image/png', 1, 'READY', ?)",
+                task, WORKSPACE, "test/" + UUID.randomUUID(), USER);
+    }
+
+    /** What {@link #dress} added to the card. */
+    private static Map<String, Object> cardRows(UUID task) {
+        var rows = new LinkedHashMap<String, Object>();
+        for (String table : List.of("task_comments", "task_checklist_items", "task_watchers", "task_assignees",
+                "task_status_transitions", "task_tag_mappings", "task_custom_field_values", "task_attachments")) {
+            rows.put(table, jdbc.queryForList("SELECT t::text FROM " + table + " t WHERE task_id=? ORDER BY 1",
+                    String.class, task));
+        }
+        rows.put("task", jdbc.queryForList("SELECT title FROM tasks WHERE id=?", String.class, task));
+        return rows;
+    }
+
+    /** Every second card is archived. */
+    private static void seedCards(UUID column, int cards) {
+        jdbc.update("INSERT INTO tasks (column_id, title, \"position\", is_archived, archived_at)"
+                + " SELECT ?, 'Card ' || n, n, n % 2 = 0, CASE WHEN n % 2 = 0 THEN now() END"
+                + " FROM generate_series(1, ?) n", column, cards);
+    }
+
+    private static List<List<UUID>> removals(UUID aggregate) throws IOException {
+        var batches = new ArrayList<List<UUID>>();
+        for (String payload : jdbc.queryForList("SELECT payload_json::text FROM split_transport_outbox"
+                + " WHERE aggregate_id=? AND event_type='task.references_removed'", String.class, aggregate)) {
+            var ids = new ArrayList<UUID>();
+            JSON.readTree(payload).path("taskIds").forEach(id -> ids.add(UUID.fromString(id.asText())));
+            batches.add(ids);
+        }
+        return batches;
+    }
+
     /** No session, no access, no such resource, Auth down and a decision that expires behind the board lock. */
     private static void assertDeletionRefused(UUID board, String path, String missing, UUID member) throws Exception {
         var before = boardRows(board);
@@ -2901,10 +3155,8 @@ class BoardSplitHttpIntegrationTest {
 
     @Test
     void deniesClosedAndOptionalRoutesAtOwner() throws Exception {
-        assertThat(json(call(owner, "DELETE", "/api/v1/boards/" + BOARD, USER, null, null, 403))
-                .path("code").asText()).isEqualTo("ROUTE_CLOSED");
-        // Attachment routes are served since W2B.4. Deleting a task, which would remove them, is not.
-        assertThat(json(call(owner, "DELETE", "/api/v1/tasks/" + UUID.randomUUID(), USER, null, null, 403))
+        // The only Board route that stays closed.
+        assertThat(json(call(owner, "GET", "/api/v1/boards/health", USER, null, null, 403))
                 .path("code").asText()).isEqualTo("ROUTE_CLOSED");
         // from-draft is served since W2B.3, so its service is now present.
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).hasSize(1);

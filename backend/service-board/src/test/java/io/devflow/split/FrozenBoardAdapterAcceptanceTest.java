@@ -151,14 +151,14 @@ class FrozenBoardAdapterAcceptanceTest {
                 now, now.plusSeconds(5));
 
         // When
-        BoardActionOutcome deleteTask = boardService.attemptClosedOperation(
-                ownerDecision, now, "DELETE", "/api/v1/tasks/" + UUID.randomUUID());
+        BoardActionOutcome health = boardService.attemptClosedOperation(
+                ownerDecision, now, "GET", "/api/v1/boards/health");
         BoardActionOutcome bulkAction = boardService.attemptClosedOperation(
                 ownerDecision, now, "POST", "/api/v1/boards/" + UUID.randomUUID() + "/bulk-actions");
 
         // Then
-        assertFalse(deleteTask.succeeded());
-        assertTrue(deleteTask.httpStatus() == 403 || deleteTask.httpStatus() == 404);
+        assertFalse(health.succeeded());
+        assertTrue(health.httpStatus() == 403 || health.httpStatus() == 404);
         assertFalse(bulkAction.succeeded());
         assertTrue(bulkAction.httpStatus() == 403 || bulkAction.httpStatus() == 404);
         assertFalse(InternalCallerOperation.BOARD_FIND_BOARD.isPermittedCaller("auth"),

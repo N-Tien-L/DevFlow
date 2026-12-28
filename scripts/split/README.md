@@ -78,11 +78,17 @@ scripts/split/demo.sh stop    # keeps all data
 
 ### Actions this stack does not offer
 
-Seven routes stay closed: deleting an account, a workspace, a board, a column or a task, and the
-combined audit log with its export. The web image hides these buttons and links
+Four routes stay closed: deleting an account or a workspace, and the combined audit log with its export. The web image hides these buttons and links
 (`VITE_SPLIT_STACK` in `frontend/Dockerfile.split`, list in `frontend/src/config/features.ts`), and the
-gateway refuses the routes. Tasks and boards can still be archived. The history of a board or a task is
-not affected.
+gateway refuses the routes. The history of a board or a task is not affected.
+
+### Deleting a task or a board
+
+Board deletes at once and cannot undo it. GitCI and AI then remove their references through
+`task.references_removed`, also after an outage, and store the IDs in `split_removed_tasks` so that
+no late webhook or replayed event links the task again. Never empty that table. When upgrading from a stack without this event, start
+GitCI and AI before Board, and Board before the gateway. Before going back to an older GitCI or AI, close the
+two routes and wait until Board has no `PENDING` row in `split_transport_deliveries`.
 
 ## Metrics
 
@@ -365,6 +371,7 @@ UIDs inside the private directory). The operator supplies it again from a file:
 scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT --token-file FILE
 ```
 
+Use `gitci` or `ai` instead of `notification` for an event that one of them refused.
 This runs a one-shot container with no HTTP listener. Notification replay needs
 Auth and Board running. Replay the events of one task in the order of
 `sequence_number`: a later one returns 409 `REPLAY_SEQUENCE_GAP` until the earlier
