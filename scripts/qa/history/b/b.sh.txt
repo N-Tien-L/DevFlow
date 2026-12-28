@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Run the split stack with the web UI on this machine: https://devflow.localhost:8443
+# Data and credentials survive restarts. Nothing listens outside loopback.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source scripts/split/auth_secrets.sh
+
+usage() {
+    cat >&2 <<'TEXT'
+Usage: scripts/split/demo.sh COMMAND
+  build    Compile the six services in the JDK 21 container
+  up       Create missing credentials, build the images and start everything
+  seed     Create the demo users, a workspace and a board. Repeating it changes nothing
+  status   Show the containers and their memory use
+  replay, ci-summaries   Operator commands, see "Backup, restore and replay" in README.md
+  stop     Remove the containers and keep all data
+  reset    Delete all demo data, after you type the project name
+TEXT
+    exit 2
+}
+[[ "$1" == cmd || $# == 1 || "${1:-}" == replay || "${1:-}" == ci-summaries ]] || usage
+
+export DEVFLOW_EDGE_PORT=28443 DEVFLOW_APPS_PREFIX=10.213.88 DEVFLOW_STORAGE_PORT=29000 DEVFLOW_INBOX_PORT=28026 DEVFLOW_SPLIT_TRUSTED_PROXIES="10\.213\.88\.10" DEVFLOW_GITHUB_LOGS=false DEVFLOW_AI_OFFLINE=true DEVFLOW_CHAT_WEBHOOKS=false
+state=$PWD/state
+host=devflow.localhost
+target=devflow-demo
+export COMPOSE_PROJECT_NAME=qa-b-replace-me SPLIT_SECRETS=$state/secrets
+export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
+# Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
+export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
+export DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=${DEVFLOW_STORAGE_PORT:-9000}
+# Lets Notification post to Slack, Discord and Teams. See "Chat webhooks" in README.md.
+if [[ "${DEVFLOW_CHAT_WEBHOOKS:-false}" == true ]]; then
+    export DEVFLOW_CHAT_WEBHOOKS_OFFLINE=false DEVFLOW_CHAT_WEBHOOK_KEY_FILE=/run/secrets/chat_webhook_key
+fi
+overlays=(-f compose.split.yml -f compose.split.web.yml -f ov.yml)
+# Real CI logs need a token file that you create first. See "CI logs from GitHub" in README.md.
+[[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
+stack() { docker compose "${overlays[@]}" "$@"; }
+sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
+
+create_credentials() {
+    if [[ -e "$SPLIT_SECRETS" ]]; then
+        # A state from before attachments has no storage keys yet.
+        add_storage_secrets "$SPLIT_SECRETS"
+        return 0
+    fi
+    # The database keeps the passwords of its first start, so new ones would lock every service out.
+    if docker volume inspect "${COMPOSE_PROJECT_NAME}_pgdata" >/dev/null 2>&1; then
+        echo "Demo data exists but $SPLIT_SECRETS is missing. Restore it or run: $0 reset" >&2
+        exit 1
+    fi
+    mkdir -p "$state"
+    chmod 0700 "$state"
+    rm -rf "$state"/new.*  # From an interrupted run. Nothing ever used these.
+    local new
+    new=$(mktemp -d "$state/new.XXXXXX")
+    new_stack_secrets "$new"
+    new_edge_certificate "$new" "$host"
+    # Cloudflare's published test secret. It accepts everybody, so it must never reach a public host.
+    echo 1x0000000000000000000000000000000AA > "$new/auth_turnstile"
+    mkdir "$new/logins"
+    for user in owner member outsider; do
+        openssl rand -hex 12 > "$new/logins/$user"
+    done
+    # Containers read these as other users. The parent directory keeps everybody else out.
+    chmod 0444 "$new"/[a-z]*_* "$new"/{admin,broker,cache}
+    chmod 0755 "$new"
+    mv "$new" "$SPLIT_SECRETS"
+}
+
+up() {
+    local module
+    for module in gateway service-{auth,board,gitci,ai,notification}; do
+        [[ -f "backend/$module/build/libs/boot.jar" ]] || { echo "Run first: $0 build" >&2; exit 1; }
+    done
+    create_credentials
+    add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
+    add_chat_secret "$SPLIT_SECRETS"
+    if [[ ! -e "$SPLIT_SECRETS/replay_token" ]]; then
+        openssl rand -hex 32 > "$SPLIT_SECRETS/replay_token"
+        chmod 0444 "$SPLIT_SECRETS/replay_token"
+    fi
+    # AI refuses to start with a usable key and the fixture. With a key, CI summaries come from the provider.
+    local summaries='labelled test values'
+    export SPLIT_AI_DETERMINISTIC_FIXTURE=true
+    local key_words
+    key_words=$(wc -w < "$SPLIT_SECRETS/ai_provider_key")
+    if (( key_words > 1 )); then
+        echo "Warning: ai_provider_key must hold one key and nothing else. AI ignores it." >&2
+    elif (( key_words == 1 )) && [[ "${DEVFLOW_AI_PROVIDER:-gemini}" != deterministic ]]; then
+        SPLIT_AI_DETERMINISTIC_FIXTURE=false
+        summaries='the provider of your key'
+        if [[ "${DEVFLOW_AI_OFFLINE:-true}" != false ]]; then
+            echo "Warning: there is an AI key but no way out, so AI requests will answer 503." >&2
+            summaries='nowhere, and a failed run keeps the text that no summary is available'
+            echo "Set DEVFLOW_AI_OFFLINE=false to use the provider, or empty the key file for offline answers." >&2
+        fi
+    fi
+    eval "$(python3 secrets.py)"; export SPLIT_AI_DETERMINISTIC_FIXTURE=true
+    stack build --quiet
+    stack up -d --wait postgres
+    stack run -T --rm --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact
+    stack up -d --wait --wait-timeout 240
+    echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
+    echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
+    echo "Attachments are stored locally; the browser reaches them at http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
+    echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
+    echo "The bot check uses published test values. CI summaries come from: $summaries."
+}
+
+seed() {
+    # The passwords travel on standard input into the container's memory, never as arguments.
+    tar -C "$SPLIT_SECRETS" -c logins | stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target \
+        -e FIXTURE_OWNER_PASSWORD_FILE=/tmp/logins/owner -e FIXTURE_MEMBER_PASSWORD_FILE=/tmp/logins/member \
+        -e FIXTURE_OUTSIDER_PASSWORD_FILE=/tmp/logins/outsider auth sh -ec "
+            umask 077
+            trap 'rm -rf /tmp/logins' EXIT
+            tar -C /tmp -x
+            java -jar /opt/devflow/boot.jar bootstrap --env LOCAL_ISOLATED --target $target \
+                --version v1 --operator demo"
+    local owner workspace
+    IFS='|' read -r owner workspace < <(sql -c "
+        SELECT u.id, w.id FROM public.users u JOIN public.workspaces w ON w.owner_id = u.id
+        WHERE u.email LIKE 'owner+%@fixture.devflow.local' AND w.slug LIKE 'fixture-ws-a-%'")
+    [[ -n "$owner" && -n "$workspace" ]]
+    stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target board java -jar /opt/devflow/boot.jar fixture \
+        --env LOCAL_ISOLATED --target $target --version v1 --operator demo \
+        --workspace-id "$workspace" --assignee-id "$owner"
+    echo "Sign in with these addresses. Each password is in $SPLIT_SECRETS/logins/<name>:"
+    sql -c "SELECT split_part(email, '+', 1) || ': ' || email FROM public.users
+        WHERE email LIKE '%@fixture.devflow.local' ORDER BY 1"
+}
+
+if [[ -d state/secrets ]]; then eval "$(python3 secrets.py)"; fi
+if [[ "$1" == cmd ]]; then shift; stack "$@"; exit; fi
+case $1 in
+    build)
+        docker compose -f docker-compose.test.yml run -T --rm backend-check \
+            bash -ec './gradlew :splitBootJars --console=plain' ;;
+    up) up ;;
+    seed) seed ;;
+    status)
+        stack ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+        stack stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}' ;;
+    replay|ci-summaries)
+        COMPOSE_FILE=$(printf '%s\n' "${overlays[@]}" | grep -vx -- -f | paste -sd:) \
+            exec python3 scripts/split/recovery.py "$@" ;;
+    stop) stack --profile provision down --remove-orphans ;;
+    reset)
+        read -rp "Type $COMPOSE_PROJECT_NAME to delete its database, broker data and credentials: " answer
+        [[ "$answer" == "$COMPOSE_PROJECT_NAME" ]] || { echo 'Nothing was deleted.' >&2; exit 1; }
+        stack --profile provision down -v --remove-orphans
+        rm -rf "$SPLIT_SECRETS" "$state"/new.* ;;
+    *) usage ;;
+esac

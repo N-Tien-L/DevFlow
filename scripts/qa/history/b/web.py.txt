@@ -1,0 +1,5 @@
+from api import *
+email=sql("select email from users where email like 'owner+%'")
+auth=call('/auth/login',dict(email=email,password=P('stack/state/secrets/logins/owner').read_text().strip()))
+print(list(auth))
+sp.run(['node','web.cjs'],input=json.dumps(dict(auth=auth,board=sql('select id from boards','board'),summary=sql('select summary_markdown from ai_ci_summaries','ai'))).encode())

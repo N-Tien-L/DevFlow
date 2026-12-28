@@ -1,0 +1,11 @@
+from api import *
+import imaplib,ssl
+addr=vals['TEST_EMAIL_ADDRESS'].strip()
+assert addr==vals['TEST_EMAIL'] and addr.endswith('@gmail.com')
+def connect():
+ m=imaplib.IMAP4_SSL('imap.gmail.com',993,ssl_context=ssl.create_default_context(),timeout=15)
+ m.login(addr,''.join(vals['TEST_EMAIL_APP_PASSWORD'].split()))
+ return m
+if __name__=='__main__':
+ with connect() as m:
+  print('login OK',[(x,m.select(x,readonly=True)[0]) for x in ['INBOX','"[Gmail]/Spam"']])

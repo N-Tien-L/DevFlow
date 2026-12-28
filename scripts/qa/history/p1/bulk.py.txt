@@ -1,0 +1,17 @@
+from suite import *
+def run(n):
+ board=q('/boards',dict(workspaceId=w,name='P1 batch '+str(n)))[0]['id']
+ base='/boards/'+board
+ todo=q(base+'/columns',dict(name='Todo',statusCategory='TODO'))[0]['id']
+ review=q(base+'/columns',dict(name='Review',statusCategory='IN_REVIEW'))[0]['id']
+ for trigger,tc,action,ac in [('TASK_MOVED_TO_COLUMN',dict(columnId=review),'ASSIGN_USER',dict(assigneeId=u['member'])),('TASK_ASSIGNED',{},'SET_PRIORITY',dict(priority='HIGH'))]:
+  assert q(base+'/automation-rules',dict(name=trigger,triggerType=trigger,triggerConfig=tc,actionType=action,actionConfig=ac))[1].status_code==201
+ sql(f"""INSERT INTO tasks(column_id,title,"position") SELECT '{todo}', 'P1 '||n,n-1 FROM generate_series(1,50) n""",'board')
+ ids=sql(f"""select id from tasks where column_id='{todo}' order by "position" """,'board').splitlines()
+ assert len(ids)==50
+ started=time.monotonic()
+ j,r=q(base+'/bulk-actions',dict(action='MOVE',destinationColumnId=review,taskIds=ids),who='member')
+ print('batch',n,'ms',round((time.monotonic()-started)*1000),'success',j.get('succeededCount'))
+ time.sleep(4)
+ print('moved high assigned executions',sql(f"""select count(*),count(*) filter(where priority='HIGH'),(select count(*) from task_assignees a join tasks t on a.task_id=t.id where t.column_id='{review}'),(select count(*) from board_automation_executions where board_id='{board}' and status='SUCCEEDED') from tasks where column_id='{review}'""",'board'))
+for i in range(3):run(i)

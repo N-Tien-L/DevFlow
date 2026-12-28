@@ -1,0 +1,37 @@
+from imapqa import *
+import email,email.policy,email.utils,time,re,html
+sender=email.utils.parseaddr(vals['BREVO_MAIL_FROM'])[1]
+boxes=['INBOX','"[Gmail]/Th&AbA- r&AOE-c"']
+def uid(m,b):
+ assert m.select(b,readonly=True)[0]=='OK'
+ return int(m.response('UIDNEXT')[1][0])
+def req(path,code,body=None,access=None):
+ r=s.request('POST' if body else 'GET',orig+'/api/v1/auth/'+path,json=body,headers={'Authorization':'Bearer '+access} if access else {},timeout=20)
+ j=r.json() if r.content else {}
+ print(path,r.status_code,j.get('code',''),flush=True)
+ assert r.status_code in ([code] if isinstance(code,int) else code)
+ return j
+def send(path,body):
+ with connect() as m:
+  cursor={b:uid(m,b) for b in boxes}
+  start=time.monotonic()
+  req(path,201 if path=='register' else 202,body)
+  for i in range(36):
+   for b in boxes:
+    stop=uid(m,b)
+    if stop<=cursor[b]:continue
+    status,rows=m.uid('search',None,'UID',f'{cursor[b]}:{stop-1}','FROM','"'+sender+'"','TO','"'+addr+'"')
+    assert status=='OK'
+    cursor[b]=stop
+    for u in rows[0].split():
+     raw=m.uid('fetch',u,'(BODY.PEEK[])')[1][0][1]
+     msg=email.message_from_bytes(raw,policy=email.policy.default)
+     content=html.unescape('\n'.join(p.get_content() for p in msg.walk() if p.get_content_type() in ['text/plain','text/html']))
+     urls=set(re.findall(re.escape(orig)+r'/(?:verify-email|reset-password)\?token=[a-zA-Z0-9_-]+',content))
+     print('delivery',path,round(time.monotonic()-start,1),'inbox' if b==boxes[0] else 'spam','unique links',len(urls),'subject?',bool(msg['subject']),'verify?', 'verify-email' in content,'reset?', 'reset-password' in content,flush=True)
+     if len(urls)==1:
+      link=urls.pop()
+      assert ('reset-password' if path=='forgot-password' else 'verify-email') in link
+      return link
+   time.sleep(2)
+ raise TimeoutError

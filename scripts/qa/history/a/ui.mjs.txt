@@ -1,0 +1,7 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {preview} from '/path/to/DevFlow/frontend/node_modules/vite/dist/node/index.js';
+const target='https://devflow.localhost:28443';
+const tls=readFileSync(readFileSync('lab.state','utf8').trim().split('\n')[1]+'/tls_fullchain');
+const proxy={target,secure:true,ca:tls,changeOrigin:true,headers:{origin:target},configure(p){for(let name of ['proxyReq','proxyReqWs'])p.on(name,(req)=>req.setHeader('Origin',target))}};
+await preview({root:'/path/to/DevFlow/frontend',configFile:false,preview:{host:'127.0.0.1',port:35173,strictPort:true,proxy:{'/api':proxy,'/ws':{...proxy,ws:true}}}});
+writeFileSync('ui.pid',String(process.pid));

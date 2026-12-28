@@ -1,0 +1,25 @@
+from suite import *
+import uuid
+body=dict(title='Daily',columnId=col,cadence='DAILY',intervalValue=1)
+q(B+'/recurring-tasks',body,'member')
+q(B+'/recurring-tasks',body)
+hdr={'Authorization':'Bearer '+a['owner']['accessToken'],'Idempotency-Key':str(uuid.uuid4())}
+draft=dict(name='Idempotent',columns=[dict(name='Todo',statusCategory='TODO'),dict(name='Done',statusCategory='DONE')],tasks=[dict(title='One',columnIndex=0)])
+for name in ['Once','Once','Twice']:
+ draft['name']=name
+ r=s.post(orig+'/api/v1/workspaces/'+w+'/boards/from-draft',headers=hdr,json=draft,timeout=20)
+ print('draft',name,r.status_code,r.json().get('code',''))
+print('committed',sql("select count(*) from boards where name in ('Once','Twice')",'board'))
+T='/tasks/'+task('Talk QA')
+q(T+'/watchers',who='member',method='POST')
+v=q('/notifications/preferences',who='member')[0]
+q('/notifications/preferences',dict(version=v['version'],zoneId='UTC',digestTime='00:00',channels={k:dict(inApp=True,email={'COMMENT':'DAILY','MENTION':'IMMEDIATE'}.get(k,'OFF')) for k in ['ASSIGNMENT','COMMENT','MENTION','CI_FAILURE','DEADLINE_RISK']}),'member','PUT')
+q(T+'/comments',dict(content='@new QA_NO_MAIL_BODY',mentions=[dict(userId=u['member'],start=0,end=4)]))
+time.sleep(4)
+j,r=q('/ai'+T+'/summary',{},method='POST')
+print('summary',j.get('includedCommentCount'),'offline mode' in r.text)
+q(T+'/comments',dict(content='QA digest'))
+time.sleep(4)
+print('digest',q('/notifications/digest/preview',who='member')[0].get('total'),q('/notifications/digest/preview')[0].get('total'))
+mail=requests.get('http://127.0.0.1:28026/view/latest.txt').text
+print('mail', 'Comment mention' in mail,'QA_NO_MAIL_BODY' in mail, T.split('/')[-1] in mail)

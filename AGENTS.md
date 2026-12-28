@@ -80,6 +80,7 @@ Skills follow the open Agent Skills format. `.agents/skills/` is the source of t
 | [`backend-dev`](.agents/skills/backend-dev/SKILL.md) | DevFlow backend rules: module layout, the three event patterns, migrations, H2 vs Testcontainers tests | `./gradlew` |
 | [`frontend-dev`](.agents/skills/frontend-dev/SKILL.md) | DevFlow frontend rules: layout, ProblemDetail handling, auth/Turnstile, STOMP realtime | `npm` in `frontend/` |
 | [`trello-management`](.agents/skills/trello-management/SKILL.md) | Trello boards, sprint lists, cards, checklists | `node .agents/skills/trello-management/scripts/trello.js` |
+| [`devflow-qa`](.agents/skills/devflow-qa/SKILL.md) | Live E2E, test accounts, browser and Android workflows, T-085 regression replay | `scripts/qa/live.py`, `scripts/qa/run-all.sh` |
 | [`docker-local`](.agents/skills/docker-local/SKILL.md) | Containers, logs, PostgreSQL CLI, Prometheus/Grafana | `docker compose` |
 | [`devflow-apply`](.agents/skills/devflow-apply/SKILL.md) | Implement an OpenSpec change: apply loop + `./gradlew check`/npm gates, optional coders for disjoint slices, fresh `devflow-reviewer` | `openspec`, `./gradlew`, `npm` |
 | `openspec-*` (generated) | Spec-driven change workflow: explore, propose, apply, archive (see Section 8) | `openspec` CLI 2.2.0 |

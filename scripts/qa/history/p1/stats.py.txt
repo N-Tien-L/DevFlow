@@ -1,0 +1,9 @@
+import glob,xml.etree.ElementTree as et,collections
+for d in sorted(glob.glob('backend/*/build/test-results/test')):
+ t=[]
+ for f in glob.glob(d+'/*.xml'):
+  r=et.parse(f)
+  for e in r.findall('.//testcase'):
+   t.append(e)
+   if e.find('failure') is not None or e.find('error') is not None:print('FAIL',e.attrib['classname'].split('.')[-1],e.attrib['name'][:85])
+ if t:print(d.split('/')[1],len(t),sum(e.find('skipped') is not None for e in t),'skips')

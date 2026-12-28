@@ -1,0 +1,4 @@
+cd /path/to/p1/backend
+export JAVA_HOME=$HOME/.agents/skills/devflow-local/runs/jdk21
+./gradlew --max-workers=3 --continue :service-gitci:test :gateway:test :service-auth:test :board-impl:test :ai-impl:test :gitci-impl:test :notification-impl:test :verifyModuleBoundaries --rerun-tasks >../remaining.log 2>&1
+echo $? >../remaining.rc

@@ -1,0 +1,3 @@
+from pathlib import Path
+s=Path("gitflow.py").read_text().split("d=P('state/secrets/logs')")[0].replace("devflow/p1","devflow/p1new").replace("41001","41003").replace("QA Git order","QA Git current")
+exec(s)
