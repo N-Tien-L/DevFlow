@@ -654,7 +654,7 @@ export default function WorkspaceAuditLogPage() {
                   placeholder="00000000-0000-0000-0000-000000000000"
                   aria-label={t('audit.actorIdLabel')}
                   aria-describedby="audit-actor-id-hint"
-                  className="mt-1 min-h-10 w-full max-w-md rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
+                  className="mt-1 block min-h-10 w-full max-w-md rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
                 />
                 <span id="audit-actor-id-hint" className="mt-1 block font-normal text-[var(--df-ink-muted)]">{t('audit.actorIdHint')}</span>
               </label>
@@ -765,9 +765,9 @@ export default function WorkspaceAuditLogPage() {
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colSource')}</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colAction')}</th>
                     <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colResourceType')}</th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.actorLabel')}</th>
-                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colChangedFields')}</th>
-                    <th scope="col" className="w-64 px-3 py-2.5 font-semibold">{t('audit.colDetails')}</th>
+                    <th scope="col" className="min-w-32 px-3 py-2.5 font-semibold">{t('audit.actorLabel')}</th>
+                    <th scope="col" className="min-w-44 px-3 py-2.5 font-semibold">{t('audit.colChangedFields')}</th>
+                    <th scope="col" className="w-64 min-w-64 px-3 py-2.5 font-semibold">{t('audit.colDetails')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--df-border)]">
@@ -782,10 +782,10 @@ export default function WorkspaceAuditLogPage() {
                       <td className="px-3 py-2.5">
                         <details>
                           <summary className="cursor-pointer font-semibold text-[var(--df-brand)]">{t('audit.colDetails')}</summary>
-                          <dl className="mt-2 space-y-1.5 [&_dd]:break-all [&_dd]:font-mono-code [&_dt]:text-[var(--df-ink-muted)]">
-                            <div><dt>{t('audit.detailCode')}</dt><dd>{item.action}</dd></div>
-                            {item.resourceId && <div><dt>{t('audit.colResourceId')}</dt><dd>{item.resourceId}</dd></div>}
-                            {item.actorKind === 'USER' && item.actorId && <div><dt>{t('audit.actorIdLabel')}</dt><dd>{item.actorId}</dd></div>}
+                          <dl className="mt-2 space-y-1.5 [&_dd]:break-all [&_dt]:text-[var(--df-ink-muted)]">
+                            <div><dt>{t('audit.detailCode')}</dt><dd className="font-mono-code">{item.action}</dd></div>
+                            {item.resourceId && <div><dt>{t('audit.colResourceId')}</dt><dd className="font-mono-code">{item.resourceId}</dd></div>}
+                            {item.actorKind === 'USER' && item.actorId && <div><dt>{t('audit.actorIdLabel')}</dt><dd className="font-mono-code">{item.actorId}</dd></div>}
                           </dl>
                           {item.actorId && item.actorId !== actor && (
                             <button
