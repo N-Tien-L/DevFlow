@@ -18,6 +18,7 @@ E1, E2, E3, E4 = (str(uuid.UUID(int=n)) for n in range(1, 5))
 
 class FakeStack:
     """Answers a query by the first key found in it, and keeps the database comment like PostgreSQL."""
+    hosted = False
 
     def __init__(self, running=(), leftovers=(), answers=None):
         self.running_services, self.leftovers, self.statements = list(running), list(leftovers), []
@@ -127,6 +128,18 @@ class HistoryTests(unittest.TestCase):
         del self.databases['ai']
         with self.assertRaises(recovery.Refused):
             recovery.check_history(self.databases, self.root)
+
+    def test_only_a_public_host_may_keep_the_migrations_of_a_newer_release(self):
+        newer = {'version': '12', 'script': 'V12__later.sql', 'checksum': 5, 'success': True}
+        self.databases['gitci']['history'].append(newer)
+        with self.assertRaisesRegex(recovery.Refused, 'gitci'):
+            recovery.check_history(self.databases, self.root)
+        with mock.patch('sys.stdout'):
+            recovery.check_history(self.databases, self.root, allow_newer=True)
+        for change in ({'success': False}, {'version': '8'}):  # Failed, or slipped in below the newest known one.
+            self.databases['gitci']['history'][1] = {**newer, **change}
+            with self.subTest(change=change), self.assertRaisesRegex(recovery.Refused, 'gitci'):
+                recovery.check_history(self.databases, self.root, allow_newer=True)
 
 
 class ReconcileTests(unittest.TestCase):

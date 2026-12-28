@@ -29,12 +29,14 @@ OWNERS = ('auth', 'board', 'gitci', 'ai', 'notification')
 PRODUCERS = ('board', 'gitci', 'ai')
 CONSUMERS = ('board', 'gitci', 'ai', 'notification')
 APPS = ('gateway',) + OWNERS
-MEMBERS = {'manifest.json'} | {f'{owner}.dump' for owner in OWNERS}
+OBJECTS = 'attachments.tar'  # Only a public host has it, see Stack.hosted.
+MEMBERS = {'manifest.json', OBJECTS} | {f'{owner}.dump' for owner in OWNERS}
 OPERATOR = re.compile(r'[A-Za-z0-9._@-]{1,64}')
 SET_FORMAT = 2
 MAX_PUBLISH_ATTEMPTS = 5  # RabbitMqOutboxRelayWorker and GitCiOutboxRelayWorker
 REASON = re.compile(r'[A-Za-z0-9 ._:,#()/-]{1,200}')
 WEB_OVERLAY = 'compose.split.web.yml'
+HOSTED_OVERLAY = 'compose.split.hosted.yml'
 RECOVERY_LABEL = 'devflow-split-recovery'
 DATABASE_CLIENT = ('exec', '-T', '-e', f'PGAPPNAME={RECOVERY_LABEL}', 'postgres')
 
@@ -185,12 +187,21 @@ def flyway_checksum(path):
     return crc - (1 << 32) if crc >= 1 << 31 else crc
 
 
-def check_history(databases, root=ROOT):
-    """The backed up history must be exactly the migrations of this checkout."""
+def check_history(databases, root=ROOT, allow_newer=False):
+    """The backed up history must be exactly the migrations of this checkout.
+
+    After a rollback the databases keep the migrations of the newer release, and the older services run on them, because
+    Flyway ignores versions above its own. With allow_newer a set may hold them, or nobody could back up or upgrade again."""
     for owner in OWNERS:
         folder = Path(root) / f'backend/service-{owner}/src/main/resources/db/migration'
         expected = {path.name: (path.name.split('__')[0][1:], flyway_checksum(path)) for path in folder.glob('V*.sql')}
         rows = databases.get(owner, {}).get('history', [])
+        if allow_newer and expected:
+            last = max(int(version) for version, _ in expected.values())
+            newer = [row['script'] for row in rows if row['success'] and int(row['version']) > last]
+            if newer:
+                print(f"{owner} keeps {len(newer)} migration(s) of a newer release: {' '.join(newer)}", flush=True)
+            rows = [row for row in rows if row['script'] not in newer]
         actual = {row['script']: (row['version'], row['checksum']) for row in rows}
         if not expected or actual != expected or len(rows) != len(actual) or not all(r['success'] for r in rows):
             raise Refused(f'Migration history of {owner} does not match this checkout')
@@ -207,6 +218,9 @@ class Stack:
         self.secrets = Path(secrets).resolve()
         self.env = dict(os.environ, SPLIT_SECRETS=str(self.secrets))
         self.env.setdefault('COMPOSE_FILE', str(ROOT / 'compose.split.yml'))
+        self.overlays = {Path(name).name for name in self.env['COMPOSE_FILE'].split(':')}
+        # scripts/split/hosted.sh passes every file of the public host, so a set also covers the attachments.
+        self.hosted = HOSTED_OVERLAY in self.overlays
 
     def compose(self, *args, data=None, stdin=None, stdout=subprocess.PIPE, check=True):
         # A new session keeps Ctrl-C away from docker, so only this process decides what stops.
@@ -225,9 +239,8 @@ class Stack:
     def check_policy(self, allow_web=False):
         """Refuse overrides that point storage or secrets at anything outside this project."""
         rendered = self.compose('--profile', 'provision', 'config', '--format', 'json').stdout
-        web = allow_web and WEB_OVERLAY in [Path(name).name for name in self.env['COMPOSE_FILE'].split(':')]
-        result = subprocess.run([sys.executable, str(ROOT / 'scripts/split/verify_stack.py'),
-                                 *(['--web'] if web else [])], env=self.env,
+        mode = ['--hosted'] if self.hosted else ['--web'] if allow_web and WEB_OVERLAY in self.overlays else []
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/split/verify_stack.py'), *mode], env=self.env,
                                 input=rendered, capture_output=True)
         if result.returncode:
             raise Refused('Compose configuration was not reviewed: '
@@ -264,6 +277,11 @@ class Stack:
             if time.monotonic() > deadline:
                 raise Refused('Not healthy after the backup: ' + ' '.join(waiting))
             time.sleep(1)
+
+    def volume_tar(self, *args, **streams):
+        """Read or fill the attachment volume in a one-shot container, while storage itself is stopped."""
+        self.compose('run', '-T', '--rm', '--no-deps', '--label', f'{RECOVERY_LABEL}={self.project}',
+                     '--entrypoint', 'tar', 'minio', '-C', '/data', *args, **streams)
 
     def project_resources(self):
         found = []
@@ -446,6 +464,29 @@ def facts(stack, owner):
     return result
 
 
+def object_facts(stack, archive):
+    """Names, sizes and digests of the stored files, and the confirmed attachments that have none."""
+    digest, keys, files = hashlib.sha256(), set(), 0
+    with tarfile.open(archive) as entries:
+        for entry in sorted(entries.getmembers(), key=lambda entry: entry.name):
+            name = entry.name.removeprefix('./')
+            if entry.isdir() or name.startswith('.minio.sys/'):
+                continue
+            if not entry.isfile():
+                raise Refused('Unexpected entry in the attachment volume')
+            content = hashlib.sha256()
+            with entries.extractfile(entry) as stream:
+                for chunk in iter(lambda: stream.read(1 << 20), b''):
+                    content.update(chunk)
+            digest.update(f'{name}|{entry.size}|{content.hexdigest()}\n'.encode())
+            files += 1
+            if name.endswith('/xl.meta'):  # MinIO keeps one directory per object.
+                keys.add(name.removesuffix('/xl.meta').partition('/')[2])
+    ready = stack.sql('board', "SELECT object_key FROM task_attachments WHERE status = 'READY';").splitlines()
+    return {'present': True, 'objects': len(keys), 'files': files, 'sha256': digest.hexdigest(),
+            'attachments_without_object': len(set(ready) - keys)}
+
+
 def read_gitci_key(stack):
     """Read once, so the fingerprint, the digest and the checks are all about the same key."""
     return (Path(stack.secrets) / 'gitci_key').read_bytes()
@@ -457,9 +498,9 @@ def key_fingerprint(backup_key, content):
 
 # ---- backup ----
 
-def backup(stack, target, key_path):
+def backup(stack, target, key_path, leave_stopped=False):
     key = load_key(key_path)
-    destination, target, containers, fenced = target, None, [], False
+    destination, target, containers, fenced, complete = target, None, [], False, False
     try:
         with uninterrupted():
             target = claim_set_directory(destination)
@@ -468,7 +509,9 @@ def backup(stack, target, key_path):
             raise Refused('PostgreSQL must be running')
         gitci_key = read_gitci_key(stack)
         stack.check_mounted_key(gitci_key)
-        stopped = [app for app in APPS if app in running]
+        # A signed URL still works while Board is stopped, so storage and its public door stop too.
+        services = (('web',) + APPS + ('minio',)) if stack.hosted else APPS
+        stopped = [app for app in services if app in running]
         print('Quiescing: ' + (' '.join(stopped) or 'no application service is running'), flush=True)
         if stopped:
             containers = stack.containers(stopped)
@@ -494,7 +537,13 @@ def backup(stack, target, key_path):
             # Only an administrator can still write; such a change must not end up in a sealed set.
             if any(databases[owner] != facts(stack, owner) for owner in OWNERS):
                 raise Refused('The databases changed during the backup; no set was written')
-            check_history(databases)
+            check_history(databases, allow_newer=stack.hosted)
+            objects = {'present': False, 'note': 'Attachments are not in this set'}
+            if stack.hosted:
+                files[OBJECTS] = Path(temp) / OBJECTS
+                with open(files[OBJECTS], 'wb') as out:
+                    stack.volume_tar('-cf', '-', '.', stdout=out)
+                objects = object_facts(stack, files[OBJECTS])
             manifest = {
                 'format': SET_FORMAT, 'set_id': str(uuid.uuid4()),
                 'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -502,12 +551,13 @@ def backup(stack, target, key_path):
                 'databases': databases,
                 'broker': {'queues': queues, 'messages_archived': False,
                            'recovery': 'reconciliation from retained producer outboxes'},
-                'object_store': {'present': False, 'note': 'The split stack has no object store'},
+                'object_store': objects,
                 'off_host': {'verified': False},
                 'excluded': ['stack secrets', 'signing keys', 'redis (ephemeral)', 'broker messages'],
                 'gitci_key_fingerprint': key_fingerprint(key, gitci_key),
             }
             seal(manifest, files, key_path, target, claimed=True)
+        complete = True
     except BaseException:
         with uninterrupted():
             if target:
@@ -521,17 +571,26 @@ def backup(stack, target, key_path):
                 if fenced:
                     stack.set_login(True)
             finally:
-                if containers:
+                if containers and not (complete and leave_stopped):
                     stack.start_again(containers)
     print(f'Recovery set written: {target}')
     for owner, database in databases.items():
         print(f"  {owner}: {len(database['history'])} migrations, "
               f"{sum(map(int, database['counts'].values()))} rows, in flight {json.dumps(database['inventory'])}")
     print(f'  broker queues: {json.dumps(queues)}')
+    print_objects(objects)
     hook = os.environ.get('SPLIT_BACKUP_OFFHOST_HOOK')
     if hook and subprocess.run([hook, str(target)]).returncode:
         raise Refused('Off-host hook failed; the local set is complete')
     print('OFF_HOST_COPY=unverified (' + ('hook ran, not verified here' if hook else 'no hook, local only') + ')')
+
+
+def print_objects(objects):
+    if objects['present']:
+        print(f"  attachments: {objects['objects']} object(s), "
+              f"{objects['attachments_without_object']} confirmed attachment(s) without one")
+    else:
+        print('  attachments: not in this set')
 
 
 def _require_no_sessions(stack):
@@ -749,14 +808,18 @@ def restore(stack, source, key_path, hold, operator, reason, accept_source_loss=
         manifest = open_set(source, key_path, temp)
         if manifest.get('format') != SET_FORMAT:
             raise Refused('Recovery set was written by another version of this tool')
-        check_history(manifest['databases'])
+        check_history(manifest['databases'], allow_newer=stack.hosted)
         gitci_key = read_gitci_key(stack)
         key_id = hashlib.sha256(gitci_key).hexdigest()
         if key_fingerprint(key, gitci_key) != manifest['gitci_key_fingerprint']:
             raise Refused('SPLIT_SECRETS/gitci_key differs from the backed up stack; stored secrets would be unreadable')
         require_empty_target(stack)
+        objects = manifest['object_store']
+        if objects['present'] and not stack.hosted:
+            raise Refused('The set holds attachments; restore it with scripts/split/hosted.sh')
         print(f"Restoring set {manifest['set_id']} from {manifest['created_at']}", flush=True)
-        stack.compose('build', '--quiet')
+        if not stack.hosted:  # A public host only runs images of a release that is already loaded.
+            stack.compose('build', '--quiet')
         stack.compose('up', '-d', '--no-deps', '--wait', 'postgres')
         require_no_owner_databases(stack)
         save_record(stack, 'pending', manifest['set_id'], '0', key_id)
@@ -772,8 +835,16 @@ def restore(stack, source, key_path, hold, operator, reason, accept_source_loss=
             for name in ('history', 'counts', 'contents', 'inventory', 'privileges'):
                 if expected[name] != actual[name]:
                     raise Refused(f'Restored {name} of {owner} differs from the manifest; services stay down')
+        if objects['present']:
+            with open(Path(temp) / OBJECTS, 'rb') as archive:
+                stack.volume_tar('-xf', '-', stdin=archive)
+            with open(Path(temp) / 'restored.tar', 'wb') as out:
+                stack.volume_tar('-cf', '-', '.', stdout=out)
+            if object_facts(stack, Path(temp) / 'restored.tar') != objects:
+                raise Refused('The restored attachments differ from the manifest; services stay down')
         save_record(stack, 'verified', manifest['set_id'], digest_of(current), key_id)
     print('Restored: history, per-table counts and contents, in-flight inventory and role privileges match the manifest')
+    print_objects(objects)
     if hold:
         reconcile(stack, False, operator, reason)
         print('Held: no broker, consumer or relay is running. Continue with: restore.sh --resume')
@@ -826,7 +897,7 @@ def ci_summaries(stack, args):
 
 def run(stack, args, parser):
     if args.command == 'backup':
-        backup(stack, args.set_directory, args.key_file)
+        backup(stack, args.set_directory, args.key_file, args.leave_stopped)
     elif args.command == 'reconcile':
         reconcile(stack, args.apply, args.operator, args.reason, args.accept_source_loss)
     elif args.command == 'replay':
@@ -849,6 +920,7 @@ def main(argv=None):
     sub = commands.add_parser('backup')
     sub.add_argument('set_directory')
     sub.add_argument('--key-file', required=True)
+    sub.add_argument('--leave-stopped', action='store_true', help='for an upgrade: start nothing again after a success')
     sub = commands.add_parser('restore')
     sub.add_argument('set_directory', nargs='?')
     sub.add_argument('--key-file')
