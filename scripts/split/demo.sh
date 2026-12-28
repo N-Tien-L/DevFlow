@@ -111,6 +111,9 @@ up() {
     stack build --quiet
     stack up -d --wait postgres
     stack run -T --rm --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact
+    # Compose would leave them running, with their ports open, when an earlier start had asked for them.
+    [[ ${#metrics[@]} != 0 ]] ||
+        docker compose "${overlays[@]}" "${monitoring[@]}" rm --stop --force prometheus grafana
     stack up -d --wait --wait-timeout 240
     echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
     echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"

@@ -362,6 +362,33 @@ class MetricsOverlayTests(unittest.TestCase):
             with self.subTest(metric=needed):
                 self.assertIn(needed, queries)
 
+    def test_dashboard_asks_only_for_meters_that_the_split_writes(self):
+        # Classes that only the monolith creates have more devflow meters. A panel for one of those stays empty.
+        gitci = 'gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiRetentionJobs.java'
+        relay = 'split/web/io/devflow/split/RealtimeRelay.java'
+        broker = 'split/transport/io/devflow/split/BrokerLoop.java'
+        writers = {
+            'devflow_board_attachment_cleanup_pending':
+                ('devflow.board.attachment_cleanup.pending',
+                 'board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentMetrics.java'),
+            'devflow_gitci_outbox_depth': ('devflow.gitci.outbox.depth', gitci),
+            'devflow_gitci_outbox_oldest_pending_seconds': ('devflow.gitci.outbox.oldest.pending.seconds', gitci),
+            'devflow_gitci_ci_outbox_depth': ('devflow.gitci.ci.outbox.depth', gitci),
+            'devflow_gitci_ci_outbox_oldest_seconds': ('devflow.gitci.ci.outbox.oldest.seconds', gitci),
+            'devflow_split_ai_jobs_uncertain':
+                ('devflow.split.ai.jobs.uncertain', 'service-ai/src/main/java/io/devflow/split/AiSummaryWorker.java'),
+            'devflow_split_broker_reconnects_total': ('devflow.split.broker.reconnects', broker),
+            'devflow_split_delivery_total': ('devflow.split.delivery', broker),
+            'devflow_split_realtime_sender_dropped_total': ('devflow.split.realtime.sender.dropped', relay),
+            'devflow_split_realtime_dropped_total':
+                ('METRIC + "dropped"', 'gateway/src/main/java/io/devflow/split/ws/StompSessions.java'),
+        }
+        asked = set(re.findall(r'\bdevflow_\w+', (ROOT / 'infra/split/grafana/devflow-split.json').read_text()))
+        self.assertEqual(asked, set(writers))
+        for metric, (name, source) in writers.items():
+            with self.subTest(metric=metric):
+                self.assertIn(name, (ROOT / 'backend' / source).read_text())
+
     def test_dashboard_latency_leaves_out_the_open_streams(self):
         board = json.loads((ROOT / 'infra/split/grafana/devflow-split.json').read_text())
         [panel] = [panel for panel in board['panels'] if panel['title'].startswith('p95 latency')]

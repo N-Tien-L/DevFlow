@@ -414,7 +414,7 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Outbox backlog",
+      "title": "Outbox backlog (GitCI events, CI failures, file cleanup)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -442,8 +442,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "devflow_gitci_ci_outbox_depth{job=~\"$job\"}",
-          "legendFormat": "CI failure outbox"
+          "expr": "devflow_gitci_outbox_depth{job=~\"$job\"}",
+          "legendFormat": "Git events {{status}}"
         },
         {
           "refId": "B",
@@ -451,8 +451,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "devflow_board_attachment_cleanup_pending{job=~\"$job\"}",
-          "legendFormat": "attachment cleanup"
+          "expr": "devflow_gitci_ci_outbox_depth{job=~\"$job\"}",
+          "legendFormat": "CI failure outbox"
         },
         {
           "refId": "C",
@@ -460,15 +460,15 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "devflow_gitci_ci_fetch_depth{job=~\"$job\"}",
-          "legendFormat": "CI log fetch"
+          "expr": "devflow_board_attachment_cleanup_pending{job=~\"$job\"}",
+          "legendFormat": "attachment cleanup"
         }
       ]
     },
     {
       "id": 11,
       "type": "timeseries",
-      "title": "Oldest outbox row, and CI outbox outcomes",
+      "title": "Oldest waiting GitCI event",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -481,7 +481,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "s",
           "min": 0,
           "custom": {
             "axisSoftMax": 1
@@ -496,8 +496,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "devflow_gitci_ci_outbox_oldest_seconds{job=~\"$job\"}",
-          "legendFormat": "oldest row (s)"
+          "expr": "devflow_gitci_outbox_oldest_pending_seconds{job=~\"$job\"}",
+          "legendFormat": "Git events"
         },
         {
           "refId": "B",
@@ -505,15 +505,15 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (outcome) (increase(devflow_gitci_ci_outbox_outcomes_total{job=~\"$job\"}[$__rate_interval]))",
-          "legendFormat": "{{outcome}}"
+          "expr": "devflow_gitci_ci_outbox_oldest_seconds{job=~\"$job\"}",
+          "legendFormat": "CI failures"
         }
       ]
     },
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Event consumers, broker reconnects and dropped messages",
+      "title": "Broker reconnects and dropped messages",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -541,20 +541,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job, eventType, outcome) (rate(devflow_task_events_consume_total{job=~\"$job\"}[$__rate_interval]))",
-          "legendFormat": "{{job}} {{eventType}} {{outcome}}"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
           "expr": "sum by (job) (increase(devflow_split_broker_reconnects_total{job=~\"$job\"}[$__rate_interval]))",
           "legendFormat": "{{job}} broker reconnects"
         },
         {
-          "refId": "C",
+          "refId": "B",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -563,7 +554,7 @@
           "legendFormat": "{{job}} realtime sender dropped"
         },
         {
-          "refId": "D",
+          "refId": "C",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
