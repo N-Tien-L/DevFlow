@@ -91,6 +91,6 @@ Not measured: a longer stop, two services at once, and object storage.
   write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
   storage port is bound to this host only.
 - Prometheus and Grafana run only with `DEVFLOW_METRICS=true`, keep 24 hours or 256 MB, and have no alert rules.
-  No meter counts busy-database answers, and none shows how many events wait in the outbox of Auth, Board or AI, or for
-  how long. GitCI has both.
+  No meter counts busy-database answers. None shows how many events of Board or AI wait for the broker, or for how long.
+  GitCI has both for Git events and CI failures, but not for its queue of failed CI tasks (`split_ci_task_failed_intents`).
 - The stack was tested on one machine. There is no staging deployment and no test with the mobile app yet.
