@@ -150,6 +150,9 @@ class TaskAttachmentApiH2IntegrationTest {
                 .andExpect(jsonPath("$.objectKey").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         assertThat(confirmBody).doesNotContain(expectedKey);
+        String confirmedKey = jdbc.queryForObject("SELECT object_key FROM task_attachments WHERE id = ?",
+                String.class, attachmentId);
+        assertThat(confirmedKey).startsWith(expectedKey + "/");
 
         // List attachments reports item and workspace usage.
         mvc.perform(get("/api/v1/tasks/{taskId}/attachments", task).header("Authorization", actor))
@@ -190,7 +193,9 @@ class TaskAttachmentApiH2IntegrationTest {
         jdbc.update("UPDATE attachment_deletion_outbox SET next_attempt_at = ? WHERE object_key = ?",
                 Timestamp.from(Instant.now().minusSeconds(5)), stagingKey);
         awaitDeletedFromStorage(stagingKey);
-        assertThat(memoryStorage.exists(expectedKey)).isTrue();
+        assertThat(memoryStorage.exists(confirmedKey)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox WHERE object_key = ?",
+                Long.class, confirmedKey)).as("the confirmed copy is no longer due for deletion").isZero();
 
         // Verify STOMP CARD_ATTACHMENTS_CHANGED was broadcast after commit.
         ArgumentCaptor<BoardMutationMessage> msgCaptor = ArgumentCaptor.forClass(BoardMutationMessage.class);
