@@ -132,7 +132,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.6.1 W4.1: AI over REST with a real provider (2 routes).
   - [ ] 14.6.2 W4.2: Task AI features (4 routes).
   - [ ] 14.6.3 W4.3: Streaming chat over STOMP.
-  - [ ] 14.6.4 W4.4: Real CI summaries and task events in AI.
+  - [x] 14.6.4 W4.4: Real CI summaries and task events in AI.
 - [ ] 14.7 W5: open the public signed webhook, remaining GitCI and Notification routes, email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs. Prove each job runs in one owner only.
   - [x] 14.7.1 W5.1: Public signed webhook and secret rotation (1 route, 2 jobs).
   - [ ] 14.7.2 W5.2: Real CI logs, clusters and outbox operations (7 routes, 3 jobs). The two 501 stubs stay closed if the owner accepts D9.
