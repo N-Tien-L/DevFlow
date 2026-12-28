@@ -16,7 +16,7 @@ import java.util.Optional;
 import javax.sql.DataSource;
 
 public final class AiApplication {
-    /** The open AI routes. They need no database and no broker. */
+    /** The open AI routes. They need no broker, and of the database only the stored CI summaries. */
     static void registerRest(SingletonBeanRegistry beans) {
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(AiOwnerConfiguration.class);
     }
@@ -33,6 +33,7 @@ public final class AiApplication {
             System.exit(exit);
         }
         Database.launch("ai", 3, args, (data, beans) -> {
+            beans.registerSingleton("aiDataSource", data);
             registerRest(beans);
             if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") != null) registerEvents(beans, data, new ScopedReads("ai"));
         });

@@ -2,6 +2,7 @@ package io.devflow.split;
 
 import io.devflow.split.fixture.AuthBootstrapCli;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
@@ -45,6 +46,19 @@ public final class AuthApplication {
                 var members = memberships.members(UUID.fromString(path[5]), users);
                 yield users.stream().map(user -> user + ":" + members.contains(user)).collect(Collectors.joining("\n"));
             }
+            // For cleanup: a membership exists whether or not the account is active.
+            case "known-members" -> {
+                var users = Arrays.stream(path[6].split(",")).map(UUID::fromString).distinct().toList();
+                var known = Set.copyOf(jdbc.queryForList("""
+                        SELECT user_id FROM workspace_members
+                        WHERE workspace_id=? AND user_id=ANY(string_to_array(?, ',')::uuid[])
+                        """, UUID.class, UUID.fromString(path[5]), path[6]));
+                yield users.stream().map(user -> user + ":" + known.contains(user)).collect(Collectors.joining("\n"));
+            }
+            // Empty when the account may not get email. The address must not be logged or stored by the caller.
+            case "email" -> jdbc.queryForList("""
+                    SELECT email FROM users WHERE id=? AND status='ACTIVE' AND email_verified_at IS NOT NULL
+                    """, String.class, UUID.fromString(path[5])).stream().findFirst().orElse("");
             case "actor" -> jdbc.queryForList("""
                     SELECT user_id::text FROM user_identities WHERE provider='GITHUB' AND provider_user_id=?
                     """, String.class, Long.toString(Long.parseLong(path[5]))).stream().findFirst().orElse("");

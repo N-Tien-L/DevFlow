@@ -28,6 +28,16 @@ import java.util.UUID;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.internal.ci.StoredCiSummaries;
+import io.devflow.ai.internal.fix.AiChecklistController;
+import io.devflow.ai.internal.fix.SuggestedFixController;
+import io.devflow.ai.internal.qa.ProjectQueryController;
+import io.devflow.ai.internal.summary.TaskSummaryController;
+import java.time.OffsetDateTime;
+import javax.sql.DataSource;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
 import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -47,7 +57,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Import(AiRestConfiguration.class)
 class AiOwnerConfiguration {
-    private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class);
+    private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class,
+            ProjectQueryController.class, TaskSummaryController.class, SuggestedFixController.class,
+            AiChecklistController.class);
     /** The gateway's own limit for an AI write; its deadline can only shorten this. */
     private static final Duration LONGEST_ANSWER = Duration.ofSeconds(60);
     /** Time kept after the last provider call for the session and membership checks. */
@@ -58,7 +70,41 @@ class AiOwnerConfiguration {
         byte[] key = SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
                 System.getenv("SPLIT_INTERNAL_SECRET_FILE")));
         String board = env.getProperty("devflow.split.board-reads-url", "http://board:8083");
-        return new AiOwnerReads(endpoints, key == null ? null : new ScopedReads("ai", key, owner -> board));
+        String gitci = env.getProperty("devflow.split.gitci-reads-url", "http://gitci:8083");
+        return new AiOwnerReads(endpoints, key == null ? null
+                : new ScopedReads("ai", key, owner -> "gitci".equals(owner) ? gitci : board));
+    }
+
+    @Bean
+    AiOwnerGitReads aiOwnerGitReads(AiOwnerReads reads) {
+        return new AiOwnerGitReads(reads);
+    }
+
+    /** The task routes read one row of AI's own database, so no JPA context is needed for them. */
+    @Bean
+    StoredCiSummaries storedCiSummaries(ObjectProvider<DataSource> data) {
+        return (workspaceId, pipelineId) -> {
+            try {
+                var jdbc = new JdbcTemplate(data.getObject());
+                jdbc.setQueryTimeout(2);
+                return jdbc.query("""
+                        SELECT pipeline_id, workspace_id, provider_run_id, run_attempt, repo, commit_sha,
+                               summary_markdown, created_at
+                        FROM ai_ci_summaries WHERE workspace_id=? AND pipeline_id=?
+                        """, (row, index) -> new CiFailureSummary(row.getString("pipeline_id"),
+                        row.getObject("workspace_id", UUID.class), row.getString("provider_run_id"),
+                        row.getObject("run_attempt", Integer.class), row.getString("repo"), row.getString("commit_sha"),
+                        row.getString("summary_markdown"),
+                        row.getObject("created_at", OffsetDateTime.class).toInstant()), workspaceId, pipelineId)
+                        .stream().findFirst();
+            } catch (DataAccessException unavailable) {
+                LoggerFactory.getLogger(AiOwnerConfiguration.class).error(
+                        "Stored CI summary read failed workspaceId={} pipelineId={} exceptionType={}", workspaceId,
+                        pipelineId, unavailable.getClass().getSimpleName());
+                throw AiApiException.serviceUnavailable("CI_DATA_UNAVAILABLE",
+                        "The CI failure data for this task could not be loaded. Please try again later.");
+            }
+        };
     }
 
     /** The provider key comes from a secret file and from nowhere else. */

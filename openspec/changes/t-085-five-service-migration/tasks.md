@@ -130,13 +130,13 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.5.4 W3.4: Access tokens and GitHub accounts (5 routes).
 - [ ] 14.6 W4: connect a real AI provider, serve the AI routes and stream chat. Prove session isolation, cancellation, provider failure and no blind paid retry.
   - [x] 14.6.1 W4.1: AI over REST with a real provider (2 routes).
-  - [ ] 14.6.2 W4.2: Task AI features (4 routes).
+  - [x] 14.6.2 W4.2: Task AI features (4 routes).
   - [ ] 14.6.3 W4.3: Streaming chat over STOMP.
   - [x] 14.6.4 W4.4: Real CI summaries and task events in AI.
 - [ ] 14.7 W5: open the public signed webhook, remaining GitCI and Notification routes, email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs. Prove each job runs in one owner only.
   - [x] 14.7.1 W5.1: Public signed webhook and secret rotation (1 route, 2 jobs).
-  - [ ] 14.7.2 W5.2: Real CI logs, clusters and outbox operations (7 routes, 3 jobs). The two 501 stubs stay closed if the owner accepts D9.
-  - [ ] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
+  - [x] 14.7.2 W5.2: Real CI logs, clusters and outbox operations (7 routes, 3 jobs). The two 501 stubs stay closed if the owner accepts D9.
+  - [x] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
   - [ ] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
   - [ ] 14.7.5 W5.5: MCP over SSE. Stretch.
   - [ ] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.

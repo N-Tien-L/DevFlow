@@ -104,6 +104,29 @@ ai_retry_code=$(stack exec -T ai curl -sS --max-time 3 -o /dev/null -w '%{http_c
 [[ "$ai_retry_code" == "404" ]]
 echo "D6 signed failure, durable AI job and deterministic inbox summary: PASS"
 
+# The failure is in a group, and an admin can send a failed event again. Board already has this one, so nothing moves.
+clusters=$(edge_as "$edge_access" GET "/gitci/failures/clusters?workspaceId=$workspace_id&repositoryId=$repo")
+python3 -c '
+import json, sys
+[group] = json.load(sys.stdin)["items"]
+assert group["count"] == 1 and group["method"] == "SEED" and group["similarity"] is None
+' <<<"$clusters"
+gitci_sql -q <<'SQL'
+BEGIN;
+UPDATE split_transport_deliveries d SET status='QUARANTINED', confirmed_at=NULL, last_error='NACKED'
+    FROM git_domain_event_outbox o WHERE o.id=d.event_id;
+UPDATE git_domain_event_outbox SET status='FAILED', published_at=NULL;
+COMMIT;
+SQL
+failed_events="/gitci/workspaces/$workspace_id/outbox/failed"
+auth_sql -q -c "UPDATE public.workspace_members SET role='ADMIN' WHERE user_id='$creator_id' AND workspace_id='$workspace_id' AND role='MEMBER'"
+failed_event=$(edge_as "$edge_access" GET "$failed_events" | python3 -c 'import json, sys; [item] = json.load(sys.stdin)["items"]; print(item["id"])')
+[[ "$(edge_as "$edge_access" POST "$failed_events/$failed_event/requeue" | token requeuedCount)" == 1 ]]
+[[ "$(status_as "$edge_access" POST "$failed_events/$failed_event/requeue")" == 404 ]]
+await_value PUBLISHED gitci_sql -c 'SELECT status FROM git_domain_event_outbox'
+[[ "$(board_sql -c "SELECT version FROM tasks WHERE id='$git_task'")" == "$((git_version + 1))" ]]
+echo "W5.2 failure group and requeued event: PASS"
+
 
 # An authenticated owner read with a malformed identifier fails before querying the owner.
 read_path="/reads/notification/$(date +%s)/assignees/$workspace_id/invalid-task"

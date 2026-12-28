@@ -15,6 +15,7 @@ import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiPromptRejectedException;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
+import io.devflow.ai.internal.llm.AiCallBudget;
 import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
@@ -30,6 +31,7 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskSummary;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -317,6 +319,28 @@ class ProjectQueryServiceTest {
                         "Alice Nguyen"));
         assertThat(service.answer(USER_ID, PROJECT_ID, "Who owns VNPay?").answer()).isEqualTo("Alice Nguyen");
         assertThat(capturedUserPrompts).hasSize(2);
+    }
+
+    @Test
+    void anAnswerWhoseCheckHasNoProviderCallLeftIsNotShown() {
+        stubGatewayWithNli(
+                new GroundedQaResponse(List.of("T1"), "Implement VNPay webhook retry", "Checked.", "", true,
+                        "Alice Nguyen"),
+                new NliVerificationResponse(true, "supported"),
+                null,
+                "gpt-test");
+        String question = "Who worked on VNPay in 2024?";
+        try (var spent = AiCallBudget.open(0, Instant.now().plusSeconds(60), Duration.ZERO)) {
+            assertThat(service.answer(USER_ID, PROJECT_ID, question).answer())
+                    .isEqualTo(ProjectQueryPrompts.NO_INFORMATION);
+        }
+        assertThat(nliChecks("no_call_left")).isEqualTo(1.0);
+        assertThat(capturedUserPrompts).hasSize(1);
+
+        try (var left = AiCallBudget.open(1, Instant.now().plusSeconds(60), Duration.ZERO)) {
+            assertThat(service.answer(USER_ID, PROJECT_ID, question).answer()).isEqualTo("Alice Nguyen");
+        }
+        assertThat(nliChecks("supported")).isEqualTo(1.0);
     }
 
     @Test

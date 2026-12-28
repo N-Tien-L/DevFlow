@@ -69,7 +69,7 @@ import { parseProblemDetail, problemMessage } from './problemDetail';
 
 /**
  * Authenticated request options. `timeoutMs` overrides the provider's default 10 s wait for that one call only
- * (T-060 D4 uses 30 s for the two AI endpoints); it is stripped before `fetch` sees the init.
+ * (the AI endpoints use `AI_REQUEST_TIMEOUT_MS`); it is stripped before `fetch` sees the init.
  */
 export type ApiRequestInit = RequestInit & {
   timeoutMs?: number;

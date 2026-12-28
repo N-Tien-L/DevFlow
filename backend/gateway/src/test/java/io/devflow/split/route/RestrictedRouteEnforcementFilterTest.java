@@ -153,7 +153,8 @@ class RestrictedRouteEnforcementFilterTest {
         ProbeController controller = new ProbeController();
         String path = "/api/v1/ai/tasks/" + SAMPLE_ID + "/summary";
 
-        MockMvc closedMvc = buildMockMvc(new DefaultRestrictedRoutePolicy(), controller);
+        MockMvc closedMvc = buildMockMvc(
+                new DefaultRestrictedRoutePolicy(OptionalSummaryCatalog.ENTRIES, Set.of()), controller);
         closedMvc.perform(post(path).header("Authorization", "Bearer valid-token"))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -164,7 +165,7 @@ class RestrictedRouteEnforcementFilterTest {
         RouteEntry optionalSummary = new RouteEntry(
                 ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/summary", RouteDisposition.OPTIONAL);
         DefaultRestrictedRoutePolicy enabledPolicy =
-                new DefaultRestrictedRoutePolicy(AppendixDRouteMatrix.ENTRIES, Set.of(optionalSummary));
+                new DefaultRestrictedRoutePolicy(OptionalSummaryCatalog.ENTRIES, Set.of(optionalSummary));
         MockMvc enabledMvc = buildMockMvc(enabledPolicy, controller);
         enabledMvc.perform(post(path).header("Authorization", "Bearer valid-token"))
                 .andExpect(status().isOk())

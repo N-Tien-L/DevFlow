@@ -1,25 +1,67 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import io.devflow.gitci.internal.GitCiService;
+import io.devflow.gitci.internal.GitHubActionsLogs;
 import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
-/** Workers, private reads and signed webhook ingestion. No external GitHub credentials. */
+/** Workers, private reads and signed webhook ingestion. Calls GitHub only with a mounted file of log tokens. */
 final class GitCiRuntime implements GitCiScopedReadGateway {
     private final ScopedReads reads = new ScopedReads("gitci");
+
+    /** Without a token file only the local files are read, and there is no client for GitHub. */
+    static GitCiLogFetchAndOutboxWorker.GitCiLogFetcher logSource(String tokens,
+            GitCiLogFetchAndOutboxWorker.GitCiLogFetcher localFiles, SingletonBeanRegistry beans) throws IOException {
+        if (tokens == null || tokens.isBlank()) return localFiles;
+        var github = GitHubActionsLogs.load(Path.of(tokens));
+        beans.registerSingleton("gitHubActionsLogs", github);
+        return new GitHubLogSource(github, localFiles);
+    }
 
     static SplitGitHubWebhookService webhookService(DataSource data, byte[] key, GitCiScopedReadGateway board,
             BiConsumer<UUID, Set<UUID>> activity) {
         return new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), board, activity,
                 new GitHubWebhookLimits()::allowRepository);
+    }
+
+    /** The private reads of this service. All of them are open to AI alone and name one workspace. */
+    static Function<String[], String> privateReads(DataSource data) {
+        var excerpts = new GitCiScopedExcerptReader(data);
+        var tasks = GitCiService.taskReads(data);
+        var json = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        return params -> {
+            UUID workspace = UUID.fromString(params[5]);
+            Object answer = switch (params[4]) {
+                case "excerpt" -> excerpts.read(workspace, UUID.fromString(params[6]), UUID.fromString(params[7]),
+                        Instant.now()).map(value -> json.createObjectNode().put("content", value.content())
+                                .put("expiresAt", value.expiresAt().toString())).orElse(null);
+                case "task-git" -> tasks.findTaskGitSummaries(workspace, List.of(UUID.fromString(params[6])));
+                case "task-attempt" ->
+                        tasks.findLatestFailedAttemptForTask(workspace, UUID.fromString(params[6])).orElse(null);
+                case "linked-attempt" -> tasks.findLinkedFailedAttemptForTask(workspace, UUID.fromString(params[6]),
+                        new String(Base64.getUrlDecoder().decode(params[7]), StandardCharsets.UTF_8)).orElse(null);
+                default -> throw new IllegalArgumentException();
+            };
+            try {
+                return json.writeValueAsString(answer);
+            } catch (JsonProcessingException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        };
     }
 
     static void start(DataSource data, SingletonBeanRegistry beans) {
@@ -32,14 +74,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             var service = webhookService(data, key, new GitCiRuntime(), hints::changed);
             beans.registerSingleton("signedWebhookService", service);
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
-            var excerptReader = new GitCiScopedExcerptReader(data);
-            var json = new com.fasterxml.jackson.databind.ObjectMapper();
-            beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", params -> {
-                var excerpt = excerptReader.read(UUID.fromString(params[5]), UUID.fromString(params[6]),
-                        UUID.fromString(params[7]), Instant.now());
-                return excerpt.map(value -> json.createObjectNode().put("content", value.content())
-                        .put("expiresAt", value.expiresAt().toString()).toString()).orElse("null");
-            }));
+            beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", privateReads(data)));
             beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", meters, broker -> {
                 for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
                 var relay = new GitCiOutboxRelayWorker(data, broker);
@@ -47,7 +82,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                     if (!relay.relayOne(Instant.now())) Thread.sleep(300);
                 }
             }));
-            var logs = new GitCiLogFetchAndOutboxWorker(data, (repo, remote, run, attempt, sha) -> {
+            GitCiLogFetchAndOutboxWorker.GitCiLogFetcher source = (repo, remote, run, attempt, sha) -> {
                 if (!run.matches("[0-9]+") || !sha.matches("[0-9a-f]{40}")) throw new IOException();
                 Path file = Path.of("/run/ci-logs", repo.toString(), run + "-" + attempt + "-" + sha);
                 try (var stream = Files.newInputStream(file)) {
@@ -55,7 +90,9 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                     if (raw.length > 1048576) throw new IOException();
                     return new String(raw, java.nio.charset.StandardCharsets.UTF_8);
                 }
-            }, key);
+            };
+            source = logSource(System.getenv("SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE"), source, beans);
+            var logs = new GitCiLogFetchAndOutboxWorker(data, source, key);
             var clusters = new SplitCiFailureClusterRecoveryService(data);
             var localJobErrors = meters.counter("devflow.split.gitci.jobs.errors");
             var worker = Thread.ofPlatform().daemon(true).name("gitci-local-jobs").start(() -> {

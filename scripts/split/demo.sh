@@ -27,7 +27,10 @@ export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
 # Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
 export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
 export DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=${DEVFLOW_STORAGE_PORT:-9000}
-stack() { docker compose -f compose.split.yml -f compose.split.web.yml "$@"; }
+overlays=(-f compose.split.yml -f compose.split.web.yml)
+# Real CI logs need a token file that you create first. See "CI logs from GitHub" in README.md.
+[[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
+stack() { docker compose "${overlays[@]}" "$@"; }
 sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
 
 create_credentials() {
@@ -73,6 +76,10 @@ up() {
     if grep -q '[^[:space:]]' "$SPLIT_SECRETS/ai_provider_key"; then
         SPLIT_AI_DETERMINISTIC_FIXTURE=false
         summaries='the provider of your key'
+        if [[ "${DEVFLOW_AI_OFFLINE:-true}" != false ]]; then
+            echo "Warning: there is an AI key but no way out, so AI requests will answer 503." >&2
+            echo "Set DEVFLOW_AI_OFFLINE=false to use the provider, or empty the key file for offline answers." >&2
+        fi
     fi
     stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
     stack build --quiet

@@ -456,7 +456,8 @@ class NotificationCommentAndWatcherIntegrationTest {
     @Test
     void anEventTypeWithoutAHandlerIsQuarantinedWithoutAReceiptOrARead() throws Exception {
         var older = new NotificationSplitConsumer(data, store, owners,
-                (type, recipient, target, item) -> pushed.add(item), (recipient, stored) -> { }, Set.of("task.assigned"));
+                (type, recipient, target, item) -> pushed.add(item), (recipient, stored) -> { }, Set.of("task.assigned"),
+                false);
         var event = commented(1, author, mentioned);
 
         assertThat(older.consume(event, NOW)).isEqualTo(ConsumerDeliveryOutcome.QUARANTINED);
