@@ -4,7 +4,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import type { DragDropManager, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react';
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
-import { deletedBoardFor, forgetDeletedBoard, rememberDeletedBoard, showDeletedBoardOn } from '../board/deletedBoardNotice';
+import { deletedBoardFor, forgetDeletedBoard, isBoardUnavailableFor, rememberDeletedBoard, rememberUnavailableBoard, showDeletedBoardOn } from '../board/deletedBoardNotice';
 import { dropTargetAt, isOverBoard } from '../board/dropPoint';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
 import {
@@ -271,10 +271,22 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   // The app mounts a new page for each address, so the name is kept with the session across the redirects.
   // Empty when it is not known.
   const [deletedBoardName, setDeletedBoardName] = useState(() => deletedBoardFor(userId, boardId));
+  const [boardUnavailable, setBoardUnavailable] = useState(() => isBoardUnavailableFor(userId, boardId));
   useEffect(() => {
     // Opening any other board ends the notice, so going back does not bring it up again.
-    if (deletedBoardFor(userId, boardId) === null) forgetDeletedBoard();
+    if (deletedBoardFor(userId, boardId) === null && !isBoardUnavailableFor(userId, boardId)) forgetDeletedBoard();
   }, [boardId, userId]);
+  // The board this page has shown. A wrong link never sets it; a known deletion clears it.
+  const openedBoardIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (board) openedBoardIdRef.current = board.id;
+  }, [board]);
+  const deletePendingRef = useRef(false);
+  const dismissBoardNotice = () => {
+    setDeletedBoardName(null);
+    setBoardUnavailable(false);
+    forgetDeletedBoard();
+  };
   const [activeDragName, setActiveDragName] = useState('');
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -743,7 +755,14 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               removePullRequestsForBoardAccessLoss(boardId, knownWorkspaceId);
               setBoard(null);
               setSelectedTaskId(null);
-              setNotice(t('boardPage.theBoardNoLongerExists'));
+              if (openedBoardIdRef.current === boardId) {
+                openedBoardIdRef.current = null;
+                if (userId && !deletePendingRef.current) {
+                  setDeletedBoardName(null);
+                  setBoardUnavailable(true);
+                  rememberUnavailableBoard(userId);
+                }
+              }
               setSyncBlocked(true);
               syncBlockedRef.current = true;
               if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => { setBoards(result.items); setBoardPages(result.totalPages); }).catch(() => undefined);
@@ -787,7 +806,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         }
       })();
     }, wait);
-  }, [boardId, navigate, reconcileBoardSnapshot, request, t]);
+  }, [boardId, navigate, reconcileBoardSnapshot, request, t, userId]);
 
   const handleBoardMutation = useCallback((message: BoardMutationMessage) => {
     if (message.type === 'BOARD_DELETED') removeBoardPullRequests(message.boardId);
@@ -816,6 +835,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       setSelectedTaskDeleted(false);
       setSyncBlocked(true);
       syncBlockedRef.current = true;
+      openedBoardIdRef.current = null;
+      setBoardUnavailable(false);
       setDeletedBoardName(deletedName);
       if (userId) rememberDeletedBoard(userId, deletedName);
       if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => { setBoards(result.items); setBoardPages(result.totalPages); }).catch(() => undefined);
@@ -1330,8 +1351,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   };
 
   const handleWorkspaceChange = (nextWorkspaceId: string) => {
-    setDeletedBoardName(null);
-    forgetDeletedBoard();
+    dismissBoardNotice();
     setWorkspaceId(nextWorkspaceId);
     setBoards([]);
     setBoardPages(1);
@@ -1500,6 +1520,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const handleBoardDeleted = useCallback((deletedId: string) => {
     removeBoardPullRequests(deletedId);
     if (deletedId !== boardIdRef.current) return;
+    openedBoardIdRef.current = null;
     setBoardSettingsOpen(false);
     restoreModalReturnFocus();
     const remaining = boards.filter((item) => item.id !== deletedId);
@@ -2308,22 +2329,20 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           </div>
         )}
 
-        {deletedBoardName !== null && (
+        {(deletedBoardName !== null || boardUnavailable) && (
           <div
             className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/95 px-4 py-3 text-sm text-amber-950"
             role="status"
-            data-testid="board-deleted-notice"
+            data-testid={deletedBoardName !== null ? 'board-deleted-notice' : 'board-unavailable-notice'}
           >
             <div className="flex min-w-0 items-start gap-2.5">
               <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              <span className="min-w-0 leading-5 [overflow-wrap:anywhere]">{deletedBoardName ? t('boardPage.namedBoardWasDeleted', { name: deletedBoardName }) : t('boardPage.theBoardWasDeleted')}</span>
+              <span className="min-w-0 leading-5 [overflow-wrap:anywhere]">{deletedBoardName === null ? t('boardPage.theBoardNoLongerExists')
+                : deletedBoardName ? t('boardPage.namedBoardWasDeleted', { name: deletedBoardName }) : t('boardPage.theBoardWasDeleted')}</span>
             </div>
             <button
               type="button"
-              onClick={() => {
-                setDeletedBoardName(null);
-                forgetDeletedBoard();
-              }}
+              onClick={dismissBoardNotice}
               aria-label={t('board.dismissWarning')}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
@@ -3132,6 +3151,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 onClose={closeBoardSettingsModal}
                 onUpdated={handleBoardUpdated}
                 onDeleted={handleBoardDeleted}
+                onDeletePending={(pending) => { deletePendingRef.current = pending; }}
               />
             )}
 

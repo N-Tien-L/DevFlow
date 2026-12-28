@@ -14,6 +14,19 @@ import BoardPage from './BoardPage';
 
 const drag = vi.hoisted(() => ({ current: null as Partial<Record<'onDragStart' | 'onDragOver' | 'onDragEnd', (event: never, manager: never) => void>> | null }));
 
+/** Only used by tests that restore the real useBoardSync. */
+const stomp = vi.hoisted(() => ({ clients: [] as import('@stomp/stompjs').StompConfig[] }));
+vi.mock('@stomp/stompjs', async (original) => ({
+  ...await original<typeof import('@stomp/stompjs')>(),
+  Client: class {
+    connected = false;
+    constructor(config: import('@stomp/stompjs').StompConfig) { stomp.clients.push(config); }
+    activate() { /* The test plays the server. */ }
+    async deactivate() { /* Nothing to close. */ }
+    subscribe() { /* Nothing arrives by itself. */ }
+  },
+}));
+
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children, ...handlers }: { children: React.ReactNode }) => {
     drag.current = handlers;
@@ -84,12 +97,15 @@ describe('BoardPage Git & CI integration', () => {
     vi.restoreAllMocks();
   });
 
-  function setupAuthMock(options?: { failGitSummaries?: boolean; ciStatusRef?: { current: 'FAILED' | 'SUCCESS' }; denied?: { current: boolean }; secondColumn?: string }) {
+  function setupAuthMock(options?: { failGitSummaries?: boolean; ciStatusRef?: { current: 'FAILED' | 'SUCCESS' }; denied?: { current: boolean }; secondColumn?: string; lost?: { status: 403 | 404; workspaces?: 'none'; hold?: Promise<void> }; deletion?: Promise<void> }) {
     const columnFetchCalls: string[] = [];
     const summaryFetchCalls: string[] = [];
 
-    const request = vi.fn(async (path: string) => {
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      const lost = options?.denied?.current ? options.lost : undefined;
+      if (init?.method === 'DELETE' && path === `/api/v1/boards/${BOARD_ID}` && options?.deletion) return options.deletion;
       if (path === '/api/v1/auth/workspaces') {
+        if (lost?.workspaces === 'none') return [];
         return [WS_ID, OTHER_WS].map((id) => ({ id, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-11-27T08:00:00Z' }));
       }
       if (path.startsWith(`/api/v1/auth/workspaces/${WS_ID}/members`)) {
@@ -97,12 +113,16 @@ describe('BoardPage Git & CI integration', () => {
       }
       if (path.startsWith(`/api/v1/workspaces/${WS_ID}/boards`)) {
         return {
-          items: [{ id: BOARD_ID, workspaceId: WS_ID, name: 'Sprint 4', description: null, archived: false, updatedAt: '2026-11-27T08:00:00Z' }],
+          items: [{ id: lost ? OTHER_BOARD : BOARD_ID, workspaceId: WS_ID, name: lost ? 'Other board' : 'Sprint 4', description: null, archived: false, updatedAt: '2026-11-27T08:00:00Z' }],
           page: 0, size: 20, totalElements: 1, totalPages: 1,
         };
       }
       if (path === `/api/v1/boards/${BOARD_ID}`) {
-        if (options?.denied?.current) throw new ApiError('Resource not found', 404, { status: 404, code: 'RESOURCE_NOT_FOUND' });
+        if (options?.denied?.current) {
+          await lost?.hold;
+          const status = lost?.status ?? 404;
+          throw new ApiError('Resource not found', status, { status, code: 'RESOURCE_NOT_FOUND' });
+        }
         return {
           id: BOARD_ID,
           workspaceId: WS_ID,
@@ -205,6 +225,7 @@ describe('BoardPage Git & CI integration', () => {
     const { pathname, state } = useLocation();
     return <>
       <button type="button" onClick={() => void navigate(`/boards/${OTHER_BOARD}`)}>Open other board</button>
+      <button type="button" onClick={() => void navigate(`/boards/${BOARD_ID}`)}>Open first board</button>
       <button type="button" onClick={() => void navigate(-1)}>Go back</button>
       <output data-testid="history-state">{JSON.stringify(state)}</output>
       {remount ? <BoardPage key={pathname} /> : <BoardPage />}
@@ -315,6 +336,147 @@ describe('BoardPage Git & CI integration', () => {
     await pressed('Go back');
     expect(container?.textContent).toContain('Render Git badges');
     expect(container?.querySelector('[data-testid="board-deleted-notice"]')).toBeNull();
+  });
+
+  describe('losing the open board on the split stack', () => {
+    const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    const unavailable = () => container?.querySelector('[data-testid="board-unavailable-notice"]');
+    const named = () => container?.querySelector('[data-testid="board-deleted-notice"]');
+    const press = async (label: string) => {
+      await act(async () => Array.from(container!.querySelectorAll('button')).find((button) => button.textContent?.trim() === label)!.click());
+      await settle();
+    };
+    const server = () => stomp.clients.at(-1)!;
+    const connect = () => act(async () => { await server().beforeConnect?.({} as never); server().onConnect?.({} as never); });
+    /** The gateway closes the socket, accepts the next one, refuses the subscription, and Board answers 403 or 404. */
+    const lose = async (denied: { current: boolean }) => {
+      denied.current = true;
+      await act(async () => server().onWebSocketClose?.({} as never));
+      await connect();
+      await act(async () => server().onStompError?.({ headers: { message: 'STOMP_SUBSCRIPTION_DENIED', status: '403' } } as never));
+      await wait(700);
+      await settle();
+    };
+
+    beforeEach(() => {
+      stomp.clients.length = 0;
+      vi.mocked(boardSyncModule.useBoardSync).mockRestore();
+    });
+
+    it.each([404, 403] as const)('says that the board is not available after %i, without its name, until dismissed', async (status) => {
+      const denied = { current: false };
+      setupAuthMock({ denied, lost: { status } });
+      await renderBoard(true);
+      await settle();
+      await connect();
+      await wait(700);
+      expect(unavailable()).toBeNull();
+      await lose(denied);
+      expect(container?.textContent).toContain('Other board');
+      expect(unavailable()?.textContent).toBe('Board không còn tồn tại hoặc bạn không có quyền truy cập.');
+      expect(named()).toBeNull();
+      expect(Object.values(sessionStorage).join()).not.toContain('Sprint 4');
+      await act(async () => unavailable()!.querySelector('button')!.click());
+      expect(unavailable()).toBeNull();
+    });
+
+    it('tells a user who was removed from their only workspace', async () => {
+      const denied = { current: false };
+      setupAuthMock({ denied, lost: { status: 403, workspaces: 'none' } });
+      await renderBoard(true);
+      await settle();
+      await connect();
+      await lose(denied);
+      expect(unavailable()).not.toBeNull();
+    });
+
+    it('ends with the choice of another board and does not come back', async () => {
+      const denied = { current: false };
+      setupAuthMock({ denied, lost: { status: 404 } });
+      await renderBoard(true);
+      await settle();
+      await connect();
+      await lose(denied);
+      denied.current = false;
+      await press('Open first board');
+      expect(unavailable()).toBeNull();
+      await press('Go back');
+      expect(container?.textContent).toContain('Other board');
+      expect(unavailable()).toBeNull();
+    });
+
+    it('stays silent for a wrong link and for a manual switch', async () => {
+      const denied = { current: true };
+      setupAuthMock({ denied, lost: { status: 404 } });
+      await renderBoard(true);
+      await settle();
+      await lose(denied);
+      expect(container?.textContent).toContain('Other board');
+      expect(unavailable()).toBeNull();
+
+      denied.current = false;
+      await press('Open first board');
+      await connect();
+      denied.current = true;
+      await act(async () => server().onWebSocketClose?.({} as never));
+      await connect();
+      await press('Open other board');
+      await wait(700);
+      expect(unavailable()).toBeNull();
+    });
+
+    it('keeps only the name when the deletion event came first', async () => {
+      const denied = { current: false };
+      let answer!: () => void;
+      setupAuthMock({ denied, lost: { status: 404, hold: new Promise<void>((resolve) => { answer = resolve; }) } });
+      await renderBoard();
+      await settle();
+      let deliver!: (body: string) => void;
+      await act(async () => {
+        await server().beforeConnect?.({} as never);
+        const { Client } = await import('@stomp/stompjs');
+        const subscribe = vi.spyOn(Client.prototype, 'subscribe').mockImplementation((topic, callback) => {
+          if (!topic.endsWith('/presence')) deliver = (body) => callback({ body } as never);
+          return {} as never;
+        });
+        server().onConnect?.({} as never);
+        subscribe.mockRestore();
+      });
+      denied.current = true;
+      await wait(500);
+      // The 404 of a running reload arrives in the same moment as the event.
+      await act(async () => { deliver(JSON.stringify({
+        schemaVersion: 1, eventId: '77777777-7777-4777-8777-777777777777', type: 'BOARD_DELETED', boardId: BOARD_ID,
+        occurredAt: '2026-11-27T09:10:00Z', correlationId: '77777777-7777-4777-8777-777777777778', actorId: null,
+        data: { taskId: null, columnId: null, sourceColumnId: null, destinationColumnId: null, fromPosition: null,
+          toPosition: null, affectedColumnIds: [], changedFields: [], refresh: ['BOARD'] },
+      })); answer(); });
+      await wait(700);
+      expect(named()?.textContent).toBe('Board “Sprint 4” đã bị xóa.');
+      expect(unavailable()).toBeNull();
+    });
+
+    it('does not tell the person who deletes the board that it is unavailable', async () => {
+      const denied = { current: false };
+      let finish!: () => void;
+      setupAuthMock({ denied, lost: { status: 404 }, deletion: new Promise<void>((resolve) => { finish = resolve; }) });
+      await renderBoard(true);
+      await settle();
+      await connect();
+      await wait(700);
+      await press('Công cụ');
+      await press('Cài đặt board');
+      await wait(100);
+      const confirm = container!.querySelector<HTMLInputElement>('#board-settings-confirm-name')!;
+      await act(async () => setNativeValue(confirm, 'Sprint 4'));
+      await press('Xóa board vĩnh viễn');
+      await lose(denied);
+      expect(unavailable()).toBeNull();
+      await act(async () => finish());
+      await settle();
+      expect(container?.textContent).toContain('Other board');
+      expect(unavailable()).toBeNull();
+    });
   });
 
   describe('releasing a drag', () => {

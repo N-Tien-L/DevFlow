@@ -25,6 +25,8 @@ export interface BoardSettingsModalProps {
   onClose(): void;
   onUpdated(board: BoardResponse): void;
   onDeleted(boardId: string): void;
+  /** Runs before and after the delete request, so that the page knows who caused a missing board. */
+  onDeletePending?(pending: boolean): void;
 }
 
 /**
@@ -33,7 +35,7 @@ export interface BoardSettingsModalProps {
  * Save only sends the fields the user actually changed, and restore sends nothing but `{ archived: false }`
  * because the backend rejects a mixed archive/rename patch on an archived board.
  */
-export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: BoardSettingsModalProps) {
+export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted, onDeletePending }: BoardSettingsModalProps) {
   const { t } = useI18n();
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -153,6 +155,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
     if (!canDelete) return;
     setPending('delete');
     setDeleteError(null);
+    onDeletePending?.(true);
     try {
       await deleteBoard(request, board.id);
       dialogRef.current?.close?.();
@@ -161,6 +164,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
       startCountdownIfRateLimited(reason);
       setDeleteError(boardCrudErrorMessage(reason, t('boardSettings.couldNotDeleteTheBoard'), t));
     } finally {
+      onDeletePending?.(false);
       setPending(null);
     }
   }

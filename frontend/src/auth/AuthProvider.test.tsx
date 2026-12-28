@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deletedBoardFor, rememberDeletedBoard } from '../board/deletedBoardNotice';
+import { deletedBoardFor, isBoardUnavailableFor, rememberDeletedBoard, rememberUnavailableBoard } from '../board/deletedBoardNotice';
 import { AuthProvider, useAccountSecurity, useAuth } from './AuthProvider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -204,6 +204,18 @@ describe('AuthProvider', () => {
     await act(async () => { await (change === 'signing out' ? auth.signOut() : auth.signIn('other@devflow.test', 'Password123')); });
     expect(auth.user?.id).toBe(change === 'signing out' ? undefined : other.id);
     expect(Object.values(sessionStorage).join()).not.toContain('Alpha');
+  });
+
+  it('forgets that a board was unavailable when the user signs out', async () => {
+    routeFetch({
+      '/api/v1/auth/me': () => json(200, user),
+      '/api/v1/auth/logout': () => new Response(null, { status: 204 }),
+    });
+    await mount();
+    rememberUnavailableBoard(user.id);
+    expect(isBoardUnavailableFor(user.id, undefined)).toBe(true);
+    await act(async () => { await auth.signOut(); });
+    expect(isBoardUnavailableFor(user.id, undefined)).toBe(false);
   });
 
   it('does not resurrect the session when sign-out happens during a refresh', async () => {

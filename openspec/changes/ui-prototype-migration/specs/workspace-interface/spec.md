@@ -115,10 +115,16 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **THEN** the message scrolls into view and the draft is kept
 - **AND** the same happens on every attempt that the form itself refuses, without a request
 
-#### Scenario: Open board is deleted by someone else
-- **WHEN** the board a user is viewing is deleted and another board opens
+#### Scenario: Deletion event reaches an open board
+- **WHEN** the board a user is viewing is deleted, the deletion event reaches the page and another board opens
 - **THEN** a notice names the deleted board and stays until the user dismisses it or chooses another board
 - **AND** after that, or after a sign-out or an account switch, going back, going forward or reloading does not show the name again
+
+#### Scenario: Open board can no longer be read
+- **WHEN** a board that the page has shown answers 403 or 404 without a deletion event, as for viewers on the split stack or for a removed member
+- **THEN** the page moves on and one notice says that the board no longer exists or the user has no access, without its name or a cause
+- **AND** the notice ends in the same ways as the named one, and the two never appear together
+- **AND** the person who deletes the board, a manual switch to another board and a first visit with a wrong link do not cause it
 
 #### Scenario: Board beyond the first page of boards
 - **WHEN** the open board is not among the first boards that the workspace returns
