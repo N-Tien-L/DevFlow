@@ -25,7 +25,6 @@ class ChatWebhookOwnerStore extends ChatWebhookDeliveryStore {
     static final int MAX_WAITING = 500;
     /** Longer than one attempt, which has 10 seconds. */
     private static final Duration ATTEMPT = Duration.ofSeconds(20);
-    private static final String POSTING = "posting";
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
@@ -36,9 +35,19 @@ class ChatWebhookOwnerStore extends ChatWebhookDeliveryStore {
         this.clock = clock;
     }
 
-    /** Returns false when the webhook already has this event, or too many messages that wait. */
+    /**
+     * Call inside a transaction. Returns false when the webhook already has this event, has too many messages that
+     * wait, or was just disabled or deleted.
+     */
     boolean enqueueWithin(Target target, UUID workspace, UUID event, String type, UUID task, UUID correlation,
             String payload, Instant now) {
+        // One transaction at a time counts and inserts. The insert is a statement of its own, so it sees the messages
+        // that the previous holder of the lock committed. A webhook that changed its platform gets no stale rendering.
+        if (jdbc.queryForList("""
+                SELECT id FROM chat_webhook_destinations WHERE id = ? AND enabled AND platform = ? FOR NO KEY UPDATE
+                """, UUID.class, target.id(), target.platform().name()).isEmpty()) {
+            return false;
+        }
         return jdbc.update("""
                 INSERT INTO chat_webhook_deliveries
                     (destination_id, workspace_id, event_id, event_type, task_id, correlation_id, payload,
@@ -114,11 +123,13 @@ class ChatWebhookOwnerStore extends ChatWebhookDeliveryStore {
     private void giveUp(Instant now) {
         jdbc.update("""
                 UPDATE chat_webhook_deliveries
-                SET status = 'FAILED', last_outcome = CASE WHEN last_outcome = ? THEN 'unknown' ELSE 'expired' END,
+                SET status = 'FAILED', last_outcome = CASE WHEN last_outcome IN (?, ?) THEN 'unknown' ELSE 'expired' END,
                     finished_at = ?, claim_token = NULL, lease_until = NULL
                 WHERE (status = 'PENDING' AND created_at <= ?)
-                   OR (status = 'PROCESSING' AND lease_until <= ? AND (last_outcome = ? OR attempts >= ?))
-                """, POSTING, at(now), at(now.minus(MAX_AGE)), at(now), POSTING, MAX_ATTEMPTS);
+                   OR (status = 'PROCESSING' AND lease_until <= ?
+                       AND (last_outcome IN (?, ?) OR attempts >= ? OR created_at <= ?))
+                """, POSTING, POSTING_LAST, at(now), at(now.minus(MAX_AGE)), at(now), POSTING, POSTING_LAST,
+                MAX_ATTEMPTS, at(now.minus(MAX_AGE)));
     }
 
     /**
@@ -139,6 +150,9 @@ class ChatWebhookOwnerStore extends ChatWebhookDeliveryStore {
 
     @Override
     boolean finish(Claim job, Status status, String outcome, Instant nextAttempt, Instant now, boolean refundAttempt) {
+        if (status == Status.PENDING && isLastAttempt(job)) {
+            return super.finish(job, Status.CANCELLED, "cancelled", now, now, refundAttempt);
+        }
         boolean finished = super.finish(job, status, outcome, nextAttempt, now, refundAttempt);
         if (finished && "breaker_open".equals(outcome)) {
             jdbc.update("""
@@ -147,6 +161,14 @@ class ChatWebhookOwnerStore extends ChatWebhookDeliveryStore {
                     """, at(nextAttempt), job.destinationId(), at(nextAttempt));
         }
         return finished;
+    }
+
+    /** Whether the webhook was disabled or changed while the message was leaving. Locks the message until the commit. */
+    private boolean isLastAttempt(Claim job) {
+        return jdbc.queryForList("""
+                SELECT last_outcome FROM chat_webhook_deliveries
+                WHERE id = ? AND claim_token = ? AND status = 'PROCESSING' FOR UPDATE
+                """, String.class, job.id(), job.token()).contains(POSTING_LAST);
     }
 
     @Override

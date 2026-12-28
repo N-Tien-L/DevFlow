@@ -42,6 +42,11 @@ public final class ChatWebhookJobs {
         return service.getBean(ChatWebhookCipher.class).encrypt(workspace, webhook, url);
     }
 
+    /** What saving the webhook as disabled, or for another platform, does with its messages. */
+    public void cancelQueued(UUID webhook) {
+        service.getBean(ChatWebhookOwnerStore.class).cancelQueued(webhook, java.time.Instant.now());
+    }
+
     public static int maxWaiting() {
         return ChatWebhookOwnerStore.MAX_WAITING;
     }

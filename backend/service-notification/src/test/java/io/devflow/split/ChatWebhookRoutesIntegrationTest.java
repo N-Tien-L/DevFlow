@@ -323,13 +323,45 @@ class ChatWebhookRoutesIntegrationTest {
     @Test
     void disablingCancelsWhatIsWaiting() throws Exception {
         UUID id = create("Queued", SLACK_URL);
+        queued(id, "PENDING", null);
+        queued(id, "PROCESSING", null);
+        queued(id, "PROCESSING", "posting");
+        call("PUT", hooks + "/" + id, admin, body("Queued", "SLACK", null, false, "CI_FAILURE"), 200);
+        call("PUT", hooks + "/" + id, admin, body("Queued", "SLACK", null, true, "CI_FAILURE"), 200);
+        assertThat(deliveries()).as("only the message that is leaving goes on, for the last time")
+                .containsExactlyInAnyOrder("CANCELLED cancelled", "CANCELLED cancelled", "PROCESSING posting_last");
+    }
+
+    /** Waiting messages are already in the format of the old platform. */
+    @Test
+    void movingToAnotherPlatformCancelsWhatIsWaiting() throws Exception {
+        UUID id = create("Moved", SLACK_URL);
+        queued(id, "PENDING", null);
+        queued(id, "PROCESSING", null);
+        call("PUT", hooks + "/" + id, admin, body("Moved", "DISCORD", DISCORD_URL, true, "CI_FAILURE"), 200);
+        assertThat(deliveries()).containsOnly("CANCELLED cancelled").hasSize(2);
+    }
+
+    /** Pasting a new address is how a leaked one is replaced, so the queue stays. */
+    @Test
+    void aNewAddressOnTheSamePlatformKeepsWhatIsWaiting() throws Exception {
+        UUID id = create("Rotated", SLACK_URL);
+        queued(id, "PENDING", null);
+        call("PUT", hooks + "/" + id, admin, body("Rotated", "SLACK", NEW_SLACK_URL, true, "CI_FAILURE"), 200);
+        assertThat(deliveries()).containsExactly("PENDING -");
+    }
+
+    private void queued(UUID webhook, String status, String outcome) {
         jdbc.update("""
                 INSERT INTO chat_webhook_deliveries(id, destination_id, workspace_id, event_id, event_type, correlation_id,
-                    payload, status, attempts, next_attempt_at)
-                VALUES (?, ?, ?, ?, 'ci.task_failed', ?, '{}', 'PENDING', 0, now())
-                """, UUID.randomUUID(), id, workspace, UUID.randomUUID(), UUID.randomUUID());
-        call("PUT", hooks + "/" + id, admin, body("Queued", "SLACK", null, false, "CI_FAILURE"), 200);
-        assertThat(jdbc.queryForObject("SELECT status FROM chat_webhook_deliveries", String.class)).isEqualTo("CANCELLED");
+                    payload, status, attempts, next_attempt_at, last_outcome)
+                VALUES (?, ?, ?, ?, 'ci.task_failed', ?, '{}', ?, 0, now(), ?)
+                """, UUID.randomUUID(), webhook, workspace, UUID.randomUUID(), UUID.randomUUID(), status, outcome);
+    }
+
+    private static List<String> deliveries() {
+        return jdbc.queryForList("SELECT status || ' ' || coalesce(last_outcome, '-') FROM chat_webhook_deliveries",
+                String.class);
     }
 
     @Test
