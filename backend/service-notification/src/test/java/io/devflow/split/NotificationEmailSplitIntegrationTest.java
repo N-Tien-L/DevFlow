@@ -127,6 +127,7 @@ class NotificationEmailSplitIntegrationTest {
             case "assignees" -> ASSIGNEE.get();
             case "watchers" -> "";
             case "comment-excerpt" -> EXCERPT.get();
+            case "task-deadline" -> ASSIGNEE.get() + "/2026-12-31T18:00:00Z";
             default -> throw new IllegalArgumentException();
         });
         // The same pool limits as the running service.
@@ -213,6 +214,26 @@ class NotificationEmailSplitIntegrationTest {
         assertThat(output.getAll()).doesNotContain(address);
         assertThat(jdbc.queryForObject("SELECT string_agg(o::text, ' ') FROM notification_email_outbox o", String.class))
                 .doesNotContain(address, "evil");
+    }
+
+    @Test
+    void aDeadlineAtRiskIsMailedOnceToWhoeverAskedForIt() throws Exception {
+        channel(user, "DEADLINE_RISK", true, "IMMEDIATE");
+        ASSIGNEE.set(user.toString());
+        var event = new SplitEventEnvelope(UUID.randomUUID(), "risk.deadline_flagged", 1, START, UUID.randomUUID(),
+                UUID.randomUUID(), workspace, task, "ai", "notification", 1, JSON.writeValueAsString(Map.of(
+                        "taskId", task, "assigneeId", user, "dueDate", "2026-12-31T18:00:00Z", "severity", "HIGH",
+                        "reason", "Due in 16 hours and not started")));
+
+        assertThat(consumer().consume(event, START)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(consumer().consume(event, START)).isEqualTo(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED);
+        while (jobs.sendAlert()) {
+            // Every email that is due.
+        }
+
+        assertThat(SMTP.to(address)).hasSize(1);
+        assertThat(SMTP.to(address).getFirst().text()).contains("Subject: DevFlow: Deadline at risk",
+                ORIGIN + "/boards/" + boardId + "?task=" + task);
     }
 
     @Test

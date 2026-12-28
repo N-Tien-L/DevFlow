@@ -691,6 +691,21 @@ class NotificationSplitHttpIntegrationTest {
     }
 
     @Test
+    void onlyAnUrgentDeadlineAlertEndsTheQuietHours() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC",
+                ",\"quietHoursEnabled\":true,\"quietHoursStart\":\"22:00\",\"quietHoursEnd\":\"07:00\""), 200);
+        assertThat(deadlineAlert("MEDIUM")).containsExactly(TOKEN);
+        assertThat(PUSHED.getFirst().path("title").asText()).isEqualTo("Deadline at risk");
+
+        NOW.set(Instant.parse("2026-12-20T23:00:00Z"));
+        assertThat(deadlineAlert("MEDIUM")).isEmpty();
+        assertThat(deadlineAlert("LOW")).isEmpty();
+        assertThat(deadlineAlert("HIGH")).containsExactly(TOKEN);
+        assertThat(inbox()).hasSize(4);
+    }
+
+    @Test
     void providerFailuresAreBoundedAndOnlyUnregisteredDevicesAreRevoked() throws Exception {
         call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
         call("POST", API + "/devices", USER_JWT, device(deviceToken(2), "ANDROID", "Tablet"), 200);
@@ -848,6 +863,29 @@ class NotificationSplitHttpIntegrationTest {
     private static SplitEventEnvelope boardEvent(String type) {
         return event(UUID.randomUUID(), type, "board", TASK,
                 "{\"taskId\":\"" + TASK + "\",\"assigneeId\":\"" + user + "\"}");
+    }
+
+    /** Through the same push as in the running service, which gets the severity. */
+    private static List<String> deadlineAlert(String severity) throws Exception {
+        PUSHED.clear();
+        var reads = new AssigneeOnlyReads() {
+            public boolean isWorkspaceMember(UUID workspace, UUID actor) { return true; }
+            public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return List.of(user); }
+            public java.util.Optional<UUID> activeBoardId(UUID workspace, UUID task) { return java.util.Optional.of(BOARD); }
+            public java.util.Optional<TaskDeadline> taskDeadline(UUID workspace, UUID task) {
+                return java.util.Optional.of(new TaskDeadline(user, START));
+            }
+        };
+        var delivery = owner.getBean(io.devflow.notification.internal.NotificationDelivery.class);
+        new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null), reads,
+                NotificationApplication.phone(delivery, reads)).consume(deadlineRisk(severity), NOW.get());
+        return pushedTokens();
+    }
+
+    private static SplitEventEnvelope deadlineRisk(String severity) {
+        return event(UUID.randomUUID(), "risk.deadline_flagged", "ai", TASK, "{\"taskId\":\"" + TASK
+                + "\",\"assigneeId\":\"" + user + "\",\"dueDate\":\"" + START + "\",\"severity\":\"" + severity
+                + "\",\"reason\":\"Due in 20 hours and not started\"}");
     }
 
     private static SplitEventEnvelope ciFailure(UUID pipeline) {

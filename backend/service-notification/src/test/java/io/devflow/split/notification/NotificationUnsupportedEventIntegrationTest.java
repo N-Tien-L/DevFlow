@@ -93,13 +93,18 @@ class NotificationUnsupportedEventIntegrationTest {
                 assertEquals(List.of(failed.eventId()), consumer.listInboxForRecipient(workspace, recipient)
                         .stream().map(NotificationSplitConsumer.InboxItem::eventId).toList());
 
-                // Deadline risk stays closed in the demo, both at the publisher and for a direct delivery.
-                var risk = event(UUID.randomUUID(), "risk.deadline_flagged", "ai", workspace, UUID.randomUUID(), "");
+                // A deletion stays closed until W6, both at the publisher and for a direct delivery. So does a deadline
+                // alert that does not come from AI.
+                var deleted = event(UUID.randomUUID(), "workspace.deleted", "auth", workspace, UUID.randomUUID(), "");
+                assertEquals(BrokerPublishStatus.ACL_DENIED, broker.publishMandatory(deleted));
+                assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(deleted, NOW));
+                var risk = event(UUID.randomUUID(), "risk.deadline_flagged", "board", workspace, UUID.randomUUID(), "");
                 assertEquals(BrokerPublishStatus.ACL_DENIED, broker.publishMandatory(risk));
                 assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(risk, NOW));
                 // The producer check must come first, so this is a refusal and not a missing handler.
-                assertEquals(1L, count(dataSource, "SELECT count(*) FROM split_transport_quarantine"
-                        + " WHERE reason = 'INVALID_OR_POISON_ENVELOPE' AND event_id = '" + risk.eventId() + "'"));
+                assertEquals(2L, count(dataSource, "SELECT count(*) FROM split_transport_quarantine"
+                        + " WHERE reason = 'INVALID_OR_POISON_ENVELOPE' AND event_id IN ('" + deleted.eventId()
+                        + "', '" + risk.eventId() + "')"));
                 assertEquals(1L, consumer.countAllNotifications());
                 assertEquals(1L, count(dataSource, "SELECT count(*) FROM split_transport_receipts"));
             }
