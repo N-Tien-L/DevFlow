@@ -875,7 +875,8 @@ export function TaskDetailModal({
       onClose();
     } catch (reason) {
       setConfirmDelete(false);
-      if (reason instanceof ApiError && reason.status === 404) {
+      // The split stack's gateway answers 404 as well, but there the task still exists.
+      if (reason instanceof ApiError && reason.status === 404 && problemCode(reason) !== 'ROUTE_CLOSED') {
         removeTaskPullRequests(task.workspaceId, targetTaskId);
         // Task already removed on the server: treat as successfully deleted.
         dialogRef.current?.close?.();
