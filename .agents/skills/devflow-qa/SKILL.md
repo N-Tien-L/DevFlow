@@ -37,3 +37,15 @@ The T-085 report is optional for unrelated features.
 5. Clean up in reverse order even after failure. Write sanitized findings and
    execution evidence under the private run directory. Append to the requested
    report only after checking for secrets. Identify each untested step explicitly.
+
+For real authentication run `python3 "$QA/live.py" oauth turnstile` against
+the committed checkout. The default uses the private test browser profile,
+real providers and a temporary Auth/Gateway integration fixture. A running LAN
+deployment is optional. Respect manual provider challenges.
+
+For authorized outbound tests use `notifications --send-test --sandbox OWNER/REPO --run-id ID`
+with the live runner and add --mobile-dir and --expo-apk for Android. If the
+Compose slot is busy, exercise the real Discord and email workers separately
+with `notifications --receivers-only --send-test`. Report the reduced scope.
+Distinguish a locally signed replay from a GitHub redelivery and a Discord
+SENT row from human-visible content. See LIVE.md for credentials and assertions.

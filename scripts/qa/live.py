@@ -11,6 +11,7 @@ import signal
 import socket
 import smtplib
 import ssl
+import sys
 import subprocess as sp
 import tempfile
 import time
@@ -21,7 +22,7 @@ QA = Path(__file__).resolve().parent
 HOME = Path.home()
 STATE = HOME / ".local/state/devflow-qa"
 SDK = Path(os.getenv("ANDROID_HOME", HOME / "Android/Sdk"))
-CHECKS = ("web", "lab", "oauth", "github", "discord", "mail", "device")
+CHECKS = ("web", "lab", "oauth", "github", "discord", "mail", "device", "turnstile", "notifications")
 SAFE = {k: v for k, v in os.environ.items() if k in {
     "HOME", "PATH", "USER", "LANG", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
     "XDG_RUNTIME_DIR", "JAVA_HOME", "ANDROID_HOME", "DBUS_SESSION_BUS_ADDRESS"}}
@@ -103,7 +104,7 @@ def web(args, fixture=None):
             data=json.dumps(fixture).encode(), timeout=120)
 
 
-def oauth(args):
+def lan_oauth(args):
     launcher = HOME / ".agents/skills/devflow-local/scripts/run-github-smoke.py"
     if not launcher.is_file() or args.env_dir.resolve() != (HOME / "Projects/DevFlow").resolve():
         raise Blocked("requires dedicated local OAuth launcher and default account directory")
@@ -150,7 +151,7 @@ def expo(args, shell):
     with socket.socket() as test:
         test.bind(("127.0.0.1", 18091))
     env = dict(SAFE, CI="1", EXPO_OFFLINE="1", EXPO_NO_DOTENV="1", EXPO_NO_TELEMETRY="1",
-               EXPO_PUBLIC_API_URL="http://127.0.0.1:38656/api/v1")
+               EXPO_PUBLIC_API_URL="http://127.0.0.1:38656")
     metro = sp.Popen([cli, "start", "--go", "--localhost", "--port", "18091"],
                      cwd=project, env=env, start_new_session=True,
                      stdout=sp.DEVNULL, stderr=sp.DEVNULL)
@@ -173,6 +174,8 @@ def expo(args, shell):
             shell("shell", "uiautomator", "dump", "/sdcard/qa.xml")
             ui = shell("exec-out", "cat", "/sdcard/qa.xml")
             if "login-email-input" in ui and "login-password-input" in ui:
+                if hasattr(args, "inbox"):
+                    args.inbox(shell)
                 return
         raise Blocked("mobile login screen not observed")
     finally:
@@ -235,6 +238,12 @@ def main():
     parser.add_argument("--sandbox", default="")
     parser.add_argument("--mobile-dir", type=Path)
     parser.add_argument("--expo-apk", type=Path)
+    parser.add_argument("--receivers-only", action="store_true",
+                        help="exercise Notification outbox and chat workers with isolated CI fixtures")
+    parser.add_argument("--run-id", type=int)
+    parser.add_argument("--send-test", action="store_true", help="send one test CI alert to configured Discord and mailbox")
+    parser.add_argument("--oauth-origin", default="")
+    parser.add_argument("--existing-lan", action="store_true", help="use legacy OAuth launcher instead of a new lab")
     args = parser.parse_args()
     os.umask(0o077)
     STATE.mkdir(parents=True, exist_ok=True)
@@ -243,21 +252,89 @@ def main():
     report = dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   checkout=command("git", "rev-parse", "--verify", "HEAD").strip(),
                   checks={name: "NOT RUN" for name in CHECKS})
-    for name in dict.fromkeys(args.checks):
-        try:
-            globals()[name](args)
-            status = "PASS"
-        except urllib.error.HTTPError as exc:
-            status = "FAIL HTTP " + str(exc.code)
-        except Blocked as exc:
-            status = "BLOCKED " + str(exc)
-        except Exception as exc:
-            status = "FAIL " + type(exc).__name__
-        print(name, status, flush=True)
-        report["checks"][name] = status
+    args.evidence = report["evidence"] = {}
+    args.cleanup = None
+    auth = None
+    auth_root = None
+    providers = ["notifications", "oauth", "turnstile"]
+    if args.existing_lan:
+        providers.remove("oauth")
+    order = [name for name in dict.fromkeys(args.checks) if name not in providers]
+    order += [name for name in providers if name in args.checks]
+
+    def save():
         (folder / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
-    return int(any(report["checks"][name] != "PASS" for name in args.checks))
+
+    save()
+    try:
+        for name in order:
+            try:
+                if name in providers:
+                    if name == "notifications":
+                        if not args.send_test:
+                            raise Blocked("set --send-test to enable outbound test alerts")
+                        if args.receivers_only:
+                            import receivers
+                            args.evidence["scope"] = "isolated Notification service"
+                            args.cleanup = Path(command(QA / "setup-lab.sh", "HEAD").splitlines()[0].removeprefix("Lab: "))
+                            receivers.run(args, args.cleanup)
+                        else:
+                            if not (args.run_id and args.sandbox):
+                                raise Blocked("set --run-id ID --sandbox OWNER/REPO")
+                            from providers import prepare
+                            args.evidence["scope"] = "split lab with signed local GitHub replay"
+                            prepare(args).notifications()
+                    else:
+                        if auth is None:
+                            from auth_fixture import Auth
+                            auth_root = Path(command(QA / "setup-lab.sh", "HEAD").splitlines()[0].removeprefix("Lab: "))
+                            print("Auth fixture:", auth_root, flush=True)
+                            auth = Auth(args, auth_root)
+                            auth.start()
+                        if not args.evidence.get("auth-gateway"):
+                            raise Blocked("auth fixture unavailable")
+                        getattr(auth, name)()
+                elif name == "oauth":
+                    lan_oauth(args)
+                else:
+                    globals()[name](args)
+                status = "PASS"
+            except urllib.error.HTTPError as exc:
+                status = "FAIL HTTP " + str(exc.code)
+            except Blocked as exc:
+                status = "BLOCKED " + str(exc)
+            except Exception as exc:
+                import traceback
+                frame = traceback.extract_tb(exc.__traceback__)
+                site = next((f for f in reversed(frame) if Path(f.filename).parent == QA), frame[-1])
+                status = "FAIL " + type(exc).__name__
+                args.evidence[name + "-location"] = f"{Path(site.filename).name}:{site.lineno}"
+            print(name, status, flush=True)
+            report["checks"][name] = status
+            save()
+    finally:
+        if auth_root:
+            try:
+                if auth:
+                    auth.finish()
+                args.evidence["auth-cleanup"] = "PASS"
+            except Exception:
+                args.evidence["auth-cleanup"] = "FAIL"
+            finally:
+                command(QA / "cleanup.sh", auth_root, timeout=60)
+                save()
+        if args.cleanup:
+            try:
+                command(QA / "cleanup.sh", args.cleanup, timeout=300)
+                args.evidence["cleanup"] = "PASS"
+            except Exception:
+                args.evidence["cleanup"] = "FAIL"
+                print("Cleanup failed:", args.cleanup)
+            save()
+    return int(any(args.evidence.get(k) == "FAIL" for k in ("cleanup", "auth-cleanup")) or any(
+        report["checks"][name] != "PASS" for name in args.checks))
 
 
 if __name__ == "__main__":
+    sys.modules["live"] = sys.modules[__name__]
     raise SystemExit(main())
