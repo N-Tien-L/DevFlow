@@ -163,7 +163,9 @@ export function forgotPassword(email: string, turnstileToken: string | null, sig
 /** The password is sent as typed: the server neither trims nor normalises it. */
 export async function resetPassword(token: string, newPassword: string, signal?: AbortSignal) {
   try {
-    return await postPublic<MessageResponse>('/api/v1/auth/reset-password', { token, newPassword }, signal);
+    return await postPublic<MessageResponse>('/api/v1/auth/reset-password', {
+      token, newPassword, language: emailLanguage(),
+    }, signal);
   } catch (reason) {
     // A 2xx whose body is not the expected JSON (truncated response, proxy or captive portal page) proves
     // nothing either way: the password may or may not have changed, and the token may already be spent.
@@ -234,7 +236,7 @@ export function createWorkspaceInvitation(
 ) {
   return request<WorkspaceInvitationSummary>(`/api/v1/auth/workspaces/${workspaceId}/invitations`, {
     method: 'POST',
-    body: JSON.stringify({ email: email.trim(), role }),
+    body: JSON.stringify({ email: email.trim(), role, language: emailLanguage() }),
     signal,
   });
 }

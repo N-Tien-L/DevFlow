@@ -27,7 +27,6 @@ import { pickEntryBoard } from '../board/workspaceDefaultBoard';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardShortcuts } from '../hooks/useBoardShortcuts';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
-import { useNotificationSync } from '../hooks/useNotificationSync';
 import { useStableT } from '../utils/useStableT';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardCalendarView } from '../components/board/BoardCalendarView';
@@ -213,7 +212,6 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
   const t = useStableT();
-  useNotificationSync();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
@@ -2220,7 +2218,6 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         syncBlocked={syncBlocked}
         onWorkspaceChange={handleWorkspaceChange}
         onBoardChange={(nextBoardId) => navigate(`/boards/${nextBoardId}`)}
-        onSelectTask={(taskId) => openTaskModal(taskId)}
         onRetrySync={() => scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true })}
         onRetryConnection={realtime.retry}
         onSignOut={signOut}

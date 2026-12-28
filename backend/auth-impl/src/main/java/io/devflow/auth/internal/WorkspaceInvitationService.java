@@ -26,6 +26,7 @@ import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
@@ -166,7 +167,7 @@ public class WorkspaceInvitationService {
 
         String inviterName = userRepository.findById(actorId).map(UserEntity::getFullName).orElse("A DevFlow user");
         eventPublisher.publishEvent(new InvitationEmailRequestedEvent(invitation.getId(), email, inviterName,
-                workspace.getName(), role.name(), rawToken, expiresAt));
+                workspace.getName(), role.name(), rawToken, expiresAt, EmailLanguage.of(request.language())));
 
         metrics.workspaceInvitation("created");
         log.info("User {} invited {} to workspace {} as {} (invitation {})",

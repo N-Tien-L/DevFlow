@@ -35,8 +35,7 @@
 .df-foot { margin-top: auto; padding-top: 24px; }
 .df-profile { border-top: 1px solid var(--df-border); padding: 15px 6px 8px; border-radius: 0; }
 .df-utilities { display: flex; gap: 4px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--df-border); background: var(--df-surface); }
-.df-search { margin-left: auto; }
-.df-utilities .df-wordmark { font-size: 17px; }
+.df-utilities .df-wordmark { font-size: 17px; margin-right: auto; }
 .df-subnav { display: flex; flex-wrap: wrap; gap: 4px; }
 .df-subnav a { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 7px 10px; border-radius: 7px; color: var(--df-ink-secondary); }
 .df-subnav a[aria-current=page] { color: var(--df-brand); background: var(--df-tint); }
@@ -49,6 +48,9 @@
   .df-utilities { display: contents; }
   .df-utilities .df-wordmark, .df-menu { display: none; }
   .df-utilities > button { position: fixed; z-index: 31; top: 67px; left: calc(var(--rail-width) - 53px); }
+  .df-utilities > .df-bell { position: fixed; z-index: 31; top: 13px; left: calc(var(--rail-width) - 53px); }
+  .df-utilities > .df-bell:has([aria-expanded=true]) { z-index: 50; }
+  .df-bell #notification-dropdown { left: 0; right: auto; }
   .df-utilities .df-search { left: 14px; width: calc(var(--rail-width) - 69px); padding-inline: 7px; background: var(--df-canvas); border: 1px solid var(--df-border); font-size: 13px; gap: 6px; }
   .df-search kbd { margin-left: auto; font-size: 10px; }
 }

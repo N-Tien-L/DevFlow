@@ -44,7 +44,6 @@ export function useNotificationSync(enabled = true) {
   const [status, setStatus] = useState<NotificationConnectionStatus>('idle');
   const [retryCount, setRetryCount] = useState(0);
   const clientRef = useRef<Client | null>(null);
-  const lastUserIdRef = useRef<string | null>(null);
 
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -53,14 +52,8 @@ export function useNotificationSync(enabled = true) {
     setRetryCount((prev) => prev + 1);
   }, []);
 
-  // Reset cached notifications on logout or account switch so data never leaks across users
-  useEffect(() => {
-    const currentUserId = user?.id ?? null;
-    if (lastUserIdRef.current !== null && lastUserIdRef.current !== currentUserId) {
-      reset();
-    }
-    lastUserIdRef.current = currentUserId;
-  }, [user?.id, reset]);
+  // Signing out unmounts this before another account can sign in, so clear on the way out too.
+  useEffect(() => reset, [user?.id, reset]);
 
   useEffect(() => {
     if (!enabled || !user) {

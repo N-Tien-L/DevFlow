@@ -17,11 +17,18 @@ public record CreateInvitationRequest(
         String email,
 
         @Pattern(regexp = "(?i)^(ADMIN|MEMBER)$", message = "Role must be ADMIN or MEMBER")
-        String role
+        String role,
+
+        // Language of the page that sent this, for the email. Anything but "en" means Vietnamese.
+        String language
 ) {
 
     public CreateInvitationRequest(String email) {
         this(email, null);
+    }
+
+    public CreateInvitationRequest(String email, String role) {
+        this(email, role, null);
     }
 
     @Override

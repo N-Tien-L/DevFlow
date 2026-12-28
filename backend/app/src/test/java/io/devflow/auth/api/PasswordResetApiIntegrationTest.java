@@ -245,7 +245,10 @@ class PasswordResetApiIntegrationTest extends SharedPostgresDatabase {
                 .isEqualTo(1);
         assertThat(applicationEvents.stream(PasswordChangedEmailRequestedEvent.class))
                 .singleElement()
-                .satisfies(event -> assertThat(event.userId()).isEqualTo(user.id()));
+                .satisfies(event -> {
+                    assertThat(event.userId()).isEqualTo(user.id());
+                    assertThat(event.language()).isEqualTo(EmailLanguage.VI);
+                });
         verify(mailSender, timeout(5000).times(2)).send(any(MimeMessage.class));
         assertThat(output).doesNotContain(token).doesNotContain(user.email());
     }

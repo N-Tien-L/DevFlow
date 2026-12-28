@@ -194,7 +194,7 @@ public class PasswordResetService {
         int revokedAccessTokens = accessTokenRepository.revokeAllForUser(userId, now);
         signOutEverywhereAfterCommit(userId, revokedAccessTokens);
         eventPublisher.publishEvent(new PasswordChangedEmailRequestedEvent(
-                userId, user.getEmail(), user.getFullName(), now));
+                userId, user.getEmail(), user.getFullName(), now, EmailLanguage.of(request.language())));
 
         return new MessageResponse(RESET_MESSAGE);
     }

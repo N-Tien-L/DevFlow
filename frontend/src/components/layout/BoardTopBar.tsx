@@ -20,7 +20,6 @@ import {
   WifiOffIcon,
 } from '../common/Icons';
 import { Avatar, Badge, LoadingSpinner, RoleBadge } from '../common/UiPrimitives';
-import { NotificationBell } from '../notification/NotificationBell';
 import { isFeatureAvailable } from '../../config/features';
 
 interface BoardTopBarProps {
@@ -34,7 +33,6 @@ interface BoardTopBarProps {
   syncBlocked: boolean;
   onWorkspaceChange(nextWorkspaceId: string): void;
   onBoardChange(nextBoardId: string): void;
-  onSelectTask(taskId: string): void;
   onRetrySync(): void;
   onRetryConnection(): void;
   onSignOut(): void;
@@ -53,7 +51,6 @@ export function BoardTopBar({
   syncBlocked,
   onWorkspaceChange,
   onBoardChange,
-  onSelectTask,
   onRetrySync,
   onRetryConnection,
   onSignOut,
@@ -321,8 +318,6 @@ export function BoardTopBar({
                 {t('i18n.en')}
               </button>
             </div>
-
-            <NotificationBell onSelectTask={onSelectTask} />
 
             {/* Account Dropdown */}
             <div className="relative">
