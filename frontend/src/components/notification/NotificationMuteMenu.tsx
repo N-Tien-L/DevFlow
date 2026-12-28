@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { getNotificationMute, setNotificationMute } from '../../api/notificationApi';
 import { AuthErrorCode, hasProblemCode, retryAfterSeconds } from '../../api/problemDetail';
+import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { useAuth } from '../../auth/AuthProvider';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError } from '../../types/board';
@@ -20,6 +21,7 @@ export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
 }
 
 function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: NotificationMuteMenuProps) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const triggerId = useId();
   const panelId = `${triggerId}-panel`;
@@ -29,10 +31,10 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<NotificationMuteState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<MessageKey | null>(null);
   const wait = useCountdown();
-  const noun = scope === 'BOARD' ? 'bảng' : 'công việc';
-  const title = scope === 'BOARD' ? 'Thông báo bảng' : 'Thông báo công việc';
+  const noun = t(scope === 'BOARD' ? 'mute.board' : 'mute.task');
+  const title = t(scope === 'BOARD' ? 'mute.boardTitle' : 'mute.taskTitle');
   const inherited = state?.effectiveMuted && !state.muted && scope === 'TASK';
 
   useEffect(() => () => {
@@ -64,7 +66,7 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
     const target = { workspaceId, scope, targetId };
     activeRequest.current = { controller, mutating: muted !== undefined };
     setBusy(true);
-    setError('');
+    setError(null);
     let updated = false;
     try {
       if (muted !== undefined) {
@@ -78,16 +80,16 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
       if (controller.signal.aborted) return;
       if (updated || (reason instanceof ApiError && reason.uncertain)) {
         setState(null);
-        setError('Chưa xác nhận được trạng thái thông báo. Hãy tải lại trước khi thay đổi.');
+        setError('mute.uncertain');
       } else if (reason instanceof ApiError && [403, 404].includes(reason.status)) {
         setState(null);
-        setError('Mục này không còn khả dụng.');
+        setError('mute.unavailable');
       } else {
-        setError(muted === undefined ? 'Không tải được trạng thái thông báo.' : 'Không cập nhật được trạng thái thông báo.');
+        setError(muted === undefined ? 'mute.loadError' : 'mute.saveError');
       }
       if (hasProblemCode(reason, AuthErrorCode.RateLimitExceeded) || (reason instanceof ApiError && reason.status === 429)) {
         wait.start(retryAfterSeconds(reason) ?? 0);
-        if (!updated) setError('Bạn đã gửi quá nhiều yêu cầu.');
+        if (!updated) setError('mute.throttle');
       }
     } finally {
       if (activeRequest.current?.controller === controller) {
@@ -144,16 +146,16 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
-          {busy && <p role="status">{state ? 'Đang cập nhật…' : 'Đang tải trạng thái…'}</p>}
-          {error && <p role="alert" className="font-medium text-[var(--destructive)]">{error}</p>}
-          {wait.active && <p>Thử lại sau {wait.remaining} giây.</p>}
+          {busy && <p role="status">{t(state ? 'mute.updating' : 'mute.loading')}</p>}
+          {error && <p role="alert" className="font-medium text-[var(--destructive)]">{t(error)}</p>}
+          {wait.active && <p>{t('mute.wait', { count: wait.remaining })}</p>}
           {state && (
             <>
               {!busy && <p role="status">
-                {inherited ? 'Đã tắt thông báo cho cả bảng.' : `Đang ${state.effectiveMuted ? 'tắt' : 'bật'} thông báo ${noun}.`}
+                {inherited ? t('mute.inherited') : t(state.effectiveMuted ? 'mute.isOff' : 'mute.isOn', { noun })}
               </p>}
-              {!busy && state.muted && scope === 'TASK' && <p>Nếu bảng đang tắt thông báo, bật lại riêng cho công việc này sẽ không có hiệu lực.</p>}
-              <p>Khi tắt, bạn sẽ không nhận thông báo trong ứng dụng và qua email về phân công, bình luận, lượt nhắc tên, lỗi CI và nguy cơ trễ hạn.</p>
+              {!busy && state.muted && scope === 'TASK' && <p>{t('mute.boardWins')}</p>}
+              <p>{t('mute.scope')}</p>
             </>
           )}
           {(state || !busy) && (
@@ -163,7 +165,7 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
               onClick={() => void syncMute(state ? !state.muted : undefined)}
               className="min-h-9 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1.5 font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-60"
             >
-              {state ? (state.muted ? `Bật thông báo ${noun}` : inherited ? 'Tắt riêng cho công việc này' : `Tắt thông báo ${noun}`) : 'Tải lại trạng thái'}
+              {state ? (state.muted ? t('mute.turnOn', { noun }) : inherited ? t('mute.turnOffTask') : t('mute.turnOff', { noun })) : t('mute.reload')}
             </button>
           )}
         </div>
