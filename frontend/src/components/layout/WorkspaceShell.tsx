@@ -1,7 +1,7 @@
 import { useI18n } from '../../i18n/I18nProvider';
 import { createPortal } from 'react-dom';
 import { BoardProgressSlot } from './boardProgressSlot';
-import { useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { createWorkspaceLoader, WorkspaceDeniedContext, WorkspaceListContext } from './workspaceList';
@@ -28,7 +28,9 @@ import { GlobalSearch } from '../search/GlobalSearch';
 import { useNotificationSync } from '../../hooks/useNotificationSync';
 import { BoardSubNav } from '../board/BoardSubNav';
 import { AccountMenu } from './AccountMenu';
+import { BoardMenu } from './BoardMenu';
 import { Breadcrumbs } from './Breadcrumbs';
+import { isPlainLeftClick } from './plainClick';
 import { ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import './workspace.css';
@@ -64,10 +66,6 @@ function isManagerRole(role: string | null | undefined): boolean {
   return normalized === 'OWNER' || normalized === 'ADMIN';
 }
 
-function isPlainLeftClick(event: ReactMouseEvent<HTMLElement>): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
-
 function focusHeadingElement(heading: HTMLHeadingElement): void {
   if (!heading.hasAttribute('tabindex')) {
     heading.setAttribute('tabindex', '-1');
@@ -80,6 +78,8 @@ function Navigation({
   activeWorkspaceId,
   activeWorkspace,
   workspaces,
+  page,
+  onAction,
   onNavigate,
   onCancel,
   onRequestHeadingFocus,
@@ -89,6 +89,8 @@ function Navigation({
   activeWorkspaceId: string | null;
   activeWorkspace: WorkspaceSummary | null;
   workspaces: WorkspaceSummary[];
+  page: PageAccount | null;
+  onAction?: (run: () => void) => void;
   onNavigate?: () => void;
   onCancel?: () => void;
   onRequestHeadingFocus: (target: { pathname: string; search: string }) => void;
@@ -130,7 +132,8 @@ function Navigation({
         {onCancel && <button type="button" aria-label={t('shell.closeNav')} className="df-icon-button" onClick={onCancel}><XIcon /></button>}
       </div>
       <nav className="df-links" aria-label={navLabel}>
-        {activeWorkspaceId && activeWorkspace && <WorkspaceMenu workspaces={workspaces} active={activeWorkspace} />}
+        {activeWorkspaceId && activeWorkspace && <WorkspaceMenu workspaces={workspaces} active={activeWorkspace} onChange={page?.onWorkspaceChange} />}
+        {page?.activeWorkspace && <BoardMenu page={page} onAction={onAction} />}
         <p className="df-caption">{t('shell.groupWork')}</p>
         <NavLink to="/workspaces" end><LayoutGridIcon /><span className="truncate">{t('topbar.workspace')}</span></NavLink>
         <NavLink to="/my-tasks"><CheckSquareIcon /><span className="truncate">{t('shell.myTasks')}</span></NavLink>
@@ -201,7 +204,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       ? workspaceState
       : null;
   const currentWorkspace = currentState?.workspace ?? null;
-  const knownWorkspaces = currentState?.workspaces ?? [];
+  // A board route does not name its workspace; the page tells which one it is.
+  const navigation = pageAccount?.activeWorkspace
+    ? { activeWorkspaceId: pageAccount.workspaceId, activeWorkspace: pageAccount.activeWorkspace, workspaces: pageAccount.workspaces, page: pageAccount }
+    : { activeWorkspaceId, activeWorkspace: currentWorkspace, workspaces: currentState?.workspaces ?? [], page: pageAccount };
 
   const scheduleDestinationHeadingFocus = useCallback(() => {
     const target = pendingHeadingFocus;
@@ -318,6 +324,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const runAfterDrawer = useCallback((run: () => void) => {
+    closeDrawer('navigate');
+    menuTriggerRef.current?.focus();
+    run();
+  }, [closeDrawer]);
+
   const drawerNavLabel = t('shell.mobileNav');
 
   return (
@@ -326,9 +338,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <aside className="df-rail">
         <Navigation
           navLabel={t('shell.mainNav')}
-          activeWorkspaceId={activeWorkspaceId}
-          activeWorkspace={currentWorkspace}
-          workspaces={knownWorkspaces}
+          {...navigation}
           onRequestHeadingFocus={handleRequestHeadingFocus}
           progressRef={setSlot}
         />
@@ -348,7 +358,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </button>
         <Link to="/workspaces" className="df-wordmark"><BrandMark size="sm" /><span className="max-[359px]:sr-only">DevFlow</span></Link>
         <div className="df-crumbs" ref={setCrumbs}>
-          {!pageAccount && <Breadcrumbs workspace={currentWorkspace} />}
+          <Breadcrumbs
+            workspace={pageAccount?.activeWorkspace ?? currentWorkspace}
+            boardName={pageAccount?.boards.find((board) => board.id === pageAccount.boardId)?.name}
+          />
         </div>
         <div className="df-actions">
           <GlobalSearch />
@@ -396,9 +409,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         >
           <Navigation
             navLabel={drawerNavLabel}
-            activeWorkspaceId={activeWorkspaceId}
-            activeWorkspace={currentWorkspace}
-            workspaces={knownWorkspaces}
+            {...navigation}
+            onAction={runAfterDrawer}
             onNavigate={() => closeDrawer('navigate')}
             onCancel={() => closeDrawer('cancel')}
             onRequestHeadingFocus={handleRequestHeadingFocus}

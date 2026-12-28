@@ -23,8 +23,8 @@ interface Crumb {
   to?: string;
 }
 
-/** Where the current page sits. The board view replaces this with its workspace and board pickers. */
-export function Breadcrumbs({ workspace }: { workspace: WorkspaceSummary | null }) {
+/** Where the current page sits. An open board shows its workspace and its own name. */
+export function Breadcrumbs({ workspace, boardName }: { workspace: WorkspaceSummary | null; boardName?: string }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const [area, first, second] = pathname.toLowerCase().split('/').filter(Boolean);
@@ -35,7 +35,8 @@ export function Breadcrumbs({ workspace }: { workspace: WorkspaceSummary | null 
   else if (area === 'account') crumbs.push({ label: t('topbar.account') });
   else if (area === 'boards') {
     const page = second ? boardPages[second] : undefined;
-    crumbs.push({ label: t('shell.boards'), to: page ? `/boards/${pathname.split('/')[2]}` : undefined });
+    if (boardName && workspace) crumbs.push({ label: workspace.name });
+    crumbs.push({ label: boardName ?? t('shell.boards'), to: page ? `/boards/${pathname.split('/')[2]}` : undefined });
     if (page) crumbs.push({ label: t(page) });
   } else if (area === 'workspaces') {
     const page = workspacePages[second ?? first ?? ''];
@@ -57,7 +58,7 @@ export function Breadcrumbs({ workspace }: { workspace: WorkspaceSummary | null 
               {index > 0 && <ChevronRightIcon className={clsx('size-3 shrink-0 text-[var(--df-ink-muted)]', index === crumbs.length - 2 && 'max-sm:hidden')} />}
               {crumb.to && !last
                 ? <Link to={crumb.to} className="truncate rounded-sm py-1 font-semibold text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]">{crumb.label}</Link>
-                : <span aria-current="page" className="truncate font-extrabold">{crumb.label}</span>}
+                : <span aria-current={last ? 'page' : undefined} className={clsx('truncate', last ? 'font-extrabold' : 'font-semibold text-[var(--df-ink-muted)]')}>{crumb.label}</span>}
             </li>
           );
         })}

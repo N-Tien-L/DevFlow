@@ -10,7 +10,7 @@ import { hasProblemCode, retryAfterSeconds } from '../api/problemDetail';
 import { useAuth } from '../auth/AuthProvider';
 import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SecondaryButton, linkClass } from '../components/auth/FormControls';
-import { LoadingSpinner } from '../components/common/UiPrimitives';
+import { Badge, LoadingSpinner } from '../components/common/UiPrimitives';
 import { useI18n } from '../i18n/I18nProvider';
 import {
   AUDIT_AUTH_ACTIONS,
@@ -500,7 +500,7 @@ export default function WorkspaceAuditLogPage() {
                 type="button"
                 onClick={refreshLatest}
                 disabled={refreshing || state.kind === 'loading'}
-                className="min-h-9 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300"
+                className="min-h-9 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:opacity-60"
               >
                 {t('audit.refreshLatest')}
               </button>
@@ -525,8 +525,8 @@ export default function WorkspaceAuditLogPage() {
                 })}
                 className={
                   source === option.value
-                    ? 'min-h-9 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white'
-                    : 'min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]'
+                    ? 'min-h-9 rounded-lg bg-[var(--df-tint)] px-3 text-xs font-semibold text-[var(--df-on-tint)]'
+                    : 'min-h-9 rounded-lg px-3 text-xs font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]'
                 }
               >
                 {option.label}
@@ -683,27 +683,27 @@ export default function WorkspaceAuditLogPage() {
                 <caption className="sr-only">{t('audit.tableCaption')}</caption>
                 <thead className="border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] text-[var(--df-ink-secondary)]">
                   <tr>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colTime')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colSource')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colAction')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colResourceType')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colResourceId')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colActorKind')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colActorId')}</th>
-                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colChangedFields')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colTime')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colSource')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colAction')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colResourceType')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colResourceId')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colActorKind')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colActorId')}</th>
+                    <th scope="col" className="px-3 py-2.5 font-semibold">{t('audit.colChangedFields')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--df-border)]">
                   {data.items.map((item) => (
                     <tr key={item.id}>
-                      <td className="whitespace-nowrap px-3 py-2" title={utcTitle(item.occurredAt)}>{formatEventTime(item.occurredAt, locale)}</td>
-                      <td className="px-3 py-2">{item.source}</td>
-                      <td className="px-3 py-2 font-mono-code">{item.action}</td>
-                      <td className="px-3 py-2">{item.resourceType}</td>
-                      <td className="break-all px-3 py-2">{item.resourceId ?? '—'}</td>
-                      <td className="px-3 py-2">{item.actorKind}</td>
-                      <td className="break-all px-3 py-2">{item.actorId ?? '—'}</td>
-                      <td className="break-all px-3 py-2">{item.changedFields.length > 0 ? item.changedFields.join(', ') : '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5" title={utcTitle(item.occurredAt)}>{formatEventTime(item.occurredAt, locale)}</td>
+                      <td className="px-3 py-2.5"><Badge tone={item.source === 'AUTH' ? 'info' : 'neutral'}>{item.source}</Badge></td>
+                      <td className="px-3 py-2.5 font-mono-code">{item.action}</td>
+                      <td className="px-3 py-2.5">{item.resourceType}</td>
+                      <td className="break-all px-3 py-2.5">{item.resourceId ?? '—'}</td>
+                      <td className="px-3 py-2.5">{item.actorKind}</td>
+                      <td className="break-all px-3 py-2.5">{item.actorId ?? '—'}</td>
+                      <td className="break-all px-3 py-2.5">{item.changedFields.length > 0 ? item.changedFields.join(', ') : '—'}</td>
                     </tr>
                   ))}
                 </tbody>

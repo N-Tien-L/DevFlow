@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { getBoardSchedule } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
@@ -60,6 +60,9 @@ const CHIP_TONE_BY_STATUS: Record<ColumnStatusCategory, string> = {
   DONE: 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100',
 };
 
+const MAX_WEEK_CHIPS = 6;
+const DAY_STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+
 export function BoardCalendarView({
   boardId,
   filters,
@@ -80,6 +83,8 @@ export function BoardCalendarView({
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [overflowDayKey, setOverflowDayKey] = useState<string | null>(null);
+
+  const selectedHeadingId = useId();
 
   const loadWait = useCountdown();
   const startLoadWait = loadWait.start;
@@ -165,7 +170,32 @@ export function BoardCalendarView({
     return seen.size;
   }, [tasksByDayKey]);
 
-  const maxChipsPerDay = calendarMode === 'month' ? 3 : 6;
+  const locale = t('board.numberLocale');
+  const selectedKey = formatIsoDate(anchorDate);
+  const selectedTasks = tasksByDayKey.get(selectedKey) ?? [];
+  // The next days with open deadlines. The schedule only holds the period on screen, and the panel says so.
+  const upcoming = useMemo(() => {
+    const days = new Map<string, BoardScheduleTaskItem[]>();
+    for (const task of filteredTasks) {
+      if (!task.dueDate || task.statusCategory === 'DONE') continue;
+      const key = formatIsoDate(new Date(task.dueDate));
+      if (key > selectedKey) days.set(key, [...(days.get(key) ?? []), task]);
+    }
+    return [...days].sort(([a], [b]) => a.localeCompare(b)).slice(0, 3);
+  }, [filteredTasks, selectedKey]);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const focusSelectedDay = useRef(false);
+  const chooseDay = (day: Date) => {
+    focusSelectedDay.current = true;
+    setAnchorDate(startOfLocalDay(day));
+  };
+  useEffect(() => {
+    if (!focusSelectedDay.current) return;
+    focusSelectedDay.current = false;
+    gridRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+  }, [selectedKey]);
+
   const overloadedColumns = (schedule?.columns ?? []).filter((col) => col.wipExceeded);
   const displayError = loadWait.active
     ? t('boardCalendar.youAreDoingThatToo', { remaining: loadWait.remaining })
@@ -225,12 +255,12 @@ export function BoardCalendarView({
       className="space-y-3.5"
     >
       {/* Calendar Header Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label={t('boardCalendar.calendarPeriodNavigation')}
-            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
+            className="inline-flex items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-0.5"
           >
             <button
               type="button"
@@ -289,7 +319,7 @@ export function BoardCalendarView({
           <div
             role="group"
             aria-label={t('boardCalendar.calendarMode')}
-            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
+            className="inline-flex items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-0.5"
           >
             <button
               type="button"
@@ -299,8 +329,8 @@ export function BoardCalendarView({
               className={clsx(
                 'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                 calendarMode === 'month'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                  ? 'bg-[var(--df-surface)] text-[var(--df-ink)] shadow-2xs'
+                  : 'text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
               )}
             >
               {t('boardCalendar.month')}
@@ -313,8 +343,8 @@ export function BoardCalendarView({
               className={clsx(
                 'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                 calendarMode === 'week'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                  ? 'bg-[var(--df-surface)] text-[var(--df-ink)] shadow-2xs'
+                  : 'text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
               )}
             >
               {t('boardCalendar.week')}
@@ -412,13 +442,155 @@ export function BoardCalendarView({
             />
           )}
 
-          {/* Monday-First VN Calendar Grid */}
+          {calendarMode === 'month' && (
+            <div className="@container/month">
+              <div className="flex flex-col gap-3 @min-[31rem]/month:grid @min-[31rem]/month:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[31rem]/month:items-start @min-[31rem]/month:gap-4">
+                <div
+                  ref={gridRef}
+                  data-testid="calendar-grid"
+                  role="group"
+                  aria-label={t('boardCalendar.taskCalendarGrid')}
+                  className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-2 @min-[31rem]/month:col-start-2 @min-[31rem]/month:row-start-1"
+                  onKeyDown={(event) => {
+                    const step = DAY_STEP[event.key];
+                    if (!step) return;
+                    event.preventDefault();
+                    chooseDay(addLocalDays(anchorDate, step));
+                  }}
+                >
+                  <div className="grid grid-cols-7 gap-1 pb-1" aria-hidden="true">
+                    {t('board.weekdays').split(',').map((day) => (
+                      <div key={day} className="py-1 text-center text-xs font-semibold text-[var(--df-ink-muted)]">{day}</div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {grid.days.map((day) => {
+                      const dayKey = formatIsoDate(day);
+                      const count = tasksByDayKey.get(dayKey)?.length ?? 0;
+                      const selected = dayKey === selectedKey;
+                      const isToday = isSameLocalDay(day, now);
+                      return (
+                        <button
+                          key={dayKey}
+                          type="button"
+                          data-testid={`calendar-day-${dayKey}`}
+                          tabIndex={selected ? 0 : -1}
+                          aria-pressed={selected}
+                          aria-current={isToday ? 'date' : undefined}
+                          aria-label={t('boardCalendar.dayTasks', {
+                            date: new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(day),
+                            count,
+                          })}
+                          onClick={() => chooseDay(day)}
+                          className={clsx(
+                            'relative grid aspect-square min-h-10 w-full place-items-center rounded-lg border text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500',
+                            selected
+                              ? 'border-indigo-600 bg-indigo-600 font-bold text-white'
+                              : isToday
+                                ? 'border-[var(--df-brand)] font-bold text-[var(--df-brand)] ring-1 ring-inset ring-[var(--df-brand)] hover:bg-[var(--df-tint)]'
+                                : 'border-[var(--df-border)] hover:bg-[var(--df-tint)]',
+                            !selected && !isToday && (day.getMonth() === anchorDate.getMonth() ? 'text-[var(--df-ink)]' : 'text-[var(--df-ink-muted)]'),
+                          )}
+                        >
+                          {day.getDate()}
+                          {count > 0 && (
+                            <span
+                              className={clsx(
+                                'absolute right-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] font-bold leading-4 @min-[48rem]/month:right-1.5 @min-[48rem]/month:top-1.5 @min-[48rem]/month:min-w-5 @min-[48rem]/month:text-[11px] @min-[48rem]/month:leading-5',
+                                selected ? 'bg-[var(--df-surface)] text-[var(--df-brand)]' : 'bg-[var(--df-tint)] text-[var(--df-on-tint)]',
+                              )}
+                            >
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <section
+                  data-testid="calendar-selected-day"
+                  aria-labelledby={selectedHeadingId}
+                  className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-3 @min-[31rem]/month:col-start-1 @min-[31rem]/month:row-start-1 @min-[64rem]/month:p-5"
+                >
+                  <h3 id={selectedHeadingId} aria-live="polite">
+                    <span className="sr-only">{new Intl.DateTimeFormat(locale, { dateStyle: 'full' }).format(anchorDate)}</span>
+                    <span aria-hidden="true" className="grid gap-1">
+                      <span className="text-5xl font-bold leading-none tracking-tight tabular-nums text-[var(--df-brand)] @min-[31rem]/month:text-6xl @min-[56rem]/month:text-[5rem] @min-[72rem]/month:text-[6rem]">
+                        {anchorDate.getDate()}
+                      </span>
+                      <span className="text-base font-semibold text-[var(--df-ink)] @min-[48rem]/month:text-lg">
+                        {new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(anchorDate)}
+                      </span>
+                    </span>
+                  </h3>
+                  {selectedTasks.length > 0 ? (
+                    <ul className="devflow-scroll mt-4 grid max-h-96 gap-1 overflow-y-auto border-t border-[var(--df-border)] pt-2">
+                      {selectedTasks.map((task) => {
+                        const overdue = isScheduleTaskOverdue(task, now);
+                        return (
+                          <li key={task.id}>
+                            <button
+                              type="button"
+                              data-testid="calendar-task-chip"
+                              onClick={(event) => onOpenTask(task.id, event.currentTarget)}
+                              className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg p-2 text-left text-sm hover:bg-[var(--df-surface-subtle)] focus-visible:-outline-offset-2"
+                            >
+                              {task.taskKey && <span className="font-mono-code text-xs text-[var(--df-ink-muted)]">{task.taskKey}</span>}
+                              <span className="min-w-24 flex-1 font-semibold text-[var(--df-ink)] wrap-anywhere">{task.title}</span>
+                              {task.blocked && <BanIcon className="size-3.5 shrink-0 text-rose-600" />}
+                              <AssigneeAvatarStack assigneeIds={resolveTaskAssigneeIds(task)} membersById={membersById} compact hideEmpty className="shrink-0" />
+                              <span
+                                className={clsx(
+                                  'rounded-md border px-1.5 py-0.5 text-[11px] font-semibold',
+                                  overdue ? 'border-rose-300 bg-rose-50 text-rose-900' : CHIP_TONE_BY_STATUS[task.statusCategory] ?? CHIP_TONE_BY_STATUS.TODO,
+                                )}
+                              >
+                                {task.columnName}{overdue ? t('boardCalendar.overdue') : ''}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="mt-4 border-t border-[var(--df-border)] pt-3 text-sm text-[var(--df-ink-muted)]">{t('boardCalendar.noTasksOnDay')}</p>
+                  )}
+                  {upcoming.length > 0 && selectedTasks.length <= 3 && (
+                    <div data-testid="calendar-upcoming" className="mt-4 hidden border-t border-[var(--df-border)] pt-4 @min-[64rem]/month:block">
+                      <h4 className="text-sm font-bold text-[var(--df-ink)]">{t('boardCalendar.upcoming')}</h4>
+                      <p className="mb-2 text-xs text-[var(--df-ink-muted)]">{t('boardCalendar.upcomingNote')}</p>
+                      {upcoming.map(([key, tasks]) => {
+                        const day = new Date(tasks[0].dueDate as string);
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => chooseDay(day)}
+                            className="grid min-h-11 w-full grid-cols-[auto_1fr_auto] items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-[var(--df-surface-subtle)] focus-visible:-outline-offset-2"
+                          >
+                            <time dateTime={key} className="font-semibold tabular-nums text-[var(--df-brand)]">{formatShortDayMonth(day)}</time>
+                            <span className="truncate text-[var(--df-ink)]">{tasks[0].title}</span>
+                            {tasks.length > 1 && <span className="text-xs text-[var(--df-ink-muted)]">+{tasks.length - 1}</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </div>
+          )}
+
+          {/* Monday-first week with the tasks inside each day */}
+          {calendarMode === 'week' && (
           <div
             data-testid="calendar-grid"
             role="region"
             aria-label={t('boardCalendar.taskCalendarGrid')}
             tabIndex={0}
-            className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
+            className="overflow-x-auto rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]"
           >
             <div className="min-w-[680px]">
               <div className="grid grid-cols-7 border-b border-slate-200/90 bg-slate-50/90">
@@ -440,8 +612,7 @@ export function BoardCalendarView({
                   const dayKey = formatIsoDate(day);
                   const dayTasks = tasksByDayKey.get(dayKey) ?? [];
                   const isToday = isSameLocalDay(day, now);
-                  const isCurrentMonth = calendarMode === 'week' || day.getMonth() === anchorDate.getMonth();
-                  const visibleChips = dayTasks.slice(0, maxChipsPerDay);
+                  const visibleChips = dayTasks.slice(0, MAX_WEEK_CHIPS);
                   const hiddenCount = Math.max(0, dayTasks.length - visibleChips.length);
 
                   return (
@@ -449,9 +620,7 @@ export function BoardCalendarView({
                       key={dayKey}
                       data-testid={`calendar-day-${dayKey}`}
                       className={clsx(
-                        'relative flex flex-col gap-1 p-2',
-                        calendarMode === 'week' ? 'min-h-56' : 'min-h-28',
-                        !isCurrentMonth && 'bg-slate-50/70',
+                        'relative flex min-h-56 flex-col gap-1 p-2',
                         isToday && 'bg-indigo-50/35',
                       )}
                     >
@@ -461,9 +630,7 @@ export function BoardCalendarView({
                             'tabular-nums inline-grid size-6 place-items-center rounded-full text-xs font-bold',
                             isToday
                               ? 'bg-indigo-600 text-white'
-                              : isCurrentMonth
-                                ? 'text-slate-800'
-                                : 'text-[var(--df-ink-muted)]',
+                              : 'text-slate-800',
                           )}
                         >
                           {day.getDate()}
@@ -535,6 +702,7 @@ export function BoardCalendarView({
               </div>
             </div>
           </div>
+          )}
 
           {/* Accessible Day Overflow Popover */}
           {overflowOpen && overflowDayDate && (

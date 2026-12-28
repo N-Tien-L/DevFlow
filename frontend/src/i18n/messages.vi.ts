@@ -12,6 +12,7 @@ export const messagesVi = {
   'shell.nav': 'Điều hướng',
   'shell.myTasks': 'Việc của tôi',
   'shell.boards': 'Bảng công việc',
+  'shell.currentBoard': 'Board hiện tại',
   'shell.members': 'Thành viên',
   'shell.repositories': 'Kho mã nguồn',
   'shell.search': 'Tìm kiếm',

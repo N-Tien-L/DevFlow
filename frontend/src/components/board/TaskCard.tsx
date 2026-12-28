@@ -49,6 +49,8 @@ export function TaskCard({
   const { t } = useI18n();
   const [showMoveMenu, setShowMoveMenu] = useState(false);
   const moveButtonRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const pressedOnCard = useRef(false);
 
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
     id: `task:${task.id}`,
@@ -80,64 +82,61 @@ export function TaskCard({
     }
   };
 
+  // A press that starts on the drag handle can end as a click on the card, so both ends must be the card itself.
+  const isCardSurface = (target: EventTarget) =>
+    target instanceof Element && !target.closest('button, a, select, label, input');
+
   return (
     <article
       id={`task-drop-${task.id}`}
       ref={ref}
+      onPointerDown={(event) => { pressedOnCard.current = isCardSurface(event.target); }}
+      onClick={(event) => {
+        const pressed = pressedOnCard.current;
+        pressedOnCard.current = false;
+        if (!pressed || event.defaultPrevented || !isCardSurface(event.target)) return;
+        if (window.getSelection()?.toString()) return;
+        onOpenTask(task.id, titleRef.current);
+      }}
       className={clsx(
-        'min-w-0 rounded-xl border bg-white p-3 shadow-2xs transition hover:border-indigo-300',
-        isDragging ? 'opacity-35 shadow-lg' : '',
-        isDropTarget ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200/90',
+        'relative min-w-0 cursor-pointer rounded-[10px] border bg-[var(--df-surface)] p-3 shadow-2xs transition-colors hover:border-[var(--df-brand)]',
+        isDragging && 'opacity-35 shadow-lg',
+        isDropTarget ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-[var(--df-border)]',
       )}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="font-mono-code text-[11px] font-bold text-slate-600">
+          <span className="font-mono-code text-[11px] font-bold text-[var(--df-ink-muted)]">
             {task.taskKey}
           </span>
+          <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />
           <PriorityBadge priority={task.priority} />
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            ref={moveButtonRef}
-            type="button"
-            disabled={!canQuickMove}
-            aria-expanded={showMoveMenu}
-            aria-controls={showMoveMenu ? `move-controls-${task.id}` : undefined}
-            onMouseDown={(event) => { if (showMoveMenu) event.preventDefault(); }}
-            onClick={() => showMoveMenu ? closeMoveMenu(true) : setShowMoveMenu(true)}
-            className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
-            aria-label={t('taskCard.moveToAnotherColumn', { taskKey: task.taskKey })}
-            title={t('taskCard.moveColumn')}
-          >
-            <ArrowRightLeftIcon className="size-4" />
-          </button>
           <button
             ref={handleRef}
             type="button"
             disabled={disabled}
-            className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
+            className="-mr-1.5 -mt-1 grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
             aria-label={t('taskCard.dragToMove', { title: task.title })}
             title={disabled ? t('taskCard.clearFiltersAndLoadWhole') : t('taskCard.dragToMove2')}
           >
             <GripVerticalIcon className="size-4" />
           </button>
-        </div>
       </div>
 
-      <h3 className="mt-0.5 min-w-0 wrap-anywhere text-sm font-bold leading-5 text-slate-950">
+      <h3 className="mt-1 min-w-0 wrap-anywhere text-sm font-bold leading-5 text-[var(--df-ink)]">
         <button
+          ref={titleRef}
           type="button"
           onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-          className="w-full rounded text-left transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
+          className="w-full cursor-pointer rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1"
           aria-label={t('taskCard.openDetailsOf', { taskKey: task.taskKey, title: task.title })}
         >
           {task.title}
         </button>
       </h3>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
         <StoryPointsBadge storyPoints={task.storyPoints} />
         {(task.blocked || (task.blockedByCount ?? 0) > 0) && (
           <BlockedBadge blockedByCount={task.blockedByCount} />
@@ -158,16 +157,19 @@ export function TaskCard({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+      <TaskGitBadges summary={gitSummary} />
+
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <AssigneeAvatarStack
           assigneeIds={assigneeIds}
           membersById={membersById}
           fallbackMember={member}
           currentUserId={currentUserId}
           isAssignedToMe={isAssignedToMe}
+          compact
         />
 
-        <div className="flex flex-wrap items-center gap-1.5">
           {checklistTotal > 0 && (
             <span
               data-testid="task-checklist-badge"
@@ -218,9 +220,21 @@ export function TaskCard({
             </span>
           )}
         </div>
+        <button
+          ref={moveButtonRef}
+          type="button"
+          disabled={!canQuickMove}
+          aria-expanded={showMoveMenu}
+          aria-controls={showMoveMenu ? `move-controls-${task.id}` : undefined}
+          onMouseDown={(event) => { if (showMoveMenu) event.preventDefault(); }}
+          onClick={() => showMoveMenu ? closeMoveMenu(true) : setShowMoveMenu(true)}
+          className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--df-border)] text-[var(--df-ink-secondary)] transition hover:border-[var(--df-brand)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
+          aria-label={t('taskCard.moveToAnotherColumn', { taskKey: task.taskKey })}
+          title={t('taskCard.moveColumn')}
+        >
+          <ArrowRightLeftIcon className="size-4" />
+        </button>
       </div>
-
-      <TaskGitBadges summary={gitSummary} />
 
       {showMoveMenu && (
         <div

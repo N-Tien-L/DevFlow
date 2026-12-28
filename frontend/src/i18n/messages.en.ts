@@ -13,6 +13,7 @@ export const messagesEn = {
   'shell.nav': 'Navigation',
   'shell.myTasks': 'My tasks',
   'shell.boards': 'Boards',
+  'shell.currentBoard': 'Current board',
   'shell.members': 'Members',
   'shell.repositories': 'Repositories',
   'shell.search': 'Search',

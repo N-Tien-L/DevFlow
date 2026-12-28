@@ -287,7 +287,7 @@ export function CreateTaskModal({
             {templates.length > 0 && (
               <section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3" aria-label={t('createTask.useATaskTemplate')}>
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-800">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800">
                     <SparklesIcon className="size-3.5 text-indigo-600" />
                     <span>{t('createTask.useATemplateBugFeature')}</span>
                   </span>
@@ -356,7 +356,7 @@ export function CreateTaskModal({
 
             {/* Tiêu đề */}
             <label className="block mb-4">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('boardList.title')}
               </span>
               <input
@@ -388,7 +388,7 @@ export function CreateTaskModal({
 
             {/* Cột */}
             <label className="block mb-4">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('boardList.column')}
               </span>
               <select
@@ -407,7 +407,7 @@ export function CreateTaskModal({
 
             {/* Độ ưu tiên */}
             <label className="block mb-4">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('createTask.priority')}
               </span>
               <select
@@ -437,7 +437,7 @@ export function CreateTaskModal({
             {/* Loại công việc & Story Points */}
             <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                   {t('createTask.issueType')}
                 </span>
                 <select
@@ -455,7 +455,7 @@ export function CreateTaskModal({
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                   Story Points
                 </span>
                 <select
@@ -478,7 +478,7 @@ export function CreateTaskModal({
             <div className="mb-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--df-ink-secondary)]">
                     <CalendarIcon className="size-3.5 text-slate-500" />
                     <span>{t('boardTimeline.startDate')}</span>
                   </span>
@@ -498,7 +498,7 @@ export function CreateTaskModal({
                 </label>
 
                 <label className="block">
-                  <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--df-ink-secondary)]">
                     <CalendarIcon className="size-3.5 text-slate-500" />
                     <span>{t('createTask.dueDate')}</span>
                   </span>
@@ -526,7 +526,7 @@ export function CreateTaskModal({
 
             {/* Mô tả */}
             <label className="block mb-4">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('boardSettings.description')}
               </span>
               <textarea

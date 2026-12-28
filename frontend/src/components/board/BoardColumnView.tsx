@@ -89,29 +89,27 @@ export function BoardColumnView({
       ref={ref}
       data-wip-exceeded={wipExceeded ? 'true' : undefined}
       className={clsx(
-        'flex w-[min(86vw,292px)] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-slate-50 transition sm:w-[284px] @[58rem]/kanban:w-[clamp(230px,calc((100cqw-3rem)/4),306px)]',
+        'flex w-[min(86vw,292px)] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-[var(--df-surface-subtle)] transition sm:w-[284px] @[58rem]/kanban:w-[clamp(230px,calc((100cqw-3rem)/4),306px)]',
         isDragging && 'opacity-50',
         isDropTarget
           ? 'border-indigo-400 ring-2 ring-indigo-500/20'
           : wipExceeded
             ? 'border-amber-300/95 ring-1 ring-amber-300/50'
-            : 'border-slate-200/90',
+            : 'border-transparent',
       )}
       aria-label={t('boardColumn.column', { name: column.name })}
     >
       <header
         className={clsx(
-          'flex items-center gap-1.5 border-b px-2.5 py-1.5',
-          wipExceeded
-            ? 'border-amber-200/85 bg-amber-50/75'
-            : 'border-slate-200',
+          'flex items-center gap-1.5 px-2 pt-2 pb-1',
+          wipExceeded && 'bg-amber-50/75',
         )}
       >
         <button
           ref={handleRef}
           type="button"
           disabled={!canReorder}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
           aria-label={t('boardColumn.reorderColumn', { name: column.name })}
           title={canReorder ? t('boardColumn.dragToReorderTheColumn') : t('boardColumn.theColumnCannotBeReordered')}
         >
@@ -121,7 +119,7 @@ export function BoardColumnView({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className={clsx('size-2 shrink-0 rounded-full', meta.dot)} aria-hidden="true" />
-            <h2 className="truncate text-sm font-bold tracking-tight text-slate-900">
+            <h2 className="truncate text-sm font-bold tracking-tight text-[var(--df-ink)]">
               {column.name}
             </h2>
           </div>
@@ -134,7 +132,7 @@ export function BoardColumnView({
 
         {(wipLimit === null || activeFilters) && (
           <span
-            className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
+            className="tabular-nums shrink-0 px-1 text-xs font-bold text-[var(--df-ink-muted)]"
             title={activeFilters ? t('boardColumn.ofLoadedTasksMatchThe', { count: visibleTasks.length, count2: column.tasks.length }) : t('boardColumn.tasks', { totalElements: column.totalElements })}
           >
             {countLabel}
@@ -158,7 +156,7 @@ export function BoardColumnView({
               data-testid="column-wip-badge"
               aria-label={t('boardColumn.wipLimitForColumnTasks', { name: column.name, activeCount, wipLimit })}
               title={t('boardColumn.wipLimitTasks', { activeCount, wipLimit })}
-              className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
+              className="tabular-nums shrink-0 px-1 text-xs font-bold text-[var(--df-ink-muted)]"
             >
               {activeCount}/{wipLimit}
             </span>
@@ -169,7 +167,7 @@ export function BoardColumnView({
           <button
             type="button"
             onClick={() => onEditColumn(column)}
-            className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             aria-label={t('boardColumn.editColumn', { name: column.name })}
             title={isFeatureAvailable('columnDeletion') ? t('boardColumn.editOrDeleteColumn') : t('boardColumn.editColumn2')}
           >
@@ -179,7 +177,7 @@ export function BoardColumnView({
       </header>
 
       <div
-        className="devflow-scroll max-h-[max(180px,calc(100dvh-285px))] min-h-28 space-y-2 overflow-y-auto p-2 sm:max-h-[max(180px,calc(100dvh-250px))]"
+        className="devflow-scroll max-h-[max(180px,calc(100dvh-285px))] min-h-28 flex-1 space-y-2 overflow-y-auto p-2 sm:max-h-[max(180px,calc(100dvh-250px))]"
         aria-label={t('boardColumn.tasksIn', { name: column.name })}
       >
         {column.loading && column.tasks.length === 0 && (
@@ -286,7 +284,7 @@ export function BoardColumnView({
             onClick={() => onAddTask(column.id)}
             aria-label={t('boardColumn.addATaskToColumn', { name: column.name })}
             title={t('boardColumn.addATaskToColumn', { name: column.name })}
-            className="inline-flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <PlusIcon className="size-4" />
             <span>{t('ai.boardDraft.addTask')}</span>

@@ -20,6 +20,7 @@ import {
   updateBoardRecurringTask,
   updateBoardTaskTemplate,
 } from '../api/boardApi';
+import { useBoardShell } from '../components/layout/useBoardShell';
 import { useAuth } from '../auth/AuthProvider';
 import { boardCrudErrorMessage } from '../board/boardValidation';
 import {
@@ -209,6 +210,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
   const [activeTab, setActiveTab] = useState<AutomationTab>('rules');
   const [board, setBoard] = useState<BoardResponse | null>(null);
+  useBoardShell(request, board);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [labels, setLabels] = useState<BoardLabel[]>([]);

@@ -2941,7 +2941,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               /* Only the Kanban lane track scrolls horizontally when needed */
               <DragDropProvider<DragData> onDragStart={handleDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
                 <div
-                  className="@container/kanban devflow-scroll -mx-3 flex min-h-[60vh] snap-x snap-proximity items-start gap-3.5 overflow-x-auto px-3 pb-6 sm:mx-0 sm:gap-4 sm:px-0"
+                  className="@container/kanban devflow-scroll -mx-3 flex min-h-[60vh] snap-x snap-proximity items-stretch gap-3.5 overflow-x-auto px-3 pb-6 sm:mx-0 sm:gap-4 sm:px-0"
                   aria-label="Kanban board"
                 >
                   {activeColumns.map(({ visibleTasks, ...column }, columnIndex) => (

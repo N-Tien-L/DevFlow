@@ -76,10 +76,10 @@ export function BoardViewSwitcher<TView extends string = BoardViewMode>({
               if (!active) onChange(view.id);
             }}
             className={clsx(
-              'inline-flex min-h-10 items-center gap-1.5 border-b-2 px-1.5 py-1 text-xs sm:px-3 sm:text-sm [&>svg]:hidden sm:[&>svg]:block font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+              'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs sm:px-3 sm:text-sm [&>svg]:hidden sm:[&>svg]:block font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
               active
-                ? 'border-[var(--df-brand)] text-[var(--df-ink)]'
-                : 'border-transparent text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
+                ? 'bg-[var(--df-tint)] text-[var(--df-on-tint)]'
+                : 'text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)]',
             )}
           >
             {view.icon}

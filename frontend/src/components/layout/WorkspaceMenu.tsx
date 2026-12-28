@@ -3,11 +3,17 @@ import clsx from 'clsx';
 import { workspaceRoleLabel } from '../../auth/workspaceRole';
 import { useMenu } from '../../hooks/useMenu';
 import { useI18n } from '../../i18n/I18nProvider';
+import { isPlainLeftClick } from './plainClick';
 import type { WorkspaceSummary } from '../../types/board';
 import { BuildingIcon, CheckIcon, ChevronDownIcon, LayoutGridIcon } from '../common/Icons';
 
 /** The current workspace at the top of the sidebar, with a menu to move to another one. */
-export function WorkspaceMenu({ workspaces, active }: { workspaces: WorkspaceSummary[]; active: WorkspaceSummary }) {
+export function WorkspaceMenu({ workspaces, active, onChange }: {
+  workspaces: WorkspaceSummary[];
+  active: WorkspaceSummary;
+  /** Set while a board page is open: it clears the old board before it moves. */
+  onChange?(workspaceId: string): void;
+}) {
   const { t } = useI18n();
   const menu = useMenu();
   const itemClass = 'flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] focus-visible:-outline-offset-2 lg:min-h-10';
@@ -44,7 +50,12 @@ export function WorkspaceMenu({ workspaces, active }: { workspaces: WorkspaceSum
               key={workspace.id}
               role="menuitem"
               to={`/boards?workspace=${encodeURIComponent(workspace.id)}`}
-              onClick={menu.close}
+              onClick={(event) => {
+                menu.close();
+                if (!onChange || !isPlainLeftClick(event)) return;
+                event.preventDefault();
+                if (workspace.id !== active.id) onChange(workspace.id);
+              }}
               className={itemClass}
             >
               <span className="min-w-0 flex-1 truncate">{workspace.name}</span>

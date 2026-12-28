@@ -69,6 +69,12 @@ const sampleSchedule: BoardScheduleResponse = {
   ],
 };
 
+// More tasks on one day than a week cell can show.
+const busySchedule: BoardScheduleResponse = {
+  ...sampleSchedule,
+  tasks: [...sampleSchedule.tasks, ...[5, 6, 7].map((n) => makeTask(`t-${n}`, `T-00${n}`, `Task ${n}`, '2026-12-10'))],
+};
+
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 25)));
 
 describe('BoardCalendarView', () => {
@@ -133,7 +139,8 @@ describe('BoardCalendarView', () => {
   }
 
   it('renders Monday-first VN month/week grid, overflow popover, unscheduled notice, and period navigation', async () => {
-    mockAuth(async () => sampleSchedule);
+    let schedule = sampleSchedule;
+    mockAuth(async () => schedule);
     const props = await renderView();
 
     const grid = container?.querySelector('[data-testid="calendar-grid"]');
@@ -144,13 +151,45 @@ describe('BoardCalendarView', () => {
     expect(container?.querySelector('[data-testid="calendar-unscheduled-notice"]')?.textContent).toContain('3 công việc chưa có lịch');
     expect(container?.querySelector('[data-testid="calendar-wip-warning"]')?.textContent).toContain('Cần làm (4/2)');
 
-    // Day 2026-12-10 shows 3 chips and "+1 khác" overflow button.
+    // A day shows its number of tasks; choosing it lists all of them.
+    const day = container?.querySelector<HTMLButtonElement>('[data-testid="calendar-day-2026-12-10"]');
+    expect(day?.textContent).toBe('104');
+    expect(day?.getAttribute('aria-label')).toContain('4 công việc');
+    const panel = () => container?.querySelector('[data-testid="calendar-selected-day"]');
+    expect(panel()?.textContent).toContain('Không có công việc trong ngày này.');
+    await act(async () => day?.click());
+    expect(day?.getAttribute('aria-pressed')).toBe('true');
+    const listed = panel()?.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-task-chip"]');
+    expect(listed).toHaveLength(4);
+    await act(async () => listed?.[3].click());
+    expect(props.onOpenTask).toHaveBeenLastCalledWith('t-4', listed?.[3]);
+
+    // The arrow keys move through the days, also past the end of the month.
+    const press = (key: string) => act(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    });
+    await press('ArrowDown');
+    await press('ArrowRight');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('calendar-day-2026-12-18');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('calendar-day-2027-01-01');
+    expect(container?.querySelector('[data-testid="calendar-period-heading"]')?.textContent).toContain('Tháng 1, 2027');
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="calendar-prev"]')?.click());
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="calendar-day-2026-12-10"]')?.click());
+    await settle();
+
+    schedule = busySchedule;
+    // In week mode the same day shows 6 chips and "+1 khác" for the seventh task.
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="calendar-mode-week"]')?.click());
+    await settle();
     const dayCell = container?.querySelector('[data-testid="calendar-day-2026-12-10"]');
-    expect(dayCell?.querySelectorAll('[data-testid="calendar-task-chip"]')).toHaveLength(3);
+    expect(dayCell?.querySelectorAll('[data-testid="calendar-task-chip"]')).toHaveLength(6);
     const overflowBtn = dayCell?.querySelector<HTMLButtonElement>('[data-testid="calendar-day-overflow"]');
     expect(overflowBtn?.textContent).toContain('+1 khác');
 
-    // Opening overflow popover lists all 4 tasks and passes the trigger button (not unmounted menu item) to onOpenTask.
+    // Opening overflow popover lists all tasks and passes the trigger button (not unmounted menu item) to onOpenTask.
     expect(overflowBtn?.getAttribute('aria-haspopup')).toBe('dialog');
     expect(overflowBtn?.getAttribute('aria-expanded')).toBe('false');
     await act(async () => {
@@ -161,6 +200,7 @@ describe('BoardCalendarView', () => {
     expect(popover).not.toBeNull();
     expect(document.activeElement).toBe(popover);
     expect(popover?.textContent).toContain('Task Bốn (overflow)');
+    expect(popover?.textContent).toContain('Task 7');
     const task4Btn = Array.from(popover?.querySelectorAll<HTMLButtonElement>('button') ?? [])
       .find((btn) => btn.textContent?.includes('Task Bốn (overflow)'));
     await act(async () => {
@@ -168,6 +208,8 @@ describe('BoardCalendarView', () => {
     });
     expect(props.onOpenTask).toHaveBeenCalledWith('t-4', overflowBtn);
 
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="calendar-mode-month"]')?.click());
+    schedule = sampleSchedule;
     // Navigating to next month and switching to week mode updates heading cleanly.
     await act(async () => {
       container?.querySelector<HTMLButtonElement>('[data-testid="calendar-next"]')?.click();
@@ -220,8 +262,10 @@ describe('BoardCalendarView', () => {
   });
 
   it('dismisses overflow popover on Escape and outside pointerdown, restores focus, auto-closes when empty, and renders truncated banner', async () => {
-    mockAuth(async () => ({ ...sampleSchedule, truncated: true }));
-    await renderView();
+    mockAuth(async () => ({ ...busySchedule, truncated: true }));
+    await renderView({ initialAnchorDate: new Date(2026, 11, 10) });
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="calendar-mode-week"]')?.click());
+    await settle();
 
     // W3: Truncated amber status banner renders cleanly.
     const truncatedBanner = container?.querySelector('[data-testid="calendar-truncated-banner"]');
@@ -259,7 +303,24 @@ describe('BoardCalendarView', () => {
       overflowBtn?.click();
     });
     expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).not.toBeNull();
-    await renderView({ filters: { ...EMPTY_BOARD_FILTERS, text: 'non-existent-task-query' } });
+    await renderView({ initialAnchorDate: new Date(2026, 11, 10), filters: { ...EMPTY_BOARD_FILTERS, text: 'non-existent-task-query' } });
     expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).toBeNull();
+  });
+
+  it('offers the next open deadlines of the loaded period', async () => {
+    const later = (id: string, title: string, day: string, patch = {}) => ({ ...makeTask(id, id.toUpperCase(), title, day), dueDate: `${day}T09:00:00Z`, ...patch });
+    mockAuth(async () => ({
+      ...sampleSchedule,
+      tasks: [
+        later('a', 'Past', '2026-12-10'), later('b', 'Closed', '2026-12-14', { statusCategory: 'DONE' }),
+        later('c', 'Next', '2026-12-15'), later('d', 'Next too', '2026-12-15'), later('e', 'Third', '2026-12-20'),
+      ],
+    }));
+    await renderView();
+    const rows = Array.from(container?.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-upcoming"] button') ?? []);
+    expect(rows.map((row) => row.textContent)).toEqual(['15/12Next+1', '20/12Third']);
+    expect(container?.querySelector('[data-testid="calendar-upcoming"]')?.textContent).toContain('đã tải');
+    await act(async () => rows[0].click());
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('calendar-day-2026-12-15');
   });
 });

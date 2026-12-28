@@ -60,11 +60,11 @@ export function BulkActionToolbar({
     <section
       aria-label={t('bulkActionToolbar.bulkActions')}
       data-testid="bulk-action-toolbar"
-      className="mb-3.5 rounded-2xl border border-indigo-200/90 bg-indigo-50/90 px-3.5 py-2.5 shadow-sm"
+      className="mb-3.5 rounded-xl border border-[var(--df-border)] bg-[var(--df-tint)] px-3.5 py-2.5"
     >
       {selectedCount > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 pr-1 text-xs font-bold text-indigo-950">
+          <div className="inline-flex items-center gap-1.5 pr-1 text-xs font-bold text-[var(--df-on-tint)]">
             <CheckSquareIcon className="size-4 text-indigo-600" />
             <span className="tabular-nums">{t('bulkActionToolbar.tasksSelected', { selectedCount })}</span>
             {selectedCount > MAX_BULK_SELECTION && (
@@ -172,9 +172,9 @@ export function BulkActionToolbar({
             disabled={controlsDisabled}
             data-testid="bulk-archive-apply"
             onClick={() => onExecute({ action: 'ARCHIVE', archived: true })}
-            className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-amber-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-45"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-[var(--df-surface)] px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-300 transition hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-45"
           >
-            {busy ? <LoadingSpinner className="size-3.5 text-white" /> : <ArchiveIcon className="size-3.5" />}
+            {busy ? <LoadingSpinner className="size-3.5" /> : <ArchiveIcon className="size-3.5" />}
             <span>{t('common.archivedShort')}</span>
           </button>
 

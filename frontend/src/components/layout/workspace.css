@@ -43,7 +43,7 @@
 }
 .df-wordmark { display: inline-flex; align-items: center; gap: 9px; border-radius: 6px; font-weight: 800; font-size: 17px; letter-spacing: -.03em; }
 .df-links { padding: 14px 12px 0; }
-.df-navigation nav, .df-links { display: grid; gap: 2px; }
+.df-navigation nav, .df-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .df-navigation nav a:not([role]), .df-profile {
   position: relative;
   display: flex;
@@ -153,11 +153,6 @@
 }
 @media (max-width: 1023px) {
   .df-pickers { flex: 1; min-width: 0; }
-}
-/* The board pickers and their actions do not fit beside the search and preferences here. */
-@media (min-width: 40rem) and (max-width: 1023px) {
-  .df-utilities:has(.df-pickers) { grid-template: "menu brand actions prefs" 56px "crumbs crumbs crumbs crumbs" 48px / auto minmax(0, 1fr) auto auto; }
-  .df-utilities:has(.df-pickers) > .df-wordmark { display: inline-flex; }
 }
 @media (max-width: 639px) {
   .df-crumbs { gap: 4px; padding-left: 0; }

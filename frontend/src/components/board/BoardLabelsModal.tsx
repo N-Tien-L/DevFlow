@@ -316,7 +316,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
       {canEdit && (
         <form onSubmit={(event) => void create(event)} className="border-t border-slate-200/90 bg-slate-50/60 px-5 py-3.5">
           <fieldset disabled={busy}>
-            <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">{t('boardLabels.addLabel')}</legend>
+            <legend className="mb-2 text-xs font-semibold text-[var(--df-ink-secondary)]">{t('boardLabels.addLabel')}</legend>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 aria-label={t('boardLabels.newLabelName')}

@@ -191,6 +191,25 @@ describe('TaskCard & TaskGitBadges', () => {
     expect(onOpenTask).toHaveBeenCalledWith(baseTask.id, titleButton);
   });
 
+  it('opens the detail from an empty part of the card, but not from its controls or after a press on the handle', () => {
+    const onOpenTask = renderCard(undefined);
+    const card = container?.querySelector('article') as HTMLElement;
+    const click = (from: Element, to: Element) => act(() => {
+      from.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      to.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    const [handle, title, move] = Array.from(card.querySelectorAll('button'));
+
+    click(handle, card);
+    click(handle, handle);
+    click(move, move);
+    expect(onOpenTask).not.toHaveBeenCalled();
+    click(card, card);
+    expect(onOpenTask).toHaveBeenCalledExactlyOnceWith(baseTask.id, title);
+    click(title, title);
+    expect(onOpenTask).toHaveBeenCalledTimes(2);
+  });
+
   it('renders distinct PR states (OPEN, MERGED, CLOSED) and all CI statuses accurately (UI-03, UI-05)', () => {
     const prStates: Array<{ status: PullRequestStatus; tone: string; label: string }> = [
       { status: 'OPEN', tone: 'emerald', label: 'Đang mở' },

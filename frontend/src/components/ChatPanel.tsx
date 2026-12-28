@@ -269,11 +269,11 @@ export default function ChatPanel() {
         inert={!isOpen}
         onKeyDown={handlePanelKeyDown}
         className={clsx(
-          'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-[var(--df-border)] bg-[var(--df-surface)] shadow-slate-950/20 transition-transform duration-200 ease-out motion-reduce:transition-none sm:w-[min(460px,90vw)]',
-          isOpen ? 'translate-x-0 shadow-2xl' : 'invisible translate-x-full',
+          'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-[var(--df-border)] bg-[var(--df-surface)] shadow-slate-950/20 transition-transform duration-200 ease-out motion-reduce:transition-none sm:inset-y-4 sm:right-4 sm:w-[min(440px,90vw)] sm:overflow-hidden sm:rounded-2xl sm:border',
+          isOpen ? 'translate-x-0 shadow-2xl' : 'invisible translate-x-[calc(100%+1rem)]',
         )}
       >
-        <header className="flex items-start justify-between gap-2 border-b border-[var(--df-border)] px-3 py-3 sm:px-5">
+        <div className="flex items-start justify-between gap-2 border-b border-[var(--df-border)] px-3 py-3 sm:px-5">
           <div className="flex min-w-0 items-start gap-2.5">
             <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] sm:grid">
               <SparklesIcon className="size-4" />
@@ -304,7 +304,7 @@ export default function ChatPanel() {
                     <span>{board.workspaceName}</span>
                     {board.boardName && (
                       <>
-                        {' / '}<span className="font-semibold text-slate-700">{board.boardName}</span>
+                        {' / '}<span className="font-semibold text-[var(--df-ink-secondary)]">{board.boardName}</span>
                       </>
                     )}
                   </>
@@ -323,7 +323,7 @@ export default function ChatPanel() {
               disabled={messages.length === 0}
               aria-label={t('chat.startNew')}
               title={t('chat.new')}
-              className="grid size-9 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="grid size-9 place-items-center rounded-xl text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RefreshIcon className="size-4" />
             </button>
@@ -332,12 +332,12 @@ export default function ChatPanel() {
               type="button"
               onClick={close}
               aria-label={t('chat.close')}
-              className="grid size-9 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="grid size-9 place-items-center rounded-xl text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <XIcon className="size-4" />
             </button>
           </div>
-        </header>
+        </div>
 
         <MessageList
           messages={messages}

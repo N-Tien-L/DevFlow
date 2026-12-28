@@ -8,6 +8,7 @@ import { I18nProvider } from '../../i18n/I18nProvider';
 import { ApiError, type WorkspaceSummary } from '../../types/board';
 import { messagesEn } from '../../i18n/messages.en';
 import { BoardTopBar } from './BoardTopBar';
+import { useBoardShell } from './useBoardShell';
 import { WorkspaceShell } from './WorkspaceShell';
 
 const stomp = vi.hoisted(() => ({ active: 0, started: 0 }));
@@ -579,7 +580,7 @@ describe('WorkspaceShell', () => {
     expect(linkByHref(container as HTMLElement, '/account')?.getAttribute('aria-current')).toBe('page');
   });
 
-  it('shows where the page sits and replaces it with the board pickers while a board is open', async () => {
+  it('shows where the page sits and names the workspace and board while a board is open', async () => {
     mockAuth(async () => [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
     await renderShell(`/workspaces/${WS_1}/repositories`, { locale: 'en' });
     const crumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
@@ -595,7 +596,9 @@ describe('WorkspaceShell', () => {
                 user={{ id: 'u-1', email: 'user@devflow.test', fullName: 'Dev User', avatarUrl: null }}
                 workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]}
                 workspaceId={WS_1}
-                boards={[]}
+                boards={[{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }] as never}
+                boardId="b-1"
+                currentBoardArchived
                 connectionStatus="connected"
                 syncBlocked={false}
                 onWorkspaceChange={vi.fn()}
@@ -610,10 +613,99 @@ describe('WorkspaceShell', () => {
       );
     });
     await flush();
-    expect(container?.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
-    expect(container?.querySelector('.df-crumbs #workspace-picker-desktop')).not.toBeNull();
+    const boardCrumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(Array.from(boardCrumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Alpha Team', 'Sprint 5']);
+    expect(boardCrumbs?.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(container?.querySelector('.df-crumbs')?.textContent).toContain('Archived');
+    expect(container?.querySelector('.df-crumbs [role="status"]')?.getAttribute('aria-label')).toContain('Realtime');
+    expect(container?.querySelector('.df-crumbs select')).toBeNull();
     expect(container?.querySelectorAll('.df-utilities button[aria-haspopup="menu"]')).toHaveLength(1);
     expect(container?.querySelectorAll('[data-testid^="locale-btn"]')).toHaveLength(1);
+  });
+
+  it('switches workspace and board and creates boards from the sidebar menus of a board page', async () => {
+    mockAuth(async () => []);
+    const onWorkspaceChange = vi.fn();
+    const onCreateBoard = vi.fn(() => document.activeElement);
+    const boards = [
+      { id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false },
+      { id: 'b-2', workspaceId: WS_1, name: 'Old board', description: null, archived: true },
+    ] as never;
+    await act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-1']}>
+          <WorkspaceShell>
+            <BoardTopBar
+              user={null} workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER'), makeWorkspace('ws-2', 'Beta Team', 'MEMBER')]}
+              workspaceId={WS_1} boards={boards} boardId="b-1" connectionStatus="connected" syncBlocked={false}
+              onWorkspaceChange={onWorkspaceChange} onBoardChange={vi.fn()} onRetrySync={vi.fn()} onRetryConnection={vi.fn()}
+              onSignOut={vi.fn()} onCreateBoard={onCreateBoard}
+            />
+          </WorkspaceShell>
+        </MemoryRouter>
+      </I18nProvider>,
+    ));
+    await flush();
+    const rail = container?.querySelector('.df-rail') as HTMLElement;
+    const [workspaceTrigger, boardTrigger] = Array.from(rail.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'));
+    const item = (scope: HTMLElement, text: string) =>
+      Array.from(scope.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((entry) => entry.textContent?.includes(text));
+
+    await act(async () => workspaceTrigger.click());
+    await act(async () => item(rail, 'Alpha Team')?.click());
+    expect(onWorkspaceChange).not.toHaveBeenCalled();
+    await act(async () => workspaceTrigger.click());
+    await act(async () => item(rail, 'Beta Team')?.click());
+    expect(onWorkspaceChange).toHaveBeenCalledExactlyOnceWith('ws-2');
+
+    expect(boardTrigger.textContent).toContain('Sprint 5');
+    await act(async () => boardTrigger.click());
+    expect(item(rail, 'Old board')?.getAttribute('href')).toBe('/boards/b-2');
+    expect(item(rail, 'Old board')?.textContent).toContain('Archived');
+    await act(async () => item(rail, 'Create new board')?.click());
+    expect(onCreateBoard).toHaveLastReturnedWith(boardTrigger);
+
+    // From the drawer the action runs after the drawer closed, with the focus on the button that opened it.
+    const menuButton = container?.querySelector<HTMLButtonElement>('.df-menu') as HTMLButtonElement;
+    await act(async () => menuButton.click());
+    const drawer = document.querySelector('dialog.df-menu-dialog') as HTMLDialogElement;
+    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-testid="board-menu"]')?.click());
+    onCreateBoard.mockImplementationOnce(() => { expect(drawer.open).toBe(false); return document.activeElement; });
+    await act(async () => item(drawer, 'Create new board')?.click());
+    expect(onCreateBoard).toHaveBeenCalledTimes(2);
+    expect(onCreateBoard).toHaveLastReturnedWith(menuButton);
+  });
+
+  it('keeps the workspace and board menus on the other pages of a board', async () => {
+    const boards = [{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }];
+    const request = mockAuth(async (path: string) =>
+      path.includes('/boards') ? { items: boards } : [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
+    const Backlog = () => {
+      useBoardShell(request as never, { id: 'b-1', workspaceId: WS_1 } as never);
+      return <h1>Backlog</h1>;
+    };
+    const render = (page: React.ReactNode) => act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-1/backlog']}><WorkspaceShell>{page}</WorkspaceShell></MemoryRouter>
+      </I18nProvider>,
+    ));
+    const triggers = () => Array.from(container?.querySelectorAll('.df-rail button[aria-haspopup="menu"]') ?? []).map((item) => item.textContent);
+    await render(<Backlog />);
+    await flush();
+    expect(triggers()).toEqual([expect.stringContaining('Alpha Team'), expect.stringContaining('Sprint 5')]);
+    expect(Array.from(container?.querySelectorAll('nav[aria-label="Breadcrumb"] li') ?? []).map((item) => item.textContent))
+      .toEqual(['Alpha Team', 'Sprint 5', 'Backlog & Sprint']);
+
+    await render(
+      <BoardTopBar
+        user={null} workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]} workspaceId={WS_1} boards={boards as never} boardId="b-1"
+        connectionStatus="connected" syncBlocked={false} onWorkspaceChange={vi.fn()} onBoardChange={vi.fn()}
+        onRetrySync={vi.fn()} onRetryConnection={vi.fn()} onSignOut={vi.fn()}
+      />,
+    );
+    expect(triggers()).toHaveLength(2);
+    await render(<p>Gone</p>);
+    expect(triggers()).toHaveLength(0);
   });
 
   it('keeps the open account menu and its focus when the board page arrives', async () => {

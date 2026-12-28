@@ -341,6 +341,7 @@ export function BoardTimelineView({
     }
   };
 
+  const gridRef = useRef<HTMLDivElement>(null);
   const editorReadOnly = !canEdit || boardArchived;
 
   const totalDays = timelineWindow.days.length;
@@ -363,7 +364,7 @@ export function BoardTimelineView({
           <div
             role="group"
             aria-label={t('boardTimeline.timePeriodNavigation')}
-            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
+            className="inline-flex items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-0.5"
           >
             <button
               type="button"
@@ -409,6 +410,26 @@ export function BoardTimelineView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {visibleTasks.length > 0 && (
+            <label className="min-w-0">
+              <span className="sr-only">{t('boardTimeline.jumpToTask')}</span>
+              <select
+                data-testid="timeline-jump"
+                value=""
+                onChange={(event) => {
+                  const bar = gridRef.current?.querySelector<HTMLElement>(`[data-testid="timeline-bar-${event.target.value}"]`);
+                  bar?.scrollIntoView?.({ block: 'center', inline: 'center' });
+                  bar?.focus({ preventScroll: true });
+                }}
+                className="min-h-9 w-44 max-w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2 text-xs font-semibold text-[var(--df-ink-secondary)]"
+              >
+                <option value="" disabled>{t('boardTimeline.jumpToTask')}</option>
+                {visibleTasks.map((task) => (
+                  <option key={task.id} value={task.id}>{task.taskKey ? `${task.taskKey} · ` : ''}{task.title}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {schedule && schedule.unscheduledCount > 0 && (
             <span
               data-testid="timeline-unscheduled-notice"
@@ -422,7 +443,7 @@ export function BoardTimelineView({
           <div
             role="group"
             aria-label={t('boardTimeline.timelineZoomLevel')}
-            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
+            className="inline-flex items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-0.5"
           >
             <button
               type="button"
@@ -432,8 +453,8 @@ export function BoardTimelineView({
               className={clsx(
                 'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                 zoom === 'week'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                  ? 'bg-[var(--df-surface)] text-[var(--df-ink)] shadow-2xs'
+                  : 'text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
               )}
             >
               {t('boardCalendar.week')}
@@ -446,8 +467,8 @@ export function BoardTimelineView({
               className={clsx(
                 'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                 zoom === 'month'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900',
+                  ? 'bg-[var(--df-surface)] text-[var(--df-ink)] shadow-2xs'
+                  : 'text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
               )}
             >
               {t('boardCalendar.month')}
@@ -463,7 +484,7 @@ export function BoardTimelineView({
           className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs"
           aria-label={t('boardTimeline.wipLimitSummaryByColumn')}
         >
-          <span className="font-bold uppercase tracking-wider text-slate-500">{t('boardTimeline.columnWip')}</span>
+          <span className="font-semibold text-[var(--df-ink-secondary)]">{t('boardTimeline.columnWip')}</span>
           {columns.map((col) => {
             const meta = STATUS_CATEGORY_META[col.statusCategory] ?? STATUS_CATEGORY_META.TODO;
             return (
@@ -581,12 +602,12 @@ export function BoardTimelineView({
           }}
           noValidate
           data-testid="timeline-schedule-editor"
-          className="rounded-2xl border border-indigo-200/90 bg-indigo-50/45 p-3.5 shadow-2xs"
+          className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4"
           aria-label={t('boardTimeline.editScheduleOfTask', { value: editing.task.taskKey ?? editing.task.title })}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+              <p className="text-[11px] font-bold text-indigo-700">
                 {t('boardTimeline.quickReschedule')}
               </p>
               <p className="truncate text-sm font-bold text-slate-900">
@@ -737,11 +758,12 @@ export function BoardTimelineView({
       ) : (
         /* Responsive Gantt Timeline Grid */
         <div
+          ref={gridRef}
           data-testid="timeline-grid"
           aria-label={t('boardTimeline.taskScheduleByDay')}
           role="region"
           tabIndex={0}
-          className="devflow-scroll overflow-x-auto rounded-xl border border-slate-200 bg-white"
+          className="devflow-scroll overflow-x-auto rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]"
         >
           <div className={zoom === 'month' ? 'min-w-[1040px]' : 'min-w-[640px] md:min-w-[820px]'}>
             {/* Day Header Row */}
@@ -759,10 +781,11 @@ export function BoardTimelineView({
                   return (
                     <div
                       key={formatIsoDate(day)}
+                      aria-current={isToday ? 'date' : undefined}
                       className={clsx(
                         'border-r border-slate-100 py-2 text-center text-[11px] last:border-r-0',
                         isToday
-                          ? 'bg-indigo-50 font-extrabold text-indigo-700'
+                          ? 'rounded-t-md bg-indigo-600 font-extrabold text-white'
                           : isWeekend
                             ? 'bg-slate-100/70 font-medium text-slate-600'
                             : 'font-semibold text-slate-600',

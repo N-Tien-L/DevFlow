@@ -141,7 +141,10 @@ export function BoardListView({
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [fallbackNow] = useState(() => new Date());
   const [previewedTaskId, setPreviewedTaskId] = useState<string>();
-  const [desktopPreview, setDesktopPreview] = useState(() => window.matchMedia?.(PREVIEW_MEDIA).matches ?? false);
+  const [wideScreen, setWideScreen] = useState(() => window.matchMedia?.(PREVIEW_MEDIA).matches ?? false);
+  // Without the preview every column of the table fits.
+  const [previewOn, setPreviewOn] = useState(true);
+  const desktopPreview = wideScreen && previewOn;
   const selectAllRef = useRef<HTMLInputElement | null>(null);
   const previewTitleRef = useRef<HTMLHeadingElement | null>(null);
   const focusPreviewTitle = useRef(false);
@@ -150,7 +153,7 @@ export function BoardListView({
   useEffect(() => {
     const media = window.matchMedia?.(PREVIEW_MEDIA);
     if (!media) return;
-    const updatePreview = () => setDesktopPreview(media.matches);
+    const updatePreview = () => setWideScreen(media.matches);
     media.addEventListener('change', updatePreview);
     updatePreview();
     return () => media.removeEventListener('change', updatePreview);
@@ -373,7 +376,7 @@ export function BoardListView({
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
             <p className="text-xs font-semibold text-slate-600">{t('boardList.tasks', { count: sortedRows.length })}</p>
             <div className="flex items-center gap-1.5">
@@ -386,6 +389,17 @@ export function BoardListView({
               >
                 {Object.entries(SORT_LABELS).map(([column, label]) => <option value={column} key={column}>{t(label)}</option>)}
               </select>
+              {wideScreen && (
+                <button
+                  type="button"
+                  aria-pressed={previewOn}
+                  data-testid="list-preview-toggle"
+                  onClick={() => setPreviewOn((on) => !on)}
+                  className="min-h-8 rounded-lg border border-[var(--df-border)] px-2.5 text-xs font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] aria-pressed:bg-[var(--df-tint)] aria-pressed:text-[var(--df-on-tint)]"
+                >
+                  {t('boardList.preview')}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => toggleSort(sortBy)}
@@ -400,7 +414,7 @@ export function BoardListView({
           <div className={clsx(previewRow && 'grid grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]')}>
             <div className={clsx('@container/list min-w-0', previewRow && 'devflow-scroll max-h-[max(420px,calc(100dvh-235px))] overflow-auto')}>
               <table className="w-full table-fixed text-left text-xs">
-                <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50">
+                <thead className="sticky top-0 z-10 border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)]">
                   <tr>
                     <th scope="col" className="w-9 px-2.5 py-2.5">
                       <input
