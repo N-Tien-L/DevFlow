@@ -224,9 +224,9 @@ class D4BrokerAndFixtureRedTest {
         long distributedCount = java.util.Arrays.stream(EventClassification.values())
                 .filter(EventClassification::isDistributed).count();
         assertEquals(5, syncCount);
-        assertEquals(4, deferredCount);
+        assertEquals(3, deferredCount);
         assertEquals(1, localCount);
-        assertEquals(13, distributedCount);
+        assertEquals(14, distributedCount);
 
         SplitTransportEngine engine = loadEngine();
         Instant now = Instant.parse("2026-12-26T05:00:00Z");

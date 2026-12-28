@@ -1,4 +1,3 @@
-import { isFeatureAvailable } from '../config/features';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { ApiError, type ColumnStatusCategory } from '../types/board';
 import { translate } from '../i18n/translate';
@@ -193,9 +192,7 @@ export function boardCrudErrorMessage(
       case 'BOARD_BUSY':
         return t('boardValidation.anotherActionIsUpdatingThe');
       case 'COLUMN_NOT_EMPTY':
-        return isFeatureAvailable('taskDeletion')
-          ? t('boardValidation.theColumnStillHasTasks')
-          : t('boardValidation.theColumnStillHasTasks2');
+        return t('boardValidation.theColumnStillHasTasks');
       case 'COLUMN_LIMIT_REACHED':
         return t('boardValidation.theBoardHasReachedThe');
       case 'TASK_LIMIT_REACHED':

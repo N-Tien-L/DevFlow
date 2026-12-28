@@ -61,7 +61,6 @@ describe('TaskDetailModal', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     if (root) {
       act(() => root?.unmount());
       root = null;
@@ -725,17 +724,6 @@ describe('TaskDetailModal', () => {
     expect(onDeleted).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(container?.querySelector('dialog')?.hasAttribute('open')).toBe(true);
-  });
-
-  it('hides the delete button in the split stack, which keeps its route closed', async () => {
-    vi.stubEnv('VITE_SPLIT_STACK', 'true');
-    mockTaskDetailAuth();
-    await act(async () => {
-      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} onArchiveChanged={vi.fn()} />);
-    });
-    await settle();
-    expect(container?.textContent).toContain('Lưu trữ thẻ');
-    expect(container?.querySelector('button[aria-label="Xóa công việc"]')).toBeNull();
   });
 
   it('hides delete button when canEdit is false', async () => {

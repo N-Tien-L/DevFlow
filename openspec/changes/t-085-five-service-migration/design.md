@@ -514,7 +514,12 @@ Roll back by closing the route and hiding the control. No data needs repair.
 
 `DELETE /api/v1/tasks/{taskId}` deletes the card in Board at once. GitCI and AI clean up later
 through `task.references_removed`. The monolith does all of it in one transaction and can roll it
-back; the split cannot, so a committed deletion is final and cleanup is retried until it succeeds.
+back; the split cannot, so a committed deletion is final and cleanup follows. An outage of the consumer
+or of the broker only delays it. A cleanup that fails five times, over about 15 s, goes to quarantine
+like every other event and waits for an operator to replay it. Until then GitCI or AI keeps the
+references, and later batches of the same board stay parked. The operator sees it in
+`split_transport_quarantine` (`CONSUMER_RETRY_EXHAUSTED`), in the log and on the Grafana panel for
+quarantined events; no alert rule fires.
 
 - **Board.** Reuse `TaskManagementService.deleteTask`. Register `TaskReferenceLifecycle`, whose
   absence makes the method answer 404 today, and route its event to `BoardTaskOutbox`. The
@@ -524,8 +529,7 @@ back; the split cannot, so a committed deletion is final and cleanup is retried 
   and AI. The payload is `taskIds` only, with 1 to 100 IDs. For one card the aggregate is that
   card, so the event follows every earlier event of the card in the AI stream.
 - **AI.** The existing consumer deletes the deadline-risk flags and completion rows of the IDs. A
-  scan that read the card just before can still store a flag. Notification drops its alert,
-  because the card is gone, and the daily purge deletes the flag.
+  scan that read the card just before finds the tombstone (W6.3) and stores no flag.
 - **GitCI.** This is its first broker consumer. It needs the receipt, cursor, parked and retry
   tables that the other consumers have, and a bound queue. It removes commit, pull request and
   failed-run links and recomputes the single-task mirrors, as `GitTaskReferenceCleanup` does.
@@ -535,12 +539,23 @@ back; the split cannot, so a committed deletion is final and cleanup is retried 
   event. Board already ignores events of a missing card, and Notification drops them.
 - **Late links.** A webhook resolves cards at Board before its own transaction, so it can hold the
   ID of a card that is deleted meanwhile. GitCI stores each removed ID in a tombstone table in the
-  cleanup transaction. Both the cleanup and every writer of a task link take the same
-  transaction-scoped lock per card, in ID order, and the writer skips IDs with a tombstone.
+  cleanup transaction, and every writer of a task link skips the IDs it finds there. Two kinds of
+  transaction-scoped locks order them (`RemovedTasks`):
+  - A fence per workspace. Writers share it, the cleanup holds it alone. Everyone takes it before
+    any card, commit, pull request or link row. One transaction can apply all parked batches of a
+    board, so locks per card in the cleanup would be taken in rounds and could deadlock with a push,
+    which GitHub does not send again. The fence is also a single lock however large the board is.
+    A completion event in AI takes it alone too, because the parked removal of the same card can
+    follow in its transaction.
+  - Behind the fence, writers lock their cards in key order. Two repositories that name the same
+    cards also share the event sequence row of each card.
+  A webhook waits at most 2 s for the fence. Twenty batches (2,000 cards, each with a commit link)
+  were applied in about 0.2 s, and other workspaces do not wait.
 - **Inbox.** Existing notifications about the card stay, as in the monolith.
 
 Deploy the GitCI and AI consumers first, then Board, then the gateway. Roll back in reverse: close
-the route first and keep the consumers until no delivery is pending.
+the route first and keep the consumers until Board has no pending delivery, the `gitci` and `ai`
+queues are empty, and neither has a parked or quarantined removal left.
 
 #### W6.3 Board deletion
 
@@ -557,6 +572,9 @@ consumers of W6.2. An archived board can be deleted, and archived cards go with 
 - **Budget.** Measure a board with 2,000 cards and attachments before opening the route. If it does
   not fit the normal 2 s budget with margin, give this route a longer budget, as exports have. The
   Auth decision must still be valid at the commit. Past the budget everything rolls back.
+  Measured on 29 December 2026 with 2,000 cards: 0.90 to 0.95 s in three runs through the complete demo
+  stack with a file on each card, and 0.55 to 0.89 s in the integration test with a comment and a
+  transition too. The route keeps the normal budget.
 - **Board IDs elsewhere.** The default board of a workspace in Auth and the board of a repository
   in GitCI are soft references that the monolith does not clear either. They can name a deleted
   board. The UI must cope with it; clearing them would need a new event and is out of scope.
@@ -806,7 +824,7 @@ start empty. The optional GitCI HNSW index adds one to the plain catalog.
 
 ## Appendix C. Event contracts
 
-Five private decisions, four deferred lifecycle events, one local event and thirteen
+Five private decisions, three deferred lifecycle events, one local event and fourteen
 distributed types. Source and target describe contract participants, including future
 cleanup responsibilities. Deferred operations cannot emit, consume or replay until W6 (§9).
 For optional features require all corresponding consumers before opening the producer.
@@ -818,7 +836,7 @@ For optional features require all corresponding consumers before opening the pro
 | `task.references_resolve_requested` | GitCI | Board | Synchronous request/decision — One complete workspace and board scoped result before linking |
 | `task.workspace_check_requested` | GitCI | Board | Synchronous request/decision — Validate workspace and archive policy |
 | `ci.failure_log_read_requested` | AI | GitCI | Synchronous request/decision — Verify user access or event provenance and expiry before returning sanitized text |
-| `task.references_removed` | Board | GitCI + AI | Deferred — Prevent stale task links and prohibit resurrection on replay |
+| `task.references_removed` | Board | GitCI + AI | Distributed outbox — 1 to 100 task IDs and nothing else, recorded in the deleting transaction. GitCI and AI remember the IDs, so no late or replayed input links a deleted task again |
 | `workspace.erasure_requested` | Auth | Board + GitCI + AI + Notification | Deferred — Requires fencing and coordinated rollback |
 | `workspace.deleted` | Auth | Board + GitCI + AI + Notification | Deferred — Requires verified cleanup and replay fences |
 | `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
@@ -852,7 +870,7 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 184 required, 0 optional and 13 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 187 required, 0 optional and 10 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -917,17 +935,17 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Required |
 | board | DELETE | `/api/v1/attachments/{id}` | Required |
-| board | DELETE | `/api/v1/boards/{boardId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Required |
-| board | DELETE | `/api/v1/columns/{columnId}` | Closed |
+| board | DELETE | `/api/v1/columns/{columnId}` | Required |
 | board | DELETE | `/api/v1/sprints/{sprintId}/tasks` | Required |
 | board | DELETE | `/api/v1/sprints/{sprintId}/tasks/{taskId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/archive` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |

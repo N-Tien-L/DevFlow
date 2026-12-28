@@ -4,6 +4,8 @@ import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
 import io.devflow.split.gitci.GitCiOfflineBindingCommand;
+import io.devflow.split.gitci.GitCiTaskRemovalConsumer;
+import io.devflow.split.transport.OperatorReplayCommand;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,7 +23,17 @@ public final class GitciApplication {
             runFixture(args);
             return;
         }
+        if (args.length > 0 && "replay".equals(args[0])) {
+            String token = System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN_FILE");
+            int exit;
+            try (var data = Database.openRuntimeDataSource("gitci", 2)) {
+                exit = OperatorReplayCommand.run("gitci", data, token == null ? null : Path.of(token), args,
+                        store -> new GitCiTaskRemovalConsumer(store)::consume);
+            }
+            System.exit(exit);
+        }
         Database.launch("gitci", 4, args, (data, beans) -> {
+            GitCiRuntime.consumeRemovals(data, beans);
             GitCiRuntime.start(data, beans);
             registerRest(data, beans);
         });

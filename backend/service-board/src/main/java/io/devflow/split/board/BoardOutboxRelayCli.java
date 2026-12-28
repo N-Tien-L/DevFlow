@@ -28,6 +28,7 @@ public final class BoardOutboxRelayCli {
         var store = new JdbcSplitTransportStore(dataSource, null);
         try (var broker = new RabbitMqSplitBroker(host, port, username, password, 4000)) {
             broker.declareAndBindDestinationQueue("ai");
+            broker.declareAndBindDestinationQueue("gitci");
             broker.declareAndBindDestinationQueue("notification");
             var worker = new RabbitMqOutboxRelayWorker(store, broker, Clock.systemUTC());
             while (!Thread.currentThread().isInterrupted()) {
