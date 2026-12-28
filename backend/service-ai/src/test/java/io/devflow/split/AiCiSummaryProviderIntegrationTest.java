@@ -420,6 +420,7 @@ class AiCiSummaryProviderIntegrationTest {
     @Test
     void exactlyOneConsumerOneRelayAndOneJobLoopAreRegistered() {
         var app = start(temp.resolve("provider.key"), beans -> {
+            beans.registerSingleton("aiDataSource", data);
             AiApplication.registerRest(beans);
             AiApplication.registerEvents(beans, data, reads());
         });
