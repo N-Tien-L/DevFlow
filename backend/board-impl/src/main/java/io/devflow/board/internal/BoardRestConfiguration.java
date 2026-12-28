@@ -1,5 +1,6 @@
 package io.devflow.board.internal;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.internal.entity.AttachmentDeletionOutboxEntity;
 import io.devflow.board.api.BoardMutationMessage;
 import io.devflow.board.internal.entity.BoardAuditEntity;
@@ -52,6 +53,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionDefinition;
@@ -127,6 +129,13 @@ public class BoardRestConfiguration {
     TaskReferenceLifecycle taskReferenceLifecycle(JdbcTemplate jdbc, TaskOutbox outbox) {
         return new TaskReferenceLifecycle(jdbc, (workspace, aggregate, event) ->
                 outbox.removed(workspace, aggregate, BoardRequestContext.correlationId(), event));
+    }
+
+    /** For the private read of Auth, which runs outside a request and outside a transaction. */
+    @Bean
+    WorkspaceAuditSliceReader workspaceAuditSliceReader(EntityManagerFactory entities, ObjectMapper mapper) {
+        return new WorkspaceAuditSliceReader(SharedEntityManagerCreator.createSharedEntityManager(entities), mapper,
+                TIMEOUT_SECONDS * 1000);
     }
 
     @Bean

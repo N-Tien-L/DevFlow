@@ -25,7 +25,6 @@ import { GlobalSearch } from '../search/GlobalSearch';
 import { useNotificationSync } from '../../hooks/useNotificationSync';
 import { BoardSubNav } from '../board/BoardSubNav';
 import './workspace.css';
-import { isFeatureAvailable } from '../../config/features';
 
 const FOCUS_TIMEOUT_MS = 4000;
 
@@ -157,7 +156,7 @@ function Navigation({
             {canManageWorkspace && (
               <>
                 <NavLink to={`/workspaces/${activeWorkspaceId}/settings`}><SettingsIcon /><span className="truncate">{t('workspaceSettings.navSettings')}</span></NavLink>
-                {isFeatureAvailable('auditLog') && <NavLink to={`/workspaces/${activeWorkspaceId}/audit-logs`}><HistoryIcon /><span className="truncate">{t('workspaceSettings.navAudit')}</span></NavLink>}
+                <NavLink to={`/workspaces/${activeWorkspaceId}/audit-logs`}><HistoryIcon /><span className="truncate">{t('workspaceSettings.navAudit')}</span></NavLink>
                 <NavLink to={`/workspaces/${activeWorkspaceId}/webhooks`}><LinkIcon /><span className="truncate">{webhooksLabel}</span></NavLink>
               </>
             )}

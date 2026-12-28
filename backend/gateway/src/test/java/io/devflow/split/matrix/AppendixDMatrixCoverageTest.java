@@ -368,7 +368,7 @@ class AppendixDMatrixCoverageTest {
 
     static Stream<Arguments> closedEndpointUnsupportedVerbScenarios() {
         List<String> closedPaths = List.of(
-                "/api/v1/audit-logs",
+                "/api/v1/auth/health",
                 "/api/v1/boards/health",
                 "/api/v1/notifications/health",
                 "/api/v1/gitci/health");
@@ -391,7 +391,7 @@ class AppendixDMatrixCoverageTest {
                 Arguments.of("..", "/api/v1/tasks/../auth/me"),
                 Arguments.of("//", "/api/v1/boards//health"),
                 Arguments.of(";", "/api/v1/tasks/me;jsessionid=abc"),
-                Arguments.of("; closed", "/api/v1/audit-logs;v=1"),
+                Arguments.of("; closed", "/api/v1/auth/health;v=1"),
                 Arguments.of("%00", "/api/v1/tasks/me%00"),
                 Arguments.of("\\", "/api/v1/tasks\\me"),
                 Arguments.of("nested ..", "/api/v1/workspaces/" + SAMPLE_ID + "/../settings")

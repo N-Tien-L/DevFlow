@@ -450,6 +450,8 @@ export const messagesEn = {
   'audit.forbiddenTitle': 'Access denied',
   'audit.forbiddenDescription': 'Only workspace owners or admins can view the audit log.',
   'audit.loadError': 'Could not load the audit log.',
+  'audit.boardUnavailable': 'Board activity cannot be read right now, so the full log cannot be shown or exported. Workspace administration events are still available.',
+  'audit.showAuthOnly': 'Show workspace administration events',
   'audit.invalidFilter': 'The audit filters are invalid. Please adjust the filters.',
   'audit.filtersTitle': 'Filters',
   'audit.sourceLabel': 'Event group',

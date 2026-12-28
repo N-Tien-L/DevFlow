@@ -162,7 +162,7 @@ assert_service_deny() {
     rm -f "$body_file"
 }
 assert_service_deny gateway 404 DELETE /api/v1/auth/me
-assert_service_deny gateway 404 GET /api/v1/audit-logs
+assert_service_deny gateway 404 GET /api/v1/auth/health
 assert_service_deny gateway 404 GET /api/v1/boards/health
 assert_service_deny gateway 404 POST /api/v1/gitci/webhooks/git
 assert_service_deny gateway 403 GET /api/v1/auth/me "X-DevFlow-Actor-Id: 00000000-0000-4000-8000-000000000001"
@@ -171,7 +171,7 @@ assert_service_deny gateway 403 GET '/api/v1/tasks/me;jsessionid=abc'
 assert_service_deny gateway 403 GET '/api/v1/boards/%68ealth'
 # Direct-owner enforcement on service-auth (devflow.split.owner=auth):
 assert_service_deny auth 403 DELETE /api/v1/auth/me
-assert_service_deny auth 403 GET /api/v1/audit-logs
+assert_service_deny auth 403 GET /api/v1/auth/health
 assert_service_deny auth 404 GET /api/v1/tasks/me
 enc_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/v1/boards/%2fhealth')
 [[ "$enc_status" == "400" || "$enc_status" == "403" ]]

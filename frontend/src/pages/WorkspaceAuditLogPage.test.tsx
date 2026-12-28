@@ -527,7 +527,60 @@ describe('WorkspaceAuditLogPage', () => {
     expect(clickSpy).not.toHaveBeenCalled();
   });
 
+  it('says that only Board is unavailable, and shows workspace administration events on request', async () => {
+    let boardDown = true;
+    const requestMock = vi.fn(async (path: string) => {
+      const query = new URL(path, 'http://local.test').searchParams;
+      if (boardDown && query.get('source') !== 'AUTH') {
+        throw new ApiError('Down', 503, { status: 503, code: 'AUDIT_SOURCE_UNAVAILABLE', detail: 'Server text' });
+      }
+      return pageResponse(query.get('source') === 'AUTH' ? { items: [ITEMS[0]] } : {});
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs?action=TASK_MOVED&page=2&cutoff=${CUTOFF}`);
+
+    const alert = container!.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain('Chưa đọc được hoạt động trên board');
+    expect(alert.textContent).not.toContain('Server text');
+    expect(container!.querySelector('table')).toBeNull();
+    expect(buttonWithText('Thử lại')).toBeDefined();
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(true);
+
+    await act(async () => { buttonWithText('Xem sự kiện quản trị workspace')!.click(); });
+    await settle();
+    await settle();
+    const query = new URL(currentUrl, 'http://local.test').searchParams;
+    expect(query.get('source')).toBe('AUTH');
+    expect(query.get('action')).toBeNull();
+    expect(query.get('page')).toBeNull();
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+    expect(container!.textContent).toContain('WORKSPACE_SETTINGS_UPDATED');
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(false);
+
+    boardDown = false;
+    await act(async () => { buttonWithText('Tất cả')!.click(); });
+    await settle();
+    await settle();
+    expect(container!.textContent).toContain('TASK_MOVED');
+    expect(buttonWithText('Xem sự kiện quản trị workspace')).toBeUndefined();
+  });
+
+  it('offers no other filter when the whole audit log fails', async () => {
+    mockAuth({ request: async () => { throw new ApiError('Down', 503, { status: 503, code: 'UPSTREAM_UNAVAILABLE' }); } });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(container!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(buttonWithText('Xem sự kiện quản trị workspace')).toBeUndefined();
+  });
+
   it.each([
+    {
+      status: 503,
+      code: 'AUDIT_SOURCE_UNAVAILABLE',
+      retryAfterSeconds: 2,
+      expected: 'Chưa đọc được hoạt động trên board',
+    },
     {
       status: 429,
       code: 'AUDIT_EXPORT_BUSY',

@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** The only call from Auth to Board: one signed read, for workspace settings only. */
+/** Asks Board with one signed read about the default board, for workspace settings only. */
 final class BoardReadsDefaultBoardCheck implements DefaultBoardCheck {
 
     private static final Logger log = LoggerFactory.getLogger(BoardReadsDefaultBoardCheck.class);
