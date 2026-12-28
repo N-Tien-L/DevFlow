@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -28,6 +29,8 @@ final class ScopedReads {
     private static final Pattern UUID_PATH = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Pattern TASK_KEYS = Pattern.compile("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}");
+    /** A pipeline id is the caller's free text, so it travels as URL-safe base64. */
+    private static final Pattern ENCODED_PIPELINE_ID = Pattern.compile("[A-Za-z0-9_-]{1,1360}");
     private static final String UUID_ARGUMENT = UUID_PATH.pattern();
     private static final Pattern UUID_LIST = Pattern.compile(
             UUID_ARGUMENT + "(," + UUID_ARGUMENT + "){0,99}");
@@ -96,7 +99,10 @@ final class ScopedReads {
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
             };
-            case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
+            case "gitci" -> "ai".equals(caller) && switch (read) {
+                case "excerpt", "task-git", "task-attempt", "linked-attempt" -> true;
+                default -> false;
+            };
             case "board" -> switch (read) {
                 case "board" -> "gitci".equals(caller) || "notification".equals(caller);
                 // The only thing Auth may ask: whether a board can be the default of a workspace.
@@ -105,7 +111,9 @@ final class ScopedReads {
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
                 case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts",
                         "active-task-contexts", "known-boards" -> "notification".equals(caller);
-                case "task-titles" -> "ai".equals(caller);
+                // Task text and comments. "task-home" answers with identifiers only, so that the caller can be
+                // checked for membership before anything else is read.
+                case "task-titles", "task-home", "ai-task", "ai-thread", "ai-tasks" -> "ai".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -122,8 +130,12 @@ final class ScopedReads {
                 return false;
             }
         }
-        if ("email".equals(path[4]) || "task-titles".equals(path[4])) {
+        if (Set.of("email", "task-titles", "ai-tasks", "task-home").contains(path[4])) {
             return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
+        }
+        if ("linked-attempt".equals(path[4])) {
+            return path.length == 8 && UUID_PATH.matcher(path[5]).matches() && UUID_PATH.matcher(path[6]).matches()
+                    && ENCODED_PIPELINE_ID.matcher(path[7]).matches();
         }
         if (isUuidList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()

@@ -118,6 +118,11 @@ public final class BoardApplication {
                 WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
                 """;
         return switch (p[4]) {
+            // The AI task reads, see AiTaskReads.
+            case "task-home" -> AiTaskReads.home(jdbc, UUID.fromString(p[5]));
+            case "ai-task" -> AiTaskReads.task(jdbc, workspace, UUID.fromString(p[6]));
+            case "ai-thread" -> AiTaskReads.thread(jdbc, workspace, UUID.fromString(p[6]));
+            case "ai-tasks" -> AiTaskReads.tasks(jdbc, workspace);
             // Titles only, in the board's display order, as context for a task breakdown.
             case "task-titles" -> json(jdbc.queryForList("SELECT t.title " + active
                     + " ORDER BY b.created_at, b.id, c.position, c.id, t.position, t.id LIMIT 50",

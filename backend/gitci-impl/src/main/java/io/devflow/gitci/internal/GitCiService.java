@@ -9,10 +9,12 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -75,6 +77,25 @@ public class GitCiService implements GitCiApi {
     private final NamedParameterJdbcTemplate namedJdbc;
     private final TransactionTemplate readTx;
     private final GitCiTaskSummaryQuery taskSummaryQuery;
+
+    /** The workspace-scoped task reads alone, for a process that serves them outside the module's own context. */
+    public static GitCiApi taskReads(DataSource data) {
+        var jdbc = new JdbcTemplate(data);
+        jdbc.setQueryTimeout(2);
+        // Without Spring's proxy the query has no transaction of its own, so its counts could disagree and its
+        // statement timeout would not last.
+        var transactions = new DataSourceTransactionManager(data);
+        var snapshot = new TransactionTemplate(transactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionTemplate.ISOLATION_REPEATABLE_READ);
+        snapshot.setTimeout(2);
+        return new GitCiService(jdbc, transactions) {
+            @Override
+            public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+                return snapshot.execute(status -> super.findTaskGitSummaries(workspaceId, taskIds));
+            }
+        };
+    }
 
     GitCiService(JdbcTemplate jdbc, PlatformTransactionManager txManager) {
         this(jdbc, txManager, new GitCiTaskSummaryQuery(jdbc));

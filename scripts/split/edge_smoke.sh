@@ -240,6 +240,10 @@ talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"titl
     "DEADLINE_RISK":{"inApp":true,"email":"OFF"}}}')" == 200 ]]
 [[ "$(status_as "$edge_access" POST "/tasks/$talk_task/comments" -d "{\"content\":\"@new look <b>here</b>\",
     \"mentions\":[{\"userId\":\"$newcomer_id\",\"start\":0,\"end\":4}]}")" == 201 ]]
+# A task summary without a key reads the comment from Board, its author from Auth and the Git facts from GitCI.
+summary=$(edge_as "$edge_access" POST "/ai/tasks/$talk_task/summary" -d '{}')
+[[ "$summary" == *'offline mode'* && "$summary" == *'"includedCommentCount":1'* ]] ||
+    { echo "FAIL the task summary without a key is not the labelled offline answer" >&2; exit 1; }
 comment_alerts() {  # access token; prints type and content of each item about the task
     edge_as "$1" GET '/notifications?size=100' | python3 -c 'import json, sys
 for item in json.load(sys.stdin)["content"]:

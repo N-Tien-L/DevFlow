@@ -175,7 +175,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     }
 
     ResponseEntity<?> memberNames(HttpServletRequest request, UUID workspaceId, List<UUID> userIds) {
-        if (!"board".equals(resolveVerifiedCaller(request, null))) {
+        String caller = resolveVerifiedCaller(request, null);
+        if (!"board".equals(caller) && !"ai".equals(caller)) {
             return problem(403, FORGED_CALLER);
         }
         if (userIds.isEmpty() || userIds.size() > SplitAuthHeaders.MAX_BATCH_IDS
@@ -187,7 +188,11 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             if (!decision.isAllowedAndFresh(Instant.now())) return problem(503, AUTH_UNAVAILABLE);
             if (names.isEmpty()) return problem(403, AuthDecisionResponse.CODE_FORBIDDEN);
             var answers = new LinkedHashMap<String, String>();
-            userIds.forEach(id -> answers.put(id.toString(), names.get().get(id)));
+            userIds.forEach(id -> {
+                String name = names.get().get(id);
+                // What AI reads goes on to a model, so a name that looks like an address is left out.
+                answers.put(id.toString(), "ai".equals(caller) && name != null && name.contains("@") ? null : name);
+            });
             var body = answer(decision);
             body.put("names", answers);
             return ResponseEntity.ok(body);

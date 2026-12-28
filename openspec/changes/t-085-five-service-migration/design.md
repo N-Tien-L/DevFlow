@@ -512,6 +512,15 @@ accounts. All but `email` answer for every requested ID, and Notification treats
 as a failed read. The reads of one email, one digest or one cleanup page end before its transaction opens and together
 take at most 10 seconds. After a failed read nothing is sent or removed, and an email keeps its number of tries.
 
+W4.2 adds seven private reads for AI only. Board answers `task-home`, `ai-task`, `ai-thread` and `ai-tasks`. GitCI
+answers `task-git`, `task-attempt` and `linked-attempt`. All but `task-home` name one workspace, and AI refuses every
+workspace except the one whose membership it has just checked. `task-home` finds that workspace from a task ID, because
+the task routes carry none, and returns identifiers only. A thread holds the 200 newest comments, and texts come at the
+full length that Board accepts, because AI removes markup before it cuts. A project with more than 2,000 active tasks
+answers 503. AI is also a caller of the member names in Auth: at most 100 IDs of one workspace in the user's own
+session, active members only, and no name with an `@`. When an earlier try used up the provider calls of a project
+question, its grounding check cannot run, and the user gets the "no information" answer.
+
 ## Appendix B. Owned catalog
 
 PostgreSQL 17 rehearsal from V1–V49, counting constraint-backed indexes too.
@@ -583,18 +592,18 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 175 required, 4 optional and 18 closed entries. CI summary processing
-is an internal event path. The optional task-summary API is a separate feature.
+open by wave (§9), and this table changes with each wave. The current profile has 179 required, 0 optional and 18 closed entries. CI summary processing
+is an internal event path. The task-summary API is a separate, user-requested feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
 | ai | POST | `/api/v1/ai/board-drafts` | Required |
-| ai | POST | `/api/v1/ai/project-query` | Optional |
+| ai | POST | `/api/v1/ai/project-query` | Required |
 | ai | POST | `/api/v1/ai/task-breakdown` | Required |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Required |
 | auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Closed |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
