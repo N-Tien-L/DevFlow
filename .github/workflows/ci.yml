@@ -88,10 +88,20 @@ jobs:
   split:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
+    name: Split (${{ matrix.stage }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Independent stages. Together they cover all of check.sh and the Gate A smoke.
+        stage: [static, rehearse, rehearse-pgvector, gate-a]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     outputs:
-      proof: ${{ steps.verify.outputs.proof }}
+      # One output per stage, because matrix jobs overwrite each other's outputs.
+      static: ${{ steps.verify.outputs.static }}
+      rehearse: ${{ steps.verify.outputs.rehearse }}
+      rehearse-pgvector: ${{ steps.verify.outputs.rehearse-pgvector }}
+      gate-a: ${{ steps.verify.outputs.gate-a }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,16 +111,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # One stage writes the cache. The others restore it through the job name.
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
+          cache-read-only: ${{ matrix.stage != 'static' || github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
       - id: verify
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          STAGE: ${{ matrix.stage }}
         run: |
-          scripts/split/check.sh
-          scripts/split/gate_a_smoke.sh
-          echo 'proof=ok' >> "$GITHUB_OUTPUT"
+          if [[ "$STAGE" == gate-a ]]; then
+            (cd backend && ./gradlew :splitBootJars --console=plain)
+            scripts/split/gate_a_smoke.sh
+          else
+            scripts/split/check.sh "$STAGE"
+          fi
+          echo "$STAGE=ok" >> "$GITHUB_OUTPUT"
 
   backend-modules:
     needs: changes
@@ -201,9 +217,13 @@ jobs:
             all(("frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
               ($selected == "true" and .[$job].result == "success") or
               ($selected == "false" and .[$job].result == "skipped"); .) and
-            all(("split", "backend-modules", "backend-services-a", "backend-services-b",
+            all(("backend-modules", "backend-services-a", "backend-services-b",
                  "backend-h2", "backend-pg-a", "backend-pg-b") as $job |
               .changes.outputs.backend as $selected |
               ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
-              ($selected == "false" and .[$job].result == "skipped"); .)
+              ($selected == "false" and .[$job].result == "skipped"); .) and
+            (.["split"] as $split | .changes.outputs.backend as $selected |
+              ($selected == "true" and $split.result == "success" and
+                all(("static", "rehearse", "rehearse-pgvector", "gate-a") as $stage | $split.outputs[$stage] == "ok"; .)) or
+              ($selected == "false" and $split.result == "skipped"))
           ' <<< "$RESULTS"

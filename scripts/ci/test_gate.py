@@ -21,10 +21,12 @@ class GateTests(unittest.TestCase):
 
     def setUp(self):
         self.scopes = ["backend", "frontend", "spec", "tools"]
-        self.shards = ["backend-modules", "backend-services-a", "backend-services-b", "backend-h2", "backend-pg-a", "backend-pg-b", "split"]
+        self.shards = ["backend-modules", "backend-services-a", "backend-services-b", "backend-h2", "backend-pg-a", "backend-pg-b"]
+        self.stages = ["static", "rehearse", "rehearse-pgvector", "gate-a"]
         self.needs = {"changes": {"outputs": dict.fromkeys(self.scopes, "true"), "result": "success"}}
         self.needs.update({job: {"result": "success"} for job in self.scopes[1:]})
         self.needs.update({job: {"result": "success", "outputs": {"proof": "ok"}} for job in self.shards})
+        self.needs["split"] = {"result": "success", "outputs": dict.fromkeys(self.stages, "ok")}
 
     def assertGate(self, passes):
         run = subprocess.run(["jq", "-e", self.query], text=True,
@@ -35,14 +37,14 @@ class GateTests(unittest.TestCase):
         self.assertGate(True)
         self.needs["changes"]["outputs"].update(backend="false", spec="false")
         self.needs["spec"]["result"] = "skipped"
-        for job in self.shards:
+        for job in [*self.shards, "split"]:
             self.needs[job] = {"result": "skipped"}
         self.assertGate(True)
         self.needs[self.shards[0]]["result"] = "success"
         self.assertGate(False)
 
     def test_every_shard_requires_success_and_proof(self):
-        for job in self.shards:
+        for job in [*self.shards, "split"]:
             original = self.needs[job]
             for result in ("failure", "cancelled", "skipped", "success", None):
                 with self.subTest(job=job, result=result):
@@ -54,6 +56,17 @@ class GateTests(unittest.TestCase):
                         self.needs[job] = {**original, "result": result}
                     self.assertGate(False)
             self.needs[job] = original
+
+    def test_every_split_stage_requires_proof(self):
+        workflow = Path(".github/workflows/ci.yml").read_text()
+        matrix = re.search(r"^        stage: \[(.*)\]$", workflow, re.MULTILINE)[1]
+        self.assertEqual(matrix.split(", "), self.stages)
+        for stage in self.stages:
+            with self.subTest(stage=stage):
+                self.assertIn(f"      {stage}: ${{{{ steps.verify.outputs.{stage} }}}}\n", workflow)
+                del self.needs["split"]["outputs"][stage]
+                self.assertGate(False)
+                self.needs["split"]["outputs"][stage] = "ok"
 
     def test_scope_failure_and_missing_or_invalid_outputs(self):
         for result in ("failure", "cancelled", "skipped"):
