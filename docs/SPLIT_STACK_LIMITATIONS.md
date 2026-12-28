@@ -37,6 +37,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   with `scripts/split/replay.sh`, AI events per task and in order.
 - While Board is down, the audit log and its export answer 503 instead of a partial list. The filter for workspace
   administration still works.
+- If GitCI or AI cannot remove its references to a deleted card in five attempts, they stay there until an operator
+  replays the event. The card itself is gone from the board. No alert fires; Grafana shows the quarantined event.
 - An AI task summary answers 503 when Auth cannot give the authors' names. The monolith uses a general label.
 
 **Limits**

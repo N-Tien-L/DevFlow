@@ -61,13 +61,15 @@ public final class RemovedTasks {
     }
 
     /**
-     * Locks the tasks until the transaction ends and returns those that are gone. Every writer of a row that names a
-     * task calls this first, and so does the cleanup. The key order is the same for all, so they cannot deadlock.
-     * The transaction must be READ COMMITTED: the second statement has to see what the previous holder committed.
+     * For every writer of a row that names a task, before it writes such a row: keeps the tasks until the transaction
+     * ends and returns those that are gone. First the fence of the workspace, shared, which waits for a running
+     * cleanup. Then the tasks in key order, because two writers that name the same tasks also share other rows.
+     * The transaction must be READ COMMITTED: the last statement has to see what the cleanup committed.
      */
-    public static Set<UUID> lock(Connection conn, Collection<UUID> taskIds) throws SQLException {
+    public static Set<UUID> lock(Connection conn, UUID workspace, Collection<UUID> taskIds) throws SQLException {
         var removed = new HashSet<UUID>();
         if (taskIds.isEmpty()) return removed;
+        fence(conn, workspace, "pg_advisory_xact_lock_shared");
         var ids = conn.createArrayOf("uuid", taskIds.toArray());
         try (var lock = conn.prepareStatement("""
                 SELECT pg_advisory_xact_lock(k.key) FROM (
@@ -86,7 +88,25 @@ public final class RemovedTasks {
         return removed;
     }
 
-    /** Call after {@link #lock}, in the transaction that removes the references. */
+    /**
+     * For the cleanup, before it touches any row: waits for the writers of the workspace and keeps new ones out until
+     * the transaction ends. It is one lock for the whole workspace and not one for each task, because the transaction
+     * goes on with all parked batches of a board. Locks added batch by batch have no common order with a writer.
+     * A transaction that can write first and clean up later calls this before {@link #lock}.
+     */
+    public static void lockForRemoval(Connection conn, UUID workspace) throws SQLException {
+        fence(conn, workspace, "pg_advisory_xact_lock");
+    }
+
+    private static void fence(Connection conn, UUID workspace, String function) throws SQLException {
+        try (var lock = conn.prepareStatement(
+                "SELECT " + function + "(hashtextextended('removed-tasks:' || ?::text, 0))")) {
+            lock.setString(1, workspace.toString());
+            lock.execute();
+        }
+    }
+
+    /** Call after {@link #lockForRemoval}, in the transaction that removes the references. */
     public static void remember(Connection conn, SplitEventEnvelope event, Collection<UUID> taskIds) throws SQLException {
         try (var insert = conn.prepareStatement("""
                 INSERT INTO split_removed_tasks (task_id, workspace_id, removed_at)

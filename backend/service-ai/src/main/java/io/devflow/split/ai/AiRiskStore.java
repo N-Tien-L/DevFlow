@@ -65,8 +65,9 @@ public final class AiRiskStore implements RiskData.Flags, RiskData.Pace, RiskDat
             conn.setAutoCommit(false);
             try {
                 // The scan read the task from Board some time ago.
-                boolean isNew = RemovedTasks.lock(conn, List.of(candidate.taskId())).isEmpty() && DeadlineRiskFlagger.store(
-                        bounded(new SingleConnectionDataSource(conn, true)), candidate, assessment, now);
+                boolean isNew = RemovedTasks.lock(conn, candidate.workspaceId(), List.of(candidate.taskId())).isEmpty()
+                        && DeadlineRiskFlagger.store(bounded(new SingleConnectionDataSource(conn, true)),
+                                candidate, assessment, now);
                 if (isNew) {
                     UUID run = correlation();
                     transport.enqueueInTransaction(conn, "ai", FLAGGED, candidate.workspaceId(), candidate.taskId(),

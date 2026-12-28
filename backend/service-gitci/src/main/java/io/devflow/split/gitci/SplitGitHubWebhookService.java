@@ -297,7 +297,8 @@ public final class SplitGitHubWebhookService {
                     return WebhookOutcome.duplicate();
                 }
 
-                Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = lockLiveTasks(conn, resolved, Set.of());
+                Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = lockLiveTasks(
+                        conn, repo.workspaceId(), resolved, Set.of());
                 lockCommits(conn, repo.repositoryId(), parsedCommits.stream().map(ParsedCommit::sha).toList());
                 UUID correlationId = UUID.randomUUID();
                 for (ParsedCommit commit : parsedCommits) {
@@ -409,7 +410,7 @@ public final class SplitGitHubWebhookService {
 
                 // A new head can fail the runs of tasks that only the stored links name.
                 Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = lockLiveTasks(
-                        conn, resolved, findPullRequestTasks(conn, repo.repositoryId(), prNumber));
+                        conn, repo.workspaceId(), resolved, findPullRequestTasks(conn, repo.repositoryId(), prNumber));
                 PullRequestState previous = findExistingPr(conn, repo.repositoryId(), prNumber);
                 if (previous != null && previous.shouldIgnore(incomingStatus, providerUpdatedAt)) {
                     completeReceiptAndAttempt(conn, repo.repositoryId(), deliveryId, "pull_request", now);
@@ -583,7 +584,7 @@ public final class SplitGitHubWebhookService {
                 }
 
                 Set<UUID> linkedTasks = findLinkedTasksForCommitSha(conn, repo.repositoryId(), headSha);
-                linkedTasks.removeAll(RemovedTasks.lock(conn, linkedTasks));
+                linkedTasks.removeAll(RemovedTasks.lock(conn, repo.workspaceId(), linkedTasks));
                 if ("FAILED".equals(mappedStatus)) {
                     UUID failureId;
                     try (PreparedStatement ps = conn.prepareStatement("""
@@ -859,14 +860,15 @@ public final class SplitGitHubWebhookService {
 
     /**
      * Board resolved the tasks before this transaction, so one of them can be deleted by now. Such a task gets no link
-     * and no event. The locks come before the commit and pull request rows, as in {@link GitCiTaskRemovalConsumer}.
+     * and no event. The locks come before the commit and pull request rows, as in
+     * {@link GitCiTaskRemovalConsumer}.
      */
     private static Map<String, GitCiScopedReadGateway.ResolvedTaskRef> lockLiveTasks(
-            Connection conn, Map<String, GitCiScopedReadGateway.ResolvedTaskRef> resolved, Collection<UUID> linked)
-            throws SQLException {
+            Connection conn, UUID workspaceId, Map<String, GitCiScopedReadGateway.ResolvedTaskRef> resolved,
+            Collection<UUID> linked) throws SQLException {
         Set<UUID> tasks = new LinkedHashSet<>(linked);
         resolved.values().forEach(ref -> tasks.add(ref.taskId()));
-        Set<UUID> removed = RemovedTasks.lock(conn, tasks);
+        Set<UUID> removed = RemovedTasks.lock(conn, workspaceId, tasks);
         Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = new LinkedHashMap<>(resolved);
         live.values().removeIf(ref -> removed.contains(ref.taskId()));
         return live;

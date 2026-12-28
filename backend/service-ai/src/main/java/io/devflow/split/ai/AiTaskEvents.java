@@ -39,8 +39,11 @@ final class AiTaskEvents {
         }
         Move move = read(event);
         if (move.wasDone() == move.isDone()) return;
+        // A parked removal of the card can follow in this transaction. It needs the fence alone, and asking for that
+        // after sharing it can deadlock with a scan.
+        RemovedTasks.lockForRemoval(conn, event.workspaceId());
         // The removal of a whole board is not ordered with the events of its cards.
-        if (!RemovedTasks.lock(conn, List.of(event.aggregateId())).isEmpty()) return;
+        if (!RemovedTasks.lock(conn, event.workspaceId(), List.of(event.aggregateId())).isEmpty()) return;
         if (move.isDone()) {
             try (var record = conn.prepareStatement("""
                     INSERT INTO ai_task_completions (task_id, workspace_id, completed_at) VALUES (?, ?, ?)
@@ -62,7 +65,7 @@ final class AiTaskEvents {
 
     private static void remove(Connection conn, SplitEventEnvelope event) throws SQLException {
         var tasks = RemovedTasks.read(event);
-        RemovedTasks.lock(conn, tasks);
+        RemovedTasks.lockForRemoval(conn, event.workspaceId());
         RemovedTasks.remember(conn, event, tasks);
         for (String table : List.of("ai_deadline_risk_flags", "ai_task_completions")) {
             try (var delete = conn.prepareStatement("DELETE FROM " + table + " WHERE task_id = ANY(?)")) {
