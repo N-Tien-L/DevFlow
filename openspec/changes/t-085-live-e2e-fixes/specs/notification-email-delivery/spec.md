@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Emails use the recipient's language and name the task
-The system SHALL store an email language, `vi` or `en` with `vi` as default, with each user's notification preferences, and SHALL render notification emails and digests in it. Each item SHALL name its task by key and title, escaped, without control characters and shortened.
+The system SHALL store an email language, `vi` or `en` with `vi` as default, with each user's notification preferences, and SHALL render notification emails and digests in it. Each item SHALL name its task by title, escaped, without control characters and shortened. An unavailable title SHALL NOT delay or stop the email.
 
 #### Scenario: English digest
 - **WHEN** a member who chose English has eligible daily items
