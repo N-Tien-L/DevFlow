@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.CiTaskFailedEvent;
+import io.devflow.gitci.internal.GitCiService;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
@@ -241,6 +242,9 @@ class SplitCiWorkflowWebhookHttpIntegrationTest {
 
                 assertEquals(1L, count(ds, "ci_failed_task_links"));
                 assertEquals(1L, count(ds, "split_ci_task_failed_intents"));
+                // The task reads find the failure that the webhook stored, with the state of its log.
+                assertEquals("READY", GitCiService.taskReads(ds)
+                        .findLatestFailedAttemptForTask(wsId, taskA1).orElseThrow().logStatus());
 
                 // Relay both git.commit_linked (board) and late ci.task_failed (notification)
                 assertEquals(2, relay.relayPending(BASE_TIME.plusSeconds(21), 10));

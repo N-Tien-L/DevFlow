@@ -72,8 +72,9 @@ scripts/split/demo.sh stop    # keeps all data
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
-- The recovery commands below refuse this overlay, because they check the stack
-  without `--web`. They work on the private stack only.
+- The recovery commands below check the stack without `--web` and refuse this overlay in `COMPOSE_FILE`. Leave
+  `COMPOSE_FILE` unset: a backup then covers the five databases and starts the same containers again. After a restore
+  into a new project, `up` with the overlays adds the web UI. Attachments and the inbox are in neither.
 
 ### Actions this stack does not offer
 
