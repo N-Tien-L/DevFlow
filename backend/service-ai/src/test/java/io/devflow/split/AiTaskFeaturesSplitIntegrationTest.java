@@ -83,6 +83,7 @@ class AiTaskFeaturesSplitIntegrationTest {
     private static final List<String> PROMPTS = new CopyOnWriteArrayList<>();
     private static final List<String> BOARD_READS = new CopyOnWriteArrayList<>();
     private static volatile String providerAnswer = "";
+    private static volatile boolean withoutChoices;
     private static volatile Runnable duringCall = () -> {};
     private static volatile List<String> comments = List.of();
     private static volatile int projectTotal = 1;
@@ -144,6 +145,7 @@ class AiTaskFeaturesSplitIntegrationTest {
         PROMPTS.clear();
         BOARD_READS.clear();
         providerAnswer = "";
+        withoutChoices = false;
         duringCall = () -> {};
         comments = List.of("Cart total is wrong", COMMENT);
         projectTotal = 1;
@@ -211,6 +213,16 @@ class AiTaskFeaturesSplitIntegrationTest {
         assertThat(PROMPTS.get(0)).contains("Alex Author");
         assertThat(output.getAll()).doesNotContain("COMMENT-CANARY", "LOG-CANARY", "Answer-canary", "Alex Author",
                 "Checkout fails");
+    }
+
+    @Test
+    void anAnswerWithoutChoicesDoesNotPutThePromptInTheLogs(CapturedOutput output) throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        withoutChoices = true;
+        var summary = post(stack, task(TASK, "summary"), UUID.randomUUID(), "{}");
+        assertThat(summary.statusCode()).as(summary.body()).isGreaterThanOrEqualTo(500);
+        assertThat(PROMPTS).isNotEmpty().allMatch(prompt -> prompt.contains("COMMENT-CANARY"));
+        assertThat(output.getAll()).doesNotContain("COMMENT-CANARY", "Alex Author", "Checkout fails");
     }
 
     @Test
@@ -520,6 +532,11 @@ class AiTaskFeaturesSplitIntegrationTest {
             PROVIDER_CALLS.incrementAndGet();
             PROMPTS.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             duringCall.run();
+            if (withoutChoices) {
+                respond(exchange, 200, Map.of("id", "stub", "object", "chat.completion", "created", 1,
+                        "model", "stub-model"));
+                return;
+            }
             respond(exchange, 200, Map.of("id", "stub", "object", "chat.completion", "created", 1,
                     "model", "stub-model",
                     "choices", List.of(Map.of("index", 0, "finish_reason", "stop",
