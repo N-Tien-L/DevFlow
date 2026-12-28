@@ -128,7 +128,6 @@ healthchecks = {
     'gateway': readiness, **{owner: readiness for owner in owners}}
 user_id = r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 mcp_users = re.compile(rf'\s*(\*|{user_id}(\s*,\s*{user_id})*)?\s*', re.IGNORECASE)
-<<<<<<< HEAD
 
 
 if metrics_mode:
@@ -156,8 +155,6 @@ if metrics_mode:
     healthchecks.update({
         'prometheus': ['CMD', 'wget', '-q', '--spider', 'http://localhost:9090/-/ready'],
         'grafana': ['CMD', 'wget', '-q', '--spider', 'http://localhost:3000/api/health']})
-=======
->>>>>>> docs/T-085-parity-evidence
 
 
 def reviewed_mount(name, mount):

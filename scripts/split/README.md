@@ -83,7 +83,6 @@ combined audit log with its export. The web image hides these buttons and links
 gateway refuses the routes. Tasks and boards can still be archived. The history of a board or a task is
 not affected.
 
-<<<<<<< HEAD
 ## Metrics
 
 Each service and the gateway answer `/actuator/prometheus` on their internal management port 8081, with JVM,
@@ -105,8 +104,6 @@ DEVFLOW_METRICS=true scripts/split/demo.sh up   # repeat the variable for status
 - The `uri` label is a route of the matrix, or `UNKNOWN`. No label holds an ID or anything else from a request.
 - No alert rules come with this stack.
 
-=======
->>>>>>> docs/T-085-parity-evidence
 ## Deadline alerts
 
 AI looks for open, assigned tasks with a deadline at risk at a quarter past every hour (UTC). For a demo, let it look

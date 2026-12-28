@@ -100,7 +100,6 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
         this.proxy = proxy;
         this.acceptsOrigin = acceptsOrigin;
         this.mcp = mcp;
-<<<<<<< HEAD
     }
 
     private RequestTimings timings;
@@ -109,8 +108,6 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     public RestrictedRouteEnforcementFilter timedBy(RequestTimings requestTimings) {
         this.timings = requestTimings;
         return this;
-=======
->>>>>>> docs/T-085-parity-evidence
     }
 
     @Override
@@ -189,12 +186,9 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
 
         boolean mcpRoute = McpRoutes.owns(rawPath) && (directOwnerCall ? targetOwner == ServiceOwner.AI : mcp != null);
         RouteDecision decision = (mcpRoute ? mcpPolicy : policy).evaluate(matchRequest);
-<<<<<<< HEAD
         if (decision.matchedEntry() != null) {
             request.setAttribute(RequestTimings.ROUTE, decision.matchedEntry().pathTemplate());
         }
-=======
->>>>>>> docs/T-085-parity-evidence
         if (!decision.allowed()) {
             writeProblemDetail(response, decision);
             return;

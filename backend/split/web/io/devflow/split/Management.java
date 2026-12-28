@@ -46,10 +46,7 @@ import org.springframework.boot.actuate.autoconfigure.web.servlet.ServletManagem
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-<<<<<<< HEAD
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-=======
->>>>>>> docs/T-085-parity-evidence
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.availability.ApplicationAvailabilityAutoConfiguration;
@@ -168,28 +165,17 @@ public class Management {
             Environment env,
             SplitRuntimeEndpoints endpoints,
             ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime,
-<<<<<<< HEAD
             ObjectProvider<GatewayMcp> mcp,
             ObjectProvider<MeterRegistry> meters) {
-=======
-            ObjectProvider<GatewayMcp> mcp) {
->>>>>>> docs/T-085-parity-evidence
         int managementPort = env.getProperty("management.server.port", Integer.class, 8081);
         String ownerWireName = env.getProperty(OWNER_PROPERTY, "");
         boolean directOwnerCall = ownerWireName != null && !ownerWireName.isBlank();
         ServiceOwner targetOwner = directOwnerCall ? ServiceOwner.fromWireName(ownerWireName) : null;
         var gatewayRealtime = realtime.getIfAvailable();
-<<<<<<< HEAD
         var filter = new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort,
                 endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin, mcp.getIfAvailable());
         meters.ifAvailable(registry -> filter.timedBy(new RequestTimings(registry)));
         var registration = new FilterRegistrationBean<>(filter);
-=======
-        var registration = new FilterRegistrationBean<>(
-                new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort,
-                        endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin,
-                        mcp.getIfAvailable()));
->>>>>>> docs/T-085-parity-evidence
         registration.setName("restrictedRouteEnforcementFilter");
         registration.addUrlPatterns("/*");
         registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST));
