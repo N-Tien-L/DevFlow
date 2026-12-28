@@ -22,4 +22,6 @@ export const shellVi = {
   'notification.item.read': 'Đã đọc: {title}',
   'notification.item.unread': 'Chưa đọc: {title}',
   'preferences.emailLanguage': 'Ngôn ngữ email',
+  'notification.readError': 'Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.',
+  'notification.openError': 'Không mở được công việc này. Công việc có thể đã bị xóa hoặc bạn không còn quyền xem.',
 } as const;
