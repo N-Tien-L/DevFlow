@@ -118,6 +118,27 @@ describe('recovery on the repositories page', () => {
     expect(calls(`GET /api/v1/workspaces/${WS}/boards`)).toBe(boardLoads);
   });
 
+  it('keeps an uncertain disconnect on the page while another repository is disconnected', async () => {
+    await mount();
+    answers[row('DELETE')] = () => { throw new ApiError('connection lost', 0, undefined, true); };
+    answers[LIST] = () => { throw problem(503, 'UNAVAILABLE'); };
+    await disconnectFirst();
+
+    answers[row('DELETE', '', SECOND.id)] = () => undefined;
+    await click('Ngắt kết nối', 1);
+    await click('Xác nhận ngắt');
+    expect(calls(row('DELETE', '', SECOND.id))).toBe(1);
+    expect(host.querySelectorAll('article')).toHaveLength(1);
+    expect(host.textContent).toContain('Đã ngắt kết nối devflow/docs');
+    expect(host.textContent).toContain('Chưa rõ kết quả ngắt kết nối');
+
+    answers[LIST] = () => ({ repositories: [] });
+    await click('Thử tải lại');
+    expect(host.querySelector('article')).toBeNull();
+    expect(buttons('Thử tải lại')).toHaveLength(0);
+    expect(calls(row('DELETE'))).toBe(1);
+  });
+
   it('clears the page when the reload after an uncertain disconnect is refused', async () => {
     await mount();
     answers[row('DELETE')] = () => { throw new ApiError('connection lost', 0, undefined, true); };
