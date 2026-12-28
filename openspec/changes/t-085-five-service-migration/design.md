@@ -563,9 +563,9 @@ For optional features require all corresponding consumers before opening the pro
 | `workspace.erasure_requested` | Auth | Board + GitCI + AI + Notification | Deferred — Requires fencing and coordinated rollback |
 | `workspace.deleted` | Auth | Board + GitCI + AI + Notification | Deferred — Requires verified cleanup and replay fences |
 | `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
-| `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation |
+| `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation. AI only advances the order of the task |
 | `task.assigned` | Board | Notification | Distributed outbox — Avoid duplicate assignment notification |
-| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking. Name the acting user so that nobody is alerted about their own move |
+| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking: carry the old and new status category, and AI never asks Board again. A move without categories counts nothing. Name the acting user so that nobody is alerted about their own move |
 | `task.commented` | Board | Notification | Distributed outbox — Carry the comment ID, task key, author and mentioned IDs, never the text. Notification refuses any other field and reads a cleaned excerpt of at most 160 characters from Board |
 | `task.watcher_subscribed` | Board | Notification | Distributed outbox — Name one watcher and never the others. Subscribing yourself alerts nobody |
 | `git.commit_linked` | GitCI | Board | Distributed outbox — Do not regress manual status |
@@ -574,8 +574,8 @@ For optional features require all corresponding consumers before opening the pro
 | `git.task_activity_changed` | GitCI | Board | Distributed after-commit hint — Authoritative refetch on reconnect |
 | `ci.failure_recorded` | GitCI | GitCI | Local after-commit hint with durable job recovery — Keep clustering jobs and fallback in GitCI |
 | `ci.task_failed` | GitCI | Notification | Distributed outbox — Route only to eligible recipients |
-| `ci.failure_detected` | GitCI | AI | Distributed outbox — Persist job once before acknowledgement and check excerpt expiry |
-| `ci.failure_summarized` | AI | Notification | Distributed outbox — Publish after summary storage and correlate with original failure |
+| `ci.failure_detected` | GitCI | AI | Distributed outbox — Persist job once before acknowledgement and check excerpt expiry. One run pays for one bounded provider attempt. An unknown result waits for an operator and is never paid again by itself |
+| `ci.failure_summarized` | AI | Notification | Distributed outbox — Publish after summary storage and correlate with original failure. AI checks with GitCI after the provider call that the excerpt is still released |
 | `risk.deadline_flagged` | AI | Notification | Distributed outbox — Retain existing deduplication by assignee severity and due date |
 
 ## Appendix D. Restricted HTTP matrix v1

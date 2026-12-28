@@ -383,7 +383,12 @@ replay notification "$head_id" "$SPLIT_SECRETS/replay_token"
 [[ "$(sql notification "SELECT c.last_sequence = max(r.sequence_number) FROM split_transport_cursors c
     JOIN split_transport_receipts r USING (consumer, aggregate_id) WHERE c.aggregate_id='$task3' GROUP BY c.last_sequence")" == t ]]
 [[ "$(inbox_of "$task3" TASK_ASSIGNED)" == 1 ]]
-ai_event=$(sql ai "SELECT event_id FROM split_transport_quarantine WHERE reason='AI_HANDLER_NOT_ENABLED' LIMIT 1")
+# An event AI cannot read stays in quarantine, whoever asks.
+ai_event=$(python3 -c 'import uuid; print(uuid.uuid4())')
+sql ai "INSERT INTO split_transport_quarantine (consumer, destination, event_id, event_type, workspace_id, aggregate_id,
+    producer, sequence_number, correlation_id, causation_id, schema_version, occurred_at, payload_json, reason, attempts)
+    VALUES ('ai', 'ai', '$ai_event', 'task.created', gen_random_uuid(), gen_random_uuid(), 'board', 1, gen_random_uuid(),
+    gen_random_uuid(), 1, now(), '{}', 'INVALID_TASK_EVENT', 1)" >/dev/null
 expect_refusal 'status=403' replay ai "$ai_event" "$work/wrong.token"
 expect_refusal 'status=422' replay ai "$ai_event" "$SPLIT_SECRETS/replay_token"
 if stack logs 2>&1 | grep -qF "$(cat "$SPLIT_SECRETS/replay_token")"; then echo "Token appeared in logs" >&2; exit 1; fi

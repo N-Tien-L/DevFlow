@@ -112,7 +112,7 @@ already Required.
 | `workspace.membership_check_requested`, `workspace.write_access_requested` | Served by preflight in Board, GitCI and Notification | AI: W4.1 |
 | `task.references_resolve_requested`, `task.workspace_check_requested` | Signed reads `refs` and `task` | Done |
 | `ci.failure_log_read_requested` | Signed read `excerpt`, for events only | User-requested reads: W4.2 |
-| `task.created`, `task.status_changed` | Notification handles both. AI quarantines | W4.4 |
+| `task.created`, `task.status_changed` | Both consumers handle both. Board sends the status categories | Done in W4.4 |
 | `task.assigned`, `git.commit_linked`, `git.pr_opened`, `git.pr_merged`, `ci.task_failed`, `ci.failure_detected`, `ci.failure_summarized` | Work today, also for watchers of the task | Done |
 | `task.commented`, `task.watcher_subscribed` | Board sends IDs only. Notification reads the excerpt from Board | Done in W2B.1 |
 | `git.task_activity_changed` | No producer | W1.3, as a relay hint |

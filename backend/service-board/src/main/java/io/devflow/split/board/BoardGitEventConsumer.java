@@ -318,6 +318,8 @@ public final class BoardGitEventConsumer {
                 + "\",\"boardId\":\"" + boardId
                 + "\",\"sourceColumnId\":\"" + currentColumnId
                 + "\",\"destinationColumnId\":\"" + destinationColumnId
+                + "\",\"oldStatusCategory\":\"" + currentCategory
+                + "\",\"newStatusCategory\":\"" + targetCategory
                 + "\",\"cause\":\"GIT\"}";
         transportStore.enqueueInTransaction(
                 conn, "board", "task.status_changed", env.workspaceId(), payload.taskId(),

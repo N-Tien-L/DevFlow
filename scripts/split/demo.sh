@@ -12,17 +12,18 @@ Usage: scripts/split/demo.sh COMMAND
   up       Create missing credentials, build the images and start everything
   seed     Create the demo users, a workspace and a board. Repeating it changes nothing
   status   Show the containers and their memory use
+  replay, ci-summaries   Operator commands, see "Backup, restore and replay" in README.md
   stop     Remove the containers and keep all data
   reset    Delete all demo data, after you type the project name
 TEXT
     exit 2
 }
-(( $# == 1 )) || usage
+[[ $# == 1 || "${1:-}" == replay || "${1:-}" == ci-summaries ]] || usage
 
 state=${DEVFLOW_DEMO_STATE:-$HOME/.local/state/devflow-demo}
 host=devflow.localhost
 target=devflow-demo
-export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets SPLIT_AI_DETERMINISTIC_FIXTURE=true
+export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets
 export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
 # Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
 export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
@@ -70,9 +71,25 @@ up() {
     done
     create_credentials
     add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
-    if [[ -s "$SPLIT_SECRETS/ai_provider_key" && "${DEVFLOW_AI_OFFLINE:-true}" != false ]]; then
-        echo "Warning: there is an AI key but no way out, so AI requests will answer 503." >&2
-        echo "Set DEVFLOW_AI_OFFLINE=false to use the provider, or empty the key file for offline answers." >&2
+    if [[ ! -e "$SPLIT_SECRETS/replay_token" ]]; then
+        openssl rand -hex 32 > "$SPLIT_SECRETS/replay_token"
+        chmod 0444 "$SPLIT_SECRETS/replay_token"
+    fi
+    # AI refuses to start with a usable key and the fixture. With a key, CI summaries come from the provider.
+    local summaries='labelled test values'
+    export SPLIT_AI_DETERMINISTIC_FIXTURE=true
+    local key_words
+    key_words=$(wc -w < "$SPLIT_SECRETS/ai_provider_key")
+    if (( key_words > 1 )); then
+        echo "Warning: ai_provider_key must hold one key and nothing else. AI ignores it." >&2
+    elif (( key_words == 1 )) && [[ "${DEVFLOW_AI_PROVIDER:-gemini}" != deterministic ]]; then
+        SPLIT_AI_DETERMINISTIC_FIXTURE=false
+        summaries='the provider of your key'
+        if [[ "${DEVFLOW_AI_OFFLINE:-true}" != false ]]; then
+            echo "Warning: there is an AI key but no way out, so AI requests will answer 503." >&2
+            summaries='nowhere, and a failed run keeps the text that no summary is available'
+            echo "Set DEVFLOW_AI_OFFLINE=false to use the provider, or empty the key file for offline answers." >&2
+        fi
     fi
     stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
     stack build --quiet
@@ -83,7 +100,7 @@ up() {
     echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
     echo "Attachments are stored locally; the browser reaches them at http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
     echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
-    echo "Bot check and AI summaries use published test values, not real providers."
+    echo "The bot check uses published test values. CI summaries come from: $summaries."
 }
 
 seed() {
@@ -118,6 +135,9 @@ case $1 in
     status)
         stack ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
         stack stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}' ;;
+    replay|ci-summaries)
+        COMPOSE_FILE=$(printf '%s\n' "${overlays[@]}" | grep -vx -- -f | paste -sd:) \
+            exec python3 scripts/split/recovery.py "$@" ;;
     stop) stack --profile provision down --remove-orphans ;;
     reset)
         read -rp "Type $COMPOSE_PROJECT_NAME to delete its database, broker data and credentials: " answer

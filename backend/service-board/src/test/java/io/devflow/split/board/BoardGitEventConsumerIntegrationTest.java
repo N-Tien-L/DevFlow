@@ -88,6 +88,9 @@ class BoardGitEventConsumerIntegrationTest {
                 assertEquals("APPLIED", receiptOutcome(ds, commitEventId));
                 assertEquals(1L, count(ds, "board_audit_events"));
                 assertEquals(1L, count(ds, "split_transport_outbox"), "Must emit task.status_changed");
+                assertEquals("TODO>IN_PROGRESS", new org.springframework.jdbc.core.JdbcTemplate(ds).queryForObject("""
+                        SELECT (payload_json ->> 'oldStatusCategory') || '>' || (payload_json ->> 'newStatusCategory')
+                        FROM split_transport_outbox""", String.class));
 
                 // Duplicate replay of exact same commitEventId -> suppressed, version stays 1
                 assertEquals(BrokerPublishStatus.CONFIRMED, broker.publishMandatory(commitEnv));
