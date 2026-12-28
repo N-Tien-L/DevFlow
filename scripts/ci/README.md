@@ -19,8 +19,10 @@ metadata check. Base changes run full CI against the new base. Pushes each get
 their own concurrency group.
 
 Backend selection requires the split rehearsal and six successful jobs with
-inventory proof. The [split check](../split/README.md) must produce its own
-proof after both isolated stacks pass. Modules
+inventory proof. The [split check](../split/README.md) runs as four
+parallel stages: static checks, one rehearsal per PostgreSQL image and the Gate A
+smoke. Each stage must produce its own proof. `scripts/split/check.sh` without an
+argument still runs the first three in order. Modules
 runs the root checks, including module boundaries, and those of every project that is
 neither the app nor a split service. Services A runs the
 checks of service-auth and service-board, services B those of the other three
