@@ -67,6 +67,9 @@ Then enable `devflow` under **Settings → MCP**.
 
 For a deployed environment, replace `http://localhost:8080` with the backend's public HTTPS origin.
 
+The split stack (`scripts/split/demo.sh`) serves the same paths at `https://devflow.localhost:8443/sse`. There an operator
+must first approve your account with `MCP_APPROVED_USERS`, see [scripts/split/README.md](../scripts/split/README.md).
+
 ## 3. Tools
 
 Every tool runs as the token's owner. A tool that takes a workspace id checks your membership before it reads anything.
@@ -112,13 +115,14 @@ terminal empty states.
 - **Per client IP:** 20 failed token checks per minute (`pat-auth-failure`).
 - **Per user:** `queryProject` shares the AI budget with in-app AI features: 10 requests per 10 minutes by default (`devflow.ai.rate-limit`).
 - **Sessions:** each SSE session is bound to the user who opened it. Messages posted to it with another user's token get the same 404 as an unknown session.
+- **Split stack:** a session also belongs to the token that opened it. It ends within seconds after the token is revoked, after 2 hours without a message and after 12 hours in any case. A message may have at most 64 KiB, and one user may have 8 messages running at once. Reconnect when the stream ends.
 
 ## 5. Troubleshooting
 
 **401 Unauthorized** (`"code": "INVALID_ACCESS_TOKEN"`, header `WWW-Authenticate: Bearer error="invalid_token"`)
 - The header is missing, or is not exactly `Authorization: Bearer dfp_…`.
 - The token was revoked, has expired, or was mistyped. The response is the same in every case on purpose; check `GET /api/v1/auth/tokens` (an `expired: true` entry) and create a new token if needed.
-- The account is no longer active.
+- The account is no longer active, or in the split stack it is not approved for MCP.
 
 **429 Too Many Requests** (`Retry-After` header, in seconds)
 - The token exceeded 300 requests per minute, or your IP had more than 20 failed token checks in a minute. Wait for `Retry-After`. A client stuck in a reconnect loop with a bad token hits the second limit; fix the token first.

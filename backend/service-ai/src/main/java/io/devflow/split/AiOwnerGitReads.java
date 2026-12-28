@@ -15,9 +15,9 @@ import java.util.UUID;
  * without Git facts and the other two features answer 503, as in the monolith.
  */
 final class AiOwnerGitReads implements GitCiApi {
-    private final AiOwnerReads reads;
+    private final WorkspaceReads reads;
 
-    AiOwnerGitReads(AiOwnerReads reads) {
+    AiOwnerGitReads(WorkspaceReads reads) {
         this.reads = reads;
     }
 

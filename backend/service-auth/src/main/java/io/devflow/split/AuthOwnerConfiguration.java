@@ -3,6 +3,7 @@ package io.devflow.split;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.internal.AuthRestConfiguration;
 import io.devflow.auth.internal.AuthRestConfiguration.CommitDeadline;
+import io.devflow.auth.internal.PersonalAccessTokenService;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.security.JwtAuthenticationEntryPoint;
 import io.devflow.auth.internal.security.JwtProperties;
@@ -51,7 +52,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @PropertySource("classpath:split-auth.properties")
 class AuthOwnerConfiguration {
 
-    private static final String DEADLINE = AuthOwnerConfiguration.class.getName() + ".deadline";
+    static final String DEADLINE = AuthOwnerConfiguration.class.getName() + ".deadline";
     private static final String AUTH = "/api/v1/auth";
     private static final String MOBILE_AUTHORIZE = AUTH + "/oauth/mobile/authorize";
     private static final Set<String> PUBLIC_PATHS = Set.of(AUTH + "/login", AUTH + "/refresh", AUTH + "/logout",
@@ -84,6 +85,12 @@ class AuthOwnerConfiguration {
                 environment.getProperty("REDIS_PORT", Integer.class, 6379),
                 environment.getProperty("REDIS_PASSWORD_FILE"));
         return new LiveInternalAuthDecisionService(jwt, sessions, redis, clock);
+    }
+
+    @Bean
+    AuthMcpTokens authMcpTokens(SplitRuntimeEndpoints endpoints, LiveInternalAuthDecisionService auth,
+            PersonalAccessTokenService tokens, Environment environment) {
+        return new AuthMcpTokens(endpoints, auth, tokens, McpApproval.parse(environment.getProperty(McpApproval.SETTING)));
     }
 
     @Bean

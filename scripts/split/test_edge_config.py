@@ -136,14 +136,47 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn("client_max_body_size 1m;", block)
         for header in ("Cookie", "Authorization"):
             self.assertIn(f'proxy_set_header {header} "";', block)
-        [(zone, rate)] = re.findall(r"limit_req_zone \$binary_remote_addr zone=(\w+):\d+m rate=(\d+)r/s;", self.conf)
+        zones = dict(re.findall(r"limit_req_zone \$binary_remote_addr zone=(\w+):\d+m rate=(\d+)r/s;", self.conf))
+        self.assertEqual({"webhook", "mcp"}, set(zones))
+        self.assertEqual(2, self.conf.count("limit_req_zone "))
+        zone, rate = "webhook", zones["webhook"]
         self.assertLess(self.conf.index("limit_req_zone"), self.conf.index("server {"))
         # The refill of one peer in GitCI. GitCI limits all peers together as well.
         self.assertEqual("5", rate)
         self.assertRegex(block, rf"limit_req zone={zone} burst=\d+ nodelay;")
         self.assertIn("limit_req_status 429;", block)
-        # Signed-in requests keep their own limits in the services.
-        self.assertEqual(1, len(re.findall(r"limit_req zone=", self.conf)))
+        # Signed-in requests keep their own limits in the services. Only the two MCP paths have one here as well.
+        self.assertEqual(["mcp", "mcp", "webhook"], sorted(re.findall(r"limit_req zone=(\w+)", self.conf)))
+
+    def test_mcp_paths_are_not_buffered_and_have_their_own_limits(self):
+        stream = self._location_block("location = /sse {")
+        message = self._location_block("location = /mcp/message {")
+        for block in (stream, message):
+            self.assertIn("proxy_buffering off;", block)
+            self.assertIn("proxy_cache off;", block)
+            self.assertRegex(block, r"limit_req zone=mcp burst=\d+ nodelay;")
+            self.assertIn("limit_req_status 429;", block)
+            # Only the access token signs in here, so a browser session never travels along.
+            self.assertIn('proxy_set_header Cookie "";', block)
+            self.assertNotIn("proxy_set_header Authorization", block)
+            self.assertNotIn("access_log", block)
+        # One address cannot take all the streams of the gateway, which holds 256.
+        self.assertIn("limit_conn_zone $binary_remote_addr zone=mcp_streams:10m;", self.conf)
+        [streams] = re.findall(r"limit_conn mcp_streams (\d+);", self.conf)
+        self.assertLess(int(streams), 256)
+        self.assertIn("limit_conn mcp_streams", stream)
+        self.assertIn("limit_conn_status 429;", stream)
+        # The gateway ends a stream after 45 s without a heartbeat, and gives a message 60 s.
+        self.assertIn("proxy_read_timeout 60s;", stream)
+        self.assertIn("proxy_read_timeout 65s;", message)
+        self.assertIn("send_timeout 30s;", stream)
+        self.assertIn("client_max_body_size 64k;", message)
+
+    def test_only_the_mcp_and_webhook_paths_have_limits_at_the_edge(self):
+        for loc in ("location ^~ /api/ {", "location ^~ /api/v1/ai/", "location = /ws"):
+            block = self._location_block(loc)
+            self.assertNotIn("limit_", block)
+            self.assertNotIn("proxy_buffering", block)
 
     def test_every_proxied_location_strips_all_untrusted_identity_headers(self):
         proxied_locations = (
@@ -152,6 +185,8 @@ class EdgeTlsConfigTests(unittest.TestCase):
             "location ^~ /api/ {",
             "location ^~ /api/v1/ai/",
             "location = /ws",
+            "location = /sse {",
+            "location = /mcp/message {",
         )
         for loc in proxied_locations:
             block = self._location_block(loc)
@@ -162,6 +197,7 @@ class EdgeTlsConfigTests(unittest.TestCase):
                     f"{loc} must explicitly strip {header} (Nginx drops server-level proxy_set_header)",
                 )
         self.assertIn("location ^~ /actuator {\n        return 404;", self.conf)
+        # Everything next to the two MCP paths stays closed.
         self.assertIn("location ^~ /sse {\n        return 404;", self.conf)
         self.assertIn("location ^~ /mcp/ {\n        return 404;", self.conf)
 
@@ -179,7 +215,7 @@ class EdgeTlsConfigTests(unittest.TestCase):
         # A literal upstream is resolved once at startup and breaks when the gateway container is replaced.
         self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", self.conf)
         self.assertIn("set $gateway http://gateway:8080;", self.conf)
-        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 5 + ["$storage"])
+        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 7 + ["$storage"])
 
     def test_content_security_policy_allows_only_self_and_turnstile(self):
         policies = re.findall(r'add_header Content-Security-Policy "([^"]+)" always;', self.conf)

@@ -121,6 +121,8 @@ healthchecks = {
     'mailpit': ['CMD', '/mailpit', 'readyz'],
     'minio': ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:9000/minio/health/ready'],
     'gateway': readiness, **{owner: readiness for owner in owners}}
+user_id = r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+mcp_users = re.compile(rf'\s*(\*|{user_id}(\s*,\s*{user_id})*)?\s*', re.IGNORECASE)
 
 
 def reviewed_mount(name, mount):
@@ -163,6 +165,8 @@ def reviewed_value(project, name, key, value):
         return web_mode and name == 'notification' and value in ('', chat_key)
     if key == 'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME':
         return name == 'auth' and (value == '' or dns_name.fullmatch(str(value)) is not None)
+    if key == 'MCP_APPROVED_USERS':
+        return name == 'auth' and mcp_users.fullmatch(str(value)) is not None
     if key in ('GITHUB_OAUTH_ENABLED', 'MAIL_STARTTLS', 'REGISTRATION_MX_CHECK_ENABLED'):
         return name == 'auth' and value in ('true', 'false')
     if key == 'MAIL_HOST':

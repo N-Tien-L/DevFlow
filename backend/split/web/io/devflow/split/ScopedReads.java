@@ -90,7 +90,12 @@ final class ScopedReads {
     private static boolean isAllowedRead(String owner, String caller, String read) {
         return switch (owner) {
             case "auth" -> switch (read) {
-                case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller);
+                case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller)
+                        || "ai".equals(caller);
+                // Whether an MCP token that Auth accepted before is still good. It names the token, never its secret.
+                case "mcp-token" -> "gateway".equals(caller);
+                // What a session asks Auth with its JWT. An MCP call has none, so it names its token instead.
+                case "mcp-workspaces", "member-names" -> "ai".equals(caller);
                 // One decision about up to 100 users, for the audience of an alert.
                 case "members" -> "notification".equals(caller);
                 // The address of an email alert, and which members still exist for the cleanup of their settings.
@@ -141,6 +146,10 @@ final class ScopedReads {
             return path.length == 8 && UUID_PATH.matcher(path[5]).matches() && UUID_PATH.matcher(path[6]).matches()
                     && ENCODED_PIPELINE_ID.matcher(path[7]).matches();
         }
+        if ("member-names".equals(path[4])) {
+            return path.length == 9 && UUID_PATH.matcher(path[5]).matches() && UUID_PATH.matcher(path[6]).matches()
+                    && UUID_PATH.matcher(path[7]).matches() && UUID_LIST.matcher(path[8]).matches();
+        }
         if (isUuidList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()
                     && UUID_LIST.matcher(path[6]).matches();
@@ -156,7 +165,8 @@ final class ScopedReads {
 
     private static boolean isUuidList(String read) {
         return switch (read) {
-            case "task-contexts", "active-task-contexts", "task-columns", "known-boards", "members", "known-members" -> true;
+            case "task-contexts", "active-task-contexts", "task-columns", "known-boards", "members", "known-members",
+                    "member-names" -> true;
             default -> false;
         };
     }

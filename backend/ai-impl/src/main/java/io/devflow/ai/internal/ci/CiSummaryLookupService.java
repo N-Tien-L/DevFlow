@@ -8,6 +8,7 @@ import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,11 +26,27 @@ public class CiSummaryLookupService {
 
     private static final Logger log = LoggerFactory.getLogger(CiSummaryLookupService.class);
 
-    private final CiSummaryRepository repository;
+    private final StoredCiSummaries attempts;
+    private final StoredCiSummaries runs;
     private final WorkspaceMembershipChecker membership;
 
+    @Autowired
     public CiSummaryLookupService(CiSummaryRepository repository, WorkspaceMembershipChecker membership) {
-        this.repository = repository;
+        this((workspaceId, id) -> repository.findByWorkspaceIdAndPipelineId(workspaceId, id)
+                        .map(CiSummaryLookupService::toSummary),
+                (workspaceId, id) -> repository
+                        .findFirstByWorkspaceIdAndProviderRunIdOrderByRunAttemptDescCreatedAtDesc(workspaceId, id)
+                        .map(CiSummaryLookupService::toSummary), membership);
+    }
+
+    /**
+     * @param attempts finds a summary by DevFlow's own attempt ID
+     * @param runs     finds the newest attempt's summary by the CI provider's run ID
+     */
+    public CiSummaryLookupService(StoredCiSummaries attempts, StoredCiSummaries runs,
+            WorkspaceMembershipChecker membership) {
+        this.attempts = attempts;
+        this.runs = runs;
         this.membership = membership;
     }
 
@@ -52,15 +69,16 @@ public class CiSummaryLookupService {
         membership.requireMember(userId, workspaceId);
 
         // DevFlow's internal attempt id first, then the provider run id agents know (latest failed attempt).
-        CiSummaryEntity entity = repository.findByWorkspaceIdAndPipelineId(workspaceId, pipelineId)
-                .or(() -> repository.findFirstByWorkspaceIdAndProviderRunIdOrderByRunAttemptDescCreatedAtDesc(
-                        workspaceId, pipelineId))
+        return attempts.find(workspaceId, pipelineId).or(() -> runs.find(workspaceId, pipelineId))
                 .orElseThrow(() -> {
                     log.info("CI summary not found userId={} workspaceId={}", userId, workspaceId);
                     return AiApiException.notFound("CI_SUMMARY_NOT_FOUND", "No CI failure summary is recorded "
                             + "for this run in this workspace. Summaries appear shortly after a failure is detected; "
                             + "if the run failed minutes ago and is still missing, it was not summarized.");
                 });
+    }
+
+    private static CiFailureSummary toSummary(CiSummaryEntity entity) {
         return new CiFailureSummary(entity.getPipelineId(), entity.getWorkspaceId(), entity.getProviderRunId(),
                 entity.getRunAttempt(), entity.getRepo(), entity.getCommitSha(), entity.getSummaryMarkdown(),
                 entity.getCreatedAt());

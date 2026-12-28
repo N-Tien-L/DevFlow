@@ -18,6 +18,8 @@ export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
 origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
 # Opens the webhook receiver. The address exists on this machine only.
 export GITCI_PUBLIC_BASE_URL="$origin"
+# The accounts get their IDs later. The integration tests of Auth cover the list of approved users.
+export MCP_APPROVED_USERS='*'
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
 
 helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.

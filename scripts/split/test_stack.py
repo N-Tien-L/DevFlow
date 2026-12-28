@@ -116,15 +116,35 @@ class DeployPolicyTests(unittest.TestCase):
                 self.assertIn('Unreviewed secret source', verify(config).stderr)
 
     def test_compose_passes_each_deploy_setting_to_one_service(self):
-        settings = {'DEVFLOW_SPLIT_TRUSTED_PROXIES': r'172\.20\.0\.5', 'GITCI_PUBLIC_BASE_URL': 'https://app.example.com'}
+        settings = {'DEVFLOW_SPLIT_TRUSTED_PROXIES': r'172\.20\.0\.5', 'GITCI_PUBLIC_BASE_URL': 'https://app.example.com',
+                    'MCP_APPROVED_USERS': '*'}
         rendered = subprocess.run(
             ['docker', 'compose', '-f', 'compose.split.yml', 'config', '--format', 'json'], cwd=ROOT,
             env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **settings},
             text=True, capture_output=True, check=True)
         services = json.loads(rendered.stdout)['services']
-        for key, service in (('DEVFLOW_SPLIT_TRUSTED_PROXIES', 'gateway'), ('GITCI_PUBLIC_BASE_URL', 'gitci')):
+        for key, service in (('DEVFLOW_SPLIT_TRUSTED_PROXIES', 'gateway'), ('GITCI_PUBLIC_BASE_URL', 'gitci'),
+                             ('MCP_APPROVED_USERS', 'auth')):
             self.assertEqual({name: s['environment'][key] for name, s in services.items()
                               if key in (s.get('environment') or {})}, {service: settings[key]})
+
+    def test_mcp_lets_nobody_in_until_the_owner_names_accounts(self):
+        first, second = '0b8f3c1e-52aa-4f0e-9d0e-2f1f2a6f1c11', 'b1e9b6a2-7f0c-4a63-8a55-0d9b1f0f7e22'
+        self.assertEqual('', self.config['services']['auth']['environment']['MCP_APPROVED_USERS'])
+        for value, reviewed in (('', True), ('*', True), (first, True), (f'{first},{second}', True),
+                                (f' {first.upper()} , {second} ', True), (' * ', True),
+                                ('everybody', False), (f'{first},*', False), (f'{first},', False), ('synthetic', False)):
+            with self.subTest(value=value):
+                config = copy.deepcopy(self.config)
+                config['services']['auth']['environment']['MCP_APPROVED_USERS'] = value
+                run = verify(config)
+                self.assertEqual(reviewed, run.returncode == 0, run.stderr)
+                if not reviewed:
+                    self.assertIn('Unreviewed setting: auth MCP_APPROVED_USERS', run.stderr)
+                    self.assertNotIn(value, run.stderr)
+        config = copy.deepcopy(self.config)
+        config['services']['ai']['environment']['MCP_APPROVED_USERS'] = '*'
+        self.assertIn('Unreviewed setting: ai MCP_APPROVED_USERS', verify(config).stderr)
 
     def test_accepts_a_public_origin_and_one_trusted_proxy(self):
         config = copy.deepcopy(self.config)
