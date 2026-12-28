@@ -362,6 +362,12 @@ class MetricsOverlayTests(unittest.TestCase):
             with self.subTest(metric=needed):
                 self.assertIn(needed, queries)
 
+    def test_dashboard_latency_leaves_out_the_open_streams(self):
+        board = json.loads((ROOT / 'infra/split/grafana/devflow-split.json').read_text())
+        [panel] = [panel for panel in board['panels'] if panel['title'].startswith('p95 latency')]
+        # An MCP or chat stream is one request for as long as it stays open, so it would be the p95.
+        self.assertIn('uri!~"/sse|/internal/ai/chat/.*"', panel['targets'][0]['expr'])
+
     def test_demo_starts_it_only_on_request_and_always_takes_it_down(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory, 'docker.log')
