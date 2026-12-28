@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -43,6 +44,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -51,6 +53,7 @@ class GitHubPullRequestReader {
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 5;
     private static final Duration TOTAL = Duration.ofSeconds(8);
+    private static final Duration REFRESH_AHEAD = Duration.ofMinutes(12);
     private static final long READ_NANOS = Duration.ofSeconds(3).toNanos();
 
     private final GitHubPullRequestAppProperties settings;
@@ -101,6 +104,30 @@ class GitHubPullRequestReader {
     void close() {
         if (transport != null) {
             transport.close();
+        }
+    }
+
+    /**
+     * Fetches the installation tokens before a user needs them. A read behind the gateway has about two seconds, which
+     * is too short for the token exchange and the pull request together.
+     */
+    @Scheduled(fixedDelayString = "${devflow.gitci.github-app.token-refresh-ms:300000}")
+    void scheduleTokenRefresh() {
+        if (settings.isEnabled() && !settings.getBindings().isEmpty()) {
+            // The jobs share one thread, and GitHub may be slow.
+            Thread.startVirtualThread(this::refreshTokens);
+        }
+    }
+
+    void refreshTokens() {
+        for (var binding : Set.copyOf(settings.getBindings().values())) {
+            long deadline = System.nanoTime() + TOTAL.toNanos();
+            try {
+                tokens.refreshAhead(binding,
+                        (path, jwt, body) -> request(binding, "token", path, jwt, body, deadline), REFRESH_AHEAD);
+            } catch (ProviderFailure ex) {
+                log.warn("GitHub App token refresh failed; category={}", ex.category());
+            }
         }
     }
 

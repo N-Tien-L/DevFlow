@@ -14,6 +14,7 @@ import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
@@ -89,6 +90,16 @@ final class GitHubAppInstallationTokens {
             }
         }
         throw new ProviderFailure(BUDGET);
+    }
+
+    /** Replaces a missing token, or one that is due soon, while readers keep using the current one. */
+    void refreshAhead(Binding binding, Mint mint, Duration ahead) {
+        var current = entries.get(binding);
+        if (current != null && (!current.isDone() || !current.isCompletedExceptionally()
+                && current.resultNow().refreshAt().isAfter(clock.instant().plus(ahead)))) {
+            return;
+        }
+        entries.put(binding, CompletableFuture.completedFuture(mint(binding, mint)));
     }
 
     void invalidate(Binding binding, String rejectedToken) {
