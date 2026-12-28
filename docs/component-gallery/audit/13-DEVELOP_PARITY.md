@@ -1,11 +1,11 @@
 # Đối chiếu prototype với develop
 
-Đối chiếu ngày 28/12/2026, sau khi merge `origin/develop` tại `4f9d2ecc`. Căn cứ là code trong `frontend/src` và `backend`, không phải tài liệu.
+Đối chiếu ngày 28/12/2026, sau khi merge `origin/develop` tại `0cb7ff9f`. Căn cứ là code trong `frontend/src` và `backend`, không phải tài liệu.
 
 - **KHỚP**: đã đọc code hai phía và script của prototype chạy xanh trên màn đó.
 - **CHƯA KIỂM CHỨNG**: cần app thật, OAuth hoặc socket nên prototype không chứng minh được.
 - Một dòng có thể gom nhiều mã C của [bảng hành vi 22/12](02-PRODUCTION_CAPABILITY_INVENTORY.md). Mã chữ là hành vi không có trong bảng đó.
-- Số dòng app thật tính tại `4f9d2ecc`. Bản split được ghi riêng ở cuối, không tính vào số liệu.
+- Số dòng app thật tính tại `0cb7ff9f`. Bản split được ghi riêng ở cuối, không tính vào số liệu.
 
 ## Số lượng
 
@@ -63,9 +63,9 @@
 | C040 | Tìm nhanh công việc | **KHÁC HÀNH VI** | [GlobalSearch.tsx:13](../../../frontend/src/components/search/GlobalSearch.tsx#L13) | [quick-actions.tsx:20](../src/product/shell/quick-actions.tsx#L20) | Production chỉ tìm từ 3 ký tự và báo điều đó. | KHỚP |
 | C041–C042 | Deep link, Back/Forward | **KHỚP** | [App.tsx:101](../../../frontend/src/App.tsx#L101) | [routes.ts:43](../src/product/routes.ts#L43) | Task đã xóa hoặc board lưu trữ đều có thông báo. | — |
 | C043 | Drawer di động | **KHỚP** | [WorkspaceShell.tsx:374](../../../frontend/src/components/layout/WorkspaceShell.tsx#L374) | [index.tsx:7](../src/product/shell/index.tsx#L7) | — | — |
-| C044 | Phím / vào ô lọc board | **KHỚP** | [useBoardShortcuts.ts:148](../../../frontend/src/hooks/useBoardShortcuts.ts#L148) | [Board.tsx:77](../src/Board.tsx#L77) | Lần đối chiếu đầu ghi nhầm là thiếu. | — |
-| C045 | Phím 1–4 đổi view | **KHỚP** | [useBoardShortcuts.ts:166](../../../frontend/src/hooks/useBoardShortcuts.ts#L166) | [index.tsx:241](../src/product/index.tsx#L241) | Có chặn IME và ô nhập. | — |
-| C046 | Phím N tạo task, ? trợ giúp | **KHỚP** | [useBoardShortcuts.ts:131](../../../frontend/src/hooks/useBoardShortcuts.ts#L131) | [Board.tsx:76](../src/Board.tsx#L76) | Lần đối chiếu đầu ghi nhầm là thiếu. | — |
+| C044 | Phím / vào ô lọc board | **KHỚP** | [useBoardShortcuts.ts:150](../../../frontend/src/hooks/useBoardShortcuts.ts#L150) | [Board.tsx:77](../src/Board.tsx#L77) | Lần đối chiếu đầu ghi nhầm là thiếu. | — |
+| C045 | Phím 1–4 đổi view | **KHỚP** | [useBoardShortcuts.ts:168](../../../frontend/src/hooks/useBoardShortcuts.ts#L168) | [index.tsx:241](../src/product/index.tsx#L241) | Có chặn IME và ô nhập. | — |
+| C046 | Phím N tạo task, ? trợ giúp | **KHỚP** | [useBoardShortcuts.ts:133](../../../frontend/src/hooks/useBoardShortcuts.ts#L133) | [Board.tsx:76](../src/Board.tsx#L76) | Lần đối chiếu đầu ghi nhầm là thiếu. | — |
 | C047–C048 | Đổi VI/EN, sáng/tối và ghi nhớ | **KHỚP** | [I18nProvider.tsx:29](../../../frontend/src/i18n/I18nProvider.tsx#L29) | [gallery.tsx:16](../src/gallery.tsx#L16) | — | — |
 | C160 | Vùng chạm, tương phản, focus | **KHỚP** | [appearance.ts:7](../../../frontend/src/components/common/appearance.ts#L7) | [index.tsx:259](../src/product/index.tsx#L259) | Có script accessibility cho prototype. | — |
 | C161–C162 | Chờ, rỗng, thử lại, lỗi trường | **KHÁC HÀNH VI** | [problemDetail.ts:193](../../../frontend/src/api/problemDetail.ts#L193) | [errors.tsx:84](../src/product/errors.tsx#L84) | Nhiều màn prototype in thẳng mã lỗi máy như VERSION_CONFLICT. | KHỚP · Mã lỗi đổi thành câu tiếng Việt và tiếng Anh |
@@ -166,7 +166,7 @@
 | Mã | Màn, hành động | Trạng thái | App thật | Prototype | Ghi chú | Sau khi sửa |
 | --- | --- | --- | --- | --- | --- | --- |
 | C143–C145 | Chuông, inbox, đánh dấu đọc, phân trang | **KHỚP** | [notificationApi.ts:50](../../../frontend/src/api/notificationApi.ts#L50) | [Inbox.tsx:64](../src/sections/Inbox.tsx#L64) | 4 bộ lọc giống nhau. | — |
-| C146 | Realtime và hồi phục | **CHƯA KIỂM CHỨNG** | [NotificationDropdown.tsx:28](../../../frontend/src/components/notification/NotificationDropdown.tsx#L28) | — | Prototype không có socket. | — |
+| C146 | Realtime và hồi phục | **CHƯA KIỂM CHỨNG** | [NotificationDropdown.tsx:29](../../../frontend/src/components/notification/NotificationDropdown.tsx#L29) | — | Prototype không có socket. | — |
 | UNREAD | Đánh dấu lại chưa đọc | **PROTOTYPE THỪA** | [notificationApi.ts:40](../../../frontend/src/api/notificationApi.ts#L40) | [Inbox.tsx:432](../src/sections/Inbox.tsx#L432) | Không có API. | PROTOTYPE THỪA · Chờ quyết định |
 | SEARCH | Tìm chữ trong inbox | **PROTOTYPE THỪA** | [notificationApi.ts:21](../../../frontend/src/api/notificationApi.ts#L21) | [Inbox.tsx:567](../src/sections/Inbox.tsx#L567) | API chỉ nhận bộ lọc và phân trang. | PROTOTYPE THỪA · Chờ quyết định |
 | C149–C150 | Kênh nhận, giờ gửi tổng hợp, múi giờ, xem trước | **KHỚP** | [NotificationSettingsSection.tsx:45](../../../frontend/src/components/account/NotificationSettingsSection.tsx#L45) | [PreferencesPanel.tsx:192](../src/product/notifications-settings/PreferencesPanel.tsx#L192) | Có xử lý xung đột phiên bản. | — |
