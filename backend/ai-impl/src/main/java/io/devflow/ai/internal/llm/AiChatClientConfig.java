@@ -124,8 +124,12 @@ public class AiChatClientConfig {
     }
 
     private static JdkClientHttpRequestFactory requestFactory(AiProperties.ProviderEndpoint endpoint) {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(endpoint.getConnectTimeout()).build());
+        HttpClient.Builder client = HttpClient.newBuilder().connectTimeout(endpoint.getConnectTimeout());
+        // Without TLS the JDK offers HTTP/2 with an Upgrade header, and some servers then lose the request body.
+        if (endpoint.getBaseUrl().trim().toLowerCase(Locale.ROOT).startsWith("http://")) {
+            client.version(HttpClient.Version.HTTP_1_1);
+        }
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client.build());
         factory.setReadTimeout(endpoint.getReadTimeout());
         return factory;
     }

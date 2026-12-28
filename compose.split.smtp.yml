@@ -1,0 +1,28 @@
+# Auth and Notification send through a real SMTP server that needs a sign-in. Use it on top of compose.split.yml and
+# compose.split.web.yml. Without this file alert emails and digests never leave the machine.
+services:
+  auth:
+    environment:
+      MAIL_HOST: ${DEVFLOW_MAIL_HOST:?the SMTP server}
+      MAIL_PORT: ${DEVFLOW_MAIL_PORT:-587}
+      MAIL_STARTTLS: "true"
+      MAIL_USERNAME: ${DEVFLOW_MAIL_USERNAME:?the SMTP login}
+      MAIL_PASSWORD_FILE: /run/secrets/smtp_password
+      MAIL_FROM: ${DEVFLOW_MAIL_FROM:?a sender that the SMTP server accepts}
+      REGISTRATION_MX_CHECK_ENABLED: ${DEVFLOW_MAIL_DOMAIN_CHECK:-true}
+    secrets: [smtp_password]
+
+  notification:
+    networks: [apps, data, mail, chat-egress, egress]
+    environment:
+      MAIL_HOST: ${DEVFLOW_MAIL_HOST:?the SMTP server}
+      MAIL_PORT: ${DEVFLOW_MAIL_PORT:-587}
+      MAIL_STARTTLS: "true"
+      MAIL_USERNAME: ${DEVFLOW_MAIL_USERNAME:?the SMTP login}
+      MAIL_PASSWORD_FILE: /run/secrets/smtp_password
+      MAIL_FROM: ${DEVFLOW_MAIL_FROM:?a sender that the SMTP server accepts}
+    secrets: [smtp_password]
+
+secrets:
+  # One line with the password or SMTP key. See "Real email" in scripts/split/README.md.
+  smtp_password: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/smtp_password"}
