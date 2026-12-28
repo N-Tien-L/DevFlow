@@ -32,6 +32,7 @@ class NotificationPreferenceStore {
     static final LocalTime DEFAULT_QUIET_HOURS_START = LocalTime.of(22, 0);
     static final LocalTime DEFAULT_QUIET_HOURS_END = LocalTime.of(7, 0);
     static final boolean DEFAULT_CRITICAL_BYPASS_ENABLED = true;
+    static final String DEFAULT_EMAIL_LANGUAGE = "vi";
     static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     static final Channel DEFAULT_CHANNEL = new Channel(true, EmailMode.OFF);
 
@@ -56,11 +57,11 @@ class NotificationPreferenceStore {
 
     record Schedule(UUID userId, long version, ZoneId zone, LocalTime time, Instant cutoff, Instant nextDue,
             boolean pushEnabled, boolean quietHoursEnabled, LocalTime quietHoursStart, LocalTime quietHoursEnd,
-            boolean criticalBypassEnabled, Instant snoozeUntil) {
+            boolean criticalBypassEnabled, Instant snoozeUntil, String emailLanguage) {
         Schedule(UUID userId, long version, ZoneId zone, LocalTime time, Instant cutoff, Instant nextDue) {
             this(userId, version, zone, time, cutoff, nextDue, DEFAULT_PUSH_ENABLED,
                     DEFAULT_QUIET_HOURS_ENABLED, DEFAULT_QUIET_HOURS_START, DEFAULT_QUIET_HOURS_END,
-                    DEFAULT_CRITICAL_BYPASS_ENABLED, null);
+                    DEFAULT_CRITICAL_BYPASS_ENABLED, null, DEFAULT_EMAIL_LANGUAGE);
         }
     }
 
@@ -134,7 +135,7 @@ class NotificationPreferenceStore {
                 quietStart != null ? quietStart : DEFAULT_QUIET_HOURS_START,
                 quietEnd != null ? quietEnd : DEFAULT_QUIET_HOURS_END,
                 row.getBoolean("critical_bypass_enabled"),
-                instant(row, "snooze_until"));
+                instant(row, "snooze_until"), row.getString("email_language"));
     }
 
     Map<Category, Channel> channels(UUID userId) {
@@ -167,14 +168,14 @@ class NotificationPreferenceStore {
                 UPDATE notification_preferences SET version = ?, zone_id = ?, digest_time = ?,
                     digest_cutoff_at = ?, next_due_at = ?, digest_retry_after = NULL,
                     push_enabled = ?, quiet_hours_enabled = ?, quiet_hours_start = ?, quiet_hours_end = ?,
-                    critical_bypass_enabled = ?, snooze_until = ?
+                    critical_bypass_enabled = ?, snooze_until = ?, email_language = ?
                 WHERE user_id = ?
                 """, preferences.version(), preferences.zoneId(), LocalTime.parse(preferences.digestTime()),
                 timestamp(cutoff), timestamp(nextDue),
                 preferences.pushEnabled(), preferences.quietHoursEnabled(),
                 LocalTime.parse(preferences.quietHoursStart()), LocalTime.parse(preferences.quietHoursEnd()),
                 preferences.criticalBypassEnabled(), timestamp(preferences.snoozeUntil()),
-                user);
+                preferences.emailLanguage(), user);
         jdbc.update("DELETE FROM notification_channels WHERE user_id = ?", user);
         List<Object[]> rows = preferences.channels().entrySet().stream()
                 .map(entry -> new Object[]{user, entry.getKey().name(), entry.getValue().inApp(),

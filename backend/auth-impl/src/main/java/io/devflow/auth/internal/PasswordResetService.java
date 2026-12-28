@@ -21,6 +21,7 @@ import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
@@ -140,7 +141,8 @@ public class PasswordResetService {
             tokenRepository.save(new VerificationTokenEntity(
                     user, tokenHash, VerificationTokenType.PASSWORD_RESET, expiresAt));
             eventPublisher.publishEvent(new PasswordResetEmailRequestedEvent(
-                    user.getId(), user.getEmail(), user.getFullName(), rawToken, expiresAt));
+                    user.getId(), user.getEmail(), user.getFullName(), rawToken, expiresAt,
+                    EmailLanguage.of(request.language())));
             metrics.passwordReset("requested");
             log.info("Issued password reset token for user {}", user.getId());
         } else {

@@ -21,6 +21,7 @@ import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.verification.ExistingAccountRegistrationEmailRequestedEvent;
 import io.devflow.auth.internal.verification.VerificationEmailRequestedEvent;
 import io.devflow.auth.internal.verification.VerificationProperties;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,6 +52,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -410,6 +414,19 @@ class RegistrationServiceTest {
             verify(tokenRepository).invalidateActiveTokens(userId, VerificationTokenType.EMAIL_VERIFICATION, NOW);
             verify(tokenRepository).save(any(VerificationTokenEntity.class));
             verify(eventPublisher).publishEvent(any(VerificationEmailRequestedEvent.class));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"en, EN", "vi, VI", "fr, VI", ", VI"})
+        @DisplayName("Writes the email in the language of the page, Vietnamese when unknown or missing")
+        void resend_language(String requested, EmailLanguage expected) {
+            when(userRepository.findByEmailForUpdate(email)).thenReturn(Optional.of(pendingUser()));
+            when(rateLimiterService.tryConsume(RateLimitProperties.RESEND_VERIFICATION_PER_EMAIL, email)).thenReturn(true);
+
+            service.resendVerification(new ResendVerificationRequest(email, requested));
+
+            verify(eventPublisher).publishEvent(argThat((Object event) ->
+                    event instanceof VerificationEmailRequestedEvent mail && mail.language() == expected));
         }
 
         @Test

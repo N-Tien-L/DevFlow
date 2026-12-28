@@ -19,6 +19,7 @@ import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.auth.internal.verification.ExistingAccountRegistrationEmailRequestedEvent;
@@ -110,13 +111,15 @@ public class RegistrationService {
 
         String email = InputSanitizer.normalizeEmail(request.email());
         String fullName = resolveFullName(request.fullName(), email);
+        EmailLanguage language = EmailLanguage.of(request.language());
         emailDomainValidator.validate(email);
 
         // Always hash before opening the transaction so new and existing addresses pay the same BCrypt cost.
         String passwordHash = passwordEncoder.encode(request.password());
 
         try {
-            transactionOperations.executeWithoutResult(status -> handleRegistration(email, fullName, passwordHash));
+            transactionOperations.executeWithoutResult(
+                    status -> handleRegistration(email, fullName, passwordHash, language));
         } catch (DataIntegrityViolationException e) {
             if (!isEmailConflict(e)) throw e;
             // Concurrent registration of the same email won the unique constraint race; another request just
@@ -157,7 +160,7 @@ public class RegistrationService {
         return sanitized.isEmpty() ? normalizedEmail : sanitized;
     }
 
-    private void handleRegistration(String email, String fullName, String passwordHash) {
+    private void handleRegistration(String email, String fullName, String passwordHash, EmailLanguage language) {
         Optional<UserEntity> existingOpt = userRepository.findByEmailForUpdate(email);
         if (existingOpt.isPresent()) {
             UserEntity existing = existingOpt.get();
@@ -170,13 +173,13 @@ public class RegistrationService {
             if (!existing.isActive()) {
                 tokenRepository.invalidateActiveTokens(existing.getId(), VerificationTokenType.EMAIL_VERIFICATION,
                         clock.instant());
-                issueToken(existing);
+                issueToken(existing, language);
                 metrics.registration("existing_pending");
                 log.info("Re-issued verification email on duplicate registration for user {} ({})",
                         existing.getId(), LogMasking.maskEmail(email));
             } else {
                 eventPublisher.publishEvent(new ExistingAccountRegistrationEmailRequestedEvent(
-                        existing.getId(), existing.getEmail(), existing.getFullName()));
+                        existing.getId(), existing.getEmail(), existing.getFullName(), language));
                 metrics.registration("existing_active");
                 log.info("Scheduled existing-account email for user {} ({})",
                         existing.getId(), LogMasking.maskEmail(email));
@@ -185,7 +188,7 @@ public class RegistrationService {
         }
 
         UserEntity user = userRepository.saveAndFlush(new UserEntity(email, passwordHash, fullName));
-        issueToken(user);
+        issueToken(user, language);
         metrics.registration("created");
         log.info("Registered user {} ({}) pending email verification", user.getId(), LogMasking.maskEmail(email));
     }
@@ -254,7 +257,7 @@ public class RegistrationService {
             UserEntity user = pendingUser.get();
             tokenRepository.invalidateActiveTokens(user.getId(), VerificationTokenType.EMAIL_VERIFICATION,
                     clock.instant());
-            issueToken(user);
+            issueToken(user, EmailLanguage.of(request.language()));
             metrics.resendVerification("sent");
             log.info("Re-issued verification token for user {}", user.getId());
         } else {
@@ -265,12 +268,12 @@ public class RegistrationService {
         return new MessageResponse(RESEND_MESSAGE);
     }
 
-    private void issueToken(UserEntity user) {
+    private void issueToken(UserEntity user, EmailLanguage language) {
         String rawToken = tokenGenerator.generateRawToken();
         Instant expiresAt = clock.instant().plus(properties.getTokenTtl());
         tokenRepository.save(new VerificationTokenEntity(
                 user, tokenGenerator.hash(rawToken), VerificationTokenType.EMAIL_VERIFICATION, expiresAt));
         eventPublisher.publishEvent(new VerificationEmailRequestedEvent(
-                user.getId(), user.getEmail(), user.getFullName(), rawToken, expiresAt));
+                user.getId(), user.getEmail(), user.getFullName(), rawToken, expiresAt, language));
     }
 }

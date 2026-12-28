@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
@@ -52,7 +53,7 @@ class PasswordResetEmailSenderTest {
 
     private PasswordResetEmailRequestedEvent resetEvent(String fullName) {
         return new PasswordResetEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", fullName, "rst_tok-123",
-                NOW.plus(Duration.ofMinutes(30)));
+                NOW.plus(Duration.ofMinutes(30)), EmailLanguage.EN);
     }
 
     @Test
@@ -78,6 +79,26 @@ class PasswordResetEmailSenderTest {
                 .contains("30 minutes").contains("&lt;img").doesNotContain("<img src=x");
         assertThat(text).contains("https://app.devflow.io/reset-password?token=rst_tok-123");
         verify(metrics).passwordResetEmail("reset_link", "sent");
+    }
+
+    @Test
+    @DisplayName("Writes the email in Vietnamese for a Vietnamese page")
+    void sendsVietnameseEmail() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+
+        sender(mailSender).sendResetLink(new PasswordResetEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", "Lan",
+                "rst_tok-123", NOW.plus(Duration.ofMinutes(30)), EmailLanguage.VI));
+
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(captor.capture());
+        MimeMessage message = captor.getValue();
+        message.saveChanges();
+        assertThat(message.getSubject()).isEqualTo("Đặt lại mật khẩu DevFlow");
+        for (String type : new String[] {"text/plain", "text/html"}) {
+            assertThat(part((Multipart) message.getContent(), type)).contains("Chào Lan").contains("30 phút")
+                    .contains("https://app.devflow.io/reset-password?token=rst_tok-123")
+                    .doesNotContain("{{");
+        }
     }
 
     @Test

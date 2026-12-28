@@ -125,6 +125,11 @@ function postPublic<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   return sendPublic<T>('POST', path, body, signal);
 }
 
+/** The language of this page, for the email that the server sends. */
+function emailLanguage() {
+  return typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined;
+}
+
 export function register(request: RegisterRequest, signal?: AbortSignal) {
   const fullName = request.fullName?.trim();
   return postPublic<RegisterResponse>('/api/v1/auth/register', {
@@ -132,6 +137,7 @@ export function register(request: RegisterRequest, signal?: AbortSignal) {
     password: request.password,
     ...(fullName ? { fullName } : {}),
     turnstileToken: request.turnstileToken || null,
+    language: emailLanguage(),
   }, signal);
 }
 
@@ -140,13 +146,17 @@ export function verifyEmail(token: string, newPassword: string, signal?: AbortSi
 }
 
 export function resendVerification(email: string, signal?: AbortSignal) {
-  return postPublic<MessageResponse>('/api/v1/auth/resend-verification', { email: normaliseEmail(email) }, signal);
+  return postPublic<MessageResponse>('/api/v1/auth/resend-verification', {
+    email: normaliseEmail(email),
+    language: emailLanguage(),
+  }, signal);
 }
 
 export function forgotPassword(email: string, turnstileToken: string | null, signal?: AbortSignal) {
   return postPublic<MessageResponse>('/api/v1/auth/forgot-password', {
     email: normaliseEmail(email),
     turnstileToken: turnstileToken || null,
+    language: emailLanguage(),
   }, signal);
 }
 

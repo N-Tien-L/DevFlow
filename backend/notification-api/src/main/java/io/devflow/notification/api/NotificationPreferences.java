@@ -10,6 +10,8 @@ import java.util.Map;
  * {@code PUT /api/v1/notifications/preferences} payloads preserve existing push/DND values.
  * Responses from {@code GET} and {@code PUT} always populate non-null defaults for the boolean
  * and {@code HH:mm} fields ({@code snoozeUntil} is {@code null} when not snoozed).
+ *
+ * <p>{@code emailLanguage} ({@code vi} or {@code en}) follows the same rule: null on input keeps the stored value.
  */
 public record NotificationPreferences(
         long version,
@@ -21,11 +23,12 @@ public record NotificationPreferences(
         String quietHoursStart,
         String quietHoursEnd,
         Boolean criticalBypassEnabled,
-        Instant snoozeUntil) {
+        Instant snoozeUntil,
+        String emailLanguage) {
 
     public NotificationPreferences(long version, String zoneId, String digestTime,
             Map<Category, Channel> channels) {
-        this(version, zoneId, digestTime, channels, null, null, null, null, null, null);
+        this(version, zoneId, digestTime, channels, null, null, null, null, null, null, null);
     }
 
     public enum Category {

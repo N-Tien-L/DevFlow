@@ -42,8 +42,10 @@ import org.springframework.web.util.HtmlUtils;
 
 @Component
 class NotificationEmailSender {
-    record Detail(Category category, UUID board, UUID task) {}
-    record Delivery(boolean digest, Map<Category, Long> counts, List<Detail> details, long total) {}
+    /** @param title as the user wrote it, or null when it could not be read */
+    record Detail(Category category, UUID board, UUID task, String title) {}
+    record Delivery(boolean digest, Map<Category, Long> counts, List<Detail> details, long total,
+            String language) {}
     record Handoff(Delivery delivery, long expiresNanos) {}
 
     static final class PermanentFailure extends RuntimeException {}
@@ -134,22 +136,23 @@ class NotificationEmailSender {
     }
 
     private void populate(MimeMessage message, UUID job, String recipient, Delivery delivery) {
+        var words = NotificationEmailText.in(delivery.language());
         try {
             InternetAddress address = singleAddress(recipient, false);
             message.setFrom(from);
             message.setRecipient(RecipientType.TO, address);
-            message.setSubject(delivery.digest() ? "Your DevFlow daily digest"
-                    : "DevFlow: " + label(delivery.details().getFirst().category()), UTF8);
+            message.setSubject(delivery.digest() ? words.digestSubject()
+                    : "DevFlow: " + words.label(delivery.details().getFirst().category()), UTF8);
 
             var text = new StringBuilder();
-            var html = new StringBuilder("<html><body>");
+            var html = new StringBuilder("<html lang=\"" + words.language() + "\"><body>");
             if (delivery.digest()) {
-                text.append("DevFlow daily digest\n");
-                html.append("<h1>DevFlow daily digest</h1><ul>");
+                text.append(words.digestHeading()).append('\n');
+                html.append("<h1>").append(escape(words.digestHeading())).append("</h1><ul>");
                 for (Category category : Category.values()) {
                     Long count = delivery.counts().get(category);
                     if (count != null) {
-                        line(text, html, label(category) + " (" + count + ")", null);
+                        line(text, html, words, words.label(category) + " (" + count + ")", null);
                     }
                 }
                 html.append("</ul>");
@@ -157,10 +160,12 @@ class NotificationEmailSender {
             html.append("<ul>");
             for (Detail item : delivery.details()) {
                 String url = origin.resolve("/boards/" + item.board() + "?task=" + item.task()).toASCIIString();
-                line(text, html, label(item.category()), url);
+                String title = NotificationEmailText.safeTitle(item.title());
+                String label = words.label(item.category());
+                line(text, html, words, title.isEmpty() ? label : label + ": " + title, url);
             }
             if (delivery.total() > delivery.details().size()) {
-                line(text, html, "Open DevFlow for more activity", origin.resolve("/boards").toASCIIString());
+                line(text, html, words, words.more(), origin.resolve("/boards").toASCIIString());
             }
             html.append("</ul></body></html>");
 
@@ -180,25 +185,21 @@ class NotificationEmailSender {
         }
     }
 
-    private static void line(StringBuilder text, StringBuilder html, String label, String url) {
+    private static void line(StringBuilder text, StringBuilder html, NotificationEmailText words, String label, String url) {
         text.append(label);
-        html.append("<li>").append(HtmlUtils.htmlEscape(label));
+        html.append("<li>").append(escape(label));
         if (url != null) {
             text.append(" — ").append(url);
-            html.append(" — <a href=\"").append(HtmlUtils.htmlEscape(url)).append("\">Open in DevFlow</a>");
+            html.append(" — <a href=\"").append(escape(url)).append("\">")
+                    .append(escape(words.open())).append("</a>");
         }
         text.append('\n');
         html.append("</li>");
     }
 
-    private static String label(Category category) {
-        return switch (category) {
-            case ASSIGNMENT -> "Task assigned";
-            case COMMENT -> "New task comment";
-            case MENTION -> "Comment mention";
-            case CI_FAILURE -> "CI failure";
-            case DEADLINE_RISK -> "Deadline at risk";
-        };
+    /** Naming the charset leaves Vietnamese letters as they are. */
+    private static String escape(String value) {
+        return HtmlUtils.htmlEscape(value, UTF8);
     }
 
     private static InternetAddress singleAddress(String value, boolean displayNameAllowed) throws MessagingException {

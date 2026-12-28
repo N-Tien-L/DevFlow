@@ -62,12 +62,12 @@ export function getNotificationPreferences(
 
 export function saveNotificationPreferences(
   request: ApiRequest,
-  { version, zoneId, digestTime, channels }: NotificationPreferences,
+  { version, zoneId, digestTime, channels, emailLanguage }: NotificationPreferences,
   signal?: AbortSignal,
 ): Promise<NotificationPreferences> {
   return request(`${notificationPath}/preferences`, {
     method: 'PUT',
-    body: JSON.stringify({ version, zoneId, digestTime, channels }),
+    body: JSON.stringify({ version, zoneId, digestTime, channels, emailLanguage }),
     signal,
   });
 }

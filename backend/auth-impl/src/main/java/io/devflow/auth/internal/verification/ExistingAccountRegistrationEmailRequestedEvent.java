@@ -1,5 +1,6 @@
 package io.devflow.auth.internal.verification;
 
+import io.devflow.auth.internal.support.EmailLanguage;
 import java.util.UUID;
 
 /**
@@ -11,7 +12,8 @@ import java.util.UUID;
 public record ExistingAccountRegistrationEmailRequestedEvent(
         UUID userId,
         String email,
-        String fullName
+        String fullName,
+        EmailLanguage language
 ) {
 
     @Override

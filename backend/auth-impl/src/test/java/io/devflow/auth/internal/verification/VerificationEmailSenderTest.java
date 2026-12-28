@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
 
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.EmailLanguage;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 import jakarta.mail.SendFailedException;
@@ -51,7 +52,7 @@ class VerificationEmailSenderTest {
 
     private VerificationEmailRequestedEvent event(String fullName) {
         return new VerificationEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", fullName,
-                "tok_en-123", NOW.plus(Duration.ofHours(24)));
+                "tok_en-123", NOW.plus(Duration.ofHours(24)), EmailLanguage.EN);
     }
 
     @Test
@@ -82,6 +83,26 @@ class VerificationEmailSenderTest {
                 .contains("24 hours");
         assertThat(text).contains("https://app.devflow.io/verify-email?token=tok_en-123");
         verify(metrics).verificationEmail("sent");
+    }
+
+    @Test
+    @DisplayName("Writes the email in Vietnamese for a Vietnamese page")
+    void sendsVietnameseEmail() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(new MimeMessage((Session) null));
+
+        sender(mailSender).send(new VerificationEmailRequestedEvent(UUID.randomUUID(), "user@devflow.io", "Lan",
+                "tok_en-123", NOW.plus(Duration.ofHours(24)), EmailLanguage.VI));
+
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(captor.capture());
+        MimeMessage message = captor.getValue();
+        message.saveChanges();
+        assertThat(message.getSubject()).isEqualTo("Xác minh tài khoản DevFlow của bạn");
+        for (String type : new String[] {"text/plain", "text/html"}) {
+            assertThat(part((Multipart) message.getContent(), type)).contains("Chào Lan").contains("24 giờ")
+                    .contains("https://app.devflow.io/verify-email?token=tok_en-123")
+                    .doesNotContain("{{");
+        }
     }
 
     @Test

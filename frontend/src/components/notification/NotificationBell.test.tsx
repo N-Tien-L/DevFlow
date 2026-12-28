@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
+import { I18nProvider } from '../../i18n/I18nProvider';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { NotificationResponse } from '../../types/notification';
 import { NotificationBell } from './NotificationBell';
@@ -146,7 +147,8 @@ describe('NotificationBell Component', () => {
     const dropdown = container?.querySelector('[role="region"]');
     expect(dropdown).not.toBeNull();
     expect(dropdown?.textContent).toContain('Thông báo');
-    expect(dropdown?.textContent).toContain('CI pipeline failed on main');
+    expect(dropdown?.textContent).toContain('Đã phân tích lỗi CI');
+    expect(dropdown?.textContent).toContain('Build 42 failed in test step');
   });
 
   it('offers a close control and restores focus to the bell', async () => {
@@ -320,7 +322,8 @@ describe('NotificationBell Component', () => {
       id: 'notif-mention',
       eventId: 'evt-mention',
       type: 'task.comment_mentioned',
-      title: 'Nhắc tên trong T-012',
+      title: 'Comment mention',
+      content: 'You were mentioned in a comment on T-012: please review',
       isRead: false,
     };
     const readCiItem: NotificationResponse = {
@@ -328,7 +331,7 @@ describe('NotificationBell Component', () => {
       id: 'notif-ci-read',
       eventId: 'evt-ci-read',
       type: 'ci.failure_summarized',
-      title: 'CI pipeline failed on develop',
+      title: 'CI failure analyzed',
       isRead: true,
     };
     useNotificationStore.setState({
@@ -347,17 +350,17 @@ describe('NotificationBell Component', () => {
     const unreadTab = container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-unread"]');
     await act(async () => unreadTab?.click());
     expect(container?.querySelectorAll('[role="button"]').length).toBe(1);
-    expect(container?.textContent).toContain('Nhắc tên trong T-012');
+    expect(container?.textContent).toContain('Bạn được nhắc tên trong một bình luận ở T-012: please review');
 
     const ciTab = container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-ci"]');
     await act(async () => ciTab?.click());
     expect(container?.querySelectorAll('[role="button"]').length).toBe(1);
-    expect(container?.textContent).toContain('CI pipeline failed on develop');
+    expect(container?.textContent).toContain('Đã phân tích lỗi CI');
 
     const mentionTab = container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-mention"]');
     await act(async () => mentionTab?.click());
     expect(container?.querySelectorAll('[role="button"]').length).toBe(1);
-    expect(container?.textContent).toContain('Nhắc tên trong T-012');
+    expect(container?.textContent).toContain('Bạn được nhắc tên trong một bình luận ở T-012: please review');
   });
 
   it('lists a failed CI run of a task under the CI/PR tab', async () => {
@@ -370,7 +373,24 @@ describe('NotificationBell Component', () => {
     await act(async () => { root?.render(<NotificationBell />); });
 
     await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="inbox-filter-ci"]')?.click());
-    expect(container?.textContent).toContain('CI pipeline failed');
+    expect(container?.textContent).toContain('CI thất bại');
+    expect(container?.querySelector('[role="button"] .text-rose-600')).not.toBeNull();
+  });
+
+  it('shows a notification in English when the interface is English', async () => {
+    useNotificationStore.setState({
+      notifications: [{
+        ...sampleNotification, type: 'TASK_ASSIGNED', title: 'Task assigned', content: 'You were assigned to a task.',
+      }],
+      hasLoaded: true,
+      isDropdownOpen: true,
+    });
+    await act(async () => { root?.render(<I18nProvider initialLocale="en"><NotificationBell /></I18nProvider>); });
+
+    const item = container!.querySelector('[role="button"]')!;
+    expect(item.getAttribute('aria-label')).toBe('Unread: Task assigned to you');
+    expect(item.textContent).toContain('A task has been assigned to you.');
+    expect(item.textContent).toContain('Just now');
   });
 
   it('deduplicates replayed realtime notifications by eventId without inflating unreadCount (PR-4)', () => {

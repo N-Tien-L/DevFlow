@@ -14,17 +14,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.devflow.auth.api.AuthApi;
+import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskSummary;
 import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.notification.api.NotificationPreferences.EmailMode;
 import io.devflow.notification.internal.NotificationEmailStore.Claim;
 import io.devflow.notification.internal.NotificationEmailStore.Intent;
 import io.devflow.notification.internal.NotificationEmailStore.Queue;
 import io.devflow.notification.internal.NotificationEmailStore.Status;
+import io.devflow.notification.internal.NotificationPreferenceStore.Schedule;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.mail.Multipart;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +53,7 @@ class NotificationEmailWorkerTest {
     private final NotificationEmailEligibility eligibility = mock(NotificationEmailEligibility.class);
     private final NotificationSmtpTransport smtp = mock(NotificationSmtpTransport.class);
     private final JavaMailSender mail = mock(JavaMailSender.class);
+    private final BoardApi boards = mock(BoardApi.class);
     private final NotificationEmailWorker worker;
     private final AtomicBoolean settingCommitted = new AtomicBoolean();
 
@@ -65,8 +70,11 @@ class NotificationEmailWorkerTest {
         var sender = new NotificationEmailSender(auth, () -> mail, smtp, metrics,
                 "https://app.example.test", "devflow@example.test", false);
         var dataSource = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID(), "sa", "");
-        worker = new NotificationEmailWorker(mock(NotificationPreferenceStore.class), outbox, eligibility, sender,
-                Clock.fixed(now, ZoneOffset.UTC), metrics, new DataSourceTransactionManager(dataSource));
+        var preferences = mock(NotificationPreferenceStore.class);
+        when(preferences.lock(user)).thenReturn(new Schedule(user, 0, ZoneOffset.UTC, LocalTime.of(8, 0), null, null,
+                true, false, LocalTime.of(22, 0), LocalTime.of(7, 0), true, null, "en"));
+        worker = new NotificationEmailWorker(preferences, outbox, eligibility, sender,
+                Clock.fixed(now, ZoneOffset.UTC), metrics, new DataSourceTransactionManager(dataSource), boards);
     }
 
     @Test
@@ -87,6 +95,8 @@ class NotificationEmailWorkerTest {
         Claim run = claim(Queue.DIGEST);
         Intent removed = intent(EmailMode.DAILY);
         Intent kept = intent(EmailMode.DAILY);
+        titled(removed, workspace, "Removed task");
+        titled(kept, workspace, "Kept task");
         when(eligibility.currentBoards(user, List.of(kept))).thenReturn(Map.of(kept.id(), board));
         when(outbox.digestBatch(eq(run.id()), isNull())).thenAnswer(
                 invocation -> settingCommitted.get() ? List.of(kept) : List.of(removed, kept));
@@ -98,8 +108,46 @@ class NotificationEmailWorkerTest {
         verify(smtp).send(eq(mail), payload.capture(), anyLong());
         var body = (Multipart) payload.getValue().getContent();
         assertThat(body.getBodyPart(0).getContent().toString())
-                .contains("Comment mention (1)", kept.task().toString())
-                .doesNotContain(removed.task().toString());
+                .contains("Comment mention (1)", "Comment mention: Kept task — ", kept.task().toString())
+                .doesNotContain(removed.task().toString(), "Removed task");
+    }
+
+    @Test
+    void anUnreadableTitleNeverStopsOrDelaysTheEmail() throws Exception {
+        Claim job = claim(Queue.IMMEDIATE);
+        Intent item = intent(EmailMode.IMMEDIATE);
+        when(outbox.immediate(job)).thenReturn(Optional.of(item));
+        when(eligibility.currentBoard(item)).thenReturn(Optional.of(board));
+        when(boards.findTask(item.task())).thenThrow(new NotificationOwnerAnswers.Unavailable("board is down"));
+
+        assertThat(worker.process(Queue.IMMEDIATE)).isTrue();
+
+        assertThat(sentText()).startsWith("Comment mention — https://app.example.test/");
+        verify(outbox).finish(job, Status.SENT, now, now, false);
+    }
+
+    @Test
+    void aTitleFromAnotherWorkspaceIsLeftOut() throws Exception {
+        Claim job = claim(Queue.IMMEDIATE);
+        Intent item = intent(EmailMode.IMMEDIATE);
+        when(outbox.immediate(job)).thenReturn(Optional.of(item));
+        when(eligibility.currentBoard(item)).thenReturn(Optional.of(board));
+        titled(item, UUID.randomUUID(), "Foreign task");
+
+        assertThat(worker.process(Queue.IMMEDIATE)).isTrue();
+
+        assertThat(sentText()).startsWith("Comment mention — ").doesNotContain("Foreign");
+    }
+
+    private void titled(Intent item, UUID owner, String title) {
+        when(boards.findTask(item.task())).thenReturn(Optional.of(
+                new TaskSummary(item.task(), owner, title, "To Do", null, null, List.of())));
+    }
+
+    private String sentText() throws Exception {
+        var payload = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(smtp).send(eq(mail), payload.capture(), anyLong());
+        return ((Multipart) payload.getValue().getContent()).getBodyPart(0).getContent().toString();
     }
 
     @Test
