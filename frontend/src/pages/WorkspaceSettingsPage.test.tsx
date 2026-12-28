@@ -403,7 +403,19 @@ describe('WorkspaceSettingsPage', () => {
       expect(confirm).toHaveBeenCalledTimes(1);
       expect(onSignOut).not.toHaveBeenCalled();
 
+      // A modifier only matters on a link; the button signs out either way.
+      for (const modifier of ['ctrlKey', 'shiftKey', 'metaKey', 'altKey']) {
+        await act(async () => signOut().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true })));
+      }
+      expect(confirm).toHaveBeenCalledTimes(5);
+      expect(onSignOut).not.toHaveBeenCalled();
+      const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+      header.addEventListener('click', (event) => event.preventDefault(), { once: true });
+      await act(async () => header.querySelector('a[href="/account"]')!.dispatchEvent(newTab));
+      expect(confirm).toHaveBeenCalledTimes(5);
+
       confirm.mockReturnValue(true);
+      if (!header.querySelector('[data-leaves-page]')) await act(async () => header.querySelector<HTMLButtonElement>('button')!.click());
       await act(async () => signOut().click());
       expect(onSignOut).toHaveBeenCalledTimes(1);
     } finally {

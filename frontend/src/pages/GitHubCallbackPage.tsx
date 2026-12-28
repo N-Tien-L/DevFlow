@@ -11,6 +11,7 @@ import { GitHubIcon } from '../components/common/Icons';
 import { LoadingSpinner } from '../components/common/UiPrimitives';
 import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { useI18n } from '../i18n/I18nProvider';
+import type { Message } from '../i18n/useMessage';
 
 /**
  * Where the backend sends the browser after GitHub sign-in: `/oauth/github/callback#code=<handoff>`.
@@ -27,7 +28,7 @@ export default function GitHubCallbackPage() {
   const finish = useCallback(() => {
     if (returnToRef.current) navigate(returnToRef.current, { replace: true });
   }, [navigate]);
-  const restart = useCallback((message?: string) => {
+  const restart = useCallback((message?: Message) => {
     const params = new URLSearchParams(loginPathWithReturnTo(returnToRef.current).split('?')[1]);
     if (message) params.set('error', AuthErrorCode.MfaChallengeInvalid);
     setPending(null);

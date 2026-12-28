@@ -1,6 +1,7 @@
 import { AuthErrorCode } from '../api/problemDetail';
 import { ApiError } from '../types/board';
 import { AuthMutationRetryRequired } from './AuthMutationRetryRequired';
+import { AuthRequestFailed } from './AuthRequestFailed';
 import { translate as t } from '../i18n/translate';
 
 const fallbackMessage = () => t('authError.generic');
@@ -8,6 +9,7 @@ const fallbackMessage = () => t('authError.generic');
 /** User-facing copy for auth failures; the server's English `detail` is never shown for known codes. */
 export function authErrorMessage(reason: unknown, fallback = fallbackMessage()): string {
   if (reason instanceof AuthMutationRetryRequired) return reason.message;
+  if (reason instanceof AuthRequestFailed) return t(reason.messageKey);
   if (!(reason instanceof ApiError)) return fallback;
   const problem = reason.problem;
   switch (problem?.code) {

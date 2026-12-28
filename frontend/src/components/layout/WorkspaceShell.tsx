@@ -28,7 +28,7 @@ import { useNotificationSync } from '../../hooks/useNotificationSync';
 import { BoardSubNav } from '../board/BoardSubNav';
 import { AccountMenu } from './AccountMenu';
 import { Breadcrumbs } from './Breadcrumbs';
-import { ShellSlotsContext, type ShellSlots } from './shellSlots';
+import { ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import './workspace.css';
 import { isFeatureAvailable } from '../../config/features';
@@ -166,13 +166,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   useNotificationSync();
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [crumbs, setCrumbs] = useState<HTMLDivElement | null>(null);
-  const [account, setAccount] = useState<HTMLDivElement | null>(null);
-  const [claims, setClaims] = useState(0);
-  const claim = useCallback(() => {
-    setClaims((count) => count + 1);
-    return () => setClaims((count) => count - 1);
-  }, []);
-  const slots = useMemo<ShellSlots>(() => ({ crumbs, account, claim }), [crumbs, account, claim]);
+  const [pageAccount, setPageAccount] = useState<PageAccount | null>(null);
+  const slots = useMemo<ShellSlots>(() => ({ crumbs, setPageAccount }), [crumbs]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [workspaceState, setWorkspaceState] = useState<WorkspaceContextState | null>(null);
   const menu = useRef<HTMLDialogElement>(null);
@@ -351,21 +346,16 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </button>
         <Link to="/workspaces" className="df-wordmark"><BrandMark size="sm" /><span className="max-[359px]:sr-only">DevFlow</span></Link>
         <div className="df-crumbs" ref={setCrumbs}>
-          {claims === 0 && <Breadcrumbs workspace={currentWorkspace} />}
+          {!pageAccount && <Breadcrumbs workspace={currentWorkspace} />}
         </div>
         <div className="df-actions">
           <GlobalSearch />
           <NotificationBell />
-          <div ref={setAccount}>
-            {claims === 0 && (
-              <AccountMenu
-                user={user}
-                workspaceId={activeWorkspaceId ?? ''}
-                activeWorkspace={currentWorkspace}
-                onSignOut={signOut}
-              />
-            )}
-          </div>
+          <AccountMenu
+            user={user}
+            onSignOut={signOut}
+            {...(pageAccount ?? { workspaceId: activeWorkspaceId ?? '', activeWorkspace: currentWorkspace })}
+          />
         </div>
         <div className="df-prefs">
           <LocaleToggle />

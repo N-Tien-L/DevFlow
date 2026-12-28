@@ -154,6 +154,11 @@
 @media (max-width: 1023px) {
   .df-pickers { flex: 1; min-width: 0; }
 }
+/* The board pickers and their actions do not fit beside the search and preferences here. */
+@media (min-width: 40rem) and (max-width: 1023px) {
+  .df-utilities:has(.df-pickers) { grid-template: "menu brand actions prefs" 56px "crumbs crumbs crumbs crumbs" 48px / auto minmax(0, 1fr) auto auto; }
+  .df-utilities:has(.df-pickers) > .df-wordmark { display: inline-flex; }
+}
 @media (max-width: 639px) {
   .df-crumbs { gap: 4px; padding-left: 0; }
   .df-pickers { gap: 4px; padding-block: 0; }

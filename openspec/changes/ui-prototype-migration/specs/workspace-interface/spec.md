@@ -7,10 +7,19 @@ Signed-in pages SHALL share one sidebar and one sticky header that provides the 
 - **WHEN** a signed-in user opens a board
 - **THEN** the workspace and board pickers and the synchronization state appear in the shared header
 - **AND** the page has exactly one account menu and one notification bell
+- **AND** no header control covers another at any width from 320 px
+
+#### Scenario: Menu open while a board loads
+- **WHEN** the account menu is open and the board finishes loading
+- **THEN** the menu stays open and keeps its focused item
+
+#### Scenario: Sign out with unsaved workspace settings
+- **WHEN** a user with unsaved workspace settings activates sign out, with or without a modifier key
+- **THEN** the product asks before the draft is lost
 
 #### Scenario: Navigation follows the role
 - **WHEN** a workspace member who is not an owner or admin opens a workspace page
-- **THEN** the sidebar omits settings, audit log and webhook links
+- **THEN** the sidebar and the account menu omit settings, audit log and webhook links
 
 #### Scenario: Narrow screen
 - **WHEN** the viewport is narrower than 1024 px
@@ -26,7 +35,7 @@ Sign-in, registration, password, verification, invitation and workspace onboardi
 
 #### Scenario: Language before sign-in
 - **WHEN** a signed-out visitor switches the language on a public page
-- **THEN** the page changes language immediately and keeps the choice after a reload
+- **THEN** the page changes language immediately, including an error already shown, and keeps the choice after a reload
 
 #### Scenario: Password rules
 - **WHEN** a user types a new password during registration, verification or reset

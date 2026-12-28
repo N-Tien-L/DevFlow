@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import type { BoardConnectionStatus } from '../../hooks/useBoardSync';
@@ -54,10 +54,23 @@ export function BoardTopBar({
 }: BoardTopBarProps) {
   const { t } = useI18n();
   const slots = useContext(ShellSlotsContext);
-  const claim = slots?.claim;
-  useLayoutEffect(() => claim?.(), [claim]);
-
   const activeWorkspace = workspaces.find((ws) => ws.id === workspaceId) ?? null;
+
+  // The page passes new callbacks on every render; the shell only needs to know whether they exist.
+  const actions = useRef({ onCreateBoard, onCreateBoardWithAi });
+  useLayoutEffect(() => { actions.current = { onCreateBoard, onCreateBoardWithAi }; });
+  const setPageAccount = slots?.setPageAccount;
+  const canCreate = Boolean(onCreateBoard);
+  const canCreateWithAi = Boolean(onCreateBoardWithAi);
+  useLayoutEffect(() => {
+    setPageAccount?.({
+      workspaceId,
+      activeWorkspace,
+      onCreateBoard: canCreate ? () => actions.current.onCreateBoard?.() : undefined,
+      onCreateBoardWithAi: canCreateWithAi ? () => actions.current.onCreateBoardWithAi?.() : undefined,
+    });
+  }, [setPageAccount, workspaceId, activeWorkspace, canCreate, canCreateWithAi]);
+  useLayoutEffect(() => () => setPageAccount?.(null), [setPageAccount]);
 
   const syncMeta = (() => {
     if (!boardId) return null;
@@ -109,11 +122,11 @@ export function BoardTopBar({
     <>
       {workspaces.length > 0 && (
         <div className="hidden min-w-0 items-center gap-1 lg:flex">
-          <div className="relative flex items-center">
+          <div className="relative flex min-w-24 items-center">
             <label className="sr-only" htmlFor="workspace-picker-desktop">{t('topbar.workspace')}</label>
             <select
               id="workspace-picker-desktop"
-              className="df-crumb-select max-w-36 text-[var(--df-ink-muted)] xl:max-w-48"
+              className="df-crumb-select w-full max-w-36 text-[var(--df-ink-muted)] xl:max-w-48"
               value={workspaceId}
               onChange={(event) => onWorkspaceChange(event.target.value)}
             >
@@ -127,17 +140,17 @@ export function BoardTopBar({
           </div>
 
           {activeWorkspace && (
-            <RoleBadge role={activeWorkspace.role} className="hidden 2xl:inline-flex" />
+            <span className="hidden shrink-0 2xl:inline-flex"><RoleBadge role={activeWorkspace.role} /></span>
           )}
 
           {boards.length > 0 && (
             <>
               <ChevronRightIcon className="size-3 shrink-0 text-[var(--df-ink-muted)]" />
-              <div className="relative flex items-center">
+              <div className="relative flex min-w-24 items-center">
                 <label className="sr-only" htmlFor="board-picker-desktop">{t('topbar.board')}</label>
                 <select
                   id="board-picker-desktop"
-                  className="df-crumb-select max-w-36 font-extrabold text-[var(--df-ink)] xl:max-w-56"
+                  className="df-crumb-select w-full max-w-36 font-extrabold text-[var(--df-ink)] xl:max-w-56"
                   value={boardId ?? ''}
                   onChange={(event) => onBoardChange(event.target.value)}
                 >
@@ -161,7 +174,7 @@ export function BoardTopBar({
               className="min-h-9 shrink-0 rounded-lg border border-indigo-200/90 bg-indigo-50/80 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
             >
               <PlusIcon className="size-3.5" />
-              <span className="hidden xl:inline">{t('topbar.createBoard')}</span>
+              <span className="hidden 2xl:inline">{t('topbar.createBoard')}</span>
             </button>
           )}
 
@@ -174,15 +187,17 @@ export function BoardTopBar({
               className="min-h-9 shrink-0 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
             >
               <SparklesIcon className="size-3.5" />
-              <span className="hidden xl:inline">{t('topbar.createBoardWithAi')}</span>
+              <span className="hidden 2xl:inline">{t('topbar.createBoardWithAi')}</span>
             </button>
           )}
 
           {currentBoardArchived && (
-            <Badge tone="warning" className="hidden lg:inline-flex">
-              <ArchiveIcon className="size-3" />
-              <span>{t('common.archivedShort')}</span>
-            </Badge>
+            <span className="hidden shrink-0 xl:inline-flex">
+              <Badge tone="warning">
+                <ArchiveIcon className="size-3" />
+                <span>{t('common.archivedShort')}</span>
+              </Badge>
+            </span>
           )}
         </div>
       )}
@@ -261,7 +276,7 @@ export function BoardTopBar({
             title={syncMeta.fullLabel}
             aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
             className={clsx(
-              'inline-flex min-h-9 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+              'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
               syncMeta.tone,
             )}
           >
@@ -272,7 +287,7 @@ export function BoardTopBar({
             ) : (
               <span className={clsx('size-1.5 rounded-full', syncMeta.dot)} aria-hidden="true" />
             )}
-            <span className="hidden sm:inline">{syncMeta.label}</span>
+            <span className="hidden sm:inline lg:hidden xl:inline">{syncMeta.label}</span>
           </button>
         ) : (
           <span
@@ -280,7 +295,7 @@ export function BoardTopBar({
             title={syncMeta.fullLabel}
             aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
             className={clsx(
-              'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset',
+              'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset',
               syncMeta.tone,
             )}
           >
@@ -292,37 +307,27 @@ export function BoardTopBar({
                 <span className={clsx('relative inline-flex size-2 rounded-full', syncMeta.dot)} />
               </span>
             )}
-            <span className="hidden sm:inline">{syncMeta.label}</span>
+            <span className="hidden sm:inline lg:hidden xl:inline">{syncMeta.label}</span>
           </span>
         )
       )}
     </>
   );
-  const accountMenu = (
-    <AccountMenu
-      user={user}
-      workspaceId={workspaceId}
-      activeWorkspace={activeWorkspace}
-      onSignOut={onSignOut}
-      onCreateBoard={onCreateBoard}
-      onCreateBoardWithAi={onCreateBoardWithAi}
-    />
-  );
 
-  if (slots) {
-    return (
-      <>
-        {slots.crumbs && createPortal(pickers, slots.crumbs)}
-        {slots.account && createPortal(accountMenu, slots.account)}
-      </>
-    );
-  }
+  if (slots) return slots.crumbs && createPortal(pickers, slots.crumbs);
 
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-[var(--df-border)] bg-[var(--df-surface)] px-3">
       <div className="df-crumbs flex-1">{pickers}</div>
       <LocaleToggle />
-      {accountMenu}
+      <AccountMenu
+        user={user}
+        workspaceId={workspaceId}
+        activeWorkspace={activeWorkspace}
+        onSignOut={onSignOut}
+        onCreateBoard={onCreateBoard}
+        onCreateBoardWithAi={onCreateBoardWithAi}
+      />
     </header>
   );
 }

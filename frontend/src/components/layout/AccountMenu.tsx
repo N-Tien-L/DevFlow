@@ -35,6 +35,7 @@ export function AccountMenu({
 }: AccountMenuProps) {
   const { t } = useI18n();
   const menu = useMenu();
+  const canManage = Boolean(workspaceId) && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN');
   return (
     <div className="relative" onKeyDown={menu.onKeyDown}>
       <button
@@ -146,25 +147,29 @@ export function AccountMenu({
               <PlusIcon className="size-4 text-slate-500" />
               <span>{t('topbar.createWorkspaceMenu')}</span>
             </Link>
-            <Link
-              to={workspaceId ? `/workspaces/${workspaceId}/repositories` : '/workspaces'}
-              role="menuitem"
-              onClick={menu.close}
-              className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
-            >
-              <LayoutGridIcon className="size-4 text-slate-500" />
-              <span>{t('topbar.githubConnections')}</span>
-            </Link>
-            <Link
-              to={workspaceId ? `/workspaces/${workspaceId}/webhooks` : '/workspaces'}
-              role="menuitem"
-              onClick={menu.close}
-              className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
-            >
-              <MessageSquareIcon className="size-4 text-slate-500" />
-              <span>{t('topBar.chatWebhooks')}</span>
-            </Link>
-            {workspaceId && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
+            {workspaceId && (
+              <Link
+                to={`/workspaces/${workspaceId}/repositories`}
+                role="menuitem"
+                onClick={menu.close}
+                className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
+              >
+                <LayoutGridIcon className="size-4 text-slate-500" />
+                <span>{t('topbar.githubConnections')}</span>
+              </Link>
+            )}
+            {canManage && (
+              <Link
+                to={`/workspaces/${workspaceId}/webhooks`}
+                role="menuitem"
+                onClick={menu.close}
+                className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
+              >
+                <MessageSquareIcon className="size-4 text-slate-500" />
+                <span>{t('topBar.chatWebhooks')}</span>
+              </Link>
+            )}
+            {canManage && (
               <Link
                 to={`/workspaces/${workspaceId}/settings`}
                 role="menuitem"
@@ -175,7 +180,7 @@ export function AccountMenu({
                 <span>{t('topBar.settings')}</span>
               </Link>
             )}
-            {workspaceId && isFeatureAvailable('auditLog') && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
+            {canManage && isFeatureAvailable('auditLog') && (
               <Link
                 to={`/workspaces/${workspaceId}/audit-logs`}
                 role="menuitem"

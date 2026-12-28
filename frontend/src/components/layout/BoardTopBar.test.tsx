@@ -113,6 +113,25 @@ describe('BoardTopBar', () => {
     expect(document.activeElement).toBe(accountTrigger);
   });
 
+  it.each([
+    ['ws-1', 'OWNER', true, true], ['ws-1', 'ADMIN', true, true], ['ws-1', 'MEMBER', true, false], ['', 'OWNER', false, false],
+  ] as const)('offers only the workspace links that work (%s, %s)', async (workspaceId, role, repositories, webhooks) => {
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <BoardTopBar {...baseProps} workspaces={[{ ...baseProps.workspaces[0], role }]} workspaceId={workspaceId} boards={[]} connectionStatus="connected" syncBlocked={false} />
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    });
+    const links = Array.from(container!.querySelectorAll('[role="menu"] a')).map((link) => link.getAttribute('href'));
+    expect(links.includes('/workspaces/ws-1/repositories')).toBe(repositories);
+    expect(links.includes('/workspaces/ws-1/webhooks')).toBe(webhooks);
+    expect(links.filter((href) => href === '/workspaces')).toHaveLength(1);
+  });
+
   it.each([['', true], ['true', false]])('links to the audit log unless the split stack keeps it closed (%s)', async (split, offered) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     await act(async () => {
