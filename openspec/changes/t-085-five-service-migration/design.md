@@ -514,7 +514,12 @@ Roll back by closing the route and hiding the control. No data needs repair.
 
 `DELETE /api/v1/tasks/{taskId}` deletes the card in Board at once. GitCI and AI clean up later
 through `task.references_removed`. The monolith does all of it in one transaction and can roll it
-back; the split cannot, so a committed deletion is final and cleanup is retried until it succeeds.
+back; the split cannot, so a committed deletion is final and cleanup follows. An outage of the consumer
+or of the broker only delays it. A cleanup that fails five times, over about 15 s, goes to quarantine
+like every other event and waits for an operator to replay it. Until then GitCI or AI keeps the
+references, and later batches of the same board stay parked. The operator sees it in
+`split_transport_quarantine` (`CONSUMER_RETRY_EXHAUSTED`), in the log and on the Grafana panel for
+quarantined events; no alert rule fires.
 
 - **Board.** Reuse `TaskManagementService.deleteTask`. Register `TaskReferenceLifecycle`, whose
   absence makes the method answer 404 today, and route its event to `BoardTaskOutbox`. The
@@ -524,8 +529,7 @@ back; the split cannot, so a committed deletion is final and cleanup is retried 
   and AI. The payload is `taskIds` only, with 1 to 100 IDs. For one card the aggregate is that
   card, so the event follows every earlier event of the card in the AI stream.
 - **AI.** The existing consumer deletes the deadline-risk flags and completion rows of the IDs. A
-  scan that read the card just before can still store a flag. Notification drops its alert,
-  because the card is gone, and the daily purge deletes the flag.
+  scan that read the card just before finds the tombstone (W6.3) and stores no flag.
 - **GitCI.** This is its first broker consumer. It needs the receipt, cursor, parked and retry
   tables that the other consumers have, and a bound queue. It removes commit, pull request and
   failed-run links and recomputes the single-task mirrors, as `GitTaskReferenceCleanup` does.
@@ -535,12 +539,23 @@ back; the split cannot, so a committed deletion is final and cleanup is retried 
   event. Board already ignores events of a missing card, and Notification drops them.
 - **Late links.** A webhook resolves cards at Board before its own transaction, so it can hold the
   ID of a card that is deleted meanwhile. GitCI stores each removed ID in a tombstone table in the
-  cleanup transaction. Both the cleanup and every writer of a task link take the same
-  transaction-scoped lock per card, in ID order, and the writer skips IDs with a tombstone.
+  cleanup transaction, and every writer of a task link skips the IDs it finds there. Two kinds of
+  transaction-scoped locks order them (`RemovedTasks`):
+  - A fence per workspace. Writers share it, the cleanup holds it alone. Everyone takes it before
+    any card, commit, pull request or link row. One transaction can apply all parked batches of a
+    board, so locks per card in the cleanup would be taken in rounds and could deadlock with a push,
+    which GitHub does not send again. The fence is also a single lock however large the board is.
+    A completion event in AI takes it alone too, because the parked removal of the same card can
+    follow in its transaction.
+  - Behind the fence, writers lock their cards in key order. Two repositories that name the same
+    cards also share the event sequence row of each card.
+  A webhook waits at most 2 s for the fence. Twenty batches (2,000 cards, each with a commit link)
+  were applied in about 0.2 s, and other workspaces do not wait.
 - **Inbox.** Existing notifications about the card stay, as in the monolith.
 
 Deploy the GitCI and AI consumers first, then Board, then the gateway. Roll back in reverse: close
-the route first and keep the consumers until no delivery is pending.
+the route first and keep the consumers until Board has no pending delivery, the `gitci` and `ai`
+queues are empty, and neither has a parked or quarantined removal left.
 
 #### W6.3 Board deletion
 

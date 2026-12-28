@@ -276,7 +276,7 @@ class AiTaskEventsIntegrationTest {
 
         try (var cleanup = data.getConnection(); var scanner = Executors.newSingleThreadExecutor()) {
             cleanup.setAutoCommit(false);
-            RemovedTasks.lock(cleanup, List.of(racing));
+            RemovedTasks.lockForRemoval(cleanup, WORKSPACE);
             var flagged = scanner.submit(() -> scan(racing));
             while (count("pg_stat_activity WHERE wait_event_type='Lock' AND wait_event='advisory'") == 0) {
                 assertFalse(flagged.isDone(), "the scan did not wait for the cleanup");
@@ -291,6 +291,37 @@ class AiTaskEventsIntegrationTest {
 
         assertTrue(scan(other));
         assertEquals(1, count("split_transport_outbox"));
+    }
+
+    /** The completion and the removal behind it are one transaction, so it must not ask for a stronger lock midway. */
+    @Test
+    void aScanDuringACompletionWithAParkedRemovalOnlyWaits() throws Exception {
+        UUID task = UUID.randomUUID();
+        assertEquals(ConsumerDeliveryOutcome.GAP_PARKED, consumer.consume(removed(task, 2, task), BASE));
+
+        try (var gate = data.getConnection(); var statement = gate.createStatement();
+                var threads = Executors.newFixedThreadPool(2)) {
+            gate.setAutoCommit(false);
+            statement.execute("LOCK TABLE ai_task_completions IN SHARE MODE");
+            var completion = threads.submit(() -> consumer.consume(move(task, 1, "IN_REVIEW", "DONE", BASE), BASE));
+            awaitWaiting("relation");
+            var flagged = threads.submit(() -> scan(task));
+            awaitWaiting("advisory");
+            gate.commit();
+            assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED, completion.get(10, TimeUnit.SECONDS));
+            assertFalse(flagged.get(10, TimeUnit.SECONDS));
+        }
+        assertEquals(List.of(), completions(task));
+        assertEquals(0, count("ai_deadline_risk_flags"));
+        assertEquals(1, count("split_removed_tasks"));
+    }
+
+    private static void awaitWaiting(String lock) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (count("pg_stat_activity WHERE wait_event_type='Lock' AND wait_event='" + lock + "'") == 0) {
+            assertTrue(System.nanoTime() < end, "nothing waits for the " + lock + " lock");
+            Thread.sleep(20);
+        }
     }
 
     @Test

@@ -46,7 +46,7 @@ public final class GitCiTaskRemovalConsumer {
             statement.execute("SET LOCAL lock_timeout = '5s'");
             statement.execute("SET LOCAL statement_timeout = '10s'");
         }
-        RemovedTasks.lock(conn, tasks);
+        RemovedTasks.lockForRemoval(conn, event.workspaceId());
         RemovedTasks.remember(conn, event, tasks);
         Object[] ids = tasks.toArray();
         update(conn, "DELETE FROM ci_failed_task_links WHERE task_id = ANY(?)", ids);
