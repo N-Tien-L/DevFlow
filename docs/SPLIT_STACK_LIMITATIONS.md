@@ -11,7 +11,7 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 |---|---|---|
 | Deleting a task, column, board, workspace or account | Needs cleanup receipts from every service (W6, deferred) | The web UI hides the actions; the routes answer 404 (`ROUTE_CLOSED`) |
 | Combined audit log and its export | Needs a merged read over the services (W6, deferred) | The link is hidden |
-| MCP | Closed until `MCP_APPROVED_USERS` names accounts | 403 |
+| MCP | Closed until `MCP_APPROVED_USERS` names accounts | 401, as for an unknown token |
 
 A task can still be archived and restored.
 
@@ -19,7 +19,7 @@ A task can still be archived and restored.
 
 | What | Without it |
 |---|---|
-| AI provider key | A fixed offline answer, marked as such in the demo |
+| AI provider key | Fixed offline answers; a board draft says so in its text |
 | GitHub OAuth app | No sign-in or link with GitHub |
 | GitHub token for logs (`DEVFLOW_GITHUB_LOGS`) and a repository with a failed workflow | No CI summary, suggested fix or failure group from real logs |
 | GitHub App | The pull request tab answers "not configured". With an App, details have 2 s in the split and 8 s in the monolith, so a slow GitHub shows an error instead of partial details |
@@ -59,9 +59,8 @@ A task can still be archived and restored.
 - Board shows names of active members only. A former member appears as `User <id>` in exports.
 - An uncertain, possibly paid AI call is not repeated by itself. An operator decides with
   `demo.sh ci-summaries list` and `resolve`.
-- Schedules (digests, deadline scan, recurring tasks) use UTC.
 - `BOARD_GIT_AUTO_TRANSITION_ENABLED` and the monolith setting that turns the chat webhook host list off have no effect.
-- Only Auth sends `Retry-After` with a 503 for a busy database. Board, Notification and the gateway send the 503 alone.
+- Board and the gateway send a 503 without `Retry-After`.
 
 ## 4. Operations
 
@@ -70,5 +69,8 @@ A task can still be archived and restored.
 - After a webhook secret is rotated, the old one stays valid for 24 hours. The key that encrypts the secrets cannot be
   rotated.
 - Start Notification before AI when upgrading, so that a new event type has a consumer.
-- The open-source MinIO image has no fix for CVE-2026-40344 and CVE-2026-41145. Its port is bound to this host only.
+- No open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody who has seen one signed URL
+  write any object. MinIO's port is not published. The web proxy drops the headers that such a request needs, and its
+  storage port is bound to this host only.
+- There is no Prometheus endpoint, so nobody can watch latency or full connection pools over time.
 - The stack was tested on one machine. There is no staging deployment and no test with the mobile app yet.
