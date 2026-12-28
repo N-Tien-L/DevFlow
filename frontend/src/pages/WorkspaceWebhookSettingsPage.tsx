@@ -421,7 +421,7 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
   const [accessDenied, setAccessDenied] = useState(false);
   useWorkspaceDenied(accessDenied);
   const [reloadKey, setReloadKey] = useState(0);
-  const [formOpen, setFormOpen] = useState<boolean | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [create, setCreate] = useState<CreateDraft>(EMPTY_CREATE);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -728,7 +728,7 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
   };
 
   // Without a destination the form is the only thing to do here. It stays open after a submit so its messages are seen.
-  const showForm = formOpen ?? destinations.length === 0;
+  const showForm = formOpen || destinations.length === 0;
   const errorCount = useMemo(() => Object.keys(formFields).length, [formFields]);
 
   return (

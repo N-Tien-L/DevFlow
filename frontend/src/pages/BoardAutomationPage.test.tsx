@@ -420,17 +420,28 @@ describe('BoardAutomationPage', () => {
     });
     await settle();
 
-    // 1. Execution reasons are localized Vietnamese, never raw English codes
-    await act(async () => {
-      container?.querySelector<HTMLButtonElement>('#automation-tab-history')?.click();
-    });
-    expect(container?.textContent).toContain('Không thể thực thi hành động tự động do lỗi hệ thống');
-    expect(container?.textContent).toContain('Không thể thực thi hành động tự động');
-    expect(container?.textContent).not.toContain('ACTION_EXECUTION_ERROR');
-    expect(container?.textContent).not.toContain('SOME_UNMAPPED_REASON');
-    await act(async () => {
-      container?.querySelector<HTMLButtonElement>('#automation-tab-rules')?.click();
-    });
+    // 1. The log has its own tab: execution reasons are localized Vietnamese, never raw English codes
+    const LOG = 'Không thể thực thi hành động tự động do lỗi hệ thống';
+    const historyTab = container!.querySelector<HTMLButtonElement>('#automation-tab-history')!;
+    const rulesTab = container!.querySelector<HTMLButtonElement>('#automation-tab-rules')!;
+    expect(rulesTab.getAttribute('aria-selected')).toBe('true');
+    expect(container!.textContent).not.toContain(LOG);
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label="Sửa quy tắc Broken Label Rule"]')!.click());
+    const ruleName = () => Array.from(container!.querySelectorAll<HTMLInputElement>('#automation-panel-rules input'))
+      .find((input) => input.value.startsWith('Broken Label Rule'));
+    await act(async () => setNativeValue(ruleName()!, 'Broken Label Rule đã sửa'));
+
+    await act(async () => historyTab.click());
+    expect(historyTab.getAttribute('aria-selected')).toBe('true');
+    const log = container!.querySelector('#automation-panel-history[role="tabpanel"]');
+    expect(log?.textContent).toContain(LOG);
+    expect(log?.textContent).not.toContain('ACTION_EXECUTION_ERROR');
+    expect(log?.textContent).not.toContain('SOME_UNMAPPED_REASON');
+
+    await act(async () => rulesTab.click());
+    expect(container!.querySelector('#automation-panel-history')).toBeNull();
+    expect(container!.textContent).not.toContain(LOG);
+    expect(ruleName()?.value).toBe('Broken Label Rule đã sửa');
 
     // 2. Editing a rule with deleted column & label normalizes select values cleanly to ''
     const editOrphanBtn = container?.querySelector<HTMLButtonElement>('button[aria-label="Sửa quy tắc Broken Label Rule"]');

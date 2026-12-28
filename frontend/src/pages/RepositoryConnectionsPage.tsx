@@ -15,13 +15,14 @@ import {
   rotateGitHubRepositorySecret,
   testGitHubRepository,
 } from '../api/gitciApi';
-import { hasProblemCode } from '../api/problemDetail';
+import { hasProblemCode, retryAfterSeconds } from '../api/problemDetail';
 import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, linkClass, primaryButtonClass, secondaryButtonClass } from '../components/auth/FormControls';
 import { GitBranchIcon, KeyIcon, PlusIcon } from '../components/common/Icons';
 import { InlineConfirm } from '../components/common/InlineConfirm';
 import { Panel } from '../components/common/Panel';
 import { Badge, LoadingSpinner, RoleBadge } from '../components/common/UiPrimitives';
+import { useCountdown } from '../hooks/useCountdown';
 import { formatRelativeTime } from '../utils/formatRelativeTime';
 
 const MANAGER_ROLES = new Set(['OWNER', 'ADMIN']);
@@ -57,7 +58,21 @@ function messageFor(error: unknown, t: ReturnType<typeof useI18n>['t']): string 
   return error instanceof Error ? error.message : t('repository.requestFailed');
 }
 
-type RowAction = 'rotate' | 'test' | 'disconnect';
+/** The server counts all repository actions of a user together. */
+const isRateLimited = (error: unknown) => error instanceof ApiError && error.status === 429;
+
+type RowAction = 'rotate' | 'test' | 'disconnect' | 'reload';
+
+/** Shown where the limited action was started, for as long as the server asks to wait. */
+function RateLimitNotice({ remaining }: { remaining: number }) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-3">
+      <FormAlert tone="warning">{t('repository.limited')}</FormAlert>
+      <p className="mt-1.5 text-xs text-[var(--df-ink-muted)]">{t('repository.limitedFor', { remaining })}</p>
+    </div>
+  );
+}
 
 /** Buttons inside a connection card. */
 const cardButtonClass =
@@ -185,7 +200,7 @@ function CheckResult({ check }: { check: GitHubRepositoryCheck }) {
   );
 }
 
-function ConnectionCard({ connection, boardName, canManage, isOwner, busy, locked, confirming, check, error, onAsk, onCancel, onRotate, onTest, onDisconnect }: {
+function ConnectionCard({ connection, boardName, canManage, isOwner, busy, locked, confirming, check, error, waitRemaining, onAsk, onCancel, onRotate, onTest, onDisconnect }: {
   connection: GitHubRepositoryConnection;
   boardName?: string;
   locked: boolean;
@@ -196,6 +211,8 @@ function ConnectionCard({ connection, boardName, canManage, isOwner, busy, locke
   confirming: 'rotate' | 'disconnect' | null;
   check: GitHubRepositoryCheck | null;
   error: string | null;
+  /** Seconds left when this card's action was rate limited. */
+  waitRemaining: number;
   onAsk(action: 'rotate' | 'disconnect'): void;
   onCancel(): void;
   onRotate(trigger: HTMLButtonElement | null): void;
@@ -276,6 +293,7 @@ function ConnectionCard({ connection, boardName, canManage, isOwner, busy, locke
         />
       )}
       {error && <FormAlert tone="error" className="mt-3">{error}</FormAlert>}
+      {waitRemaining > 0 && <RateLimitNotice remaining={waitRemaining} />}
       {check && <CheckResult check={check} />}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--df-border)] pt-3">
@@ -316,12 +334,14 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [secretView, setSecretView] = useState<SecretView | null>(null);
-  const [formOpen, setFormOpen] = useState<boolean | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [running, setRunning] = useState<{ id: string; action: RowAction } | null>(null);
   const [confirming, setConfirming] = useState<{ id: string; action: 'rotate' | 'disconnect' } | null>(null);
   const [check, setCheck] = useState<GitHubRepositoryCheck | null>(null);
   const [cardError, setCardError] = useState<{ id: string; message: string } | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; text: string; canReload?: boolean } | null>(null);
+  const wait = useCountdown();
+  const [limitedAt, setLimitedAt] = useState<string | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
 
   const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
@@ -337,9 +357,9 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       secretTrigger.current = null;
     }
   }, [secretView]);
-  const locked = submitting || running !== null || secretView !== null;
+  const locked = submitting || running !== null || secretView !== null || wait.active;
   // Without a connection the form is the only thing to do here.
-  const showForm = formOpen ?? connections.length === 0;
+  const showForm = formOpen || connections.length === 0;
   useEffect(() => () => mutation.current?.abort(), []);
 
   const clearProtectedState = useCallback((message: string) => {
@@ -410,6 +430,14 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     return () => controller.abort();
   }, [listWorkspaces, ready, request, load, reloadKey, clearProtectedState, workspaceId]);
 
+  /** An unverified disconnect stays on the page until the list has been read again. */
+  const dropNotice = () => setNotice((current) => (current?.canReload ? current : null));
+
+  const startWait = (error: unknown, place: string) => {
+    wait.start(retryAfterSeconds(error) ?? 30);
+    setLimitedAt(place);
+  };
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (locked || mutation.current) return;
@@ -426,7 +454,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     const controller = new AbortController();
     mutation.current = controller;
     setFormOpen(true);
-    setNotice(null);
+    dropNotice();
     setSubmitting(true);
     try {
       const created = await registerGitHubRepository(request, workspaceId, { repository: repository.trim(), boardId }, controller.signal);
@@ -447,6 +475,10 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         clearProtectedState(messageFor(error, t));
         return;
       }
+      if (isRateLimited(error)) {
+        startWait(error, 'form');
+        return;
+      }
       setFormError(messageFor(error, t));
       setFieldError(fieldErrorFor(error));
     } finally {
@@ -465,7 +497,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     setRunning({ id, action });
     setCheck(null);
     setCardError(null);
-    setNotice(null);
+    dropNotice();
     try {
       await work(controller.signal);
     } catch (error) {
@@ -474,6 +506,8 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         setCardError({ id, message: t('repository.ownerOnly') });
       } else if (isForbidden(error)) {
         clearProtectedState(messageFor(error, t));
+      } else if (isRateLimited(error)) {
+        startWait(error, id);
       } else {
         setCardError({ id, message: messageFor(error, t) });
       }
@@ -507,6 +541,27 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       if (!signal.aborted) setCheck(result);
     });
 
+  /** The disconnect may have been applied: show what the server has now, or say that it could not be read. */
+  const reloadUncertain = async (signal: AbortSignal) => {
+    let reloaded = false;
+    try {
+      const list = await fetchGitHubRepositories(request, workspaceId, signal);
+      if (signal.aborted) return;
+      setConnections(list);
+      reloaded = true;
+    } catch (error) {
+      if (signal.aborted) return;
+      if (isForbidden(error)) throw error;
+      if (isRateLimited(error)) startWait(error, 'list');
+    }
+    setNotice({
+      tone: 'warning',
+      text: t(reloaded ? 'repository.disconnectUnknown' : 'repository.disconnectUnverified'),
+      canReload: !reloaded,
+    });
+    listHeading.current?.focus();
+  };
+
   const disconnect = (connection: GitHubRepositoryConnection) =>
     runOn(connection.id, 'disconnect', async (signal) => {
       let outcome: 'repository.disconnected' | 'repository.alreadyGone' = 'repository.disconnected';
@@ -517,11 +572,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         if (hasProblemCode(error, 'REPOSITORY_NOT_FOUND')) {
           outcome = 'repository.alreadyGone';
         } else if (error instanceof ApiError && error.uncertain) {
-          // The request may have been applied: show what the server has now instead of guessing.
-          await load(signal);
-          if (signal.aborted) return;
-          setNotice({ tone: 'warning', text: t('repository.disconnectUnknown') });
-          listHeading.current?.focus();
+          await reloadUncertain(signal);
           return;
         } else {
           throw error;
@@ -643,6 +694,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
             {formError && (
               <FormAlert tone="error" className="mt-3">{formError}</FormAlert>
             )}
+            {wait.active && limitedAt === 'form' && <RateLimitNotice remaining={wait.remaining} />}
             </div>
           </Panel>
         )}
@@ -658,6 +710,12 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
           <section aria-labelledby="repository-list-heading" className="space-y-3">
             <h2 id="repository-list-heading" ref={listHeading} tabIndex={-1} className="scroll-mt-32 text-base font-bold outline-none sm:scroll-mt-24">{t('repository.list')}</h2>
             {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+            {notice?.canReload && (
+              <button type="button" disabled={locked} onClick={() => void runOn('list', 'reload', reloadUncertain)} className={cardButtonClass}>
+                {t('repository.retry')}
+              </button>
+            )}
+            {wait.active && limitedAt === 'list' && <RateLimitNotice remaining={wait.remaining} />}
             {connections.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[var(--df-border)] bg-[var(--df-surface)] p-4 text-sm text-[var(--df-ink-secondary)]">
                 {t('repository.empty')}
@@ -675,6 +733,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
                   confirming={confirming?.id === connection.id ? confirming.action : null}
                   check={check?.repositoryId === connection.id ? check : null}
                   error={cardError?.id === connection.id ? cardError.message : null}
+                  waitRemaining={wait.active && limitedAt === connection.id ? wait.remaining : 0}
                   onAsk={(action) => { setCardError(null); setConfirming({ id: connection.id, action }); }}
                   onCancel={() => setConfirming(null)}
                   onRotate={(trigger) => void rotate(connection, trigger)}
