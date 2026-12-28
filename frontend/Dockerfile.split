@@ -7,7 +7,7 @@ COPY . .
 # Public site key, baked into the bundle. Sign-in always needs the bot check here.
 ARG VITE_TURNSTILE_SITE_KEY
 ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY VITE_TURNSTILE_REQUIRED=true
-# Hides the actions whose routes this gateway keeps closed (src/config/features.ts).
+# Tells the UI that the other services erase their data a little after a deletion (src/config/features.ts).
 ENV VITE_SPLIT_STACK=true
 RUN test -n "$VITE_TURNSTILE_SITE_KEY" && npm run build
 

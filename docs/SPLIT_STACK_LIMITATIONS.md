@@ -47,8 +47,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 - An AI question about a project with more than 2,000 active tasks answers 503.
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
 - A bulk edit of 50 cards with two automation rules takes 0.6 to 1.2 s, whatever the size of the columns. A rule that
-  moves each card on into a column of 900 makes it 1.3 to 1.5 s. The first one after a start is the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with
-  nothing written. Try again.
+  moves each card on into a column of 900 makes it 1.3 to 1.5 s. The first one after a start is the slowest. On a
+  machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written. Try again.
 - Deleting a board with 2,000 cards and files takes about 0.9 s. A much larger board can pass the 2 s budget and
   answer 503, with nothing deleted.
 - At most four reads of the audit log run at once in the whole Auth service, and two per user, counting exports and
@@ -73,8 +73,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 - Deleting an account answers 202 as well. All sessions and tokens end at once. Until Board and Notification have
   followed, comments and history show no name instead of "Deleted user", and cards stay assigned to the account.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.
-- As in the monolith, a member who has a board open when somebody deletes it moves to another board. The notice that
-  the board was deleted disappears as soon as that board has loaded.
+- As in the monolith, a member who has a board open when somebody deletes it moves to another board. The notice about
+  the deletion stays there until the member closes it or opens another board.
 - As in the monolith, a repository connection or a default board can name a deleted board. The connection then shows the ID
   of the board, and the web UI has no action to move or disconnect it. For the default board, choose another one.
 - A revoked session is refused on every protected request at once, not only on sensitive ones.
@@ -117,8 +117,10 @@ Not measured: a longer stop, two services at once, and object storage.
 - An erasure that a service does not confirm is tried again without end, at least every 5 minutes. No alert fires.
   `devflow_split_erasure_jobs_open` and `devflow_split_erasure_jobs_oldest_age_seconds` of Auth show it, and the log of
   Auth names the service.
-- Before you start an older version of a service that does not know deleted workspaces, close the two deletion routes and
-  wait until no erasure is open. Even then that version would store an old event of a deleted workspace again if an
+- No switch closes only the deletion of workspaces and accounts. Before you go back to a version that does not know it,
+  stop the gateway, which takes the whole app offline, and wait until no erasure is open (query in
+  `scripts/split/README.md`). If you cannot wait, an open erasure is not lost, but it does not run either: the data stays
+  until the newer version is back. An older version would also store an old event of a deleted workspace again if an
   operator replays one, and nothing would delete it.
 - All services share one key for their private calls. Whoever holds it can pretend to be Auth and ask a service to erase a
   workspace or account, but a service first asks Auth and refuses while Auth still has it.
@@ -128,8 +130,11 @@ Not measured: a longer stop, two services at once, and object storage.
 
 - GitCI keeps the author names and email addresses that Git commits carry, as the monolith does.
 - AI keeps a deadline-risk flag with the ID of the user until its purge, four days after the due date, as the monolith does.
-- Stored events of workspaces that go on keep the ID of the user who caused them, without a name or an address. The
-  split never purges its events.
+- Stored events of workspaces that go on keep the IDs of the users they concern, without a name or an address. Board and
+  AI never purge the events they sent. No service purges an event that it had to set aside (quarantine), even after a
+  replay. Auth neither sends nor receives events.
+- GitCI deletes Git and CI failure events 7 days after they were sent. It never purges its queue of failed CI tasks, which
+  names no user.
 - GitCI keeps the GitHub account ID of whoever opened or merged a pull request on a linked card in its event until 7 days
   after the event was sent, and without a limit if it could not be sent. That number leads to the public GitHub profile.
 - A saved board filter for cards of the deleted user keeps their ID, as in the monolith. Without it the filter would show
