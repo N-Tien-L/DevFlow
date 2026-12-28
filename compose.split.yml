@@ -246,6 +246,9 @@ services:
     environment:
       SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+      # Alerts about deadlines at risk. A Spring cron in UTC, for a demo e.g. "0 * * * * *".
+      AI_RISK_SCAN_ENABLED: ${AI_RISK_SCAN_ENABLED:-true}
+      AI_RISK_SCAN_CRON: ${AI_RISK_SCAN_CRON:-0 15 * * * *}
     secrets:
       - {source: ai_runtime, target: db_password}
       - broker_password
