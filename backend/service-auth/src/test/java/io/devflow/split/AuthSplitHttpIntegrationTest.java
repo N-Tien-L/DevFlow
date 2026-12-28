@@ -124,6 +124,9 @@ class AuthSplitHttpIntegrationTest {
 
     @TempDir static Path temp;
     private static HikariDataSource pool;
+    private static final String MCP_EMAIL = "split-mcp@example.test";
+    /** The only account of these tests that MCP_APPROVED_USERS names. */
+    private static UUID mcpUser;
     private static JdbcTemplate jdbc;
     private static HttpServer provider;
     private static HttpServer boardOwner;
@@ -180,6 +183,7 @@ class AuthSplitHttpIntegrationTest {
         jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'OWNER')",
                 workspace, passwordUser);
 
+        mcpUser = activeUser(MCP_EMAIL, PASSWORD);
         startProvider();
         String providerUrl = "http://127.0.0.1:" + provider.getAddress().getPort();
         gatewayKey = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
@@ -194,6 +198,7 @@ class AuthSplitHttpIntegrationTest {
         byte[] mfa = new byte[32];
         new SecureRandom().nextBytes(mfa);
         authArguments = new String[]{
+                "--MCP_APPROVED_USERS=" + UUID.randomUUID() + "," + mcpUser,
                 "--DEVFLOW_SPLIT_JWT_KEY_ID=integration-test",
                 "--DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE=" + privateKey,
                 "--DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE=" + publicKey,
@@ -2191,6 +2196,193 @@ class AuthSplitHttpIntegrationTest {
         }
     }
 
+    @Test
+    void onlyTheGatewayCanCheckAnAccessTokenForMcp(CapturedOutput output) throws Exception {
+        var approved = mcpPerson();
+        String raw = accessToken(approved, "mcp");
+        UUID id = tokenId(raw);
+
+        var accepted = mcpCheck("gateway", raw);
+
+        assertEquals(200, accepted.statusCode());
+        assertEquals("no-store", accepted.headers().firstValue("Cache-Control").orElse(""));
+        var body = JSON.readTree(accepted.body());
+        assertEquals(java.util.Set.of("actorUserId", "tokenId", "scopes", "expiresAt"),
+                JSON.convertValue(body, Map.class).keySet());
+        assertEquals(mcpUser.toString(), body.path("actorUserId").asText());
+        assertEquals(id.toString(), body.path("tokenId").asText());
+        assertEquals("[\"mcp\"]", body.path("scopes").toString());
+        assertTrue(Instant.parse(body.path("expiresAt").asText()).isBefore(Instant.now().plusSeconds(2)));
+        assertEquals(1, accessTokens(approved, "id = '" + id + "' AND last_used_at IS NOT NULL"));
+
+        for (String caller : List.of("ai", "board", "gitci", "notification", "auth")) {
+            assertEquals(403, mcpCheck(caller, raw).statusCode(), caller);
+        }
+        assertEquals(403, request(owner, "GET", MCP_CHECK, raw, null).statusCode());
+        assertEquals(403, request(owner, "GET", MCP_CHECK, raw, null,
+                signed("gateway", "GET", MCP_CHECK, raw, null, null)).statusCode(), "no deadline");
+        assertEquals(503, request(owner, "GET", MCP_CHECK, raw, null,
+                signed("gateway", "GET", MCP_CHECK, raw, null, Instant.now().minusSeconds(1))).statusCode());
+        assertEquals(404, request(gateway, "GET", MCP_CHECK, raw, null).statusCode());
+        assertFalse(output.getAll().contains(raw), "an access token appeared in logs");
+    }
+
+    @Test
+    void everyUnusableMcpCredentialGetsTheSameAnswer() throws Exception {
+        var approved = mcpPerson();
+        var unapproved = person();
+        String revoked = accessToken(approved, "revoked");
+        String expired = accessToken(approved, "expired");
+        String live = accessToken(approved, "live");
+        jdbc.update("UPDATE personal_access_tokens SET revoked_at = now() WHERE id = ?", tokenId(revoked));
+        jdbc.update("""
+                UPDATE personal_access_tokens SET created_at = now() - interval '2 days', expires_at = now() - interval '1 second'
+                WHERE id = ?
+                """, tokenId(expired));
+        var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(MCP_EMAIL)));
+
+        var answers = new java.util.HashSet<String>();
+        for (String credential : List.of(revoked, expired, accessToken(unapproved, "unapproved"),
+                live.substring(0, live.length() - 1) + (live.endsWith("A") ? "B" : "A"),
+                "dfp_" + "0".repeat(55), "dfp_", session.access(), session.refresh())) {
+            var refused = mcpCheck("gateway", credential);
+            assertEquals(401, refused.statusCode());
+            answers.add(refused.body());
+        }
+        assertEquals(1, answers.size(), "the answers differ");
+        assertEquals(401, mcpCheck("gateway", null).statusCode());
+
+        assertEquals(200, mcpCheck("gateway", live).statusCode());
+        try {
+            jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", mcpUser);
+            assertEquals(401, mcpCheck("gateway", live).statusCode());
+        } finally {
+            jdbc.update("UPDATE users SET status = 'ACTIVE' WHERE id = ?", mcpUser);
+        }
+        assertEquals(1, accessTokens(unapproved, "last_used_at IS NULL"), "an unapproved token was used");
+    }
+
+    @Test
+    void mcpChecksKeepTheMonolithsLimits() throws Exception {
+        var approved = mcpPerson();
+        String raw = accessToken(approved, "busy");
+        String unapproved = accessToken(person(), "unapproved");
+        clearRateLimits();
+        int failures = 0;
+        HttpResponse<String> last;
+        while ((last = mcpCheck("gateway", unapproved)).statusCode() == 401 && failures < 40) failures++;
+        assertTrue(failures >= 20 && failures < 40, failures + " failures");
+        assertEquals(429, last.statusCode());
+        assertTrue(Integer.parseInt(last.headers().firstValue("Retry-After").orElseThrow()) > 0);
+
+        // Another person's failures do not lock out a good token, which has a limit of its own.
+        int uses = 0;
+        while ((last = mcpCheck("gateway", raw)).statusCode() == 200 && uses < 500) uses++;
+        assertTrue(uses >= 300 && uses < 500, uses + " uses");
+        assertEquals(429, last.statusCode());
+    }
+
+    @Test
+    void mcpReadsAnswerOnlyWhileTheTokenIsLiveAndOnlyTheirOwnCaller() throws Exception {
+        var approved = mcpPerson();
+        var unapproved = person();
+        UUID token = tokenId(accessToken(approved, "reads"));
+        UUID foreignToken = tokenId(accessToken(unapproved, "reads"));
+        String own = createWorkspace(approved, "Own \"team\"").path("id").asText();
+        String shared = createWorkspace(unapproved, "Shared").path("id").asText();
+        String foreign = createWorkspace(unapproved, "Foreign").path("id").asText();
+        join(shared, approved, "MEMBER");
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var reader = new JdbcTemplate(pool);
+        var approval = McpApproval.parse(mcpUser.toString());
+        ScopedReads.registerHandler(server, "auth", gatewayKey, path ->
+                AuthApplication.ownerRead(reader, new AuthMembershipReads(pool), approval, path));
+        server.start();
+        try {
+            var origin = "http://127.0.0.1:" + server.getAddress().getPort();
+            var gatewayReads = new ScopedReads("gateway", gatewayKey, name -> origin);
+            var ai = new ScopedReads("ai", gatewayKey, name -> origin);
+            String live = "mcp-token/" + token + "/" + mcpUser;
+            String spaces = "mcp-workspaces/" + token + "/" + mcpUser;
+
+            assertEquals("true", gatewayReads.get("auth", live));
+            var listed = JSON.readTree(ai.get("auth", spaces));
+            assertEquals(List.of(own, shared), List.of(listed.path(0).path("id").asText(), listed.path(1).path("id").asText()));
+            assertEquals("Own \"team\"", listed.path(0).path("name").asText());
+            assertEquals(2, listed.size());
+            assertTrue(ai.member(UUID.fromString(shared), mcpUser));
+            assertFalse(ai.member(UUID.fromString(foreign), mcpUser));
+
+            for (var wrong : List.of(List.of(ai, live), List.of(gatewayReads, spaces),
+                    List.of(new ScopedReads("board", gatewayKey, name -> origin), spaces),
+                    List.of(gatewayReads, "member-names/" + shared + "/" + mcpUser + "/" + mcpUser))) {
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                        () -> ((ScopedReads) wrong.get(0)).get("auth", (String) wrong.get(1)), wrong.get(1).toString());
+            }
+
+            jdbc.update("UPDATE users SET full_name = 'Plain Name' WHERE id = ?", mcpUser);
+            jdbc.update("UPDATE users SET full_name = 'someone@example.test' WHERE id = ?", unapproved.id());
+            UUID stranger = UUID.randomUUID();
+            var names = JSON.readTree(ai.get("auth", "member-names/" + shared + "/" + mcpUser + "/" + mcpUser + ","
+                    + unapproved.id() + "," + stranger));
+            assertEquals("Plain Name", names.path(mcpUser.toString()).asText());
+            assertTrue(names.path(unapproved.id().toString()).isNull(), "a name like an address was sent");
+            assertTrue(names.has(stranger.toString()) && names.path(stranger.toString()).isNull());
+            assertEquals("null", ai.get("auth", "member-names/" + foreign + "/" + mcpUser + "/" + unapproved.id()));
+
+            // Another person's token, a token nobody approved, and each way a token ends.
+            assertEquals("false", gatewayReads.get("auth", "mcp-token/" + foreignToken + "/" + mcpUser));
+            assertEquals("null", ai.get("auth", "mcp-workspaces/" + foreignToken + "/" + mcpUser));
+            assertEquals("false", gatewayReads.get("auth", "mcp-token/" + foreignToken + "/" + unapproved.id()));
+            assertEquals("null", ai.get("auth", "mcp-workspaces/" + foreignToken + "/" + unapproved.id()));
+            for (String[] change : new String[][] {
+                {"UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = '" + mcpUser + "'",
+                    "UPDATE users SET status = 'ACTIVE' WHERE id = '" + mcpUser + "'"},
+                {"UPDATE personal_access_tokens SET created_at = now() - interval '2 days', expires_at = now() WHERE id = '"
+                        + token + "'", "UPDATE personal_access_tokens SET expires_at = NULL WHERE id = '" + token + "'"},
+                {"UPDATE personal_access_tokens SET revoked_at = now() WHERE id = '" + token + "'",
+                    "UPDATE personal_access_tokens SET revoked_at = NULL WHERE id = '" + token + "'"}}) {
+                jdbc.update(change[0]);
+                try {
+                    assertEquals("false", gatewayReads.get("auth", live), change[0]);
+                    assertEquals("null", ai.get("auth", spaces), change[0]);
+                } finally {
+                    jdbc.update(change[1]);
+                }
+            }
+
+            // More than the cap is no answer at all, never a shorter list.
+            jdbc.update("""
+                    WITH made AS (INSERT INTO workspaces(name, slug, owner_id)
+                        SELECT 'Many', 'many-' || gen_random_uuid(), ? FROM generate_series(1, 99) RETURNING id)
+                    INSERT INTO workspace_members(workspace_id, user_id, role) SELECT id, ?, 'MEMBER' FROM made
+                    """, unapproved.id(), mcpUser);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> ai.get("auth", spaces));
+        } finally {
+            server.stop(0);
+            jdbc.update("DELETE FROM workspace_members WHERE user_id = ? AND role = 'MEMBER'", mcpUser);
+        }
+    }
+
+    private static final String MCP_CHECK = "/internal/auth/mcp-token";
+
+    private Person mcpPerson() throws Exception {
+        clearRateLimits();
+        jdbc.update("DELETE FROM personal_access_tokens WHERE user_id = ?", mcpUser);
+        return new Person(mcpUser, MCP_EMAIL,
+                credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(MCP_EMAIL))).access());
+    }
+
+    private static UUID tokenId(String raw) {
+        return jdbc.queryForObject("SELECT id FROM personal_access_tokens WHERE token_prefix = ?", UUID.class,
+                raw.substring(0, 16));
+    }
+
+    private static HttpResponse<String> mcpCheck(String caller, String credential) throws Exception {
+        return request(owner, "GET", MCP_CHECK, credential, null,
+                signed(caller, "GET", MCP_CHECK, credential, null, Instant.now().plusSeconds(2)));
+    }
+
     private static int accessTokens(Person person, String condition) {
         return count("SELECT count(*) FROM personal_access_tokens WHERE user_id = '" + person.id() + "' AND " + condition);
     }
@@ -2610,6 +2802,7 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(503, request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL)).statusCode());
         assertEquals(503, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
         assertEquals(503, internalSession(session.access()).statusCode());
+        assertEquals(503, mcpCheck("gateway", "dfp_" + "a".repeat(55)).statusCode());
         assertEquals("AUTH_INVALID_TOKEN", refusal(forged(session.access())), "a forged token reached Redis");
         assertEquals(401, internalSession(forged(session.access())).statusCode(), "a forged token reached Redis");
         assertEquals(before, count("SELECT count(*) FROM auth_session_families"));

@@ -1,6 +1,7 @@
 package io.devflow.split.route;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.split.contract.route.McpRoutes;
 import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.RouteDecision;
 import io.devflow.split.contract.route.RouteDecisionReason;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
@@ -34,7 +36,7 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     private static final String PROBLEM_TYPE_PREFIX = "https://devflow.io/problems/";
     private static final int DEFAULT_MANAGEMENT_PORT = 8081;
     private static final String UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-    private static final Pattern AUTH_DECISION_PATH = Pattern.compile("/internal/auth/(?:session|me/workspaces|workspaces/"
+    private static final Pattern AUTH_DECISION_PATH = Pattern.compile("/internal/auth/(?:session|mcp-token|me/workspaces|workspaces/"
             + UUID_PATTERN + "/(?:access|members/" + UUID_PATTERN + "(?:," + UUID_PATTERN + "){0,99}"
             // The signed names handler validates the batch size before reading any records.
             + "|names/" + UUID_PATTERN + "(?:," + UUID_PATTERN + ")*+))");
@@ -46,6 +48,8 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
     private final OwnerProxy proxy;
     private final BiPredicate<Boolean, String> acceptsOrigin;
+    private final McpTransport mcp;
+    private final RestrictedRoutePolicy mcpPolicy = new DefaultRestrictedRoutePolicy(McpRoutes.ENTRIES, Set.of());
 
     public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy) {
         this(policy, false, null, DEFAULT_MANAGEMENT_PORT, new ObjectMapper());
@@ -63,18 +67,27 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                                             ServiceOwner targetOwner,
                                             int managementPort,
                                             ObjectMapper objectMapper) {
-        this(policy, directOwnerCall, targetOwner, managementPort, objectMapper, null, null);
+        this(policy, directOwnerCall, targetOwner, managementPort, objectMapper, null, null, null);
     }
 
     public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy, boolean directOwnerCall,
                                             ServiceOwner targetOwner, int managementPort,
                                             OwnerProxy proxy, BiPredicate<Boolean, String> acceptsOrigin) {
-        this(policy, directOwnerCall, targetOwner, managementPort, new ObjectMapper(), proxy, acceptsOrigin);
+        this(policy, directOwnerCall, targetOwner, managementPort, proxy, acceptsOrigin, null);
+    }
+
+    /** {@code mcp} serves the two MCP routes of the gateway. Without it the gateway does not have them. */
+    public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy, boolean directOwnerCall,
+                                            ServiceOwner targetOwner, int managementPort,
+                                            OwnerProxy proxy, BiPredicate<Boolean, String> acceptsOrigin,
+                                            McpTransport mcp) {
+        this(policy, directOwnerCall, targetOwner, managementPort, new ObjectMapper(), proxy, acceptsOrigin, mcp);
     }
 
     private RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy, boolean directOwnerCall,
                                              ServiceOwner targetOwner, int managementPort, ObjectMapper objectMapper,
-                                             OwnerProxy proxy, BiPredicate<Boolean, String> acceptsOrigin) {
+                                             OwnerProxy proxy, BiPredicate<Boolean, String> acceptsOrigin,
+                                             McpTransport mcp) {
         this.policy = Objects.requireNonNull(policy, "policy must not be null");
         if (directOwnerCall && targetOwner == null) {
             throw new IllegalArgumentException("targetOwner is required when directOwnerCall is true");
@@ -85,6 +98,7 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.proxy = proxy;
         this.acceptsOrigin = acceptsOrigin;
+        this.mcp = mcp;
     }
 
     @Override
@@ -148,7 +162,8 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                 directOwnerCall,
                 targetOwner);
 
-        RouteDecision decision = policy.evaluate(matchRequest);
+        boolean mcpRoute = McpRoutes.owns(rawPath) && (directOwnerCall ? targetOwner == ServiceOwner.AI : mcp != null);
+        RouteDecision decision = (mcpRoute ? mcpPolicy : policy).evaluate(matchRequest);
         if (!decision.allowed()) {
             writeProblemDetail(response, decision);
             return;
@@ -158,6 +173,10 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                 .anyMatch(name -> name.toLowerCase(Locale.ROOT).startsWith("x-split-"))) {
             writeProblemDetail(response, RouteDecision.deny(403, RouteDecision.CODE_FORGED_IDENTITY_HEADER,
                     RouteDecisionReason.DENIED_FORGED_INTERNAL_HEADER, null));
+            return;
+        }
+        if (mcpRoute && !directOwnerCall) {
+            mcp.handle(request, response);
             return;
         }
         if (!directOwnerCall && proxy != null && proxy.forwards(owner, rawPath)) {
@@ -261,6 +280,12 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                     "The provided credential is not valid for this transport.";
             default -> "The request was denied by route policy.";
         };
+    }
+
+    /** The gateway's side of MCP. A stream does not fit {@link OwnerProxy}, which answers with a whole body. */
+    @FunctionalInterface
+    public interface McpTransport {
+        void handle(HttpServletRequest request, HttpServletResponse response) throws IOException;
     }
 
     @FunctionalInterface
