@@ -666,24 +666,26 @@ export default function WorkspaceAuditLogPage() {
         {state.kind === 'error' && (
           <div className="space-y-3">
             <FormAlert tone="error">{state.message}</FormAlert>
-            {!invalidFilterParams && (
-              <button
-                type="button"
-                onClick={retryListLoad}
-                className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
-              >
-                {t('common.retry')}
-              </button>
-            )}
-            {state.boardUnavailable && (
-              <button
-                type="button"
-                onClick={() => selectSource('AUTH')}
-                className="ml-2 min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
-              >
-                {t('audit.showAuthOnly')}
-              </button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {!invalidFilterParams && (
+                <button
+                  type="button"
+                  onClick={retryListLoad}
+                  className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                >
+                  {t('common.retry')}
+                </button>
+              )}
+              {state.boardUnavailable && (
+                <button
+                  type="button"
+                  onClick={() => selectSource('AUTH')}
+                  className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                >
+                  {t('audit.showAuthOnly')}
+                </button>
+              )}
+            </div>
           </div>
         )}
 
