@@ -46,9 +46,7 @@ function renderedText() {
   const attributes = Array.from(container.querySelectorAll('*')).flatMap((element) =>
     ['aria-label', 'placeholder', 'title', 'alt'].map((name) => element.getAttribute(name) ?? ''));
   return [container.textContent, ...attributes]
-    .join('\n')
-    // Built by board/boardValidation.ts, which has its own translation pass.
-    .replaceAll('Máy chủ đang gặp sự cố tạm thời. Vui lòng thử lại sau.', '');
+    .join('\n');
 }
 
 describe('English pages', () => {
