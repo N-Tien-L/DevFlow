@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# T-085 Gate A isolated multi-process smoke check (tasks.md 5.4 & 5.5).
+# Exercises the 6-service private split stack, offline Auth bootstrap (no public signup),
+# default-deny gateway enforcement (closed routes, forged headers, method overrides,
+# ambiguous paths), and independent Board restart without disturbing the other 5 PIDs.
+set -euo pipefail
+source scripts/split/auth_secrets.sh
+
+export SPLIT_SECRETS
+SPLIT_SECRETS=$(mktemp -d)
+export COMPOSE_PROJECT_NAME
+COMPOSE_PROJECT_NAME="split-gate-a-$(openssl rand -hex 4)"
+# Another port and address range than the demo stack, so a leftover network cannot collide with it.
+export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=28443 DEVFLOW_APPS_PREFIX=10.213.88
+export DEVFLOW_INBOX_PORT=28026 DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=29000
+export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.88\.10'
+origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
+# Opens the webhook receiver. The address exists on this machine only.
+printf "%s\n" "$COMPOSE_PROJECT_NAME" "$SPLIT_SECRETS" > "$R/lab.state"
+export GITCI_PUBLIC_BASE_URL="$origin"
+stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" -f "$R/lab.yml" "$@"; }
+
+helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.
+
+redact() { python3 scripts/split/scan_leaks.py --redact; }
+
+cleanup() {
+    local rc=$? failed=0
+    if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
+        stack logs --tail 60 auth board gitci ai notification gateway web mailpit minio 2>&1 | redact || true
+    fi
+    (( ${#helpers[@]} == 0 )) || docker rm -f "${helpers[@]}" >/dev/null 2>&1 || true
+    if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
+        stack down -v --remove-orphans >/dev/null 2>&1 || failed=1
+    fi
+    for module in auth board gitci ai notification gateway web minio; do
+        docker image rm "$COMPOSE_PROJECT_NAME-$module:local" >/dev/null 2>&1 || failed=1
+    done
+    rm -rf "$SPLIT_SECRETS"
+    # After an early failure some images never existed, so only a passing run must clean up completely.
+    if (( rc == 0 && failed )); then
+        echo "ERROR: smoke passed but its containers, volumes or images were not removed" >&2
+        rc=1
+    fi
+    exit "$rc"
+}
+
+new_stack_secrets "$SPLIT_SECRETS"
+new_edge_certificate "$SPLIT_SECRETS" "$DEVFLOW_EDGE_HOST"
+add_ai_secret "$SPLIT_SECRETS"
+add_chat_secret "$SPLIT_SECRETS"
+openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
+mkdir "$SPLIT_SECRETS/logs"
+chmod 0444 "$SPLIT_SECRETS"/*
+chmod 0755 "$SPLIT_SECRETS/logs"
+
+# Notification gets the key but no way out. The first name leads to a public address that these containers cannot reach,
+# so nothing leaves this machine, and the second one to a private address.
+printf '%s\n' \
+    'services:' \
+    '  gitci:' \
+    '    volumes:' \
+    '      - ${SPLIT_SECRETS}/smoke-webhook:/run/secrets/smoke-webhook:ro' \
+    '      - ${SPLIT_SECRETS}/logs:/run/ci-logs:ro' \
+    '  ai:' \
+    '    environment:' \
+    '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
+    '  auth:' \
+    '    networks: !override [apps, data, mail]' \
+    '    environment:' \
+    '      TURNSTILE_ENABLED: "false"' \
+    '  notification:' \
+    '    environment:' \
+    '      CHAT_WEBHOOK_KEY_FILE: /run/secrets/chat_webhook_key' \
+    '    extra_hosts: ["hooks.slack.com=2600::1", "discord.com=10.0.0.1"]' \
+    > "$SPLIT_SECRETS/smoke.compose.yml"
+
+echo "[1/5] Validating private compose config & building 7 split images..."
+original() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" --profile provision config --format json; }
+original | python3 scripts/split/verify_stack.py --web
+python3 - <(original) <(stack --profile provision config --format json) <<'CHECK'
+import json,sys
+a,b=[json.load(open(i)) for i in sys.argv[1:]]
+for k,v in b['networks'].items():
+ if k!='apps':
+  assert v['ipam']['config'][0]['subnet'].startswith('10.213.')
+  if 'ipam' in a['networks'][k]: v['ipam']=a['networks'][k]['ipam']
+  else: del v['ipam']
+assert a==b
+CHECK
+stack build --quiet
+
+echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting the services and the web edge..."
+stack up -d --wait postgres
+# Kept until teardown so the leak scan also covers the job that reads every database password.
+stack run -T --no-deps provision 2>&1 | redact
+stack up -d --wait --wait-timeout 160

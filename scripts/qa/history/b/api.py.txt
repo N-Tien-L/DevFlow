@@ -1,0 +1,21 @@
+import requests,os,subprocess as sp,pathlib,json,secrets,sys,socket
+P=pathlib.Path
+host='devflow.localhost'
+orig='https://'+host+':28443'
+get=socket.getaddrinfo
+socket.getaddrinfo=lambda h,*a,**kw:get('127.0.0.1' if h==host else h,*a,**kw)
+s=requests.Session();s.verify='stack/state/secrets/tls_fullchain';s.headers.update({'Origin':orig})
+def call(path,body=None,method=None):
+ r=s.request(method or ('GET' if body==None else 'POST'),orig+'/api/v1'+path,json=body,timeout=50)
+ j=r.json() if r.content else {}
+ print(path.split('/')[1],path.split('/')[-1][:14],r.status_code,j.get('code','') if type(j)==dict else '',flush=True)
+ r.raise_for_status();return j
+def sql(q,db='auth'):
+ return sp.check_output(['docker','exec','qa-b-replace-me-postgres-1','psql','-U','postgres','-d','devflow_'+db,'-XAtc',q]).decode().strip()
+home=P('/path/to/qa-env')
+vals={k:v.strip('"') for f in ['.env','.devflow-oauth.env'] for k,v in (l.split('=',1) for l in (home/f).read_text().splitlines() if '=' in l)}
+def login():
+ email,w=sql("select email,w.id from users u join workspaces w on u.id=w.owner_id where w.slug like 'fixture-ws-a-%'").split('|')
+ auth=call('/auth/login',dict(email=email,password=P('stack/state/secrets/logins/owner').read_text().strip()))
+ s.headers.update(Authorization='Bearer '+auth['accessToken'])
+ return w,call('/auth/me')['id']

@@ -1,0 +1,8 @@
+from api import *
+import xml.etree.ElementTree as et
+r=et.fromstring(sp.check_output(['adb','-s','emulator-REPLACE','exec-out','cat','/sdcard/bqa.xml']))
+a=sql('select summary_markdown from ai_ci_summaries','ai')
+for n in r.iter('node'):
+ t=n.get('text','')
+ if 'triage-ci-card-' in n.get('resource-id','') or 'triage-open-ci-modal' in n.get('resource-id',''):print(n.get('resource-id')[:26],n.get('bounds'))
+ if len(t)>65: print(len(t),'exact',a==t,'contains',a in t,'error','AssertionFailedError' in t)

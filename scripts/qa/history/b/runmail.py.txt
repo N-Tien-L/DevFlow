@@ -1,0 +1,31 @@
+from mailflow import *
+def ui(link,pw,path):
+ r=sp.run(['node','maillink.cjs'],input=json.dumps(dict(link=link,pw=pw,path=path)).encode(),stderr=sp.DEVNULL)
+ if r.returncode:
+  print('API fallback')
+  req(path,200,body(link,pw))
+def body(l,p):return dict(token=l.split('=')[-1],newPassword=p)
+def pwd():return 'Aq7!'+secrets.token_hex(12)
+a,b,c=pwd(),pwd(),pwd()
+u=dict(email=addr)
+v=send('register',dict(**u,password=a))
+req('login',403,dict(**u,password=a))
+n=send('resend-verification',u)
+assert v!=n
+req('verify-email',[400,409,410],body(v,a))
+ui(n,b,'verify-email')
+req('verify-email',[400,409,410],body(n,a))
+sessions=[req('login',200,dict(**u,password=b)) for _ in range(2)]
+for x in sessions:req('me',200,access=x['accessToken'])
+r=send('forgot-password',u)
+ui(r,c,'reset-password')
+req('reset-password',[400,409,410],body(r,a))
+for x in sessions:
+ req('me',401,access=x['accessToken'])
+ req('refresh',401,dict(refreshToken=x['refreshToken']))
+req('login',401,dict(**u,password=b))
+req('login',200,dict(**u,password=c))
+print('main pass')
+exp=send('forgot-password',u)
+print('expired rows',sql("update verification_tokens set created_at=now()-interval '31 minutes', expires_at=now()-interval '1 minute' where type='PASSWORD_RESET' and used_at is null"))
+req('reset-password',[400,409,410],body(exp,pwd()))

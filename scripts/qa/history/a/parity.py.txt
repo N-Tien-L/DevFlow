@@ -1,0 +1,67 @@
+import sys,json,secrets,time,re,ssl,urllib.request as u,urllib.error as e,pathlib,socket,os
+from urllib.parse import urlencode
+root=pathlib.Path(__file__).parent
+split=sys.argv[1]=='split'
+api='https://devflow.localhost:28443' if split else 'http://127.0.0.1:38080'
+mail='http://127.0.0.1:'+('28026' if split else '38026')
+ctx=ssl.create_default_context(cafile=str(pathlib.Path((root/'lab.state').read_text().splitlines()[1])/'tls_fullchain')) if split else None
+orig=socket.getaddrinfo
+socket.getaddrinfo=lambda host,*a,**k:orig('127.0.0.1' if host=='devflow.localhost' else host,*a,**k)
+def call(label,path,auth=None,body=None,method=None):
+ h={'Content-Type':'application/json'}
+ if split:h['Origin']=api
+ if auth:h['Authorization']='Bearer '+auth['accessToken']
+ req=u.Request(api+'/api/v1'+path,json.dumps(body).encode() if body is not None else None,h,method=method)
+ try:r=u.urlopen(req,timeout=20,context=ctx)
+ except e.HTTPError as ex:r=ex
+ raw=r.read()
+ try:j=json.loads(raw) if raw else {}
+ except ValueError:j={}
+ print(label,r.status,j.get('code','') if isinstance(j,dict) else '',flush=True)
+ return j
+def link(email,page):
+ for _ in range(30):
+  try:
+   s=u.urlopen(mail+'/view/latest.txt?'+urlencode({'query':'to:'+email}),timeout=3).read().decode()
+   m=re.search('/'+page+r'\?token=([a-zA-Z0-9_-]+)',s)
+   if m:return m[1]
+  except e.HTTPError:pass
+  time.sleep(1)
+ raise ValueError('mail timeout')
+def account(kind):
+ email=kind+secrets.token_hex(4)+'@fixture.devflow.local'
+ pw='Ax!9'+secrets.token_hex(10)
+ credentials={'email':email,'password':pw}
+ call(kind+'-register','/auth/register',body=credentials)
+ token=link(email,'verify-email')
+ call(kind+'-verify','/auth/verify-email',body={'token':token,'newPassword':pw})
+ a=call(kind+'-login','/auth/login',body=credentials)
+ me=call(kind+'-me','/auth/me',a)
+ return dict(a,email=email,id=me['id'],pw=pw)
+if __name__=='__main__':
+ owner=account('owner')
+ member=account('member')
+ w=call('workspace','/auth/workspaces',owner,{'name':'Review Lab'})['id']
+ base='/auth/workspaces/'+w
+ boards='/workspaces/'+w+'/boards'
+ call('outsider',boards,member)
+ call('invite',base+'/invitations',owner,{'email':member['email'],'role':'MEMBER'})
+ inv=link(member['email'],'invitations/accept')
+ call('accept','/auth/invitations/accept',member,{'token':inv})
+ call('member-read',boards,member)
+ b=call('board','/boards',owner,{'workspaceId':w,'name':'Review Board'})['id']
+ def col(cat):return call('column-'+cat,'/boards/'+b+'/columns',owner,{'name':cat,'statusCategory':cat})['id']
+ todo,done=col('TODO'),col('DONE')
+ task=call('task','/columns/'+todo+'/tasks',owner,{'title':'Review item','assigneeIds':[member['id']]})['id']
+ call('move','/tasks/'+task+'/move',owner,{'columnId':done,'position':0},'PATCH')
+ call('read-task','/tasks/'+task,member)
+ path=base+'/members/'+member['id']
+ for role in ['ADMIN','MEMBER']:
+  call('role-'+role,path+'/role',owner,{'role':role},'PATCH')
+  call('field-'+role,'/boards/'+b+'/custom-fields',member,{'name':'As '+role,'fieldType':'TEXT'})
+ call('remove',path,owner,method='DELETE')
+ call('former-member',boards,member)
+ call('former-task','/tasks/'+task,member)
+ call('logout','/auth/logout',member,{'refreshToken':member['refreshToken']})
+ call('after-logout','/auth/me',member)
+ (root/(sys.argv[1]+'.session')).write_text(json.dumps(dict(owner=owner,member=member,w=w,b=b,task=task)))

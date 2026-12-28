@@ -1,0 +1,8 @@
+set -eu
+partial=$(mktemp -d)
+for module in service-auth service-board; do
+  p="$module/build/test-results/test"
+  mkdir -p "$partial/$p"
+  cp "backend/$p/TEST-io.devflow.split.ManagementMetricsTest.xml" "$partial/$p/"
+done
+python3 scripts/ci/backend_shards.py "$partial" services-a

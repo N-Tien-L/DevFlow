@@ -1,0 +1,18 @@
+const {chromium}=require("playwright"),fs=require("fs");
+(async()=>{
+const x=JSON.parse(fs.readFileSync(0,'utf8'));
+const browser=await chromium.launch({args:['--host-resolver-rules=MAP devflow.localhost 127.0.0.1']});
+try{
+const p=await browser.newPage({ignoreHTTPSErrors:true});
+p.setDefaultTimeout(12000)
+await p.goto('https://devflow.localhost:28443/login');
+await p.evaluate(a=>{sessionStorage.setItem("devflow.session.v1",JSON.stringify(a))},x.auth)
+await p.goto('https://devflow.localhost:28443/boards/'+x.board)
+for(let i=0;i<2;i++){
+ if(i)await p.reload();
+ await p.locator('#notification-bell-button').click();
+ const box=p.locator('#notification-dropdown').getByText(x.summary,{exact:true});
+ await box.first().waitFor();console.log('matches',await box.count())
+}
+} catch(e){console.log(e.name)}finally{await browser.close()}
+})()

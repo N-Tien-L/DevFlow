@@ -1,0 +1,19 @@
+from api import *
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+class H(SimpleHTTPRequestHandler):
+ def log_message(self,*a):pass
+ def do_GET(self):
+  if self.path.startswith('/api/v1/'):return self.forward()
+  if not self.path.startswith('/assets/'):self.path='/index.html'
+  super().do_GET()
+ def forward(self):
+  if self.headers.get('Host')!='localhost:39120' or not self.path.startswith('/api/v1/'):return self.send_error(403)
+  body=self.rfile.read(int(self.headers.get('Content-Length','0')))
+  hd={'Origin':orig,'Content-Type':'application/json'}
+  if 'Authorization' in self.headers:hd['Authorization']=self.headers['Authorization']
+  r=requests.request(self.command,orig+self.path,headers=hd,data=body,verify=s.verify,timeout=25)
+  print(self.path.split('?')[0][:30],r.status_code,flush=True)
+  self.send_response(r.status_code);self.send_header('Content-Type',r.headers.get('Content-Type','application/json'));self.end_headers();self.wfile.write(r.content)
+ do_POST=forward
+import functools
+ThreadingHTTPServer(('127.0.0.1',39120),functools.partial(H,directory='stack/frontend/dist')).serve_forever()

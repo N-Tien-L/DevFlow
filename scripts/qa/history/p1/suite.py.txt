@@ -1,0 +1,45 @@
+from api import *
+import csv,io,time
+w=sql("select id from workspaces where slug like 'fixture-ws-a-%'")
+b=sql("select id from boards where workspace_id='"+w+"' and name='Demo Board' limit 1",'board')
+col=sql("select id from public.columns where board_id='"+b+"' and status_category='TODO'",'board')
+B='/boards/'+b
+a={}; u={}
+for x in ['owner','member']:
+ email=sql("select email from users where email like '"+x+"+%@fixture.devflow.local'")
+ a[x]=call('/auth/login',dict(email=email,password=P('state/secrets/logins/'+x).read_text().strip()))
+ u[x]=sql("select id from users where email='"+email+"'")
+def q(path,data=None,who='owner',method=None,tag=None):
+ r=s.request(method or ('POST' if data else 'GET'),orig+'/api/v1'+path,json=data,headers={'Authorization':'Bearer '+a[who]['accessToken'],**({'If-Match':tag} if tag else {})},timeout=35)
+ j=r.json() if 'json' in r.headers.get('Content-Type','') else {}
+ print(who,path.split('/')[-1],r.status_code,j.get('code','') if type(j)==dict else '',flush=True)
+ return j,r
+def task(title):
+ return q('/columns/'+col+'/tasks',dict(title=title))[0]['id']
+if __name__=='__main__':
+ t=task('=1+2');t2=task('QA Tiếng Việt, "Đã xong"');T='/tasks/'+t
+ q(B+'/labels',dict(name='Backend',color='#4f46e5'))
+ q(T+'/links',dict(direction='BLOCKS',targetTaskId=t2))
+ q('/tasks/'+t2+'/links',dict(direction='BLOCKS',targetTaskId=t))
+ q(B+'/custom-fields',dict(name='Release',fieldType='TEXT',required=False))
+ pre=q(B+'/filter-presets',dict(name='Private QA',scope='USER',criteria=dict(text='abc')))[0]
+ print('preset visible to member?',pre['id'] in q(B+'/filter-presets',who='member')[1].text)
+ q(T+'/checklist-items',dict(title='Handle comma'))
+ q(T+'/comments',dict(content='QA message'))
+ q(T+'/comments',who='outsider')
+ for r in ['progress','reports/workload','reports/cfd','reports/lead-time','export/csv','export/pdf']:
+  q(B+'/'+r,who='outsider')
+  j,z=q(B+'/'+r,who='member')
+  if r=='export/csv':
+   rows=list(csv.reader(io.StringIO(z.content.decode('utf-8-sig'))))
+   print('csv',len(rows),any("'=1+2" in row for row in rows),any('QA Tiếng Việt, "Đã xong"' in row for row in rows))
+  if r=='export/pdf':print('pdf',z.content[:5])
+ tag=q(T)[1].headers.get('ETag')
+ q(T+'/archive',method='PUT')
+ q(T+'/archive',method='PUT',tag=tag)
+ q(T+'/archive',method='PUT',tag=tag)
+ q(B+'/recurring-tasks')
+ q('/workspaces/'+w+'/boards/from-draft',dict(name='QA draft',columns=[dict(name='TODO',statusCategory='TODO'),dict(name='Done',statusCategory='DONE')],tasks=[dict(title='One',columnIndex=0),dict(title='Two',columnIndex=1)]))
+ q('/ai/board-drafts',dict(workspaceId=w,description='small todo app'))
+ q('/ai/tasks/'+t2+'/summary',method='POST',data={})
+ q('/ai/tasks/'+t2+'/summary',method='POST',who='outsider',data={})

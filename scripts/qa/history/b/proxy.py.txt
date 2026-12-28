@@ -1,0 +1,20 @@
+from api import *
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+hook=sys.argv[1]=='hook'
+target='/api/v1/gitci/webhook/github?repositoryId='+P('rid').read_text()
+class H(BaseHTTPRequestHandler):
+ def log_message(self,*args): pass
+ def req(self):
+  self.connection.settimeout(10)
+  if (hook and (self.command!='POST' or self.path!=target)) or not self.path.startswith('/api/v1/'):return self.send_error(404)
+  n=int(self.headers.get('Content-Length','0'))
+  if not 0<=n<=1048576:return self.send_error(413)
+  headers={k:v for k,v in self.headers.items() if k.lower() in ['x-github-event','x-github-delivery','x-hub-signature-256','content-type','accept','if-match']+([] if hook else ['authorization'])}
+  r=requests.request(self.command,orig+self.path,data=self.rfile.read(n),headers=headers,verify=s.verify,allow_redirects=False,timeout=24)
+  print(self.headers.get('X-GitHub-Event') if hook else self.path.split('?')[0][:32],r.status_code,flush=True)
+  self.send_response(r.status_code)
+  for k in ['Content-Type','ETag']:
+   if k in r.headers:self.send_header(k,r.headers[k])
+  self.end_headers();self.wfile.write(r.content)
+ do_POST=do_GET=do_PATCH=do_PUT=do_DELETE=req
+ThreadingHTTPServer(('127.0.0.1',38654 if hook else 38655),H).serve_forever()

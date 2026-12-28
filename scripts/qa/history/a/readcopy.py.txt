@@ -1,0 +1,11 @@
+from parity import *
+s=json.loads((root/'split.session').read_text())
+owner=s['owner']
+for label,path in [('me','/auth/me'),('task','/tasks/'+s['task']),('inbox','/notifications')]:call(label,path,owner)
+path='/tasks/'+s['task']+'/attachments'
+png=bytes.fromhex('89504e470d0a1a0a')+secrets.token_bytes(200)
+def storage(url,copy=False,data=None):
+ assert url.startswith('http://storage.localhost:29000/devflow-attachments/')
+ req=u.Request(url.replace('storage.localhost:29000','127.0.0.1:'+('29001' if copy else '29000')),data,{'Host':'storage.localhost:29000','Content-Type':'image/png'} if data else {'Host':'storage.localhost:29000'},method='PUT' if data else 'GET')
+ return u.urlopen(req,timeout=5).read()
+assert storage((root/'url').read_text(),True)==(root/'blob').read_bytes();print('restored copy byte match')
