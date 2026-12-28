@@ -937,6 +937,15 @@ describe('WorkspaceAuditLogPage', () => {
       expect(parseUrl(currentUrl).get('to')).toBe('2026-12-02T11:00:59.999999Z');
     });
 
+    it('explains a shared range that is inverted by a microsecond', async () => {
+      mockAuth({ request: vi.fn(async () => {
+        throw new ApiError('Bad filter', 400, { status: 400, code: 'INVALID_AUDIT_FILTER' });
+      }) });
+      mountContainer();
+      await renderAt(`/workspaces/${WS_1}/audit-logs?from=2026-12-01T00:00:00.123457Z&to=2026-12-01T00:00:00.123456Z`);
+      expect(container?.textContent).toContain('Thời điểm bắt đầu đang sau thời điểm kết thúc');
+    });
+
     it('explains a start after the end and a time without a day, and sends nothing', async () => {
       const requestMock = serve();
       await renderAt(`/workspaces/${WS_1}/audit-logs`);
@@ -974,12 +983,14 @@ describe('WorkspaceAuditLogPage', () => {
       await settle();
     };
 
-    function serve(memberPages: () => { items: unknown[]; totalPages: number }[]) {
+    function serve(memberPages: () => { items: unknown[]; totalPages: number; totalElements?: number }[], gate?: () => Promise<void> | undefined) {
       const requestMock = vi.fn(async (path: string) => {
         if (path.startsWith('/api/v1/audit-logs?')) return pageResponse({ items, cutoff: parseUrl(path).get('cutoff') ?? CUTOFF });
         if (path.startsWith(`/api/v1/auth/workspaces/${WS_1}/members?`)) {
           const page = Number(parseUrl(path).get('page'));
-          return { ...memberPages()[page], page, size: 20, totalElements: 2 };
+          await gate?.();
+          const pages = memberPages();
+          return { totalElements: pages.reduce((sum, entry) => sum + entry.items.length, 0), ...pages[page], page, size: 20 };
         }
         throw new Error(`Unexpected request ${path}`);
       });
@@ -1020,7 +1031,7 @@ describe('WorkspaceAuditLogPage', () => {
       const requestMock = serve(() => [{ items: [member('u-1', 'Bình'), member(BINH, 'Bình')], totalPages: 1 }]);
       await renderAt(`/workspaces/${WS_1}/audit-logs`);
       expect(Array.from(actorSelect().options).map((option) => option.textContent)).toEqual([
-        'Mọi người', 'Bình (22222222)', 'Bình (u-1)', 'Tài khoản đã xoá', 'Thành viên cũ (nhập mã)…',
+        'Mọi người', 'Bình (22222222)', 'Bình (u-1)', 'Tài khoản đã xoá', 'Nhập mã người thực hiện…',
       ]);
       expect(idField()).toBeNull();
 
@@ -1054,6 +1065,118 @@ describe('WorkspaceAuditLogPage', () => {
       await settle();
       expect(parseUrl(currentUrl).get('actor')).toBe(GONE);
       expect(idField()?.value).toBe(GONE);
+    });
+
+    const apply = async () => {
+      await act(async () => buttonWithText('Áp dụng bộ lọc')?.click());
+      await settle();
+    };
+
+    it('applies the ID on screen when the names arrive while it is being typed', async () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 1 }], () => held);
+      await renderAt(`/workspaces/${WS_1}/audit-logs?actor=${BINH}`);
+      await act(async () => { setInputValue(idField()!, GONE); });
+      await act(async () => release());
+      await settle();
+      expect(actors()[0]).toBe('Bình');
+      expect(idField()?.value).toBe(GONE);
+      await apply();
+      expect(parseUrl(currentUrl).get('actor')).toBe(GONE);
+    });
+
+    it('shows a member found by ID by name, and applying again keeps the filter', async () => {
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      await choose('by-id');
+      await act(async () => { setInputValue(idField()!, BINH); });
+      await apply();
+      expect(actorSelect().value).toBe(BINH);
+      expect(idField()).toBeNull();
+
+      await choose('by-id');
+      expect(idField()?.value).toBe(BINH);
+      await choose(BINH);
+      await apply();
+      expect(parseUrl(currentUrl).get('actor')).toBe(BINH);
+    });
+
+    it('leaves the ID field when the user goes back in the history', async () => {
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 1 }]);
+      let go: (delta: number) => void = () => {};
+      await act(async () => {
+        root?.render(
+          <MemoryRouter initialEntries={[`/workspaces/${WS_1}/audit-logs`]}>
+            <LocationProbe onChange={(url) => { currentUrl = url; }} />
+            <NavigateProbe onReady={(navigate) => { go = navigate as unknown as (delta: number) => void; }} />
+            <Routes><Route path="/workspaces/:workspaceId/audit-logs" element={<WorkspaceAuditLogPage />} /></Routes>
+          </MemoryRouter>,
+        );
+      });
+      await settle();
+      await choose(BINH);
+      await act(async () => { setInputValue(container!.querySelector<HTMLSelectElement>('select[aria-label="Hành động"]')!, 'TASK_MOVED'); });
+      await settle();
+      await choose('by-id');
+      await act(async () => { setInputValue(idField()!, GONE); });
+      await act(async () => go(-1));
+      await settle();
+      expect(parseUrl(currentUrl).get('actor')).toBe(BINH);
+      expect(actorSelect().value).toBe(BINH);
+      expect(idField()).toBeNull();
+    });
+
+    it('keeps a date that is not applied yet when a member is chosen', async () => {
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      const date = () => container!.querySelector<HTMLInputElement>('input[aria-label="Từ thời điểm: ngày"]')!;
+      await act(async () => { setInputValue(date(), '2026-12-01'); });
+      await choose(BINH);
+      expect(date().value).toBe('2026-12-01');
+    });
+
+    it('offers "only this person" for real people only', async () => {
+      serve(() => [{ items: [member(BINH, 'Bình')], totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      const rows = container!.querySelectorAll('tbody tr');
+      expect(buttonWithText('Chỉ xem người này', rows[1])).toBeDefined();
+      expect(buttonWithText('Chỉ xem người này', rows[2])).toBeUndefined();
+    });
+
+    it('calls nobody a former member while the names of a new snapshot are loading or failed', async () => {
+      let list = [member('u-1', 'An')];
+      let gate = Promise.resolve();
+      let fail: (reason: Error) => void = () => {};
+      serve(() => [{ items: list, totalPages: 1 }], () => gate);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(actors()[0]).toBe('Thành viên cũ');
+      list = [...list, member(BINH, 'Bình')];
+      gate = new Promise((_, reject) => { fail = reject; });
+      await act(async () => buttonWithText('Tải log mới nhất')?.click());
+      await settle();
+      expect(actors()[0]).toBe('Chưa rõ tên');
+      await act(async () => fail(new Error('down')));
+      await settle();
+      expect(actors()[0]).toBe('Chưa rõ tên');
+      // The old list may name people who have left since.
+      expect(actorSelect().querySelector('optgroup')?.label).toBe('Thành viên');
+    });
+
+    it('does not trust a member list that changed between two pages', async () => {
+      serve(() => [
+        { items: [member('u-1', 'An')], totalPages: 2, totalElements: 3 },
+        { items: [member('u-3', 'Chi')], totalPages: 2, totalElements: 2 },
+      ]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(actors()[0]).toBe('Chưa rõ tên');
+    });
+
+    it('tells people with the same name apart in the rows', async () => {
+      serve(() => [{ items: [member(GONE, 'Bình'), member(BINH, 'Bình')], totalPages: 1 }]);
+      await renderAt(`/workspaces/${WS_1}/audit-logs`);
+      expect(actors()).toEqual(['Bình (22222222)', 'Bình (33333333)', 'Tài khoản đã xoá', 'Bình (33333333)']);
+      expect(container!.querySelectorAll('tbody tr')[3].querySelectorAll('td')[3].textContent).toBe('Thành viên: Bình (22222222)');
     });
   });
 });

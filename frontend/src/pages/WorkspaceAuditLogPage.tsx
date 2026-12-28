@@ -1,6 +1,6 @@
 import { useWorkspaceDenied } from '../components/layout/workspaceList';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import {
   downloadAuditLogExport,
   listAuditLogs,
@@ -22,7 +22,7 @@ import {
 } from '../types/audit';
 import { ApiError } from '../types/board';
 import { DELETED_USER_ID, formatChangedFields } from '../utils/activityFormat';
-import { fieldsToInstant, instantToFields, type DateTimeFields } from '../utils/localDateRange';
+import { compareInstants, fieldsToInstant, instantToFields, type DateTimeFields } from '../utils/localDateRange';
 import { auditActionLabel, auditActorLabel, auditResourceLabel, auditSourceLabel, memberChoices } from '../utils/auditFormat';
 
 const MAX_PAGE = 199;
@@ -148,7 +148,7 @@ function boundToApply(fields: DateTimeFields, applied: string, bound: 'from' | '
 }
 
 function isInverted(from: string, to: string): boolean {
-  return Date.parse(from) > Date.parse(to);
+  return compareInstants(from, to) > 0;
 }
 
 function listErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): string {
@@ -175,6 +175,8 @@ export default function WorkspaceAuditLogPage() {
   const { request, user, sessionGeneration, getValidAccessToken } = useAuth();
   const { t, locale } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const navigationType = useNavigationType();
   const scope = `${user?.id ?? ''}:${workspaceId}:${sessionGeneration}`;
 
   const source = parseSource(searchParams.get('source'));
@@ -210,7 +212,7 @@ export default function WorkspaceAuditLogPage() {
   const [names, setNames] = useState({ scope: '', version: 0 });
   const members = useMemberDirectory(request, workspaceId, scope, names.scope === scope ? names.version : 0);
   const memberOptions = useMemo(() => memberChoices(members), [members]);
-  const actorIsListed = actor === '' || actor === DELETED_USER_ID || members.byId.has(actor);
+  const actorIsListed = actor === '' || actor === DELETED_USER_ID || members.names.has(actor);
   const actorChoice = actorByIdOpen || !actorIsListed ? ACTOR_BY_ID : actor;
 
   const listControllerRef = useRef<AbortController | null>(null);
@@ -311,10 +313,25 @@ export default function WorkspaceAuditLogPage() {
 
   useEffect(() => {
     setActorDraft(actor);
+    setActorByIdOpen(false);
+  }, [actor]);
+
+  // Back and Forward show the filters of that entry, also when an edit was never applied.
+  useEffect(() => {
+    if (navigationType !== 'POP') return;
+    setActorDraft(actor);
+    setActorByIdOpen(false);
     setFromDraft(instantToFields(from, 'from'));
     setToDraft(instantToFields(to, 'to'));
     setRangeError(null);
-  }, [actor, from, to]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationKey]);
+
+  useEffect(() => {
+    setFromDraft(instantToFields(from, 'from'));
+    setToDraft(instantToFields(to, 'to'));
+    setRangeError(null);
+  }, [from, to]);
 
   const updateParams = useCallback((mutate: (next: URLSearchParams) => void, replace = false) => {
     setSearchParams((current) => {
@@ -415,10 +432,11 @@ export default function WorkspaceAuditLogPage() {
 
   function selectActor(choice: string) {
     setActorByIdOpen(choice === ACTOR_BY_ID);
-    setActorDraft('');
-    if (choice === ACTOR_BY_ID && !actor) return;
+    setActorDraft(actor);
+    // The field opens with the applied ID; the filter changes when a new one is applied.
+    if (choice === ACTOR_BY_ID || choice === actor) return;
     changeFilter((next) => {
-      if (choice && choice !== ACTOR_BY_ID) next.set('actor', choice);
+      if (choice) next.set('actor', choice);
       else next.delete('actor');
     });
   }
@@ -435,9 +453,13 @@ export default function WorkspaceAuditLogPage() {
       return;
     }
     setRangeError(null);
+    setActorByIdOpen(false);
     changeFilter((next) => {
-      if (actorDraft.trim()) next.set('actor', actorDraft.trim());
-      else next.delete('actor');
+      // The draft counts only while its field is on the screen; a listed person is already in the URL.
+      if (actorChoice === ACTOR_BY_ID) {
+        if (actorDraft.trim()) next.set('actor', actorDraft.trim());
+        else next.delete('actor');
+      }
       if (nextFrom) next.set('from', nextFrom);
       else next.delete('from');
       if (nextTo) next.set('to', nextTo);
@@ -691,7 +713,11 @@ export default function WorkspaceAuditLogPage() {
                 {t('audit.actorIdLabel')}
                 <input
                   value={actorDraft}
-                  onChange={(event) => setActorDraft(event.target.value)}
+                  onChange={(event) => {
+                    // From now on the field stays, even if the names arrive and the applied person turns out to be listed.
+                    setActorByIdOpen(true);
+                    setActorDraft(event.target.value);
+                  }}
                   placeholder="00000000-0000-0000-0000-000000000000"
                   aria-label={t('audit.actorIdLabel')}
                   aria-describedby="audit-actor-id-hint"
@@ -828,7 +854,7 @@ export default function WorkspaceAuditLogPage() {
                             {item.resourceId && <div><dt>{t('audit.colResourceId')}</dt><dd className="font-mono-code">{item.resourceId}</dd></div>}
                             {item.actorKind === 'USER' && item.actorId && <div><dt>{t('audit.actorIdLabel')}</dt><dd className="font-mono-code">{item.actorId}</dd></div>}
                           </dl>
-                          {item.actorId && item.actorId !== actor && (
+                          {item.actorKind === 'USER' && item.actorId && item.actorId !== actor && (
                             <button
                               type="button"
                               onClick={() => selectActor(item.actorId ?? '')}

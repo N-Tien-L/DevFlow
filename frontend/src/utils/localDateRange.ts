@@ -32,6 +32,12 @@ function instantOf(wall: number, pick: 'first' | 'last'): number {
   return after;
 }
 
+/** Orders two instants by the digits after the milliseconds too, which `Date` drops and the server compares. */
+export function compareInstants(left: string, right: string): number {
+  const rest = (iso: string) => Number((/\.(\d+)/.exec(iso)?.[1] ?? '').padEnd(9, '0').slice(3, 9));
+  return Date.parse(left) - Date.parse(right) || rest(left) - rest(right);
+}
+
 /** `null` without a valid day. The end includes its whole day or minute, down to the microseconds the log keeps. */
 export function fieldsToInstant({ date, time }: DateTimeFields, bound: Bound): string | null {
   const day = Date.parse(`${date}T00:00:00Z`);
