@@ -9,6 +9,7 @@ import type { SignInMethodsState } from '../../hooks/useSignInMethods';
 import { FormAlert, SecondaryButton } from '../auth/FormControls';
 import { GitHubIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n } from '../../i18n/I18nProvider';
 
 interface ConnectedAccountsProps {
   methods: SignInMethodsState;
@@ -19,6 +20,7 @@ interface ConnectedAccountsProps {
 
 /** "Connected accounts": link GitHub, or unlink it while a password remains as another way in. */
 export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAccountsProps) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const githubEnabled = useGitHubProvider();
   const [busy, setBusy] = useState<'link' | 'unlink' | null>(null);
@@ -42,7 +44,7 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
     } catch (reason) {
       if (controller.signal.aborted) return;
       const code = problemCode(reason);
-      setError(authErrorMessage(reason, kind === 'link' ? 'Không bắt đầu được liên kết GitHub. Vui lòng thử lại.' : 'Không huỷ được liên kết GitHub. Vui lòng thử lại.'));
+      setError(authErrorMessage(reason, kind === 'link' ? t('connected.linkFailed') : t('connected.unlinkFailed')));
       // The picture on screen was stale: another tab linked or unlinked in the meantime.
       if (code === AuthErrorCode.GitHubAlreadyLinked || code === AuthErrorCode.GitHubNotLinked || code === AuthErrorCode.LastSignInMethod) {
         setConfirming(false);
@@ -73,19 +75,19 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
   return (
     <section aria-labelledby="account-connected-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
       <h2 id="account-connected-heading" className="text-base font-bold text-[var(--df-ink)]">
-        Tài khoản liên kết
+        {t('connected.title')}
       </h2>
       <div className="mt-4 space-y-3">
         {methods.status === 'loading' && (
           <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400" role="status">
             <LoadingSpinner className="size-4 text-indigo-600 dark:text-indigo-400" />
-            <span>Đang tải phương thức đăng nhập…</span>
+            <span>{t('connected.loading')}</span>
           </div>
         )}
         {methods.status === 'error' && (
           <FormAlert tone="error">
-            <p>{authErrorMessage(methods.reason, 'Không tải được phương thức đăng nhập.')}</p>
-            <button type="button" className="mt-1 font-semibold underline underline-offset-2" onClick={onReload}>Thử lại</button>
+            <p>{authErrorMessage(methods.reason, t('connected.loadFailed'))}</p>
+            <button type="button" className="mt-1 font-semibold underline underline-offset-2" onClick={onReload}>{t('common.retry')}</button>
           </FormAlert>
         )}
         {loaded && (
@@ -98,14 +100,14 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
                 <p className="text-sm font-bold text-slate-950 dark:text-white">GitHub</p>
                 <p className="truncate text-sm text-slate-600 dark:text-slate-400">
                   {loaded.github
-                    ? loaded.github.login ? `Đã liên kết với @${loaded.github.login}` : 'Đã liên kết'
-                    : 'Chưa liên kết'}
+                    ? loaded.github.login ? t('connected.linkedAs', { login: loaded.github.login }) : t('connected.linked')
+                    : t('connected.notLinked')}
                 </p>
               </div>
               {!loaded.github && githubEnabled && (
                 <SecondaryButton onClick={link} disabled={busy !== null} aria-busy={busy === 'link' || undefined}>
                   {busy === 'link' && <LoadingSpinner className="size-4" />}
-                  <span>Liên kết GitHub</span>
+                  <span>{t('connected.link')}</span>
                 </SecondaryButton>
               )}
               {loaded.github && !confirming && (
@@ -114,27 +116,27 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
                   disabled={!loaded.hasPassword || busy !== null}
                   aria-describedby={loaded.hasPassword ? undefined : 'unlink-github-reason'}
                 >
-                  Huỷ liên kết
+                  {t('connected.unlink')}
                 </SecondaryButton>
               )}
             </div>
 
             {loaded.github && !loaded.hasPassword && (
               <p id="unlink-github-reason" className="text-sm leading-6 text-slate-600 dark:text-slate-400">
-                GitHub là cách đăng nhập duy nhất của bạn nên chưa thể huỷ liên kết. Hãy đặt mật khẩu bằng chức năng “Quên mật khẩu” trước.
+                {t('connected.onlyMethod')}
               </p>
             )}
 
             {loaded.github && confirming && (
               <FormAlert tone="warning">
-                <p className="font-semibold">Huỷ liên kết GitHub?</p>
-                <p>Bạn sẽ bị đăng xuất khỏi mọi thiết bị, mọi Personal Access Token (MCP) bị thu hồi, và cần đăng nhập lại bằng mật khẩu.</p>
+                <p className="font-semibold">{t('connected.unlinkTitle')}</p>
+                <p>{t('connected.unlinkWarning')}</p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <SecondaryButton onClick={unlink} disabled={busy !== null} aria-busy={busy === 'unlink' || undefined}>
                     {busy === 'unlink' && <LoadingSpinner className="size-4" />}
-                    <span>Xác nhận huỷ liên kết</span>
+                    <span>{t('connected.confirmUnlink')}</span>
                   </SecondaryButton>
-                  <SecondaryButton onClick={() => setConfirming(false)} disabled={busy !== null}>Giữ liên kết</SecondaryButton>
+                  <SecondaryButton onClick={() => setConfirming(false)} disabled={busy !== null}>{t('connected.keep')}</SecondaryButton>
                 </div>
               </FormAlert>
             )}

@@ -1,4 +1,5 @@
-import { useI18n } from '../../i18n/I18nProvider';
+import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
+import { translate } from '../../i18n/translate';
 import { useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { workspaceRoleLabel } from '../../auth/workspaceRole';
@@ -39,11 +40,19 @@ export function Badge({
   );
 }
 
+const PRIORITY_KEY = {
+  LOW: 'ui.priorityLow',
+  MEDIUM: 'ui.priorityMedium',
+  HIGH: 'ui.priorityHigh',
+  URGENT: 'ui.priorityUrgent',
+} as const satisfies Record<TaskPriority, MessageKey>;
+
+// Getters so that importers outside React read the label in the current language.
 export const PRIORITY_LABEL: Record<TaskPriority, string> = {
-  LOW: 'Thấp',
-  MEDIUM: 'Trung bình',
-  HIGH: 'Cao',
-  URGENT: 'Khẩn cấp',
+  get LOW() { return translate(PRIORITY_KEY.LOW); },
+  get MEDIUM() { return translate(PRIORITY_KEY.MEDIUM); },
+  get HIGH() { return translate(PRIORITY_KEY.HIGH); },
+  get URGENT() { return translate(PRIORITY_KEY.URGENT); },
 };
 
 const PRIORITY_STYLE: Record<TaskPriority, string> = {
@@ -54,6 +63,7 @@ const PRIORITY_STYLE: Record<TaskPriority, string> = {
 };
 
 export function PriorityBadge({ priority, className }: { priority: TaskPriority; className?: string }) {
+  const { t } = useI18n();
   return (
     <span
       className={clsx(
@@ -63,7 +73,7 @@ export function PriorityBadge({ priority, className }: { priority: TaskPriority;
       )}
     >
       <PrioritySignalIcon priority={priority} />
-      <span>{PRIORITY_LABEL[priority]}</span>
+      <span>{t(PRIORITY_KEY[priority])}</span>
     </span>
   );
 }
@@ -129,11 +139,12 @@ export function BlockedBadge({
   blockedByCount?: number;
   className?: string;
 }) {
+  const { t } = useI18n();
   const count = blockedByCount && blockedByCount > 0 ? blockedByCount : 1;
   return (
     <span
       data-testid="task-blocked-badge"
-      title={`Đang bị chặn bởi ${count} công việc chưa hoàn thành`}
+      title={t('ui.blockedBy', { count })}
       className={clsx(
         'inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-100/90 px-1.5 py-0.5 text-[10px] font-bold leading-4 text-rose-800 ring-1 ring-inset ring-rose-300/90',
         className,
@@ -147,20 +158,21 @@ export function BlockedBadge({
 
 export const STATUS_CATEGORY_META: Record<
   ColumnStatusCategory,
-  { label: string; tone: BadgeTone; dot: string; bar: string }
+  { label: string; key: MessageKey; tone: BadgeTone; dot: string; bar: string }
 > = {
-  TODO: { label: 'Cần làm', tone: 'neutral', dot: 'bg-slate-400', bar: 'bg-slate-400/80' },
-  IN_PROGRESS: { label: 'Đang làm', tone: 'info', dot: 'bg-sky-500', bar: 'bg-sky-500' },
-  IN_REVIEW: { label: 'Chờ duyệt', tone: 'violet', dot: 'bg-violet-500', bar: 'bg-violet-500' },
-  DONE: { label: 'Hoàn thành', tone: 'success', dot: 'bg-emerald-500', bar: 'bg-emerald-500' },
+  TODO: { get label() { return translate('ui.statusTodo'); }, key: 'ui.statusTodo', tone: 'neutral', dot: 'bg-slate-400', bar: 'bg-slate-400/80' },
+  IN_PROGRESS: { get label() { return translate('ui.statusDoing'); }, key: 'ui.statusDoing', tone: 'info', dot: 'bg-sky-500', bar: 'bg-sky-500' },
+  IN_REVIEW: { get label() { return translate('ui.statusReview'); }, key: 'ui.statusReview', tone: 'violet', dot: 'bg-violet-500', bar: 'bg-violet-500' },
+  DONE: { get label() { return translate('ui.statusDone'); }, key: 'ui.statusDone', tone: 'success', dot: 'bg-emerald-500', bar: 'bg-emerald-500' },
 };
 
 export function StatusCategoryBadge({ category, className }: { category: ColumnStatusCategory; className?: string }) {
+  const { t } = useI18n();
   const meta = STATUS_CATEGORY_META[category] ?? STATUS_CATEGORY_META.TODO;
   return (
     <Badge tone={meta.tone} className={className}>
       <span className={clsx('size-1.5 rounded-full', meta.dot)} aria-hidden="true" />
-      <span>{meta.label}</span>
+      <span>{t(meta.key)}</span>
     </Badge>
   );
 }

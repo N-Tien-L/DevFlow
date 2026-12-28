@@ -1,3 +1,5 @@
+import { translate as t } from '../i18n/translate';
+
 // Client-side checks mirroring the server's Bean Validation on RegisterRequest / LoginRequest /
 // ForgotPasswordRequest / ResetPasswordRequest. They only improve feedback; the server re-validates everything.
 
@@ -39,34 +41,34 @@ export function passwordRules(password: string): PasswordRules {
 
 export function validateEmail(value: string): string | undefined {
   const email = value.trim();
-  if (!email) return 'Vui lòng nhập email.';
-  if (email.length > EMAIL_MAX_LENGTH) return `Email không được dài quá ${EMAIL_MAX_LENGTH} ký tự.`;
-  if (!EMAIL_PATTERN.test(email)) return 'Email không đúng định dạng.';
+  if (!email) return t('validation.emailRequired');
+  if (email.length > EMAIL_MAX_LENGTH) return t('validation.emailTooLong', { EMAIL_MAX_LENGTH });
+  if (!EMAIL_PATTERN.test(email)) return t('validation.emailFormat');
   return undefined;
 }
 
 export function validateNewPassword(password: string): string | undefined {
-  if (!password) return 'Vui lòng nhập mật khẩu.';
-  if (password.length < PASSWORD_MIN_LENGTH) return `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
-  if (password.length > PASSWORD_MAX_LENGTH) return `Mật khẩu không được dài quá ${PASSWORD_MAX_LENGTH} ký tự.`;
+  if (!password) return t('validation.passwordRequired');
+  if (password.length < PASSWORD_MIN_LENGTH) return t('validation.passwordMin', { PASSWORD_MIN_LENGTH });
+  if (password.length > PASSWORD_MAX_LENGTH) return t('validation.passwordMax', { PASSWORD_MAX_LENGTH });
   if (utf8ByteLength(password) > PASSWORD_MAX_BYTES) {
-    return `Mật khẩu vượt quá ${PASSWORD_MAX_BYTES} byte (mỗi chữ có dấu chiếm 2–3 byte). Hãy rút ngắn mật khẩu.`;
+    return t('validation.passwordBytes', { PASSWORD_MAX_BYTES });
   }
   const rules = passwordRules(password);
-  if (!rules.lowercase || !rules.uppercase || !rules.digit) return 'Mật khẩu cần có chữ hoa, chữ thường và chữ số.';
+  if (!rules.lowercase || !rules.uppercase || !rules.digit) return t('validation.passwordClasses');
   return undefined;
 }
 
 export function validatePasswordConfirmation(password: string, confirmation: string): string | undefined {
-  if (!confirmation) return 'Vui lòng nhập lại mật khẩu mới.';
-  if (confirmation !== password) return 'Mật khẩu nhập lại không khớp.';
+  if (!confirmation) return t('validation.confirmRequired');
+  if (confirmation !== password) return t('validation.confirmMismatch');
   return undefined;
 }
 
 export function validateWorkspaceName(value: string): string | undefined {
   const name = value.trim();
-  if (!name) return 'Vui lòng nhập tên workspace.';
-  if (name.length > WORKSPACE_NAME_MAX_LENGTH) return `Tên workspace không được dài quá ${WORKSPACE_NAME_MAX_LENGTH} ký tự.`;
+  if (!name) return t('validation.workspaceRequired');
+  if (name.length > WORKSPACE_NAME_MAX_LENGTH) return t('validation.workspaceTooLong', { WORKSPACE_NAME_MAX_LENGTH });
   return undefined;
 }
 
@@ -83,7 +85,7 @@ export function validateLogin(values: { email: string; password: string }): Fiel
   const errors: FieldErrors<'email' | 'password'> = {};
   const email = validateEmail(values.email);
   if (email) errors.email = email;
-  if (!values.password) errors.password = 'Vui lòng nhập mật khẩu.';
+  if (!values.password) errors.password = t('validation.passwordRequired');
   return errors;
 }
 

@@ -66,10 +66,10 @@ function hasInvalidFilterParams(params: URLSearchParams): boolean {
   return !isValidPage(params.get('page'));
 }
 
-function formatLocalDateTime(iso: string): string {
+function formatLocalDateTime(iso: string, locale: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -79,10 +79,10 @@ function formatLocalDateTime(iso: string): string {
   }).format(date);
 }
 
-function formatEventTime(iso: string): string {
+function formatEventTime(iso: string, locale: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString();
+  return date.toLocaleString(locale);
 }
 
 function utcTitle(iso: string): string {
@@ -144,7 +144,7 @@ function listErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): 
 export default function WorkspaceAuditLogPage() {
   const { workspaceId = '' } = useParams<{ workspaceId: string }>();
   const { request, user, sessionGeneration, getValidAccessToken } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const scope = `${user?.id ?? ''}:${workspaceId}:${sessionGeneration}`;
 
@@ -494,7 +494,7 @@ export default function WorkspaceAuditLogPage() {
                 title={activeCutoff ? utcTitle(activeCutoff) : undefined}
                 data-testid="audit-cutoff"
               >
-                {activeCutoff ? t('audit.dataUntil', { time: formatLocalDateTime(activeCutoff) }) : t('audit.dataUntilUnavailable')}
+                {activeCutoff ? t('audit.dataUntil', { time: formatLocalDateTime(activeCutoff, locale) }) : t('audit.dataUntilUnavailable')}
               </span>
               <button
                 type="button"
@@ -696,7 +696,7 @@ export default function WorkspaceAuditLogPage() {
                 <tbody className="divide-y divide-[var(--df-border)]">
                   {data.items.map((item) => (
                     <tr key={item.id}>
-                      <td className="whitespace-nowrap px-3 py-2" title={utcTitle(item.occurredAt)}>{formatEventTime(item.occurredAt)}</td>
+                      <td className="whitespace-nowrap px-3 py-2" title={utcTitle(item.occurredAt)}>{formatEventTime(item.occurredAt, locale)}</td>
                       <td className="px-3 py-2">{item.source}</td>
                       <td className="px-3 py-2 font-mono-code">{item.action}</td>
                       <td className="px-3 py-2">{item.resourceType}</td>

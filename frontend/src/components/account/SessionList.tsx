@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useI18n, type I18nContextValue, type Locale } from '../../i18n/I18nProvider';
 
 export type SessionRow = {
   sessionId: string;
@@ -19,29 +20,29 @@ export type SessionListProps = {
   onRevoke: (id: string) => void;
 };
 
-const TIMESTAMP_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
+const TIMESTAMP_OPTIONS: Intl.DateTimeFormatOptions = {
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
-});
+};
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-function formatTimestamp(value: string): string {
+function formatTimestamp(value: string, locale: Locale, t: I18nContextValue['t']): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
-    return 'Không rõ thời gian';
+    return t('sessions.unknownTime');
   }
-  return TIMESTAMP_FORMATTER.format(date);
+  return new Intl.DateTimeFormat(locale, TIMESTAMP_OPTIONS).format(date);
 }
 
-function getDeviceLabel(deviceLabel: string | null): string {
+function getDeviceLabel(deviceLabel: string | null, t: I18nContextValue['t']): string {
   const normalized = deviceLabel?.trim();
-  return normalized ? normalized : 'Không rõ thiết bị';
+  return normalized ? normalized : t('sessions.unknownDevice');
 }
 
 export function SessionList({
@@ -54,6 +55,7 @@ export function SessionList({
   onRetry,
   onRevoke,
 }: SessionListProps) {
+  const { t, locale } = useI18n();
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -149,10 +151,10 @@ export function SessionList({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h2 id={headingId} className="text-lg font-semibold tracking-tight text-[var(--df-ink)] sm:text-xl">
-            Phiên đăng nhập đang hoạt động
+            {t('sessions.title')}
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Quản lý các thiết bị đang truy cập vào tài khoản của bạn.
+            {t('sessions.subtitle')}
           </p>
         </div>
 
@@ -166,7 +168,7 @@ export function SessionList({
               aria-hidden="true"
               className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
             />
-            <span>{sessions.length > 0 ? 'Đang tải thêm phiên…' : 'Đang tải danh sách phiên…'}</span>
+            <span>{sessions.length > 0 ? t('sessions.loadingMore') : t('sessions.loading')}</span>
           </div>
         ) : null}
       </div>
@@ -177,7 +179,7 @@ export function SessionList({
           className="mt-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-100"
         >
           <div className="min-w-0">
-            <p className="text-sm font-semibold">Không thể cập nhật danh sách phiên</p>
+            <p className="text-sm font-semibold">{t('sessions.updateFailed')}</p>
             <p className="mt-0.5 break-words text-sm">{error}</p>
           </div>
           <button
@@ -186,21 +188,21 @@ export function SessionList({
             disabled={loading || revoking}
             className="shrink-0 self-start rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--df-surface)] sm:self-auto dark:bg-blue-500 dark:hover:bg-blue-400 dark:focus-visible:ring-blue-400"
           >
-            Thử lại
+            {t('common.retry')}
           </button>
         </div>
       ) : null}
 
       {!loading && sessions.length === 0 && error === null ? (
         <div className="mt-4 rounded-lg border border-dashed border-[var(--df-border)] p-6 text-center text-sm text-slate-600 dark:text-slate-300">
-          Chưa có phiên đăng nhập nào.
+          {t('sessions.empty')}
         </div>
       ) : null}
 
       {sessions.length > 0 ? (
         <ul className="mt-4 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {sessions.map((session) => {
-            const deviceName = getDeviceLabel(session.deviceLabel);
+            const deviceName = getDeviceLabel(session.deviceLabel, t);
 
             return (
               <li
@@ -214,15 +216,15 @@ export function SessionList({
                     <div className="mt-2">
                       {session.current === true ? (
                         <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                          Phiên hiện tại
+                          {t('sessions.current')}
                         </span>
                       ) : session.current === false ? (
                         <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                          Phiên khác
+                          {t('sessions.other')}
                         </span>
                       ) : (
                         <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                          Không rõ trạng thái hiện tại
+                          {t('sessions.unknownCurrent')}
                         </span>
                       )}
                     </div>
@@ -232,30 +234,30 @@ export function SessionList({
                     type="button"
                     onClick={(event) => handleOpenDialog(session.sessionId, event.currentTarget)}
                     disabled={revoking}
-                    aria-label={`Thu hồi phiên trên ${deviceName}`}
+                    aria-label={t('sessions.revokeOn', { deviceName })}
                     className="shrink-0 rounded-lg border border-[var(--df-border)] bg-transparent px-3 py-1.5 text-sm font-medium text-[var(--df-ink)] transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--df-surface)] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:border-red-900 dark:hover:bg-red-950/40 dark:hover:text-red-300 dark:focus-visible:ring-blue-400"
                   >
-                    Thu hồi
+                    {t('pat.revoke')}
                   </button>
                 </div>
 
                 <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                   <div className="min-w-0">
-                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Bắt đầu</dt>
+                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('sessions.started')}</dt>
                     <dd className="mt-0.5 break-words font-medium text-[var(--df-ink)]">
-                      <time dateTime={session.startedAt} lang="vi-VN">
-                        {formatTimestamp(session.startedAt)}
+                      <time dateTime={session.startedAt} lang={locale}>
+                        {formatTimestamp(session.startedAt, locale, t)}
                       </time>
                     </dd>
                   </div>
 
                   <div className="min-w-0">
                     <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      Lần cấp mã gần nhất
+                      {t('sessions.lastIssued')}
                     </dt>
                     <dd className="mt-0.5 break-words font-medium text-[var(--df-ink)]">
-                      <time dateTime={session.lastIssuedAt} lang="vi-VN">
-                        {formatTimestamp(session.lastIssuedAt)}
+                      <time dateTime={session.lastIssuedAt} lang={locale}>
+                        {formatTimestamp(session.lastIssuedAt, locale, t)}
                       </time>
                     </dd>
                   </div>
@@ -278,7 +280,7 @@ export function SessionList({
             disabled={loading || revoking}
             className="rounded-lg border border-[var(--df-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--df-ink)] transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--df-surface)] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10 dark:focus-visible:ring-blue-400"
           >
-            Xem thêm
+            {t('sessions.loadMore')}
           </button>
         </div>
       ) : null}
@@ -289,31 +291,28 @@ export function SessionList({
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label="Xác nhận thu hồi phiên đăng nhập"
+            aria-label={t('sessions.dialogLabel')}
             aria-describedby={dialogDescriptionId}
             onKeyDown={handleDialogKeyDown}
             className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border p-4 border-[var(--df-border)] bg-[var(--df-surface)] text-[var(--df-ink)] shadow-2xl dark:border-[var(--df-border)] dark:bg-[var(--df-surface)] dark:text-[var(--df-ink)]"
           >
-            <h3 className="text-lg font-semibold text-[var(--df-ink)]">Thu hồi phiên đăng nhập?</h3>
+            <h3 className="text-lg font-semibold text-[var(--df-ink)]">{t('sessions.dialogTitle')}</h3>
 
             <p id={dialogDescriptionId} className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
               {selectedSession.current === true ? (
                 <>
-                  Đây là phiên hiện tại của bạn. Xác nhận thu hồi sẽ đăng xuất khỏi thiết bị này và bạn có thể
-                  cần đăng nhập lại.
+                  {t('sessions.dialogCurrent')}
                 </>
               ) : selectedSession.current === null ? (
                 <>
-                  Không rõ đây có phải phiên hiện tại hay không. Nếu đúng, thao tác này có thể đăng xuất thiết
-                  bị của bạn.
+                  {t('sessions.dialogUnknown')}
                 </>
               ) : (
                 <>
-                  Phiên trên thiết bị{' '}
+                  {t('sessions.dialogDevice')}{' '}
                   <strong className="font-semibold text-[var(--df-ink)]">
-                    {getDeviceLabel(selectedSession.deviceLabel)}
-                  </strong>{' '}
-                  sẽ không thể gia hạn. Thiết bị vẫn có thể truy cập cho đến khi mã truy cập hiện tại hết hạn.
+                    {getDeviceLabel(selectedSession.deviceLabel, t)}
+                  </strong>{' '}{t('sessions.dialogOther')}
                 </>
               )}
             </p>
@@ -325,7 +324,7 @@ export function SessionList({
                 onClick={() => closeDialog()}
                 className="rounded-lg border border-[var(--df-border)] bg-transparent px-4 py-2 text-sm font-medium text-[var(--df-ink)] transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--df-surface)] dark:hover:bg-white/10 dark:focus-visible:ring-blue-400"
               >
-                Hủy
+                {t('common.cancel')}
               </button>
 
               <button
@@ -334,7 +333,7 @@ export function SessionList({
                 disabled={revoking}
                 className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--df-surface)] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-500 dark:hover:bg-red-400 dark:focus-visible:ring-red-400"
               >
-                Xác nhận thu hồi
+                {t('sessions.confirmRevoke')}
               </button>
             </div>
           </div>

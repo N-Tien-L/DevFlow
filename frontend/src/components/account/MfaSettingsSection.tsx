@@ -15,11 +15,10 @@ import type { SignInMethodsState } from '../../hooks/useSignInMethods';
 import { ApiError } from '../../types/board';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField } from '../auth/FormControls';
 import { RecoveryCodes } from './RecoveryCodes';
+import { translate } from '../../i18n/translate';
+import { useI18n } from '../../i18n/I18nProvider';
 
 type Action = 'setup' | 'github' | 'confirm' | 'replace' | 'status';
-
-const SETUP_EXPIRED = 'Thiết lập đã hết hạn. Vui lòng bắt đầu lại.';
-const CODE_LABEL = 'Mã từ ứng dụng xác thực';
 
 function isRetryable(reason: unknown) {
   const kind = problemCode(reason);
@@ -33,6 +32,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
   methods: SignInMethodsState;
   githubReturn: boolean;
 }) {
+  const { t } = useI18n();
   const { request } = useAuth();
   const { finishMfaEnrollment, checkMfaEnrollment } = useAccountSecurity();
   const [settings, setSettings] = useState<MfaSettings | null>(null);
@@ -59,7 +59,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
       }
       setSettings(current);
       setConfirmationUnknown(false);
-      if (isConfirmation) setError('Chưa bật xác minh hai bước. Vui lòng bắt đầu thiết lập lại.');
+      if (isConfirmation) setError(translate('mfa.notEnabled'));
     } catch (reason) {
       if (signal.aborted) return;
       if (isConfirmation && reason instanceof ApiError && reason.status === 401) {
@@ -68,8 +68,8 @@ export function MfaSettingsSection({ methods, githubReturn }: {
       }
       if (isRetryable(reason)) startWait(retryAfterSeconds(reason) ?? 30);
       setError(isConfirmation
-        ? 'Chưa xác định được trạng thái thiết lập. Vui lòng kiểm tra lại trạng thái.'
-        : authErrorMessage(reason, 'Không tải được cài đặt xác minh hai bước.'));
+        ? translate('mfa.statusUnknown')
+        : authErrorMessage(reason, translate('mfa.loadFailed')));
     }
   }, [checkMfaEnrollment, finishMfaEnrollment, request, startWait]);
 
@@ -115,7 +115,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
       if (operation.current) return;
       setEnrollment(null);
       setCode('');
-      setError(SETUP_EXPIRED);
+      setError(translate('mfa.setupExpired'));
     }, Math.max(0, enrollment.deadline - performance.now()));
     return () => window.clearTimeout(timer);
   }, [enrollment]);
@@ -125,12 +125,12 @@ export function MfaSettingsSection({ methods, githubReturn }: {
     if (action === 'confirm' && enrollment && performance.now() >= enrollment.deadline) {
       setEnrollment(null);
       setCode('');
-      setError(SETUP_EXPIRED);
+      setError(t('mfa.setupExpired'));
       return;
     }
     const submittedCode = code.trim();
     if ((action === 'confirm' || action === 'replace') && !/^\d{6}$/.test(submittedCode)) {
-      setError('Vui lòng nhập mã gồm 6 chữ số.');
+      setError(t('mfa.needCode'));
       codeInput.current?.focus();
       return;
     }
@@ -152,7 +152,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
           const result = await startMfaEnrollment(request, githubProof ? null : password, abort.signal);
           if (abort.signal.aborted) return;
           setGitHubProof(false);
-          if (performance.now() >= result.deadline) setError(SETUP_EXPIRED);
+          if (performance.now() >= result.deadline) setError(t('mfa.setupExpired'));
           else setEnrollment(result);
           break;
         }
@@ -187,17 +187,17 @@ export function MfaSettingsSection({ methods, githubReturn }: {
 
       if (action === 'confirm' && enrollment && performance.now() >= enrollment.deadline && !uncertain) {
         setEnrollment(null);
-        setError(SETUP_EXPIRED);
+        setError(t('mfa.setupExpired'));
       } else if (renewed) {
         if (action === 'confirm' || action === 'replace') setCode(submittedCode);
         if (action === 'setup' && !githubProof) setPassword(password);
         setError(authErrorMessage(reason));
       } else if (kind === AuthErrorCode.InvalidMfaCode) {
-        setError('Mã không đúng hoặc đã được sử dụng. Hãy nhập mã mới.');
+        setError(t('mfa.wrongCode'));
         codeInput.current?.focus();
       } else if (kind === AuthErrorCode.MfaEnrollmentInvalid) {
         setEnrollment(null);
-        setError(SETUP_EXPIRED);
+        setError(t('mfa.setupExpired'));
       } else if (kind === AuthErrorCode.MfaAlreadyEnabled) {
         setEnrollment(null);
         await reconcile(false, abort.signal);
@@ -210,19 +210,19 @@ export function MfaSettingsSection({ methods, githubReturn }: {
           await reconcile(true, abort.signal);
         } else {
           setSettings(null);
-          setError('Chưa nhận được bộ mã mới. Hãy dùng mã xác thực mới để tạo lại bộ mã khôi phục.');
+          setError(t('mfa.noNewCodes'));
           await reconcile(false, abort.signal);
         }
       } else if (uncertain && action === 'setup') {
         setSettings(null);
         setError(githubProof
-          ? 'Chưa xác định được kết quả thiết lập. Vui lòng xác nhận lại bằng GitHub.'
-          : 'Chưa xác định được kết quả thiết lập. Vui lòng bắt đầu thiết lập lại.');
+          ? t('mfa.unknownConfirmGithub')
+          : t('mfa.unknownRestart'));
         await reconcile(false, abort.signal);
       } else if (kind === AuthErrorCode.InvalidCredentials) {
-        setError('Mật khẩu không đúng.');
+        setError(t('deleteAccount.wrongPassword'));
       } else {
-        setError(authErrorMessage(reason, 'Không thể hoàn tất thao tác xác minh hai bước.'));
+        setError(authErrorMessage(reason, t('mfa.actionFailed')));
       }
     } finally {
       if (!abort.signal.aborted) {
@@ -244,7 +244,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
   const blocked = busy || coolingDown;
   const totpField = (
     <TextField
-      label={CODE_LABEL}
+      label={t('mfa.codeLabel')}
       inputRef={(element) => { codeInput.current = element; }}
       inputMode="numeric"
       autoComplete="one-time-code"
@@ -258,56 +258,56 @@ export function MfaSettingsSection({ methods, githubReturn }: {
 
   return (
     <section aria-labelledby="account-mfa-heading" className="space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-      <h2 id="account-mfa-heading" className="text-base font-bold text-[var(--df-ink)]">Xác minh hai bước</h2>
+      <h2 id="account-mfa-heading" className="text-base font-bold text-[var(--df-ink)]">{t('mfa.title')}</h2>
       {error && <FormAlert tone="error">{error}</FormAlert>}
-      {coolingDown && <p role="status" className="text-sm">Thử lại sau {remaining} giây.</p>}
+      {coolingDown && <p role="status" className="text-sm">{t('mfa.retryIn', { remaining })}</p>}
       {!settings || confirmationUnknown ? (
         busy
-          ? <p role="status" className="text-sm">Đang kiểm tra trạng thái…</p>
-          : <SecondaryButton disabled={blocked} onClick={() => void run('status')}>Kiểm tra lại trạng thái</SecondaryButton>
+          ? <p role="status" className="text-sm">{t('mfa.checking')}</p>
+          : <SecondaryButton disabled={blocked} onClick={() => void run('status')}>{t('mfa.recheck')}</SecondaryButton>
       ) : codes ? (
         <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />
       ) : settings.enabled ? (
         <form className="max-w-lg space-y-3" onSubmit={submit('replace')}>
-          <p className="text-sm">Đã bật · Còn {settings.unusedRecoveryCodes} mã khôi phục.</p>
-          <p className="text-sm text-[var(--df-ink-muted)]">Tạo bộ mới sẽ vô hiệu hóa toàn bộ mã khôi phục cũ.</p>
+          <p className="text-sm">{t('mfa.enabled', { unusedRecoveryCodes: settings.unusedRecoveryCodes })}</p>
+          <p className="text-sm text-[var(--df-ink-muted)]">{t('mfa.regenerateWarning')}</p>
           {totpField}
-          <SubmitButton busy={busy} busyLabel="Đang tạo mã…" disabled={blocked}>Tạo bộ mã khôi phục mới</SubmitButton>
+          <SubmitButton busy={busy} busyLabel={t('mfa.generating')} disabled={blocked}>{t('mfa.generate')}</SubmitButton>
         </form>
       ) : enrollment ? (
         <form className="max-w-lg space-y-3" onSubmit={submit('confirm')}>
-          <p className="text-sm">Quét mã QR bằng ứng dụng xác thực, hoặc nhập khóa thiết lập thủ công.</p>
-          <QRCodeSVG value={enrollment.provisioningUri} title="Mã QR thiết lập ứng dụng xác thực" size={176} marginSize={4} role="img" />
-          <p className="text-sm">Khóa thiết lập <code className="break-all select-all">{enrollment.manualKey}</code></p>
-          <p className="text-sm text-[var(--df-ink-muted)]">Bạn sẽ cần đăng nhập lại sau khi lưu mã khôi phục.</p>
+          <p className="text-sm">{t('mfa.scan')}</p>
+          <QRCodeSVG value={enrollment.provisioningUri} title={t('mfa.qrAlt')} size={176} marginSize={4} role="img" />
+          <p className="text-sm">{t('mfa.setupKey')}{' '}<code className="break-all select-all">{enrollment.manualKey}</code></p>
+          <p className="text-sm text-[var(--df-ink-muted)]">{t('mfa.signInAgain')}</p>
           {totpField}
-          <SubmitButton busy={busy} busyLabel="Đang xác minh…" disabled={blocked}>Bật xác minh hai bước</SubmitButton>
+          <SubmitButton busy={busy} busyLabel={t('mfa.verifying')} disabled={blocked}>{t('mfa.enable')}</SubmitButton>
           <SecondaryButton type="button" disabled={busy} onClick={() => {
             setEnrollment(null);
             setCode('');
             setError(null);
-          }}>Hủy thiết lập</SecondaryButton>
+          }}>{t('mfa.cancelSetup')}</SecondaryButton>
         </form>
       ) : githubProof ? (
-        <SecondaryButton disabled={blocked} onClick={() => void run('setup')}>Tiếp tục thiết lập sau khi xác nhận GitHub</SecondaryButton>
+        <SecondaryButton disabled={blocked} onClick={() => void run('setup')}>{t('mfa.continueAfterGithub')}</SecondaryButton>
       ) : hasPassword ? (
         <form className="max-w-lg space-y-3" onSubmit={submit('setup')}>
-          <p className="text-sm">Xác nhận mật khẩu để thiết lập ứng dụng xác thực.</p>
+          <p className="text-sm">{t('mfa.confirmPassword')}</p>
           <PasswordField
-            label="Mật khẩu hiện tại"
+            label={t('deleteAccount.passwordLabel')}
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             readOnly={busy}
             required
           />
-          <SubmitButton busy={busy} busyLabel="Đang chuẩn bị…" disabled={blocked}>Thiết lập xác minh hai bước</SubmitButton>
+          <SubmitButton busy={busy} busyLabel={t('mfa.preparing')} disabled={blocked}>{t('mfa.setup')}</SubmitButton>
         </form>
       ) : githubOnly ? (
-        <SecondaryButton disabled={blocked} onClick={() => void run('github')}>Xác nhận bằng GitHub</SecondaryButton>
+        <SecondaryButton disabled={blocked} onClick={() => void run('github')}>{t('mfa.confirmGithub')}</SecondaryButton>
       ) : (
         <p className="text-sm text-[var(--df-ink-muted)]">
-          {methods.status === 'loading' ? 'Đang tải phương thức đăng nhập…' : 'Chưa tải được phương thức đăng nhập để bắt đầu thiết lập.'}
+          {methods.status === 'loading' ? t('connected.loading') : t('mfa.methodsUnavailable')}
         </p>
       )}
     </section>

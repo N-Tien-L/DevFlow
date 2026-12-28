@@ -33,6 +33,8 @@ import {
   type WorkloadReportResponse,
   type WorkspaceMember,
 } from '../types/board';
+import { translate } from '../i18n/translate';
+import { useI18n } from '../i18n/I18nProvider';
 
 const WINDOW_OPTIONS = [7, 14, 30, 60, 90] as const;
 
@@ -40,23 +42,24 @@ function formatReportError(reason: unknown): string {
   if (reason instanceof ApiError) {
     const code = problemCode(reason);
     if (code === 'INVALID_WINDOW_DAYS') {
-      return 'Khoảng thời gian báo cáo phải nằm trong khoảng 7 đến 90 ngày.';
+      return translate('reports.errRange');
     }
     if (code === 'INVALID_WORKLOAD_THRESHOLD') {
-      return 'Ngưỡng quá tải phải là số nguyên dương hợp lệ.';
+      return translate('reports.errThreshold');
     }
     if (code === 'RATE_LIMIT_EXCEEDED' || reason.status === 429) {
       const wait = retryAfterSeconds(reason);
-      return wait ? `Bạn tải báo cáo quá nhanh. Vui lòng thử lại sau ${wait} giây.` : 'Bạn tải báo cáo quá nhanh. Thử lại sau ít giây.';
+      return wait ? translate('reports.errRateWait', { wait }) : translate('reports.errRate');
     }
-    if (reason.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-    if (reason.status === 404) return 'Không tìm thấy board hoặc sprint yêu cầu.';
-    if (reason.status === 503) return 'Hệ thống báo cáo đang tạm thời bận. Vui lòng thử lại sau ít giây.';
+    if (reason.status === 401) return translate('backlog.errSession');
+    if (reason.status === 404) return translate('reports.errNotFound');
+    if (reason.status === 503) return translate('reports.errBusy');
   }
-  return 'Không tải được dữ liệu báo cáo nâng cao. Kiểm tra kết nối và thử lại.';
+  return translate('reports.errLoad');
 }
 
 export default function BoardReportsPage() {
+  const { t } = useI18n();
   const { boardId } = useParams();
 
   if (!boardId) {
@@ -64,14 +67,14 @@ export default function BoardReportsPage() {
       <main className="mx-auto max-w-5xl px-4 py-10">
         <EmptyStatePanel
           icon={<AlertCircleIcon className="size-6" />}
-          title="Chưa chọn board"
-          description="Hãy mở một board trước khi xem báo cáo nâng cao."
+          title={t('backlog.noBoard')}
+          description={t('reports.noBoard')}
           actions={(
             <Link
               to="/boards"
               className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
             >
-              <span>Quay về danh sách Board</span>
+              <span>{t('backlog.toBoards')}</span>
             </Link>
           )}
         />
@@ -83,6 +86,7 @@ export default function BoardReportsPage() {
 }
 
 function BoardReportsPageContent({ boardId }: { boardId: string }) {
+  const { t } = useI18n();
   const { user, ready: authReady, request, sessionGeneration } = useAuth();
 
   const [board, setBoard] = useState<BoardResponse | null>(null);
@@ -242,13 +246,13 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
     const trimmedTasks = maxTasksInput.trim();
     const trimmedPoints = maxPointsInput.trim();
     if (!/^\d+$/.test(trimmedTasks) || !/^\d+$/.test(trimmedPoints)) {
-      setThresholdError('Ngưỡng tối đa công việc phải là số nguyên từ 1–500 và story points từ 1–1000.');
+      setThresholdError(t('reports.thresholdInteger'));
       return;
     }
     const parsedTasks = Number.parseInt(trimmedTasks, 10);
     const parsedPoints = Number.parseInt(trimmedPoints, 10);
     if (parsedTasks < 1 || parsedTasks > 500 || parsedPoints < 1 || parsedPoints > 1000) {
-      setThresholdError('Ngưỡng tối đa công việc phải từ 1–500 và story points từ 1–1000.');
+      setThresholdError(t('reports.thresholdRange'));
       return;
     }
     setThresholdError(null);
@@ -267,17 +271,17 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                 <span className="sr-only">{' · '}</span>
               </>
             )}
-            Báo cáo nâng cao
+            {t('reports.title')}
           </h1>
           <button
             type="button"
             onClick={() => void loadReports()}
             disabled={loading}
-            aria-label="Làm mới báo cáo"
+            aria-label={t('reports.refresh')}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
           >
             <RefreshIcon className="size-3.5" />
-            <span>Làm mới</span>
+            <span>{t('backlog.refresh')}</span>
           </button>
         </div>
       </header>
@@ -286,51 +290,51 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
         {/* Filter & Threshold Controls */}
         <section
           className="rounded-xl border border-slate-100 bg-white p-4"
-          aria-label="Bộ lọc báo cáo"
+          aria-label={t('reports.filters')}
         >
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label className="block min-w-0 text-xs font-semibold text-slate-600">
-              Khoảng thời gian (Cycle / Lead / CFD)
+              {t('reports.period')}
               <select
-                aria-label="Khoảng thời gian báo cáo"
+                aria-label={t('reports.periodLabel')}
                 value={windowDays}
                 onChange={(e) => setWindowDays(Number(e.target.value))}
                 className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 {WINDOW_OPTIONS.map((days) => (
                   <option key={days} value={days}>
-                    {days} ngày gần nhất
+                    {t('reports.lastDays', { days })}
                   </option>
                 ))}
               </select>
             </label>
 
             <label className="block min-w-0 text-xs font-semibold text-slate-600">
-              Phạm vi Sprint
+              {t('reports.sprintScope')}
               <select
-                aria-label="Chọn sprint cho báo cáo"
+                aria-label={t('reports.sprintLabel')}
                 value={selectedSprintId}
                 onChange={(e) => setSelectedSprintId(e.target.value)}
                 className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
-                <option value="">Toàn board (Burndown tự chọn sprint hiện tại)</option>
+                <option value="">{t('reports.wholeBoard')}</option>
                 {sprints.map((sprint) => (
                   <option key={sprint.id} value={sprint.id}>
-                    {sprint.name} ({sprint.status === 'ACTIVE' ? 'Đang chạy' : sprint.status === 'COMPLETED' ? 'Hoàn thành' : 'Kế hoạch'})
+                    {sprint.name} ({sprint.status === 'ACTIVE' ? t('backlog.stateActive') : sprint.status === 'COMPLETED' ? t('reports.completed') : t('backlog.statePlanned')})
                   </option>
                 ))}
               </select>
             </label>
 
             <label className="block min-w-0 text-xs font-semibold text-slate-600">
-              Ngưỡng quá tải: số việc tối đa
+              {t('reports.maxTasks')}
               <input
                 type="number"
                 inputMode="numeric"
                 min={1}
                 max={500}
                 step={1}
-                aria-label="Ngưỡng quá tải: số việc tối đa"
+                aria-label={t('reports.maxTasks')}
                 value={maxTasksInput}
                 onChange={(e) => setMaxTasksInput(e.target.value)}
                 className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -339,14 +343,14 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
 
             <div className="flex items-end gap-2">
               <label className="block min-w-0 flex-1 text-xs font-semibold text-slate-600">
-                Story points tối đa
+                {t('reports.maxPoints')}
                 <input
                   type="number"
                   inputMode="numeric"
                   min={1}
                   max={1000}
                   step={1}
-                  aria-label="Story points tối đa"
+                  aria-label={t('reports.maxPoints')}
                   value={maxPointsInput}
                   onChange={(e) => setMaxPointsInput(e.target.value)}
                   className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -358,7 +362,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                 onClick={applyThresholds}
                 className="min-h-9 shrink-0 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
-                Áp dụng
+                {t('reports.apply')}
               </button>
             </div>
           </div>
@@ -373,12 +377,12 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
         {loading && !cycleTime ? (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-600" role="status">
             <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>Đang tổng hợp báo cáo tiến độ và khối lượng công việc…</span>
+            <span>{t('reports.loading')}</span>
           </div>
         ) : error ? (
           <EmptyStatePanel
             icon={<AlertCircleIcon className="size-6" />}
-            title="Không tải được báo cáo"
+            title={t('reports.loadFailedTitle')}
             description={error}
             actions={(
               <button
@@ -387,7 +391,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
               >
                 <RefreshIcon className="size-4" />
-                <span>Thử lại</span>
+                <span>{t('common.retry')}</span>
               </button>
             )}
           />
@@ -399,17 +403,17 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
-                      Phân bổ khối lượng công việc (Workload)
+                      {t('reports.workload')}
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      Công việc đang mở và story points theo từng thành viên.
+                      {t('reports.workloadHint')}
                     </p>
                   </div>
                   <Link
                     to={`/boards/${boardId}/backlog`}
                     className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-500"
                   >
-                    Xem Backlog &amp; Sprint
+                    {t('reports.openBacklog')}
                   </Link>
                 </div>
                 <WorkloadChart report={workload} membersById={membersById} />
@@ -424,7 +428,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                     Sprint Burndown
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    So sánh khối lượng công việc còn lại với kế hoạch sprint.
+                    {t('reports.burndownHint')}
                   </p>
                 </div>
                 <BurndownChart report={burndown} />
@@ -436,7 +440,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
               {cycleTime && (
                 <DurationHistogramChart
                   title="Cycle Time"
-                  subtitle="Thời gian từ khi bắt đầu Đang làm (IN_PROGRESS) đến Hoàn thành (DONE)."
+                  subtitle={t('reports.cycleHint')}
                   report={cycleTime}
                   accentColor="indigo"
                 />
@@ -444,7 +448,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
               {leadTime && (
                 <DurationHistogramChart
                   title="Lead Time"
-                  subtitle="Tổng thời gian từ lúc tạo công việc đến khi Hoàn thành (DONE)."
+                  subtitle={t('reports.leadHint')}
                   report={leadTime}
                   accentColor="emerald"
                 />
@@ -459,7 +463,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                     Cumulative Flow Diagram (CFD)
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Số công việc theo từng trạng thái qua các ngày.
+                    {t('reports.cfdHint')}
                   </p>
                 </div>
                 <CfdChart report={cfd} />

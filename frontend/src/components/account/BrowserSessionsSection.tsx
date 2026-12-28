@@ -7,6 +7,8 @@ import { useCountdown } from '../../hooks/useCountdown';
 import { usePageLifecycle } from '../../hooks/usePageLifecycle';
 import { ApiError } from '../../types/board';
 import { SessionList } from './SessionList';
+import { translate } from '../../i18n/translate';
+import { useI18n } from '../../i18n/I18nProvider';
 
 const EMPTY_PAGE: BrowserSessionsPage = { sessions: [], nextCursor: null };
 type BrowserSession = BrowserSessionsPage['sessions'][number];
@@ -16,6 +18,7 @@ function isDatabaseBusy(reason: unknown) {
 }
 
 export function BrowserSessionsSection() {
+  const { t } = useI18n();
   const { request, signOut } = useAuth();
   const { isCurrentBrowserSession } = useAccountSecurity();
   const [page, setPage] = useState(EMPTY_PAGE);
@@ -49,7 +52,7 @@ export function BrowserSessionsSection() {
     } catch (reason) {
       if (abort.signal.aborted) return;
       retryCursor.current = cursor;
-      applyFailure(reason, 'Không tải được danh sách phiên đăng nhập.');
+      applyFailure(reason, translate('sessions.loadFailed'));
     } finally {
       if (!abort.signal.aborted) {
         active.current = null;
@@ -106,7 +109,7 @@ export function BrowserSessionsSection() {
             || (reason instanceof ApiError && reason.uncertain && !isDatabaseBusy(reason))) {
             resultUncertain = true;
           } else {
-            applyFailure(reason, 'Không thể thu hồi phiên đăng nhập.');
+            applyFailure(reason, t('sessions.revokeFailed'));
             return;
           }
         }
@@ -138,10 +141,10 @@ export function BrowserSessionsSection() {
         }
       }
       if (resultUncertain && !abort.signal.aborted) {
-        setError('Chưa xác nhận được kết quả thu hồi. Danh sách phiên đã được tải lại.');
+        setError(t('sessions.revokeUnconfirmed'));
       }
     } catch (reason) {
-      if (!abort.signal.aborted) applyFailure(reason, 'Không tải được danh sách phiên sau yêu cầu thu hồi.');
+      if (!abort.signal.aborted) applyFailure(reason, t('sessions.reloadAfterRevokeFailed'));
     } finally {
       if (!abort.signal.aborted) {
         active.current = null;

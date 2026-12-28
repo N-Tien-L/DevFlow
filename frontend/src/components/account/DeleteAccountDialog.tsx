@@ -12,6 +12,7 @@ import { ApiError } from '../../types/board';
 import { FormAlert, PasswordField, SecondaryButton } from '../auth/FormControls';
 import { AlertTriangleIcon, GitHubIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { useI18n, type I18nContextValue } from '../../i18n/I18nProvider';
 
 interface DeleteAccountDialogProps {
   onClose(): void;
@@ -24,22 +25,22 @@ interface DeleteAccountDialogProps {
 type ShownFailure = Exclude<AccountDeletionFailure, { kind: 'password' }>;
 
 const CONSEQUENCES = [
-  'Bạn bị đăng xuất khỏi mọi thiết bị, và personal access token (MCP) của bạn ngừng hoạt động.',
-  'Bạn rời khỏi mọi workspace đang tham gia. Workspace chỉ có mình bạn sẽ bị xoá cùng toàn bộ board và công việc.',
-  'Công việc đang giao cho bạn trở thành chưa giao. Bình luận và lịch sử vẫn được giữ cho nhóm, với tác giả hiển thị là “Người dùng đã xoá”.',
-  'Thông báo của bạn và các lời mời gửi tới email của bạn bị xoá.',
-];
+  'deleteAccount.effectSignOut',
+  'deleteAccount.effectWorkspaces',
+  'deleteAccount.effectTasks',
+  'deleteAccount.effectNotifications',
+] as const;
 
-function failureMessage(failure: Exclude<ShownFailure, { kind: 'ownership' }>) {
+function failureMessage(failure: Exclude<ShownFailure, { kind: 'ownership' }>, t: I18nContextValue['t']) {
   switch (failure.kind) {
     case 'rateLimited':
-      return 'Bạn thử quá nhiều lần. Vui lòng đợi rồi thử lại.';
+      return t('deleteAccount.rateLimited');
     case 'sessionExpired':
-      return 'Phiên đăng nhập vừa được làm mới nên yêu cầu chưa được xử lý. Hãy bấm xoá lại.';
+      return t('deleteAccount.sessionRefreshed');
     case 'uncertain':
-      return 'Chưa rõ tài khoản đã bị xoá hay chưa vì không nhận được phản hồi từ máy chủ. Hãy thử lại; nếu tài khoản đã bị xoá, bạn sẽ được đăng xuất.';
+      return t('deleteAccount.unknownResult');
     case 'failed':
-      return 'Không xoá được tài khoản. Vui lòng thử lại.';
+      return t('deleteAccount.failed');
   }
 }
 
@@ -50,6 +51,7 @@ function failureMessage(failure: Exclude<ShownFailure, { kind: 'ownership' }>) {
  * password, so closing the dialog is always safe while no request is in flight.
  */
 export function DeleteAccountDialog({ onClose, methods = null, initialReauthToken = null }: DeleteAccountDialogProps) {
+  const { t } = useI18n();
   const { user, request, getValidAccessToken, endDeletedAccountSession } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
@@ -92,7 +94,7 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
     event.preventDefault();
     if (busy || wait.active || needsGitHub) return;
     if (reauthToken === null && password.length === 0) {
-      setPasswordError('Vui lòng nhập mật khẩu hiện tại.');
+      setPasswordError(t('deleteAccount.needPassword'));
       passwordRef.current?.focus();
       return;
     }
@@ -119,12 +121,12 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
         // The token is single use and short lived: a rejected one cannot be retried, GitHub has to confirm again.
         setReauthToken(null);
         setFailure(null);
-        setGithubNotice({ tone: 'error', message: 'Xác nhận bằng GitHub không thành công hoặc đã hết hạn. Hãy xác nhận lại.' });
+        setGithubNotice({ tone: 'error', message: t('deleteAccount.githubFailed') });
         return;
       }
       if (next.kind === 'password') {
         setFailure(null);
-        setPasswordError('Mật khẩu không đúng.');
+        setPasswordError(t('deleteAccount.wrongPassword'));
         passwordRef.current?.focus();
         passwordRef.current?.select();
         return;
@@ -151,7 +153,7 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
       // Leaving for GitHub: stay busy so the button cannot start a second round trip.
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setGithubNotice({ tone: 'error', message: authErrorMessage(reason, 'Không bắt đầu được xác nhận bằng GitHub. Vui lòng thử lại.') });
+      setGithubNotice({ tone: 'error', message: authErrorMessage(reason, t('deleteAccount.githubStartFailed')) });
       setBusy(false);
     } finally {
       if (pending.current === controller) pending.current = null;
@@ -174,17 +176,17 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="delete-account-title" className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
-              Xoá vĩnh viễn tài khoản?
+              {t('deleteAccount.title')}
             </h2>
             <p id="delete-account-description" className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">
-              Không thể hoàn tác. Dữ liệu cá nhân của bạn sẽ bị xoá khỏi DevFlow.
+              {t('deleteAccount.irreversible')}
             </p>
           </div>
           <button
             type="button"
             onClick={close}
             disabled={busy}
-            aria-label="Đóng"
+            aria-label={t('common.close')}
             className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-white"
           >
             <XIcon className="size-4" />
@@ -197,12 +199,12 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
               {CONSEQUENCES.map((item) => (
                 <li key={item} className="flex gap-2.5">
                   <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-rose-400" aria-hidden="true" />
-                  <span>{item}</span>
+                  <span>{t(item)}</span>
                 </li>
               ))}
             </ul>
             <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">
-              Nếu bạn còn là owner của workspace có thành viên khác, hãy chuyển quyền owner cho một thành viên trước.
+              {t('deleteAccount.ownerHint')}
             </p>
 
             {reauthToken === null && !needsGitHub && (
@@ -210,8 +212,8 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
                 {/* Tells password managers which account's password to offer. */}
                 <input type="text" name="username" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
                 <PasswordField
-                  label="Mật khẩu hiện tại"
-                  placeholder="Nhập mật khẩu để xác nhận"
+                  label={t('deleteAccount.passwordLabel')}
+                  placeholder={t('deleteAccount.passwordPlaceholder')}
                   autoComplete="current-password"
                   value={password}
                   inputRef={(element) => { passwordRef.current = element; }}
@@ -226,29 +228,28 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
             )}
             {needsGitHub && (
               <FormAlert tone="info">
-                Tài khoản của bạn đăng nhập bằng GitHub và chưa có mật khẩu. Hãy xác nhận bằng GitHub để tiếp tục xoá.
+                {t('deleteAccount.githubOnly')}
               </FormAlert>
             )}
             {reauthToken !== null && (
               <FormAlert tone="success">
-                Đã xác nhận bằng GitHub. Bấm “Xoá vĩnh viễn tài khoản” để hoàn tất; xác nhận này chỉ có hiệu lực trong vài phút.
+                {t('deleteAccount.githubConfirmed')}
               </FormAlert>
             )}
             {githubNotice && <FormAlert tone={githubNotice.tone}>{githubNotice.message}</FormAlert>}
 
             {failure?.kind === 'ownership' && (
               <FormAlert tone="warning">
-                <p className="font-semibold">Bạn cần chuyển quyền owner trước khi xoá tài khoản.</p>
+                <p className="font-semibold">{t('deleteAccount.transferTitle')}</p>
                 <p>
-                  Bạn vẫn là owner của workspace còn thành viên khác. Hãy chuyển quyền owner cho một thành viên trong
-                  từng workspace dưới đây, rồi thử lại.
+                  {t('deleteAccount.transferBody')}
                 </p>
                 {failure.workspaces.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {failure.workspaces.map((workspace) => (
                       <li key={workspace.id} className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
                         <span className="min-w-0 truncate font-semibold">{workspace.name}</span>
-                        <span className="text-xs">· {workspace.otherMembers} thành viên khác</span>
+                        <span className="text-xs">{t('deleteAccount.otherMembers', { otherMembers: workspace.otherMembers })}</span>
                       </li>
                     ))}
                   </ul>
@@ -256,12 +257,12 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
               </FormAlert>
             )}
             {failure && failure.kind !== 'ownership' && (
-              <FormAlert tone={failure.kind === 'uncertain' ? 'warning' : 'error'}>{failureMessage(failure)}</FormAlert>
+              <FormAlert tone={failure.kind === 'uncertain' ? 'warning' : 'error'}>{failureMessage(failure, t)}</FormAlert>
             )}
           </div>
 
           <footer className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-slate-200/85 bg-slate-50/70 px-5 py-4 sm:flex-row sm:justify-end sm:px-6 dark:border-slate-800 dark:bg-slate-950/40">
-            <SecondaryButton onClick={close} disabled={busy}>Huỷ</SecondaryButton>
+            <SecondaryButton onClick={close} disabled={busy}>{t('workspaceSettings.deleteDialogCancel')}</SecondaryButton>
             {needsGitHub ? (
               <button
                 type="button"
@@ -282,7 +283,7 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
             >
               {busy && <LoadingSpinner className="size-4 text-white" />}
               <span>
-                {busy ? 'Đang xoá…' : wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Xoá vĩnh viễn tài khoản'}
+                {busy ? t('workspaceSettings.deleting') : wait.active ? t('deleteAccount.retryIn', { remaining: wait.remaining }) : t('deleteAccount.submit')}
               </span>
             </button>
             )}
