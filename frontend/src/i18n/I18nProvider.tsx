@@ -15,6 +15,13 @@ function isLocale(value: unknown): value is Locale {
   return value === 'vi' || value === 'en';
 }
 
+/** Locale of the mounted provider, for text built outside React. */
+let activeLocale: Locale | undefined;
+
+export function currentLocale(): Locale {
+  return activeLocale ?? readStoredLocale();
+}
+
 export function readStoredLocale(): Locale {
   try {
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -69,6 +76,13 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
   ));
 
   useEffect(() => {
+    activeLocale = locale;
+    return () => {
+      activeLocale = undefined;
+    };
+  }, [locale]);
+
+  useEffect(() => {
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.lang = locale;
     }
@@ -76,6 +90,7 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
 
   const setLocale = useCallback((next: Locale) => {
     if (!isLocale(next)) return;
+    activeLocale = next;
     setLocaleState(next);
     writeStoredLocale(next);
   }, []);

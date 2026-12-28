@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { translate } from './translate';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
@@ -71,6 +72,15 @@ describe('I18nProvider', () => {
       expect(messagesVi[key as keyof typeof messagesVi].trim().length).toBeGreaterThan(0);
       expect(messagesEn[key as keyof typeof messagesEn].trim().length).toBeGreaterThan(0);
     }
+  });
+
+  it('gives text built outside React the locale on screen when storage says otherwise', async () => {
+    await act(async () => root?.render(<I18nProvider initialLocale="en"><span /></I18nProvider>));
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'vi');
+    expect(translate('common.retry')).toBe('Retry');
+
+    await act(async () => root?.render(null));
+    expect(translate('common.retry')).toBe('Thử lại');
   });
 
   it('defaults to vi, switches BoardTopBar/SubNav/ViewSwitcher to en immediately, syncs html lang, and persists across reloads', async () => {

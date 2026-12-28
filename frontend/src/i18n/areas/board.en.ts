@@ -16,7 +16,7 @@ export const boardEn: Record<keyof typeof boardVi, string> = {
   'activityFormat.workspace': 'workspace',
   'activityFormat.storyPoints': 'story points',
   'activityFormat.sprint': 'sprint',
-  'board.numberLocale': 'en-US',
+  'board.numberLocale': 'en-GB',
   'boardBulkErrors.couldNotUpdateTheSaved': 'Could not update the saved filter.',
   'boardBulkErrors.enterAValidFilterName': 'Enter a valid filter name.',
   'boardBulkErrors.filterNamesCanBeAt': 'Filter names can be at most 80 characters.',
