@@ -1,4 +1,26 @@
 import type { shellVi } from './shell.vi';
 
 export const shellEn: Record<keyof typeof shellVi, string> = {
+  'notification.type.assigned.title': 'Task assigned to you',
+  'notification.type.assigned.body': 'A task has been assigned to you.',
+  'notification.type.statusChanged.title': 'Task status changed',
+  'notification.type.statusChanged.body': 'A task you are assigned to or watching changed status.',
+  'notification.type.commented.title': 'New comment',
+  'notification.type.commented.body': 'New comment on {taskKey}: {excerpt}',
+  'notification.type.mentioned.title': 'You were mentioned',
+  'notification.type.mentioned.body': 'You were mentioned in a comment on {taskKey}: {excerpt}',
+  'notification.type.watching.title': 'Added as a watcher',
+  'notification.type.watching.body': 'You are now watching a task and will be notified when it changes.',
+  'notification.type.prOpened.title': 'Pull request opened',
+  'notification.type.prOpened.body': 'A pull request linked to your task was opened.',
+  'notification.type.prMerged.title': 'Pull request merged',
+  'notification.type.prMerged.body': 'A pull request linked to your task was merged.',
+  'notification.type.ciFailed.title': 'CI failed',
+  'notification.type.ciFailed.body': 'A CI run linked to your task failed.',
+  'notification.type.ciAnalyzed.title': 'CI failure analyzed',
+  'notification.type.ciAnalyzed.body': 'A CI failure linked to your task has been analyzed. Open the task to review it.',
+  'notification.type.deadlineRisk.title': 'Deadline at risk',
+  'notification.type.deadlineRisk.body': 'Your task may miss its deadline. Open the task to review it.',
+  'notification.item.read': 'Read: {title}',
+  'notification.item.unread': 'Unread: {title}',
 };
