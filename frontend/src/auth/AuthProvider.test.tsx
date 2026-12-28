@@ -99,15 +99,15 @@ describe('AuthProvider', () => {
     expect(calls(path)).toBe(1);
     expect(auth.user).toEqual(user);
   });
-  it('clears an inactive caller without refreshing', async () => {
+  it.each(['SESSION_INACTIVE', 'AUTH_SESSION_REVOKED'])('clears an inactive caller without refreshing (%s)', async (code) => {
     const path = '/api/v1/auth/me/sessions/target';
     const calls = routeFetch({
       '/api/v1/auth/me': () => json(200, user),
-      [path]: () => json(401, { code: 'SESSION_INACTIVE' }),
+      [path]: () => json(401, { code }),
     });
     await mount();
     await act(async () => {
-      await expect(auth.request(path, { method: 'DELETE' })).rejects.toMatchObject({ problem: { code: 'SESSION_INACTIVE' } });
+      await expect(auth.request(path, { method: 'DELETE' })).rejects.toMatchObject({ problem: { code } });
     });
     expect(calls('/api/v1/auth/refresh')).toBe(0);
     expect(calls(path)).toBe(1);
@@ -197,12 +197,12 @@ describe('AuthProvider', () => {
   });
 
   describe('request', () => {
-    it('refreshes after an explicit pre-controller rejection and asks for a manual retry', async () => {
+    it.each(['AUTHENTICATION_REQUIRED', 'AUTH_TOKEN_EXPIRED', 'AUTH_INVALID_TOKEN'])('refreshes after an explicit pre-controller rejection and asks for a manual retry (%s)', async (code) => {
       const path = '/api/v1/auth/me/mfa/enrollment/confirm';
       const calls = routeFetch({
         '/api/v1/auth/me': () => json(200, user),
         '/api/v1/auth/refresh': () => json(200, { accessToken: 'updated', refreshToken: 'updated-refresh', user }),
-        [path]: () => json(401, { code: 'AUTHENTICATION_REQUIRED' }),
+        [path]: () => json(401, { code }),
       });
       await mount();
       await act(async () => {
