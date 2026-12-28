@@ -652,7 +652,8 @@ Auth coordinates. A committed deletion is final; there is no cancel.
   `split_transport_deliveries`. Otherwise the relay blocks as described in W6.2.
 - **Files.** Board queues them for deletion in its erasure transaction, as in the monolith. It answers
   `PENDING` until storage has confirmed all of them. That is enough for the first pass, not for the
-  second, so there is no receipt while a file is left.
+  second, so there is no receipt while a file is left. A new file waits until its upload link has
+  expired, so that the link cannot create it again.
 - **Failure.** Retry without end, with a growing delay of at most 5 minutes. Expose the number of
   open jobs and the age of the oldest, and log a warning with the participant, never the
   workspace name.

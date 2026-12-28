@@ -67,6 +67,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 - Deleting a workspace answers 202 instead of 204. Access ends at once and the deletion cannot be stopped. The other
   services erase their rows and files a moment later, and once more at least three minutes after that, for a request
   that was still running. A stopped service follows after its restart. The 90-day receipt appears when all four are done.
+  A file that was uploaded in the last minutes stays until its upload link has expired. On the demo stack everything was
+  gone after about 7 minutes, with GitCI stopped at first and Auth restarted in between.
 - Deleting an account answers 202 as well. All sessions and tokens end at once. Until Board and Notification have
   followed, comments and history show no name instead of "Deleted user", and cards stay assigned to the account.
 - A Git event that was waiting when its task was deleted is still delivered, and Board ignores it.
