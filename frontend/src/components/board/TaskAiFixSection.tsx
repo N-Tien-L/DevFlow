@@ -17,12 +17,22 @@ import {
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { buildMcpCommand, copyText, formatRemediationMarkdown } from './aiFixCommand';
+import type { FailedCiState } from './TaskGitActivitySection';
+
+/** Successful fixes for this page session: the server charges the AI quota for every request. */
+const suggestedFixCache = new Map<string, SuggestedFix>();
+
+export function clearSuggestedFixCache() {
+  suggestedFixCache.clear();
+}
 
 export interface TaskAiFixSectionProps {
   workspaceId: string;
   taskId: string;
   /** Mirrors the modal's editable state: an archived or read-only card may still read, never persist. */
   canEdit: boolean;
+  /** The fix is requested automatically only for a task with a linked failed run. */
+  failedCi: FailedCiState;
   onChecklistChanged?(): void;
 }
 
@@ -124,7 +134,7 @@ function isAbort(reason: unknown): boolean {
  * output and is rendered strictly as plain text through React children: no raw HTML injection, no HTML parser,
  * no auto-apply.
  */
-export function TaskAiFixSection({ workspaceId, taskId, canEdit, onChecklistChanged }: TaskAiFixSectionProps) {
+export function TaskAiFixSection({ workspaceId, taskId, canEdit, failedCi, onChecklistChanged }: TaskAiFixSectionProps) {
   const { sessionGeneration, user } = useAuth();
   // A different person or task must never see the previous response; keying the subtree resets it wholesale.
   return (
@@ -133,15 +143,19 @@ export function TaskAiFixSection({ workspaceId, taskId, canEdit, onChecklistChan
       workspaceId={workspaceId}
       taskId={taskId}
       canEdit={canEdit}
+      failedCi={failedCi}
       onChecklistChanged={onChecklistChanged}
     />
   );
 }
 
-function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: TaskAiFixSectionProps) {
-  const { request } = useAuth();
+function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistChanged }: TaskAiFixSectionProps) {
+  const { request, sessionGeneration, user } = useAuth();
+  const runKey = failedCi.status === 'ready' ? failedCi.runKey : null;
+  const cacheKey = runKey === null ? null : JSON.stringify([sessionGeneration, user?.id, workspaceId, taskId, runKey]);
+  const noFailedRun = failedCi.status === 'ready' && runKey === null;
   const [fix, setFix] = useState<SuggestedFix | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [empty, setEmpty] = useState<EmptyReason | null>(null);
 
@@ -173,6 +187,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
     try {
       const data = await requestSuggestedFix(request, taskId, { signal: controller.signal });
       if (controller.signal.aborted || seq !== sequenceRef.current) return;
+      if (cacheKey) suggestedFixCache.set(cacheKey, data);
       setFix(data);
     } catch (reason) {
       if (controller.signal.aborted || seq !== sequenceRef.current || isAbort(reason)) return;
@@ -186,17 +201,30 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
       if (controllerRef.current === controller) controllerRef.current = null;
       if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
-  }, [request, taskId]);
+  }, [cacheKey, request, taskId]);
 
   useEffect(() => {
     aliveRef.current = true;
-    void load();
     return () => {
       aliveRef.current = false;
       controllerRef.current?.abort();
       controllerRef.current = null;
     };
-  }, [load]);
+  }, []);
+
+  // Only a change of the failed runs asks again; a new `request` identity must not spend quota.
+  useEffect(() => {
+    if (!cacheKey) return;
+    const cached = suggestedFixCache.get(cacheKey);
+    if (!cached) {
+      void load();
+      return;
+    }
+    setFix(cached);
+    setEmpty(null);
+    setError(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
 
   const generateProposal = useCallback(async () => {
     setProposalLoading(true);
@@ -272,7 +300,10 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
     void load();
   };
 
-  const emptyState = empty ? emptyMessage(empty) : null;
+  const idle = !loading && !fix && !empty && !error;
+  const pending = loading || (idle && failedCi.status === 'loading');
+  const shownEmpty = empty ?? (idle && noFailedRun ? 'no-link' : null);
+  const emptyState = shownEmpty ? emptyMessage(shownEmpty) : null;
   // A linked failed run exists for the remediation and for a processing/terminal attempt; "no link" has no handoff.
   const hasFailedRun = Boolean(fix) || (empty !== null && empty !== 'no-link');
 
@@ -289,7 +320,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
         </h3>
         <button
           type="button"
-          disabled={loading}
+          disabled={loading || failedCi.status === 'loading' || noFailedRun}
           onClick={retry}
           aria-label="Tải lại gợi ý sửa lỗi"
           className="inline-flex size-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
@@ -300,7 +331,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
 
       {/* Fixed-height remediation area: the skeleton occupies the same box the result will use (no layout jump). */}
       <div className="min-h-24 space-y-2" data-testid="ai-fix-remediation">
-        {loading && (
+        {pending && (
           <div className="flex items-center gap-2 text-xs text-slate-500" role="status">
             <LoadingSpinner className="size-3.5 text-indigo-600" />
             <span>Đang phân tích lỗi CI…</span>
@@ -344,6 +375,19 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
         )}
 
         {!loading && fix && <RemediationBody fix={fix} />}
+
+        {idle && failedCi.status === 'unavailable' && (
+          <div className="rounded-xl border border-slate-200 bg-white/80 p-2.5 text-xs text-slate-600">
+            <p className="leading-5">Chưa đọc được dữ liệu Git/CI nên DevFlow không tự yêu cầu gợi ý.</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="mt-1.5 font-semibold text-indigo-700 underline hover:text-indigo-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              Lấy gợi ý sửa lỗi
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Primary copy control (D6): a handoff convenience, never required and never shown without a failed run. */}

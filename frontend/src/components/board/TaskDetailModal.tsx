@@ -45,7 +45,7 @@ import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
-import { TaskGitActivitySection } from './TaskGitActivitySection';
+import { TaskGitActivitySection, type FailedCiState } from './TaskGitActivitySection';
 import { TaskAiFixSection } from './TaskAiFixSection';
 import { TaskSummarySection } from './TaskSummarySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
@@ -271,6 +271,7 @@ export function TaskDetailModal({
   const commentsListRef = useRef<HTMLUListElement>(null);
   const discardCancelBtnRef = useRef<HTMLButtonElement>(null);
   const [task, setTask] = useState<TaskDetail | null>(null);
+  const [failedCi, setFailedCi] = useState<{ taskId: string; state: FailedCiState } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [remoteTask, setRemoteTask] = useState<TaskDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1132,6 +1133,15 @@ export function TaskDetailModal({
     event.preventDefault();
     requestClose();
   };
+
+  const failedCiTaskId = task?.id;
+  const reportFailedCi = useCallback((state: FailedCiState) => {
+    if (!failedCiTaskId) return;
+    // A failed reload keeps what an earlier load already established.
+    setFailedCi((current) => state.status === 'unavailable' && current?.taskId === failedCiTaskId
+      ? current
+      : { taskId: failedCiTaskId, state });
+  }, [failedCiTaskId]);
 
   const handleChecklistProgressChange = useCallback((completed: number, total: number) => {
     setTask((current) => current ? { ...current, checklistCompleted: completed, checklistTotal: total } : current);
@@ -2052,6 +2062,7 @@ export function TaskDetailModal({
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     refreshVersion={gitActivityRefreshVersion}
+                    onFailedCi={reportFailedCi}
                   />
 
                   <TaskSummarySection
@@ -2063,6 +2074,7 @@ export function TaskDetailModal({
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     canEdit={!isArchived && !saving}
+                    failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
                     onChecklistChanged={() => setLocalChecklistRefreshVersion((version) => version + 1)}
                   />
 

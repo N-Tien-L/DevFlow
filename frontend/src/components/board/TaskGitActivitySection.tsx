@@ -21,6 +21,23 @@ interface TaskGitActivitySectionProps {
   workspaceId: string;
   taskId: string;
   refreshVersion?: number;
+  /** Reports whether the loaded activity holds a failed run, so other panels need not read it again. */
+  onFailedCi?(state: FailedCiState): void;
+}
+
+/** `runKey` identifies the linked failed runs; null when there is none. */
+export type FailedCiState =
+  | { status: 'loading' }
+  | { status: 'unavailable' }
+  | { status: 'ready'; runKey: string | null };
+
+function failedCiState(activity: TaskGitActivityResponse | null): FailedCiState {
+  if (!activity) return { status: 'unavailable' };
+  const failed = activity.ciRuns
+    .filter((run) => run.status === 'FAILED')
+    .map((run) => `${run.repositoryId ?? run.repositoryName}:${run.runId}:${run.runAttempt}`)
+    .sort();
+  return { status: 'ready', runKey: failed.length > 0 ? failed.join(',') : null };
 }
 
 /** Git & CI drill-down inside TaskDetailModal, scoped independently of the task draft. */
@@ -33,6 +50,7 @@ function ScopedTaskGitActivity({
   workspaceId,
   taskId,
   refreshVersion = 0,
+  onFailedCi,
 }: TaskGitActivitySectionProps) {
   const { request } = useAuth();
   const [activity, setActivity] = useState<TaskGitActivityResponse | null>(null);
@@ -54,6 +72,7 @@ function ScopedTaskGitActivity({
       const data = await fetchTaskGitActivity(request, workspaceId, taskId, controller.signal);
       if (controller.signal.aborted || seq !== sequenceRef.current) return;
       setActivity(data);
+      onFailedCi?.(failedCiState(data));
     } catch (reason) {
       if (
         controller.signal.aborted ||
@@ -63,6 +82,7 @@ function ScopedTaskGitActivity({
       ) {
         return;
       }
+      onFailedCi?.({ status: 'unavailable' });
       if (reason instanceof ApiError && reason.status === 429) {
         setError(`Tải hoạt động Git/CI bị giới hạn tốc độ. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`);
       } else {
@@ -72,7 +92,7 @@ function ScopedTaskGitActivity({
       if (controllerRef.current === controller) controllerRef.current = null;
       if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
-  }, [request, taskId, workspaceId]);
+  }, [onFailedCi, request, taskId, workspaceId]);
 
   useEffect(() => {
     void load();
