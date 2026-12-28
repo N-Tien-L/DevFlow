@@ -46,7 +46,6 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn("ENV VITE_SPLIT_STACK=true\n", root.joinpath("frontend/Dockerfile.split").read_text(encoding="utf-8"))
         features = {
             "DELETE /api/v1/auth/me": "accountDeletion",
-            "DELETE /api/v1/workspaces/{workspaceId}": "workspaceDeletion",
         }
         # The change folder moves to archive/ when T-085 is finished.
         changes = root / "openspec/changes"

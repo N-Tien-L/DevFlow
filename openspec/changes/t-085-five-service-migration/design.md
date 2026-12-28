@@ -881,7 +881,7 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 189 required, 0 optional and 8 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 190 required, 0 optional and 7 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -900,7 +900,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
-| auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
+| auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Required |
 | auth | GET | `/api/v1/audit-logs` | Required |
 | auth | GET | `/api/v1/audit-logs/export` | Required |
 | auth | GET | `/api/v1/auth/health` | Closed |

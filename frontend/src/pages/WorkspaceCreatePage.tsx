@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { isFeatureAvailable } from '../config/features';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { createWorkspace } from '../api/boardApi';
@@ -55,7 +54,7 @@ export default function WorkspaceCreatePage() {
         inputRef.current?.focus();
       } else if (code === 'WORKSPACE_LIMIT_REACHED') {
         setFailure({
-          message: t('wsCreate.limit', { action: isFeatureAvailable('workspaceDeletion') ? t('wsCreate.limitDelete') : t('wsCreate.limitTransfer') }),
+          message: t('wsCreate.limit'),
         });
       } else if (code === AuthErrorCode.RateLimitExceeded) {
         wait.start(retryAfterSeconds(reason) ?? 60);

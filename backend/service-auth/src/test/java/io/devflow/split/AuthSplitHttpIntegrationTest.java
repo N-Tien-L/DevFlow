@@ -3047,13 +3047,135 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void onlyTheOwnerWithTheExactNameDeletesAWorkspace() throws Exception {
+        var boss = person();
+        var admin = person();
+        var member = person();
+        var outsider = person();
+        String space = createWorkspace(boss, "Precious").path("id").asText();
+        join(space, admin, "ADMIN");
+        join(space, member, "MEMBER");
+        var before = authRows().dump(authRows().tables());
+
+        for (var refused : List.of(admin, member, outsider)) {
+            refused(deleteWorkspace(refused, space, "Precious"), 403, "WORKSPACE_PERMISSION_DENIED");
+        }
+        refused(deleteWorkspace(boss, UUID.randomUUID().toString(), "Precious"), 403, "WORKSPACE_PERMISSION_DENIED");
+        refused(deleteWorkspace(boss, space, "precious"), 409, "WORKSPACE_NAME_MISMATCH");
+        assertEquals(400, deleteWorkspace(boss, space, " ").statusCode());
+        assertEquals(400, request(gateway, "DELETE", "/api/v1/workspaces/" + space, boss.access(), null).statusCode());
+        assertEquals(401, request(gateway, "DELETE", "/api/v1/workspaces/" + space, null,
+                Map.of("confirmationName", "Precious")).statusCode());
+
+        assertEquals(before, authRows().dump(authRows().tables()), "a refused deletion changed something");
+        assertEquals(0, erasureSteps(space));
+    }
+
+    @Test
+    void accessEndsWithTheDeletionAndTheOtherServicesFollow(CapturedOutput output) throws Exception {
+        var boss = person();
+        var member = person();
+        String space = createWorkspace(boss, "Doomed").path("id").asText();
+        String other = createWorkspace(boss, "Kept").path("id").asText();
+        for (String joined : List.of(space, other)) {
+            join(joined, member, "MEMBER");
+            authAudit(joined, UUID.randomUUID(), member.id(), "WORKSPACE_SETTINGS_UPDATED", Instant.now());
+        }
+        String invited = newEmail();
+        assertEquals(201, invite(boss, space, invited, "MEMBER").statusCode());
+        assertEquals(201, invite(boss, other, newEmail(), "MEMBER").statusCode());
+        String token = invitationToken(invited, 1);
+        assertEquals(200, access("board", space, member).statusCode());
+        var kept = naming(other);
+        int receipts = count("SELECT count(*) FROM workspace_erasure_receipts");
+
+        var deleted = deleteWorkspace(boss, space, "Doomed");
+
+        assertEquals(202, deleted.statusCode());
+        assertEquals("", deleted.body());
+        for (var person : List.of(boss, member)) {
+            for (String service : List.of("board", "gitci", "notification")) {
+                assertEquals(403, access(service, space, person).statusCode(), service);
+            }
+            assertEquals(403, request(gateway, "GET", "/api/v1/workspaces/" + space + "/settings", person.access(), null)
+                    .statusCode());
+            assertEquals(403, auditLog(person, space, "").statusCode());
+            assertFalse(request(gateway, "GET", AUTH + "/workspaces", person.access(), null).body().contains(space));
+            assertEquals(200, access("board", other, person).statusCode());
+        }
+        assertNotEquals(200, preview(token).statusCode());
+        assertNotEquals(200, accept(member, token).statusCode());
+        assertEquals(java.util.Set.of("split_erasure_jobs"), authRows().naming(UUID.fromString(space)));
+        assertEquals(kept, naming(other), "another workspace changed");
+        assertEquals(4, erasureSteps(space));
+        assertEquals(receipts, count("SELECT count(*) FROM workspace_erasure_receipts"), "a receipt before the end");
+
+        refused(deleteWorkspace(boss, space, "Doomed"), 403, "WORKSPACE_PERMISSION_DENIED");
+        assertEquals(4, erasureSteps(space));
+        assertFalse(output.getAll().contains("Doomed"), "the name of the workspace is in the log");
+    }
+
+    @Test
+    void ofTwoDeletionsAtOnceOneIsAccepted() throws Exception {
+        var boss = person();
+        String space = createWorkspace(boss, "Twice").path("id").asText();
+
+        var statuses = overlapping(space, () -> List.of(
+                sending("DELETE", "/api/v1/workspaces/" + space, boss, Map.of("confirmationName", "Twice")),
+                sending("DELETE", "/api/v1/workspaces/" + space, boss, Map.of("confirmationName", "Twice"))));
+
+        assertEquals(List.of(202, 403), statuses.stream().sorted().toList());
+        assertEquals(4, erasureSteps(space));
+    }
+
+    /** Without the job nothing would tell the other services, so the workspace has to stay. */
+    @Test
+    void withoutItsJobAWorkspaceStays() throws Exception {
+        var boss = person();
+        String space = createWorkspace(boss, "Stays").path("id").asText();
+        var before = naming(space);
+        try (var admin = java.sql.DriverManager.getConnection(
+                ((DriverManagerDataSource) pool.getDataSource()).getUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                var statement = admin.createStatement()) {
+            statement.execute("REVOKE INSERT ON split_erasure_steps FROM auth_runtime");
+            try {
+                assertEquals(503, deleteWorkspace(boss, space, "Stays").statusCode());
+            } finally {
+                statement.execute("GRANT INSERT ON split_erasure_steps TO auth_runtime");
+            }
+        }
+        assertEquals(before, naming(space));
+        assertEquals(200, access("board", space, boss).statusCode());
+        assertEquals(202, deleteWorkspace(boss, space, "Stays").statusCode());
+    }
+
+    private static HttpResponse<String> deleteWorkspace(Person person, String space, String name) throws Exception {
+        clearLimits();
+        return request(gateway, "DELETE", "/api/v1/workspaces/" + space, person.access(), Map.of("confirmationName", name));
+    }
+
+    private static int erasureSteps(String subject) {
+        return count("SELECT count(*) FROM split_erasure_steps s JOIN split_erasure_jobs j ON j.id = s.job_id"
+                + " WHERE j.subject_id = '" + subject + "'");
+    }
+
+    private static SchemaRows authRows() {
+        return new SchemaRows(jdbc, Map.of(), java.util.Set.of());
+    }
+
+    /** Every row of Auth that names the ID. */
+    private static List<String> naming(String id) {
+        return authRows().dump(authRows().tables()).values().stream().flatMap(List::stream)
+                .filter(row -> row.contains(id)).sorted().toList();
+    }
+
+    @Test
     void ownerDeniesClosedRoutesAndUnsignedOrForgedGatewayCalls() throws Exception {
         // A correct signature and a live session, so only the closed route itself can refuse the call.
         String access = login().access();
         clearRateLimits();
         Map<String, String> empty = Map.of();
-        for (String route : List.of("DELETE " + AUTH + "/me",
-                "DELETE /api/v1/workspaces/" + workspace, "GET " + AUTH + "/health")) {
+        for (String route : List.of("DELETE " + AUTH + "/me", "GET " + AUTH + "/health")) {
             String method = route.substring(0, route.indexOf(' '));
             String path = route.substring(route.indexOf(' ') + 1);
             var http = request(owner, method, path, access, empty,

@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (189 Required, 0 Optional, 8 Closed across ai/auth/board/gitci/notification).
+ * (190 Required, 0 Optional, 7 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 189;
+    public static final int EXPECTED_REQUIRED = 190;
     public static final int EXPECTED_OPTIONAL = 0;
-    public static final int EXPECTED_CLOSED = 8;
+    public static final int EXPECTED_CLOSED = 7;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -28,7 +28,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/tokens/{tokenId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/members/{memberId}", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/workspaces/{workspaceId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/workspaces/{workspaceId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs/export", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/health", RouteDisposition.CLOSED),
