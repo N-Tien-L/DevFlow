@@ -14,7 +14,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { workspaceManagementErrorMessage } from '../auth/authErrorMessage';
 import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SecondaryButton, linkClass, primaryButtonClass, primaryLinkClass, secondaryButtonClass } from '../components/auth/FormControls';
-import { MailIcon, UserPlusIcon, UsersIcon } from '../components/common/Icons';
+import { MailIcon, RefreshIcon, UserPlusIcon, UsersIcon } from '../components/common/Icons';
 import { Panel } from '../components/common/Panel';
 import { Avatar, Badge, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceMember, WorkspaceMemberPage } from '../types/board';
@@ -57,6 +57,7 @@ export default function WorkspaceManagementPage() {
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'MEMBER' | 'ADMIN'>('MEMBER');
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -80,6 +81,7 @@ export default function WorkspaceManagementPage() {
     setMembersState(null);
     setInvitationsState(null);
     setError(null);
+    setLoadError(null);
     setDialogError(null);
     setConfirmation(null);
     setBusy(false);
@@ -106,7 +108,7 @@ export default function WorkspaceManagementPage() {
         });
       }
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, translate('members.roleFailed')));
+      if (!controller.signal.aborted) setLoadError(workspaceManagementErrorMessage(reason, translate('members.roleFailed')));
     });
     return () => controller.abort();
   }, [listWorkspaces, request, scope, workspaceId, refreshEpoch]);
@@ -117,7 +119,7 @@ export default function WorkspaceManagementPage() {
     listWorkspaceMembers(request, workspaceId, query, page, controller.signal).then((data) => {
       if (!controller.signal.aborted) setMembersState({ scope, value: { query, page, data } });
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, translate('members.listFailed')));
+      if (!controller.signal.aborted) setLoadError(workspaceManagementErrorMessage(reason, translate('members.listFailed')));
     });
     return () => controller.abort();
   }, [request, scope, workspaceId, query, page, refreshEpoch]);
@@ -129,7 +131,7 @@ export default function WorkspaceManagementPage() {
     listWorkspaceInvitations(request, workspaceId, controller.signal).then((data) => {
       if (!controller.signal.aborted) setInvitationsState({ scope, value: data });
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, translate('members.invitesFailed')));
+      if (!controller.signal.aborted) setLoadError(workspaceManagementErrorMessage(reason, translate('members.invitesFailed')));
     });
     return () => controller.abort();
   }, [request, scope, workspaceId, canManage, refreshEpoch]);
@@ -137,6 +139,11 @@ export default function WorkspaceManagementPage() {
   useEffect(() => {
     if (confirmation && dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
   }, [confirmation]);
+
+  function reload() {
+    setLoadError(null);
+    setRefreshEpoch((value) => value + 1);
+  }
 
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,7 +156,7 @@ export default function WorkspaceManagementPage() {
       await createWorkspaceInvitation(request, workspaceId, email, inviteRole, controller.signal);
       if (controller.signal.aborted || currentScope.current !== scope) return;
       setEmail('');
-      setRefreshEpoch((value) => value + 1);
+      reload();
     } catch (reason) {
       if (!controller.signal.aborted && currentScope.current === scope) {
         setError(workspaceManagementErrorMessage(reason, t('members.inviteFailed')));
@@ -185,7 +192,7 @@ export default function WorkspaceManagementPage() {
       if (controller.signal.aborted || currentScope.current !== scope) return;
       dialogRef.current?.close();
       setConfirmation(null);
-      setRefreshEpoch((value) => value + 1);
+      reload();
     } catch (reason) {
       if (!controller.signal.aborted && currentScope.current === scope) {
         setDialogError(workspaceManagementErrorMessage(reason, t('members.actionFailed')));
@@ -231,6 +238,15 @@ export default function WorkspaceManagementPage() {
     >
       <div className="space-y-5">
         {error && <FormAlert tone="error">{error}</FormAlert>}
+        {loadError && (
+          <div className="space-y-3">
+            <FormAlert tone="error">{loadError}</FormAlert>
+            <SecondaryButton onClick={reload}>
+              <RefreshIcon className="size-4" />
+              <span>{t('common.retry')}</span>
+            </SecondaryButton>
+          </div>
+        )}
         {canManage && (
           <Panel id="invite-member-heading" icon={<UserPlusIcon />} title={t('members.inviteTitle')}>
             <form onSubmit={invite} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
@@ -263,7 +279,7 @@ export default function WorkspaceManagementPage() {
               className="min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:w-64 sm:text-sm" />
           )}
         >
-          {!roster && !error && <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('members.loading')}</p>}
+          {!roster && !loadError && <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('members.loading')}</p>}
           {roster?.items.length === 0 && <p className="text-sm text-[var(--df-ink-muted)]">{t('members.notFound')}</p>}
           <ul className="divide-y divide-[var(--df-border)] border-t border-[var(--df-border)] empty:hidden">
             {roster?.items.map((member) => (
@@ -299,7 +315,7 @@ export default function WorkspaceManagementPage() {
             title={t('members.pending')}
             aside={invitations && invitations.length > 0 && <Badge tone="neutral">{invitations.length}</Badge>}
           >
-            {!invitations && !error && <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('members.loadingInvites')}</p>}
+            {!invitations && !loadError && <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('members.loadingInvites')}</p>}
             {invitations?.length === 0 && <p className="text-sm text-[var(--df-ink-muted)]">{t('members.noInvites')}</p>}
             <ul className="divide-y divide-[var(--df-border)] border-t border-[var(--df-border)] empty:hidden">
               {invitations?.map((invitation) => (

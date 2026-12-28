@@ -160,6 +160,28 @@ describe('WorkspaceManagementPage', () => {
     expect(window.location.pathname).toBe('/workspaces/ws-1/audit-logs');
   });
 
+  it('offers a retry when the lists cannot be loaded, and loads them again', async () => {
+    let down = true;
+    const unavailable = () => json(503, { type: 'about:blank', status: 503, code: 'UPSTREAM_UNAVAILABLE' });
+    const fetchMock = stubServer({
+      'GET /api/v1/auth/workspaces/ws-1/members?q=&page=0&size=20': () => (down ? unavailable() : json(200, memberPage())),
+      'GET /api/v1/auth/workspaces/ws-1/invitations': () => (down ? unavailable() : json(200, [invitation])),
+    });
+    await mountPage();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('Member One');
+
+    down = false;
+    const before = callsTo(fetchMock, 'GET', '/members?').length;
+    await act(async () => buttonNamed('Thử lại').click());
+    await settle();
+    expect(callsTo(fetchMock, 'GET', '/members?').length).toBe(before + 1);
+    expect(container.textContent).toContain('Member One');
+    expect(container.textContent).toContain('invited@devflow.test');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(Array.from(container.querySelectorAll('button')).some((button) => button.textContent?.includes('Thử lại'))).toBe(false);
+  });
+
   it('keeps owner controls and role scoped to the workspace while paging and filtering the roster', async () => {
     const pageTwoMember = { userId: 'member-2', fullName: 'Second Member', avatarUrl: null, role: 'ADMIN' };
     const fetchMock = stubServer({
