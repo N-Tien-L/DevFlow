@@ -23,6 +23,8 @@ public interface NotificationOwnerAnswers {
     /** The same answers under one new deadline for all reads of a decision. */
     NotificationOwnerAnswers withDeadline();
 
+    boolean workspaceExists(UUID workspace);
+
     /** Empty unless the account is active and its address is verified. */
     Optional<String> verifiedEmail(UUID user);
 

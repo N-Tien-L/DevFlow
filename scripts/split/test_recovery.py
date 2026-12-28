@@ -293,6 +293,59 @@ class ResumeTests(unittest.TestCase):
         self.assert_refused('verified restore')
 
 
+class OperatorCommandTests(unittest.TestCase):
+    ATTEMPT = '6f1c1b0e-0000-4000-8000-000000000001'
+
+    def resolve(self, provisioned):
+        """Return the docker arguments and what the two token files held during the call."""
+        with tempfile.TemporaryDirectory() as temp:
+            secrets, given = Path(temp) / 'secrets', Path(temp) / 'given'
+            secrets.mkdir()
+            given.write_text('from the caller')
+            if provisioned:
+                (secrets / 'replay_token').write_text('provisioned')
+            seen = []
+
+            class Stack(FakeStack):
+                project = 'operator-test'
+
+                def compose(self, *args, **_):
+                    mounts = [value.split(':') for flag, value in zip(args, args[1:]) if flag == '-v']
+                    seen.append((args, {target: Path(source).read_text() for source, target, _ in mounts}))
+                    return subprocess.CompletedProcess(args, 3, b'noise\nCI_SUMMARY outcome=DENIED_403\n', b'')
+            stack = Stack()
+            stack.secrets = secrets
+            args = recovery.argparse.Namespace(action='resolve', attempt=self.ATTEMPT, decision='pay-again',
+                                               operator='tester', reason='checked usage', token_file=str(given))
+            self.assertEqual(recovery.ci_summaries(stack, args), 3)
+            return seen[0]
+
+    def test_the_callers_token_is_never_the_provisioned_one(self):
+        args, files = self.resolve(provisioned=True)
+        self.assertEqual(files, {'/run/secrets/replay_token': 'provisioned',
+                                 '/run/replay/operator_token': 'from the caller'})
+        self.assertIn('SPLIT_OPERATOR_REPLAY_TOKEN_FILE=/run/secrets/replay_token', args)
+        self.assertEqual(args[args.index('ci-summaries'):][:6],
+                         ('ci-summaries', 'resolve', '--attempt', self.ATTEMPT, '--decision', 'pay-again'))
+        self.assertEqual(args[args.index('--token-file') + 1], '/run/replay/operator_token')
+
+    def test_without_a_provisioned_token_the_service_gets_none(self):
+        args, files = self.resolve(provisioned=False)
+        self.assertEqual(files, {'/run/replay/operator_token': 'from the caller'})
+        self.assertFalse([arg for arg in args if 'SPLIT_OPERATOR_REPLAY_TOKEN_FILE' in str(arg)])
+
+    def test_only_operator_commands_accept_the_web_overlay(self):
+        for command, expected in ((['replay', 'ai', '--event-id', self.ATTEMPT, '--operator', 'a', '--reason', 'b',
+                                    '--token-file', '/x'], True),
+                                  (['ci-summaries', 'list'], True), (['reconcile'], False),
+                                  (['backup', '/x', '--key-file', '/y'], False), (['restore', '--resume'], False)):
+            with self.subTest(command=command[0]), mock.patch.object(recovery, 'Stack') as stack, \
+                    mock.patch.object(recovery, 'run', return_value=0), \
+                    mock.patch.object(recovery, 'project_lock'), mock.patch.object(recovery, 'handle_signals'):
+                recovery.main(command)
+                stack.return_value.check_policy.assert_called_once_with(allow_web=expected)
+
+
 class SafetyTests(unittest.TestCase):
     def test_only_one_operation_per_project(self):
         name = 'recovery-test-' + uuid.uuid4().hex[:8]

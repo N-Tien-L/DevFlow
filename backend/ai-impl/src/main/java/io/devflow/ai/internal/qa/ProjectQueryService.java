@@ -5,6 +5,7 @@ import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiPromptRejectedException;
+import io.devflow.ai.internal.llm.AiCallBudget;
 import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
@@ -241,7 +242,8 @@ public class ProjectQueryService {
 
     /**
      * Runs conditional Pass-2 NLI when a fragility trigger matches in {@code STRICT} mode on attempt 1.
-     * Returns {@code false} only on explicit {@code supported == false}; fails open otherwise.
+     * Returns {@code false} on explicit {@code supported == false} and when the request may not call the provider any
+     * more; fails open otherwise.
      */
     private boolean verifyWithConditionalNli(UUID userId, UUID projectId, String question, String protectedQuestion,
             GroundedQaResponse normalized, ProjectSnapshotBuilder.Built data, AiProperties.Qa qa, int maxPromptChars) {
@@ -249,6 +251,15 @@ public class ProjectQueryService {
                 question, normalized, data.citedEntrySummaries(), data.json());
         if (trigger == null) {
             return true;
+        }
+        if (AiCallBudget.spent()) {
+            // An earlier try of this request took the call that the check needs. Nobody may read an answer that the
+            // check was meant to stop, so say that there is no information.
+            metrics.recordQaNliCheck("no_call_left");
+            metrics.recordQaAbstention("nli_not_run");
+            log.info("Project QA NLI had no provider call left; abstaining userId={} projectId={} trigger={}",
+                    userId, projectId, trigger);
+            return false;
         }
         String citedBlob = buildCitedBlob(normalized.citedTaskIds(), data.citedEntrySummaries(),
                 normalized.evidence_quote());

@@ -82,7 +82,19 @@ public class GitCiService implements GitCiApi {
     public static GitCiApi taskReads(DataSource data) {
         var jdbc = new JdbcTemplate(data);
         jdbc.setQueryTimeout(2);
-        return new GitCiService(jdbc, new DataSourceTransactionManager(data));
+        // Without Spring's proxy the query has no transaction of its own, so its counts could disagree and its
+        // statement timeout would not last.
+        var transactions = new DataSourceTransactionManager(data);
+        var snapshot = new TransactionTemplate(transactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionTemplate.ISOLATION_REPEATABLE_READ);
+        snapshot.setTimeout(2);
+        return new GitCiService(jdbc, transactions) {
+            @Override
+            public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+                return snapshot.execute(status -> super.findTaskGitSummaries(workspaceId, taskIds));
+            }
+        };
     }
 
     GitCiService(JdbcTemplate jdbc, PlatformTransactionManager txManager) {

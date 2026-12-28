@@ -403,6 +403,9 @@ class BoardSplitHttpIntegrationTest {
         UUID done = UUID.fromString(createColumn(fixture.boardPath() + "/columns", "Done", "DONE", actor));
         featureJson("PATCH", fixture.taskPath() + "/move", actor, Map.of("columnId", done, "position", 0), 200);
         assertThat(taskEvents(fixture.taskId())).containsExactly("task.created", "task.status_changed");
+        assertThat(jdbc.queryForObject("SELECT payload_json ->> 'newStatusCategory' FROM split_transport_outbox"
+                + " WHERE aggregate_id=? AND event_type='task.status_changed'", String.class, fixture.taskId()))
+                .isEqualTo("DONE");
         assertNoAutomation(fixture.boardId());
         featureCall("PUT", fixture.taskPath() + "/archive", actor, null, 428);
         call(gateway, "PUT", fixture.taskPath() + "/archive", actor, null, taskTag(fixture.taskPath()), 200);
@@ -2292,6 +2295,10 @@ class BoardSplitHttpIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT payload_json ->> 'actorId' FROM split_transport_outbox"
                 + " WHERE aggregate_id=? AND event_type='task.status_changed'", String.class, taskId))
                 .as("so that nobody is alerted about their own move").isEqualTo(USER.toString());
+        assertThat(jdbc.queryForObject("SELECT payload_json ->> 'oldStatusCategory' || '>'"
+                + " || (payload_json ->> 'newStatusCategory') FROM split_transport_outbox"
+                + " WHERE aggregate_id=? AND event_type='task.status_changed'", String.class, taskId))
+                .as("so that AI can count completions").matches("[A-Z_]+>[A-Z_]+");
 
         String own = json(call(gateway, "POST", tasks, USER, """
                 {"title":"Assigned to myself","assigneeIds":["%s"]}

@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (179 Required, 0 Optional, 18 Closed across ai/auth/board/gitci/notification).
+ * (184 Required, 0 Optional, 13 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 179;
+    public static final int EXPECTED_REQUIRED = 184;
     public static final int EXPECTED_OPTIONAL = 0;
-    public static final int EXPECTED_CLOSED = 18;
+    public static final int EXPECTED_CLOSED = 13;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -193,7 +193,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/notifications/devices/{deviceId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/notifications/{id}", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/devices", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/digest/preview", RouteDisposition.REQUIRED),
@@ -202,15 +202,15 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/mutes", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/preferences", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/notifications/unread-count", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/workspaces/{workspaceId}/webhooks", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.NOTIFICATION, "GET", "/api/v1/workspaces/{workspaceId}/webhooks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "PATCH", "/api/v1/notifications/{id}/read", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/notifications/devices", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/notifications/mute", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/notifications/read-all", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/workspaces/{workspaceId}/webhooks", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/workspaces/{workspaceId}/webhooks", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.NOTIFICATION, "POST", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "PUT", "/api/v1/notifications/preferences", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.NOTIFICATION, "PUT", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}", RouteDisposition.CLOSED)
+            new RouteEntry(ServiceOwner.NOTIFICATION, "PUT", "/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}", RouteDisposition.REQUIRED)
     );
 
     private AppendixDRouteMatrix() {

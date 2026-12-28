@@ -410,6 +410,10 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         if (target == ServiceOwner.AI && write) {
             return AI_BUDGET;
         }
+        // A chat webhook looks up a name of somebody else's, and its test waits for somebody else's server.
+        if (target == ServiceOwner.NOTIFICATION && write && path.startsWith("/api/v1/workspaces/")) {
+            return SLOW_BUDGET;
+        }
         return target == ServiceOwner.AUTH && (write || path.startsWith("/api/v1/auth/oauth/"))
                 || target == ServiceOwner.GITCI && write ? SLOW_BUDGET : PROXY_BUDGET;
     }

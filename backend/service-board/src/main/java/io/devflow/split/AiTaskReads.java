@@ -20,9 +20,9 @@ final class AiTaskReads {
     /** A project answer counts every task, so a longer list is reported as incomplete and never silently cut. */
     static final int MAX_TASKS = 2_000;
     static final int MAX_COMMENTS = 200;
-    /** The prompt keeps less than this of either text. The margin lets it still notice that it cut something. */
-    static final int MAX_DESCRIPTION_CHARS = 4_000;
-    static final int MAX_COMMENT_CHARS = 2_000;
+    /** Board accepts no longer texts. AI removes markup before it cuts, so a text cut here could hide its real end. */
+    static final int MAX_DESCRIPTION_CHARS = 10_000;
+    static final int MAX_COMMENT_CHARS = 5_000;
 
     private static final String TASK = """
             FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id

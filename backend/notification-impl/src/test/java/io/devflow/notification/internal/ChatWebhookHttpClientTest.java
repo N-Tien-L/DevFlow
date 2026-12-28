@@ -390,4 +390,91 @@ class ChatWebhookHttpClientTest {
         keyStore = null;
         clientTls = null;
     }
+
+    @Test
+    void theAnswerIsReadUpToALimitAndItsStatusDecides() {
+        var written = new AtomicInteger();
+        answer(200, output -> {
+            byte[] block = new byte[8192];
+            while (written.addAndGet(block.length) < 64 * 1024 * 1024) output.write(block);
+        });
+        startClient();
+
+        assertThat(post().outcome()).as("the receiver had accepted the message").isEqualTo("sent");
+        assertThat(written.get()).as("bytes the receiver got rid of").isLessThan(16 * 1024 * 1024);
+    }
+
+    @Test
+    void oneDeadlineCoversAnAnswerThatNeverEnds() {
+        answer(500, output -> {
+            for (int i = 0; i < 200; i++) {
+                output.write('.');
+                output.flush();
+                pause(50);
+            }
+        });
+        startClient();
+
+        assertThat(timed(Duration.ofMillis(800), "WEBHOOK_UPSTREAM")).isLessThan(Duration.ofSeconds(3));
+    }
+
+    @Test
+    void oneDeadlineCoversAReceiverThatNeverAnswers() {
+        server.removeContext("/");
+        server.createContext("/", exchange -> pause(6000));
+        startClient();
+
+        assertThat(timed(Duration.ofMillis(800), "WEBHOOK_NETWORK")).isLessThan(Duration.ofSeconds(3));
+    }
+
+    /** The name points to a public address when it is checked and to this machine when the connection opens. */
+    @Test
+    void anAddressThatChangesBetweenTheCheckAndTheConnectionIsRefused() throws Exception {
+        for (String second : List.of("127.0.0.1", "169.254.169.254", "10.0.0.5", "::ffff:10.0.0.5", "fd00::1", "224.0.0.1")) {
+            var lookups = new AtomicInteger();
+            var dns = new ChatWebhookDnsResolver(2, Duration.ofSeconds(2), host -> new InetAddress[] {
+                InetAddress.getByName(lookups.incrementAndGet() == 1 ? "93.184.216.34" : second)});
+            var properties = new NotificationWebhookProperties();
+            properties.setAllowedHosts(new LinkedHashMap<>(Map.of("slack", List.of("webhook.test"))));
+            var validator = new ChatWebhookUrlValidator(properties, dns::resolve);
+            assertThat(validator.validate(ChatWebhookPlatform.SLACK, target().toString()).host()).isEqualTo("webhook.test");
+            try (dns; var changed = new ChatWebhookHttpClient(validator, dns, stubPortResolver(), clientTls)) {
+                var outcome = changed.post(ChatWebhookPlatform.SLACK, target(), PAYLOAD,
+                        System.nanoTime() + Duration.ofSeconds(3).toNanos());
+                assertThat(outcome.outcome()).as(second).isEqualTo("WEBHOOK_DNS");
+            }
+            assertThat(lookups).as(second).hasValue(2);
+        }
+        assertThat(requests).hasValue(0);
+    }
+
+    private interface Answer {
+        void write(OutputStream output) throws java.io.IOException;
+    }
+
+    private void answer(int code, Answer body) {
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(code, 0);
+            try (OutputStream output = exchange.getResponseBody()) {
+                body.write(output);
+            }
+        });
+    }
+
+    private Duration timed(Duration limit, String expected) {
+        long started = System.nanoTime();
+        var outcome = client.post(ChatWebhookPlatform.SLACK, target(), PAYLOAD, started + limit.toNanos());
+        assertThat(outcome.outcome()).isEqualTo(expected);
+        return Duration.ofNanos(System.nanoTime() - started);
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+    }
 }

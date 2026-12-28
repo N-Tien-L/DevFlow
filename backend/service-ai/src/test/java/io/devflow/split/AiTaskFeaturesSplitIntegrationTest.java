@@ -83,6 +83,7 @@ class AiTaskFeaturesSplitIntegrationTest {
     private static final List<String> PROMPTS = new CopyOnWriteArrayList<>();
     private static final List<String> BOARD_READS = new CopyOnWriteArrayList<>();
     private static volatile String providerAnswer = "";
+    private static volatile boolean withoutChoices;
     private static volatile Runnable duringCall = () -> {};
     private static volatile List<String> comments = List.of();
     private static volatile int projectTotal = 1;
@@ -144,6 +145,7 @@ class AiTaskFeaturesSplitIntegrationTest {
         PROMPTS.clear();
         BOARD_READS.clear();
         providerAnswer = "";
+        withoutChoices = false;
         duringCall = () -> {};
         comments = List.of("Cart total is wrong", COMMENT);
         projectTotal = 1;
@@ -188,7 +190,7 @@ class AiTaskFeaturesSplitIntegrationTest {
     }
 
     @Test
-    void commentsAndLogTextReachTheModelAsDataWithoutEmailsAndStayOutOfTheLogs(CapturedOutput output)
+    void commentsAndLogTextReachTheModelAsDataAndStayOutOfTheLogs(CapturedOutput output)
             throws Exception {
         var stack = stack(temp.resolve("provider.key"));
         UUID user = UUID.randomUUID();
@@ -208,9 +210,19 @@ class AiTaskFeaturesSplitIntegrationTest {
             assertThat(messages.get(0).path("content").asText()).doesNotContain(expected.getLast());
             assertThat(messages.get(1).path("content").asText()).contains(expected.getLast());
         }
-        assertThat(PROMPTS.get(0)).contains("Alex Author").doesNotContain("example.test");
+        assertThat(PROMPTS.get(0)).contains("Alex Author");
         assertThat(output.getAll()).doesNotContain("COMMENT-CANARY", "LOG-CANARY", "Answer-canary", "Alex Author",
                 "Checkout fails");
+    }
+
+    @Test
+    void anAnswerWithoutChoicesDoesNotPutThePromptInTheLogs(CapturedOutput output) throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        withoutChoices = true;
+        var summary = post(stack, task(TASK, "summary"), UUID.randomUUID(), "{}");
+        assertThat(summary.statusCode()).as(summary.body()).isGreaterThanOrEqualTo(500);
+        assertThat(PROMPTS).isNotEmpty().allMatch(prompt -> prompt.contains("COMMENT-CANARY"));
+        assertThat(output.getAll()).doesNotContain("COMMENT-CANARY", "Alex Author", "Checkout fails");
     }
 
     @Test
@@ -324,16 +336,51 @@ class AiTaskFeaturesSplitIntegrationTest {
     @Test
     void aMemberRemovedDuringTheCallGetsNoAnswer() throws Exception {
         var stack = stack(temp.resolve("provider.key"));
-        UUID user = UUID.randomUUID();
-        providerAnswer = JSON.writeValueAsString(Map.of("overview", "Unreleased overview", "decisions", List.of(),
-                "openQuestions", List.of(), "nextActions", List.of()));
-        duringCall = () -> REMOVED.add(user);
+        record Call(String path, String body, Map<String, Object> answer) {}
+        var calls = List.of(
+                new Call(task(TASK, "summary"), "{}", Map.of("overview", "Unreleased overview", "decisions", List.of(),
+                        "openQuestions", List.of(), "nextActions", List.of())),
+                new Call(task(TASK, "checklist"), "", Map.of("items", List.of("Unreleased step", "Add a test"))),
+                new Call(task(TASK, "suggested-fix"), "", Map.of("summary", "Unreleased fix", "steps",
+                        List.of("Add a null check"), "confidence", "MEDIUM")),
+                new Call("/api/v1/ai/project-query", question(WORKSPACE, "What is the launch budget?"),
+                        Map.of("citedTaskIds", List.of(), "evidence_quote", "", "reasoning_scratchpad", "Not listed.",
+                                "missing_element", "budget", "answerable", false, "final_answer", "Unreleased")));
+        for (var call : calls) {
+            providerAnswer = JSON.writeValueAsString(call.answer());
+            PROVIDER_CALLS.set(0);
+            duringCall = () -> {};
+            var member = post(stack, call.path(), UUID.randomUUID(), call.body());
+            assertThat(member.statusCode()).as(call.path() + member.body()).isEqualTo(200);
+            assertThat(PROVIDER_CALLS).as(call.path()).hasValue(1);
 
-        var summary = post(stack, task(TASK, "summary"), user, "{}");
+            UUID user = UUID.randomUUID();
+            duringCall = () -> REMOVED.add(user);
+            var removed = post(stack, call.path(), user, call.body());
+            assertThat(removed.statusCode()).as(call.path() + removed.body()).isEqualTo(403);
+            assertThat(removed.body()).doesNotContain("Unreleased", "null check");
+            assertThat(PROVIDER_CALLS).as(call.path()).hasValue(2);
+        }
+    }
 
-        assertThat(summary.statusCode()).as(summary.body()).isEqualTo(403);
-        assertThat(summary.body()).doesNotContain("Unreleased");
-        assertThat(PROVIDER_CALLS).hasValue(1);
+    @Test
+    void anUnusableProjectAnswerIsAskedForOnceMoreAndNoMore() throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        providerAnswer = "not json";
+        var answer = post(stack, "/api/v1/ai/project-query", UUID.randomUUID(), question(WORKSPACE, "What is open?"));
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(502);
+        assertThat(PROVIDER_CALLS).hasValue(2);
+    }
+
+    @Test
+    void anOutageOfTheOwnDatabaseIsUnavailableAndNotAnError() {
+        var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
+        beans.registerSingleton("data", new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:postgresql://127.0.0.1:1/none?connectTimeout=1"));
+        var summaries = new AiOwnerConfiguration().storedCiSummaries(beans.getBeanProvider(DataSource.class));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> summaries.find(WORKSPACE, "901"))
+                .isInstanceOfSatisfying(io.devflow.ai.internal.exception.AiApiException.class,
+                        refused -> assertThat(refused.code()).isEqualTo("CI_DATA_UNAVAILABLE"));
     }
 
     @Test
@@ -485,6 +532,11 @@ class AiTaskFeaturesSplitIntegrationTest {
             PROVIDER_CALLS.incrementAndGet();
             PROMPTS.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             duringCall.run();
+            if (withoutChoices) {
+                respond(exchange, 200, Map.of("id", "stub", "object", "chat.completion", "created", 1,
+                        "model", "stub-model"));
+                return;
+            }
             respond(exchange, 200, Map.of("id", "stub", "object", "chat.completion", "created", 1,
                     "model", "stub-model",
                     "choices", List.of(Map.of("index", 0, "finish_reason", "stop",

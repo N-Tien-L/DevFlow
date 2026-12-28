@@ -351,6 +351,19 @@ class AuthSplitHttpIntegrationTest {
                 }).lines().toList());
     }
 
+    @Test
+    void aDeletedWorkspaceIsReportedAsMissing() {
+        UUID owning = activeUser("exists-owner@example.test", null);
+        UUID asked = jdbc.queryForObject(
+                "INSERT INTO workspaces(name, slug, owner_id) VALUES ('Exists', 'exists-read', ?) RETURNING id",
+                UUID.class, owning);
+        java.util.function.Supplier<String> exists = () -> AuthApplication.ownerRead(jdbc, new AuthMembershipReads(pool),
+                new String[] {"", "reads", "notification", "1790000000", "workspace", asked.toString()});
+        assertEquals("true", exists.get());
+        jdbc.update("DELETE FROM workspaces WHERE id = ?", asked);
+        assertEquals("false", exists.get());
+    }
+
     /** Ports {@code onlyActiveVerifiedAccountsHaveADeliveryAddress}. */
     @Test
     void onlyActiveVerifiedAccountsHaveADeliveryAddress() {

@@ -302,6 +302,13 @@ class SplitCiWorkflowWebhookHttpIntegrationTest {
                 assertTrue(reader.read(UUID.randomUUID(), secondAttempt.aggregateId(), secondFailureId, rerunTime)
                         .isEmpty());
                 assertTrue(reader.read(wsId, firstAttempt.aggregateId(), secondFailureId, rerunTime).isEmpty());
+
+                var jdbc = new org.springframework.jdbc.core.JdbcTemplate(ds);
+                jdbc.update("UPDATE repositories SET disconnected_at = now(), webhook_secret_ciphertext = NULL,"
+                        + " webhook_secret_key_version = NULL, previous_webhook_secret_ciphertext = NULL,"
+                        + " previous_secret_valid_until = NULL WHERE workspace_id = ?", wsId);
+                assertTrue(reader.read(wsId, secondAttempt.aggregateId(), secondFailureId, rerunTime).isEmpty(),
+                        "a disconnected repository releases no log");
             }
         }
     }

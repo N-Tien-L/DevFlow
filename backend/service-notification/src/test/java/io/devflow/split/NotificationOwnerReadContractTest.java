@@ -121,8 +121,8 @@ class NotificationOwnerReadContractTest {
             try {
                 int port = server.getAddress().getPort();
                 String list = "/" + WORKSPACE + "/" + user + "," + UUID.randomUUID();
-                var resources = owner.equals("auth") ? List.of("email/" + user, "known-members" + list)
-                        : List.of("active-task-contexts" + list, "known-boards" + list);
+                var resources = owner.equals("auth") ? List.of("email/" + user, "known-members" + list, "workspace/" + WORKSPACE)
+                        : List.of("active-task-contexts" + list, "known-boards" + list, "task-title/" + WORKSPACE + "/" + user);
                 for (String resource : resources) {
                     for (String caller : List.of("gitci", "board", "ai", "gateway", "auth")) {
                         assertThatThrownBy(() -> reads(caller, port).get(owner, resource)).as(caller + " " + resource)
@@ -130,7 +130,9 @@ class NotificationOwnerReadContractTest {
                     }
                 }
                 for (String broken : List.of("email/", "email/" + user + "/" + user, "email/someone@example.test",
-                        "email/" + user + "," + user, "known-members/" + WORKSPACE, "known-boards/" + WORKSPACE + "/x")) {
+                        "email/" + user + "," + user, "known-members/" + WORKSPACE, "known-boards/" + WORKSPACE + "/x",
+                        "workspace/", "workspace/" + WORKSPACE + "/" + user, "task-title/" + WORKSPACE,
+                        "task-title" + list)) {
                     assertThatThrownBy(() -> reads("notification", port).get(owner, broken)).as(broken)
                             .isInstanceOf(IllegalStateException.class);
                 }

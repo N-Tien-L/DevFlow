@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -76,10 +75,10 @@ class ChatWebhookService {
             Set<ChatWebhookEventFamily> events, boolean enabled) {
     }
 
-    @Transactional(readOnly = true)
+    /** Roles are asked before the transaction, because split Notification asks Auth over the network. */
     List<ChatWebhookDestinationResponse> list(UUID actorId, UUID workspaceId) {
         requireManager(actorId, workspaceId);
-        return store.list(workspaceId).stream()
+        return transactions.execute(status -> store.list(workspaceId)).stream()
                 .map(destination -> ChatWebhookDestinationResponse.of(destination, breaker))
                 .toList();
     }
@@ -102,6 +101,8 @@ class ChatWebhookService {
         }
         UUID webhookId = java.util.UUID.randomUUID();
         String ciphertext = cipher.encrypt(workspaceId, webhookId, command.url());
+        // The name lookup can take seconds, and the role may be gone since.
+        requireManager(actorId, workspaceId);
         return transactions.execute(status -> {
             writeFence.require(workspaceId);
             if (store.count(workspaceId) >= ChatWebhookStore.MAX_DESTINATIONS) {
@@ -139,6 +140,7 @@ class ChatWebhookService {
                 throw exception;
             }
             String ciphertext = cipher.encrypt(workspaceId, webhookId, command.url());
+            requireManager(actorId, workspaceId);
             ChatWebhookDestinationResponse updated = transactions.execute(status -> {
                 writeFence.require(workspaceId);
                 if (store.labelTaken(workspaceId, command.label(), webhookId)) {
@@ -147,9 +149,10 @@ class ChatWebhookService {
                 store.updateCredential(workspaceId, webhookId, command.label(), command.platform(), ciphertext,
                         target.maskedUrl(), target.host(), properties.getCurrentKeyVersion(), command.enabled(),
                         List.copyOf(command.events()));
+                cancelQueuedWork(webhookId, command.enabled());
                 return response(workspaceId, webhookId);
             });
-            onEnabledChanged(webhookId, workspaceId, command.enabled());
+            forgetBreaker(webhookId, command.enabled());
             return updated;
         }
 
@@ -175,19 +178,21 @@ class ChatWebhookService {
             }
             store.updateMetadata(workspaceId, webhookId, command.label(), command.platform(), command.enabled(),
                     List.copyOf(command.events()));
+            cancelQueuedWork(webhookId, command.enabled());
             return response(workspaceId, webhookId);
         });
-        onEnabledChanged(webhookId, workspaceId, command.enabled());
+        forgetBreaker(webhookId, command.enabled());
         return updated;
     }
 
-    @Transactional
     void delete(UUID actorId, UUID workspaceId, UUID webhookId) {
         requireManager(actorId, workspaceId);
-        writeFence.require(workspaceId);
-        if (!store.delete(workspaceId, webhookId)) {
-            throw webhookNotFound();
-        }
+        transactions.executeWithoutResult(status -> {
+            writeFence.require(workspaceId);
+            if (!store.delete(workspaceId, webhookId)) {
+                throw webhookNotFound();
+            }
+        });
     }
 
     /** Evicts the cached breaker after the row is gone, so a re-created id starts closed (Task 4.3). */
@@ -264,16 +269,17 @@ class ChatWebhookService {
         return "Workspace";
     }
 
-    /** Task 4.1: a disable cancels queued work and forgets the breaker; enabling replays nothing. */
-    private void onEnabledChanged(UUID webhookId, UUID workspaceId, boolean enabled) {
-        if (enabled) {
-            return;
-        }
-        transactions.executeWithoutResult(status -> {
-            writeFence.require(workspaceId);
+    /** Task 4.1: a disable cancels queued work in the same transaction; enabling replays nothing. */
+    private void cancelQueuedWork(UUID webhookId, boolean enabled) {
+        if (!enabled) {
             deliveries.cancelPending(webhookId, java.time.Instant.now());
-        });
-        sender.evict(webhookId);
+        }
+    }
+
+    private void forgetBreaker(UUID webhookId, boolean enabled) {
+        if (!enabled) {
+            sender.evict(webhookId);
+        }
     }
 
     // --- D7 role gate ---------------------------------------------------------
@@ -286,6 +292,9 @@ class ChatWebhookService {
         List<WorkspaceSummary> memberships;
         try {
             memberships = auth.findWorkspacesForUser(actorId);
+        } catch (NotificationException decided) {
+            // Split Notification: a revoked session, or an Auth that gave no answer.
+            throw decided;
         } catch (RuntimeException exception) {
             // Never chain: a cross-module failure must not leak its message into the response.
             throw new NotificationException(503, null, "Notification dependencies are unavailable.", 5L);

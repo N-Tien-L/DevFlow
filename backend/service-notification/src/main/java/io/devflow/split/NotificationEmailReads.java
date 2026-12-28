@@ -31,6 +31,12 @@ record NotificationEmailReads(ScopedReads reads, Long deadline) implements Notif
     }
 
     @Override
+    public boolean workspaceExists(UUID workspace) {
+        String answer = get("auth", "workspace/" + workspace);
+        return usable(() -> OwnerAnswers.decision(answer));
+    }
+
+    @Override
     public Optional<String> verifiedEmail(UUID user) {
         String address = get("auth", "email/" + user);
         if (address.isEmpty()) {

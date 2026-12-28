@@ -40,6 +40,7 @@ import io.devflow.ai.internal.qa.ProjectQueryController;
 import io.devflow.ai.internal.summary.TaskSummaryController;
 import java.time.OffsetDateTime;
 import javax.sql.DataSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
 import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
@@ -107,18 +108,26 @@ class AiOwnerConfiguration {
     @Bean
     StoredCiSummaries storedCiSummaries(ObjectProvider<DataSource> data) {
         return (workspaceId, pipelineId) -> {
-            var jdbc = new JdbcTemplate(data.getObject());
-            jdbc.setQueryTimeout(2);
-            return jdbc.query("""
-                    SELECT pipeline_id, workspace_id, provider_run_id, run_attempt, repo, commit_sha,
-                           summary_markdown, created_at
-                    FROM ai_ci_summaries WHERE workspace_id=? AND pipeline_id=?
-                    """, (row, index) -> new CiFailureSummary(row.getString("pipeline_id"),
-                    row.getObject("workspace_id", UUID.class), row.getString("provider_run_id"),
-                    row.getObject("run_attempt", Integer.class), row.getString("repo"), row.getString("commit_sha"),
-                    row.getString("summary_markdown"),
-                    row.getObject("created_at", OffsetDateTime.class).toInstant()), workspaceId, pipelineId)
-                    .stream().findFirst();
+            try {
+                var jdbc = new JdbcTemplate(data.getObject());
+                jdbc.setQueryTimeout(2);
+                return jdbc.query("""
+                        SELECT pipeline_id, workspace_id, provider_run_id, run_attempt, repo, commit_sha,
+                               summary_markdown, created_at
+                        FROM ai_ci_summaries WHERE workspace_id=? AND pipeline_id=?
+                        """, (row, index) -> new CiFailureSummary(row.getString("pipeline_id"),
+                        row.getObject("workspace_id", UUID.class), row.getString("provider_run_id"),
+                        row.getObject("run_attempt", Integer.class), row.getString("repo"), row.getString("commit_sha"),
+                        row.getString("summary_markdown"),
+                        row.getObject("created_at", OffsetDateTime.class).toInstant()), workspaceId, pipelineId)
+                        .stream().findFirst();
+            } catch (DataAccessException unavailable) {
+                LoggerFactory.getLogger(AiOwnerConfiguration.class).error(
+                        "Stored CI summary read failed workspaceId={} pipelineId={} exceptionType={}", workspaceId,
+                        pipelineId, unavailable.getClass().getSimpleName());
+                throw AiApiException.serviceUnavailable("CI_DATA_UNAVAILABLE",
+                        "The CI failure data for this task could not be loaded. Please try again later.");
+            }
         };
     }
 

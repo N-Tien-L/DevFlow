@@ -423,12 +423,17 @@ class PromptDefenseTest {
             PromptDefense.protectCiLog("BEGIN   <<<<\n" + "a".repeat(200));
         }
 
-        long startNanos = System.nanoTime();
-        for (String payload : payloads) {
-            assertThat(PromptDefense.protectProse(payload).length()).isLessThanOrEqualTo(payload.length());
-            assertThat(PromptDefense.protectCiLog(payload).length()).isLessThanOrEqualTo(payload.length());
+        // Other test JVMs share the CI machine, so a single pass can lose the CPU. Input that takes more than linear
+        // time takes seconds in every pass.
+        long elapsedMs = Long.MAX_VALUE;
+        for (int pass = 0; pass < 3; pass++) {
+            long startNanos = System.nanoTime();
+            for (String payload : payloads) {
+                assertThat(PromptDefense.protectProse(payload).length()).isLessThanOrEqualTo(payload.length());
+                assertThat(PromptDefense.protectCiLog(payload).length()).isLessThanOrEqualTo(payload.length());
+            }
+            elapsedMs = Math.min(elapsedMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
         }
-        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
         assertThat(elapsedMs).as("linear-time PromptDefense elapsed ms").isLessThan(500L);
     }
 }

@@ -34,8 +34,8 @@ scripts/split/demo.sh stop    # keeps all data
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
   Neither can open connections to the internet. Only `auth` joins the `egress` network, and `gitci` when you turn on
-  the log download below. Only `ai` joins `ai-egress`, which is internal by default. `verify_stack.py --web` refuses
-  anything else, and refuses the base stack with any of it.
+  the log download below. Only `ai` joins `ai-egress` and only `notification` joins `chat-egress`, which are internal
+  by default. `verify_stack.py --web` refuses anything else, and refuses the base stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
@@ -44,14 +44,15 @@ scripts/split/demo.sh stop    # keeps all data
   delivery set `DEVFLOW_MAIL_HOST`, `DEVFLOW_MAIL_PORT` and `DEVFLOW_MAIL_STARTTLS=true`;
   a server that needs a login also needs a reviewed secret for `MAIL_PASSWORD_FILE`.
 - Alert emails and digests always go to the same inbox, also when Auth uses a real mail
-  server: `notification` joins the `mail` network but not `egress`. Set
+  server: `notification` joins the `mail` network but not `egress`. See
+  [Chat webhooks](#chat-webhooks) for its other way out. Set
   `DEVFLOW_ALERT_MAIL_HOST=` (empty) to send none. They then stay queued.
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
-- CI failure summaries come from the labelled deterministic fixture, not from a model.
-- Board drafts and task breakdown need no provider: without a key they give a fixed offline
-  answer (a draft says "offline mode" in its summary). To use a provider, put its key in the
+- Without a provider key, CI failure summaries come from the labelled deterministic fixture. Board
+  drafts and task breakdown give a fixed offline answer (a draft says "offline mode" in its
+  summary). To use a provider for all of them, put its key in the
   secret file and open AI's way out, then start again:
 
   ```sh
@@ -62,12 +63,42 @@ scripts/split/demo.sh stop    # keeps all data
 
   `DEVFLOW_AI_PROVIDER` names the owner of the key: `gemini` (default) or `openai`. An empty
   file means no provider, and AI says so once in its log. Never put the key in a variable.
+  AI refuses to start with a key while `SPLIT_AI_DETERMINISTIC_FIXTURE=true`; `demo.sh` sets the
+  flag only without a key. Failed CI runs that are still waiting are then summarized too.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
 - The recovery commands below refuse this overlay, because they check the stack
   without `--web`. They work on the private stack only.
+
+## Chat webhooks
+
+Off by default. A workspace admin can then list and delete webhooks, but storing an address
+or sending a test message answers 503 `WEBHOOK_SECRET_STORAGE_UNAVAILABLE`, and no message is
+queued. To let Notification post to Slack, Discord and Teams from the demo stack:
+
+```sh
+scripts/split/demo.sh stop
+DEVFLOW_CHAT_WEBHOOKS=true scripts/split/demo.sh up    # keep the variable for the other commands
+```
+
+This gives `notification` the key file `chat_webhook_key` and opens `chat-egress` together.
+`verify_stack.py` refuses one without the other. `demo.sh` creates the key once. Losing it
+makes every stored address unreadable, and the admins have to enter them again.
+
+- The host decides the platform: `hooks.slack.com`, the four Discord hosts, and Teams hosts
+  below `webhook.office.com`, `logic.azure.com` and `environment.api.powerplatform.com`. HTTPS
+  on port 443 only.
+- Every address of the host must be public. The connection uses the address that was checked,
+  and redirects are not followed.
+- A message is tried up to 5 times within 24 hours. At most 500 wait per webhook, and later
+  ones are dropped and counted. After five failures in a row a webhook pauses for a while
+  without stopping others.
+- A message whose outcome is unknown, for example after a crash while posting, is not sent
+  again.
+
+Not tried against the real services yet.
 
 ## CI logs from GitHub
 
@@ -186,6 +217,7 @@ persistent project.
 | `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
+| `CHAT_WEBHOOK_KEY_FILE` | Notification only. File with one base64 key of 32 bytes. Empty by default, which keeps chat webhooks unavailable. An unusable file does the same and writes one error to the log |
 | `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |
 | `DB_POOL_SIZE` | Positive, capped by the owner's approved maximum. Minimum idle is one |
 
@@ -252,11 +284,47 @@ scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT
 ```
 
 This runs a one-shot container with no HTTP listener. Notification replay needs
-Auth and Board running. AI replay accepts only `ci.failure_detected`; other AI
-events have no enabled handler and remain quarantined. An event that later
+Auth and Board running. Replay the events of one task in the order of
+`sequence_number`: a later one returns 409 `REPLAY_SEQUENCE_GAP` until the earlier
+ones are done, and the last one also releases the events parked behind it. An event that later
 events have overtaken without a receipt returns 409
 `REPLAY_STALE_WITHOUT_RECEIPT` and stays quarantined, because its effect was
 never applied. Refused attempts are audited too.
+
+AI quarantined every Board task event before it had a handler. To replay those:
+
+```sh
+docker compose -f compose.split.yml exec -T postgres psql -U postgres -d devflow_ai -XAtc "
+  SELECT event_id FROM split_transport_quarantine
+  WHERE reason = 'AI_HANDLER_NOT_ENABLED' AND replayed_at IS NULL
+  ORDER BY workspace_id, aggregate_id, sequence_number" > events.txt
+while read -r id; do
+  scripts/split/replay.sh ai --event-id "$id" --operator NAME --reason TEXT --token-file FILE </dev/null
+done < events.txt
+```
+
+They carry no status categories, so they add no completion. Until they are replayed, new
+events of the same tasks stay parked in AI. On the demo stack use `scripts/split/demo.sh replay`
+with the same arguments. `demo.sh up` creates its `replay_token`.
+
+### CI summaries with an unknown result
+
+A provider call that timed out may have been paid for, so its job becomes `UNCERTAIN` and is
+never sent again by itself. AI logs a warning, and the gauge `devflow.split.ai.jobs.uncertain`
+on the management port counts these jobs. Check the provider's usage page, then decide:
+
+```sh
+scripts/split/demo.sh ci-summaries list
+scripts/split/demo.sh ci-summaries resolve --attempt KEY --decision give-up \
+  --operator NAME --reason TEXT --token-file FILE
+```
+
+On a stack without the web overlay call `scripts/split/recovery.py ci-summaries` instead. FILE
+holds the operator token, which is compared with `SPLIT_SECRETS/replay_token`. `give-up` publishes
+the text that no summary is available. `pay-again` instead permits one new attempt. Use it only
+while GitCI still has the log excerpt: after that the job ends and publishes nothing, not even that
+text. Decisions and refusals are recorded in AI's `split_transport_replay_audit`, and one decision
+cannot be used twice.
 
 ## Remaining external prerequisite
 
