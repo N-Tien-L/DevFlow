@@ -30,9 +30,11 @@ import io.devflow.board.internal.entity.TaskWatcherEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.common.config.JpaAuditingConfig;
 import io.devflow.common.event.DevFlowEvent;
+import io.devflow.common.event.TaskReferencesRemovedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -103,7 +105,10 @@ public class BoardRestConfiguration {
         void requireOpen();
     }
 
-    public interface TaskOutbox extends Consumer<DevFlowEvent> {}
+    public interface TaskOutbox extends Consumer<DevFlowEvent> {
+        /** {@code aggregateId} orders the event: the deleted task, or the board that is deleted with all its tasks. */
+        void removed(UUID workspaceId, UUID aggregateId, UUID correlationId, TaskReferencesRemovedEvent event);
+    }
 
     public interface MutationHints extends Consumer<BoardMutationMessage> {}
 
@@ -116,6 +121,12 @@ public class BoardRestConfiguration {
     TaskEventPublisher taskEventPublisher(ApplicationEventPublisher publisher, ObjectProvider<MeterRegistry> meters,
             TaskOutbox outbox) {
         return new TaskEventPublisher(publisher, meters, outbox);
+    }
+
+    @Bean
+    TaskReferenceLifecycle taskReferenceLifecycle(JdbcTemplate jdbc, TaskOutbox outbox) {
+        return new TaskReferenceLifecycle(jdbc, (workspace, aggregate, event) ->
+                outbox.removed(workspace, aggregate, BoardRequestContext.correlationId(), event));
     }
 
     @Bean

@@ -64,7 +64,6 @@ describe('BoardSettingsModal', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     if (root) {
       act(() => root?.unmount());
       root = null;
@@ -234,18 +233,6 @@ describe('BoardSettingsModal', () => {
     expect(calls[0].body).toEqual({ archived: true });
     expect(Object.keys(calls[0].body as Record<string, unknown>)).toEqual(['archived']);
     expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ archived: true }));
-  });
-
-  it.each([['', true], ['true', false]])('offers deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
-    vi.stubEnv('VITE_SPLIT_STACK', split);
-    mockAuth(async () => undefined);
-    await act(async () => {
-      root?.render(
-        <BoardSettingsModal board={activeBoard} onClose={vi.fn()} onUpdated={vi.fn()} onDeleted={vi.fn()} />,
-      );
-    });
-    expect(saveButton()).toBeTruthy();
-    expect(container?.textContent?.includes('Xóa board')).toBe(offered);
   });
 
   it('requires typing the exact board name before deleting and closes after success', async () => {

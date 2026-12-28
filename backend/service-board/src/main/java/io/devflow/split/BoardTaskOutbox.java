@@ -6,9 +6,11 @@ import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.TaskAssignedEvent;
 import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
+import io.devflow.common.event.TaskReferencesRemovedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.RemovedTasks;
 import io.devflow.split.transport.TaskAlertPayloads;
 import java.time.Instant;
 import java.util.UUID;
@@ -29,9 +31,7 @@ final class BoardTaskOutbox implements BoardRestConfiguration.TaskOutbox {
 
     @Override
     public void accept(DevFlowEvent event) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("Board outbox must use the business transaction");
-        }
+        requireTransaction();
         var payload = JsonNodeFactory.instance.objectNode();
         switch (event) {
             case TaskCreatedEvent created -> {
@@ -68,10 +68,22 @@ final class BoardTaskOutbox implements BoardRestConfiguration.TaskOutbox {
         }
     }
 
-    private void enqueue(DevFlowEvent event, UUID workspace, UUID task, UUID correlation, String payload) {
+    @Override
+    public void removed(UUID workspace, UUID aggregate, UUID correlation, TaskReferencesRemovedEvent event) {
+        requireTransaction();
+        enqueue(event, workspace, aggregate, correlation, RemovedTasks.toJson(event.taskIds()));
+    }
+
+    private static void requireTransaction() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Board outbox must use the business transaction");
+        }
+    }
+
+    private void enqueue(DevFlowEvent event, UUID workspace, UUID aggregate, UUID correlation, String payload) {
         Instant occurredAt = event.occurredAt();
         jdbc.execute((ConnectionCallback<Void>) connection -> {
-            transport.enqueueInTransaction(connection, "board", event.eventType(), workspace, task, correlation,
+            transport.enqueueInTransaction(connection, "board", event.eventType(), workspace, aggregate, correlation,
                     correlation, payload, occurredAt);
             return null;
         });

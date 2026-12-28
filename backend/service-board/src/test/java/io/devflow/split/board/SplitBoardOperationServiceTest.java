@@ -177,17 +177,13 @@ class SplitBoardOperationServiceTest {
         UUID workspaceA = UUID.randomUUID();
         AuthDecisionResponse owner = allow(workspaceA, UUID.randomUUID(), "board", NOW.plusSeconds(5));
 
-        BoardActionOutcome deleteTask = service.attemptClosedOperation(
-                owner, NOW, "DELETE", "/api/v1/tasks/" + UUID.randomUUID());
-        BoardActionOutcome deleteBoard = service.attemptClosedOperation(
-                owner, NOW, "DELETE", "/api/v1/boards/" + UUID.randomUUID());
+        BoardActionOutcome health = service.attemptClosedOperation(
+                owner, NOW, "GET", "/api/v1/boards/health");
         BoardActionOutcome bulkActions = service.attemptClosedOperation(
                 owner, NOW, "POST", "/api/v1/boards/" + UUID.randomUUID() + "/bulk-actions");
 
-        assertFalse(deleteTask.succeeded());
-        assertEquals(403, deleteTask.httpStatus());
-        assertFalse(deleteBoard.succeeded());
-        assertEquals(403, deleteBoard.httpStatus());
+        assertFalse(health.succeeded());
+        assertEquals(403, health.httpStatus());
         assertFalse(bulkActions.succeeded());
         assertEquals(403, bulkActions.httpStatus());
 

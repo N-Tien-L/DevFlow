@@ -653,7 +653,7 @@ public class TaskManagementService {
         List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         task.getColumn().removeTask(task);
         attachmentDeletionWorker.enqueueForTaskAndDeleteMetadata(taskId);
-        taskReferences.removeTask(taskId);
+        taskReferences.removeTask(taskId, board.getWorkspaceId());
         linkRepository.deleteByTaskId(taskId);
         checklistItemRepository.deleteByTaskId(taskId);
         commentReactionRepository.deleteByTaskId(taskId);

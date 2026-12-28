@@ -163,7 +163,7 @@ class SplitCiFailureClusterRecoveryIntegrationTest {
 
         // 3. Deferred lifecycle events cannot be published
         assertThrows(IllegalStateException.class,
-                () -> TransportBrokerAcl.requirePublishAuthorized("board", "task.references_removed"));
+                () -> TransportBrokerAcl.requirePublishAuthorized("auth", "workspace.deleted"));
 
         // 4. Unauthorized producers rejected
         assertThrows(IllegalStateException.class,
