@@ -182,6 +182,31 @@ describe('WorkspaceManagementPage', () => {
     expect(Array.from(container.querySelectorAll('button')).some((button) => button.textContent?.includes('Thử lại'))).toBe(false);
   });
 
+  it('drops the roster error when a new search succeeds, and keeps the error of the invitations', async () => {
+    let invitationsDown = false;
+    const down = () => json(503, { type: 'about:blank', status: 503, code: 'UPSTREAM_UNAVAILABLE' });
+    stubServer({
+      'GET /api/v1/auth/workspaces/ws-1/members?q=&page=0&size=20': down,
+      'GET /api/v1/auth/workspaces/ws-1/invitations': () => (invitationsDown ? down() : json(200, [])),
+    });
+    await mountPage();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    await act(async () => inputValue('input[aria-label="Tìm thành viên"]', 'one'));
+    await settle();
+    expect(container.textContent).toContain('Member One');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    invitationsDown = true;
+    await act(async () => inputValue('input[aria-label="Tìm thành viên"]', ''));
+    await settle();
+    await act(async () => buttonNamed('Thử lại').click());
+    await settle();
+    await act(async () => inputValue('input[aria-label="Tìm thành viên"]', 'one'));
+    await settle();
+    expect(container.textContent).toContain('Member One');
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
   it('keeps owner controls and role scoped to the workspace while paging and filtering the roster', async () => {
     const pageTwoMember = { userId: 'member-2', fullName: 'Second Member', avatarUrl: null, role: 'ADMIN' };
     const fetchMock = stubServer({
