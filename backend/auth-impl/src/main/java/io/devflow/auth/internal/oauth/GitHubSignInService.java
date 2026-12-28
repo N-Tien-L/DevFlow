@@ -88,14 +88,7 @@ public class GitHubSignInService {
             throw new OAuthFailure(OAuthFailure.LINK_REQUIRED, "link_required");
         }
         if (linked.isPresent()) {
-            UserIdentityEntity identity = linked.get();
-            identity.refresh(profile.login(), profile.verifiedEmails(), now);
-            UserEntity user = identity.getUser();
-            log.info("User {} signed in with GitHub", user.getId());
-            String code = mobile
-                    ? grantService.issueMobileHandoff(user, bindingOrChallenge)
-                    : grantService.issueHandoff(user, bindingOrChallenge);
-            return new SignInResult(user.getId(), "signed_in", code);
+            return signInLinked(linked.get(), profile, mobile, bindingOrChallenge, now);
         }
 
         // 2. A new account needs a verified email.
@@ -107,6 +100,11 @@ public class GitHubSignInService {
         // 3. Never link silently: an existing active account may belong to whoever registered that address.
         List<UserEntity> existing = userRepository.findAllByEmailIn(profile.verifiedEmails());
         if (existing.stream().anyMatch(UserEntity::isActive)) {
+            // A concurrent first sign-in with this GitHub account can commit between the two lookups.
+            linked = identityRepository.findByProviderAndProviderUserId(IdentityProvider.GITHUB, profile.idAsString());
+            if (linked.isPresent()) {
+                return signInLinked(linked.get(), profile, mobile, bindingOrChallenge, now);
+            }
             log.info("GitHub sign-in refused: a verified email ({}) belongs to an existing account",
                     LogMasking.maskEmail(existing.stream().filter(UserEntity::isActive).findFirst()
                             .map(UserEntity::getEmail).orElse(null)));
@@ -142,6 +140,17 @@ public class GitHubSignInService {
                 ? grantService.issueMobileHandoff(user, bindingOrChallenge)
                 : grantService.issueHandoff(user, bindingOrChallenge);
         return new SignInResult(user.getId(), "created", code);
+    }
+
+    private SignInResult signInLinked(UserIdentityEntity identity, GitHubProfile profile, boolean mobile,
+                                      String bindingOrChallenge, Instant now) {
+        identity.refresh(profile.login(), profile.verifiedEmails(), now);
+        UserEntity user = identity.getUser();
+        log.info("User {} signed in with GitHub", user.getId());
+        String code = mobile
+                ? grantService.issueMobileHandoff(user, bindingOrChallenge)
+                : grantService.issueHandoff(user, bindingOrChallenge);
+        return new SignInResult(user.getId(), "signed_in", code);
     }
 
     /**

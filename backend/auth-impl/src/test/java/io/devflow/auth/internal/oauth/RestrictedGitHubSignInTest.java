@@ -2,6 +2,8 @@ package io.devflow.auth.internal.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -17,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -106,6 +109,31 @@ class RestrictedGitHubSignInTest {
         assertThat(users.findById(result.userId()).orElseThrow().isActive()).isTrue();
         assertThat(identities.findByProviderAndProviderUserId(IdentityProvider.GITHUB, Long.toString(GITHUB_ID)))
                 .isPresent();
+    }
+
+    /** The other sign-in commits after this one looked for the identity and before it looks for the email. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aConcurrentFirstSignInWithTheSameGitHubAccountSignsIn(boolean mobile) {
+        UserEntity owner = user(true);
+        link(owner, GITHUB_ID);
+        UserIdentityRepository racing = mock(UserIdentityRepository.class, delegatesTo(identities));
+        doReturn(Optional.empty())
+                .doAnswer(call -> identities.findByProviderAndProviderUserId(call.getArgument(0), call.getArgument(1)))
+                .when(racing).findByProviderAndProviderUserId(IdentityProvider.GITHUB, Long.toString(GITHUB_ID));
+        signIn = new GitHubSignInService(users, racing, emailValidator, grants, CLOCK, properties);
+
+        GitHubSignInService.SignInResult result = signIn(profile(), mobile, "binding");
+
+        assertThat(result.outcome()).isEqualTo("signed_in");
+        assertThat(result.userId()).isEqualTo(owner.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anActiveAccountWithTheEmailOfAnUnlinkedGitHubAccountIsStillRefused(boolean mobile) {
+        link(user(true), GITHUB_ID + 1);
+        assertRestrictedDenial(mobile);
     }
 
     @Test
