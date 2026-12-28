@@ -9,11 +9,18 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 /**
- * Deletes everything GitCI holds of a deleted workspace, one repository in each transaction. An event that was not sent
+ * Deletes everything GitCI holds of a deleted workspace, one repository after the other. An event that was not sent
  * yet goes with its repository. Its delivery has to go first: the relay locks a delivery before the event it names, and
  * a delivery whose event is missing would be quarantined.
+ *
+ * <p>The commits and pipelines of a repository go in batches, each in its own transaction. In one statement, 200,000
+ * commits and 50,000 failed pipelines took 14 s of the 20 s a statement may take. Past that limit nothing would be
+ * deleted, however often Auth repeats the call. With batches a call that ends early leaves less for the next one.
  */
 public final class GitCiWorkspaceErasure {
+
+    static final int COMMITS = 10_000;
+    static final int PIPELINES = 2_000;
 
     private GitCiWorkspaceErasure() {
     }
@@ -29,7 +36,7 @@ public final class GitCiWorkspaceErasure {
             ErasedWorkspaces.inTransaction(data, conn -> {
                 UUID repository = lockNext(conn, workspace);
                 more[0] = repository != null;
-                if (repository != null) erase(conn, "repository_id", repository);
+                if (repository != null && eraseBatch(conn, repository) == 0) erase(conn, "repository_id", repository);
             });
         }
         // What a repository that somebody unbound earlier left behind.
@@ -45,6 +52,25 @@ public final class GitCiWorkspaceErasure {
             try (var row = next.executeQuery()) {
                 return row.next() ? row.getObject(1, UUID.class) : null;
             }
+        }
+    }
+
+    /** Returns how many commits and pipelines it deleted. What belongs to them goes by its foreign key. */
+    private static int eraseBatch(Connection conn, UUID repository) throws SQLException {
+        int commits = execute(conn, "DELETE FROM git_commits WHERE id IN "
+                + "(SELECT id FROM git_commits WHERE repository_id = ? LIMIT " + COMMITS + ")", repository);
+        if (commits > 0) return commits;
+        // The same order twice within one transaction: the repository is locked, so no pipeline can appear in between.
+        String pipelines = "(SELECT id FROM ci_pipelines WHERE repository_id = ? ORDER BY id LIMIT " + PIPELINES + ")";
+        execute(conn, "DELETE FROM split_transport_deliveries WHERE event_id IN "
+                + "(SELECT id FROM ci_failure_event_outbox WHERE pipeline_id IN " + pipelines + ")", repository);
+        return execute(conn, "DELETE FROM ci_pipelines WHERE id IN " + pipelines, repository);
+    }
+
+    private static int execute(Connection conn, String sql, UUID id) throws SQLException {
+        try (var statement = conn.prepareStatement(sql)) {
+            statement.setObject(1, id);
+            return statement.executeUpdate();
         }
     }
 

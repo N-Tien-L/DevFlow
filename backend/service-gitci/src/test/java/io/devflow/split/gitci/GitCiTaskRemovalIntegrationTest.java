@@ -1,6 +1,7 @@
 package io.devflow.split.gitci;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
@@ -515,6 +516,76 @@ class GitCiTaskRemovalIntegrationTest {
                 .anyMatch(row -> row.contains(workspace.toString()) || row.contains(repository.toString())))
                 .map(Map.Entry::getKey)).containsOnly("split_erased_workspaces", "split_fixture_idempotency");
         assertThat(count("split_transport_deliveries")).isZero();
+    }
+
+    /** The marker is there first and a large repository goes some time later. Whatever still arrives names no card. */
+    @ParameterizedTest
+    @ValueSource(strings = {"push", "pull_request", "workflow_run"})
+    void aWebhookOfAnErasedWorkspaceNamesNoTask(String type) throws Exception {
+        if ("workflow_run".equals(type)) accept("push", push("T-001 T-002 work", SHA));
+        var links = List.of(links(doomed), links(kept));
+        long events = eventsOf(doomed) + eventsOf(kept);
+        jdbc.update("INSERT INTO split_erased_workspaces (workspace_id) VALUES (?)", workspace);
+
+        accept(type, webhook(type));
+
+        assertThat(List.of(links(doomed), links(kept))).isEqualTo(links);
+        assertThat(eventsOf(doomed) + eventsOf(kept)).isEqualTo(events);
+    }
+
+    /** One statement for a whole repository can need more than the time it has, and then nothing is ever deleted. */
+    @Test
+    void anErasureThatStopsLateHasDeletedTheBatchesBefore() throws Exception {
+        long remote = REMOTE_IDS.incrementAndGet();
+        UUID other = bind(UUID.randomUUID(), remote, "devflow/other");
+        int commits = GitCiWorkspaceErasure.COMMITS + 1;
+        int runs = GitCiWorkspaceErasure.PIPELINES + 1;
+        for (UUID owner : List.of(repository, other)) {
+            jdbc.update("""
+                    INSERT INTO git_commits (repository_id, sha, message, committed_at)
+                    SELECT ?, md5(n::text) || '00000000', 'work', now() FROM generate_series(1, ?) n
+                    """, owner, commits);
+            jdbc.update("""
+                    WITH run AS (
+                        INSERT INTO ci_pipelines (repository_id, pipeline_id, commit_sha, status)
+                        SELECT ?, n::text, md5(n::text) || '00000000', 'FAILED' FROM generate_series(1, ?) n
+                        RETURNING id, pipeline_id, commit_sha),
+                    failure AS (
+                        INSERT INTO ci_failures (pipeline_id, failure_key, stage_name, job_name)
+                        SELECT id, 'run', 'test', 'test' FROM run RETURNING id, pipeline_id),
+                    event AS (
+                        INSERT INTO ci_failure_event_outbox (pipeline_id, failure_id, repository_id, workspace_id,
+                            provider_run_id, run_attempt, repo, commit_sha, occurred_at)
+                        SELECT f.pipeline_id, f.id, r.id, r.workspace_id, run.pipeline_id, 1, r.name, run.commit_sha, now()
+                        FROM failure f JOIN run ON run.id = f.pipeline_id JOIN repositories r ON r.id = ?
+                        RETURNING id)
+                    INSERT INTO split_transport_deliveries (event_id, destination, sequence_number)
+                    SELECT id, 'ai', 1 FROM event
+                    """, owner, runs, owner);
+        }
+        jdbc.execute("""
+                CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'out of time'; END $$;
+                CREATE TRIGGER refuse BEFORE DELETE ON repositories FOR EACH ROW EXECUTE FUNCTION refuse()
+                """);
+        try {
+            assertThatThrownBy(() -> GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace))
+                    .hasMessageContaining("out of time");
+        } finally {
+            jdbc.execute("DROP TRIGGER refuse ON repositories; DROP FUNCTION refuse()");
+        }
+        assertThat(count("repositories")).isEqualTo(2);
+        assertThat(count("git_commits")).isEqualTo(commits);
+        for (String table : List.of("ci_pipelines", "ci_failures", "ci_failure_event_outbox",
+                "split_transport_deliveries")) {
+            assertThat(count(table)).as(table).isEqualTo(runs);
+        }
+
+        GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace);
+
+        assertThat(jdbc.queryForList("SELECT id FROM repositories", UUID.class)).containsExactly(other);
+        assertThat(jdbc.queryForList("SELECT DISTINCT repository_id FROM git_commits", UUID.class)).containsExactly(other);
+        assertThat(count("split_transport_deliveries")).isEqualTo(runs);
     }
 
     private void eraseWorkspace() {
