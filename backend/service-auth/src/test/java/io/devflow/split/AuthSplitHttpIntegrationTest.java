@@ -1547,6 +1547,7 @@ class AuthSplitHttpIntegrationTest {
             assertEquals(200, export.statusCode());
             assertTrue(export.headers().firstValue("Content-Disposition").orElse("").contains("workspace-audit." + format));
             assertEquals("no-store", export.headers().firstValue("Cache-Control").orElse(""));
+            assertEquals(List.of("nosniff"), export.headers().allValues("X-Content-Type-Options"));
             var ids = "json".equals(format) ? JSON.readTree(export.body()).findValuesAsText("id")
                     : export.body().lines().skip(1).map(line -> line.split(",")[0].replace("\"", "")).toList();
             assertEquals(expected, ids, format);
@@ -1601,6 +1602,12 @@ class AuthSplitHttpIntegrationTest {
         outages.put("badly signed", () -> badAnswer("{\"items\":[],\"hasMore\":false}", otherKey));
         outages.put("no JSON", () -> badAnswer("true", gatewayKey));
         outages.put("without rows", () -> badAnswer("{\"hasMore\":false}", gatewayKey));
+        String older = auditRow(new UUID(-1, 1), "2026-12-20T10:00:00Z");
+        String newer = auditRow(new UUID(-1, 2), "2026-12-20T10:00:00Z");
+        outages.put("a repeated row", () -> badAnswer("{\"items\":[" + newer + "," + newer + "],\"hasMore\":false}", gatewayKey));
+        outages.put("rows in the wrong order",
+                () -> badAnswer("{\"items\":[" + older + "," + newer + "],\"hasMore\":false}", gatewayKey));
+        outages.put("a second page that repeats the first", () -> badAnswer("{\"items\":[" + newer + "],\"hasMore\":true}", gatewayKey));
         outages.put("more to come, but no rows", () -> badAnswer("{\"items\":[],\"hasMore\":true}", gatewayKey));
         try {
             for (var outage : outages.entrySet()) {
@@ -1632,6 +1639,12 @@ class AuthSplitHttpIntegrationTest {
         BOARD_STATE.set(BoardState.UP);
         // Each failed export gave its slot back.
         assertEquals(200, auditExport(admin, space, "&format=json").statusCode());
+    }
+
+    private static String auditRow(UUID id, String time) {
+        return """
+                {"localId":"%s","action":"TASK_MOVED","resourceType":"TASK","actorKind":"SYSTEM_GIT","changedFields":[],
+                "occurredAt":"%s"}""".formatted(id, time);
     }
 
     private static void badAnswer(String body, byte[] key) {

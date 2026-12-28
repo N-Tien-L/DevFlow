@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.UuidOrder;
 import io.devflow.auth.internal.workspace.BoardAuditSource;
 import io.devflow.board.api.BoardAuditProjectionItem;
 import io.devflow.board.api.WorkspaceAuditSlice;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,6 +70,17 @@ final class BoardReadsAuditSource implements BoardAuditSource {
         if (answer == null || answer.items() == null || answer.items().size() > query.limit()
                 || answer.items().contains(null) || answer.items().isEmpty() && answer.hasMore()) {
             throw unavailable("unexpected answer");
+        }
+        // A repeated row would look like a list that is right.
+        Instant time = query.beforeOccurredAt();
+        UUID id = query.beforeLocalId();
+        for (BoardAuditProjectionItem row : answer.items()) {
+            int order = time == null ? -1 : row.occurredAt().compareTo(time);
+            if (order > 0 || order == 0 && UuidOrder.compareUnsigned(row.localId(), id) >= 0) {
+                throw unavailable("rows out of order");
+            }
+            time = row.occurredAt();
+            id = row.localId();
         }
         return new WorkspaceAuditSlice(answer.items(), answer.hasMore());
     }

@@ -30,9 +30,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -83,6 +87,8 @@ public class WorkspaceAuditService {
      * connection is taken before such a read, so the pool does not limit the memory for them.
      */
     static final int MAX_REMOTE_DEEP_READS = 4;
+    /** Two and not one, because a page that somebody already left can still be read for a moment. */
+    static final int MAX_REMOTE_DEEP_READS_PER_USER = 2;
     private static final long DEEP_READ_WAIT_MS = 500;
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceAuditService.class);
@@ -96,7 +102,7 @@ public class WorkspaceAuditService {
     private final Clock clock;
     private final Set<UUID> activeExports = ConcurrentHashMap.newKeySet();
     private final Semaphore globalExportSlots = new Semaphore(MAX_GLOBAL_EXPORTS);
-    private final Semaphore remoteDeepReads = new Semaphore(MAX_REMOTE_DEEP_READS);
+    private final DeepReads remoteDeepReads = new DeepReads();
 
     public WorkspaceAuditService(
             WorkspaceSecurityAuditEventRepository securityAuditRepository,
@@ -133,27 +139,59 @@ public class WorkspaceAuditService {
 
         int offset = page * PAGE_SIZE;
         int maxRows = offset + PAGE_SIZE + 1;
-        if (maxRows <= BATCH_SIZE || !boardAuditSource.remote()) {
+        if (maxRows <= BATCH_SIZE || !boardAuditSource.remote() || !needsBoard(filter)) {
             return readPage(filter, page, maxRows);
         }
-        acquireDeepRead();
+        if (!remoteDeepReads.acquire(actorId)) {
+            throw new AuthProblemException(HttpStatus.SERVICE_UNAVAILABLE, "AUDIT_LOG_BUSY",
+                    "The audit log is busy. Please retry shortly.");
+        }
         try {
             return readPage(filter, page, maxRows);
         } finally {
-            remoteDeepReads.release();
+            remoteDeepReads.release(actorId);
         }
     }
 
-    private void acquireDeepRead() {
-        boolean acquired = false;
-        try {
-            acquired = remoteDeepReads.tryAcquire(DEEP_READ_WAIT_MS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
+    /** The slots for deep pages. One user never holds all of them. */
+    private static final class DeepReads {
+        private final ReentrantLock lock = new ReentrantLock();
+        private final Condition released = lock.newCondition();
+        private final Map<UUID, Integer> byUser = new HashMap<>();
+        private int total;
+
+        boolean acquire(UUID user) {
+            long left = TimeUnit.MILLISECONDS.toNanos(DEEP_READ_WAIT_MS);
+            lock.lock();
+            try {
+                while (total == MAX_REMOTE_DEEP_READS
+                        || byUser.getOrDefault(user, 0) == MAX_REMOTE_DEEP_READS_PER_USER) {
+                    if (left <= 0) {
+                        return false;
+                    }
+                    left = released.awaitNanos(left);
+                }
+                total++;
+                byUser.merge(user, 1, Integer::sum);
+                return true;
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                return false;
+            } finally {
+                lock.unlock();
+            }
         }
-        if (!acquired) {
-            throw new AuthProblemException(HttpStatus.SERVICE_UNAVAILABLE, "AUDIT_LOG_BUSY",
-                    "The audit log is busy. Please retry shortly.");
+
+        void release(UUID user) {
+            lock.lock();
+            try {
+                total--;
+                byUser.computeIfPresent(user, (id, held) -> held == 1 ? null : held - 1);
+                // Not everybody who waits can use the slot, so all of them look.
+                released.signalAll();
+            } finally {
+                lock.unlock();
+            }
         }
     }
 
@@ -307,10 +345,14 @@ public class WorkspaceAuditService {
         out.write(bytes, 0, bytes.length);
     }
 
+    private static boolean needsBoard(AuditFilter filter) {
+        return filter.source() != AuditEventSource.AUTH
+                && (filter.action() == null || BOARD_ACTIONS.contains(filter.action()));
+    }
+
     /** The Board side of the merge, or {@code null} if the filter excludes Board. Call it outside a transaction. */
     private BoardCursor boardRows(AuditFilter filter, int maxRows) {
-        if (filter.source() == AuditEventSource.AUTH
-                || (filter.action() != null && !BOARD_ACTIONS.contains(filter.action()))) {
+        if (!needsBoard(filter)) {
             return null;
         }
         BoardCursor cursor = new BoardCursor(filter, maxRows);
