@@ -582,11 +582,10 @@ public final class SplitGitHubWebhookService {
                     try (PreparedStatement ps = conn.prepareStatement("""
                             INSERT INTO ci_failures (
                                 pipeline_id, failure_key, stage_name, job_name, log_status
-                            ) VALUES (?, ?, 'workflow', 'workflow_run', 'PENDING')
+                            ) VALUES (?, 'workflow-run', 'workflow', 'workflow_run', 'PENDING')
                             RETURNING id
                             """)) {
                         ps.setObject(1, pipelineId);
-                        ps.setString(2, "workflow:" + providerRunId + ":" + runAttempt);
                         try (ResultSet rs = ps.executeQuery()) {
                             rs.next();
                             failureId = rs.getObject(1, UUID.class);
