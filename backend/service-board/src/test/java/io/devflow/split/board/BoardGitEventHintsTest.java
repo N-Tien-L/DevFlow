@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -130,6 +132,67 @@ class BoardGitEventHintsTest {
                 SELECT from_category || '>' || to_category FROM task_status_transitions
                 WHERE board_id = ? AND task_id = ?
                 """, String.class, board, task)).containsExactlyInAnyOrder("TODO>IN_PROGRESS", "IN_PROGRESS>DONE");
+    }
+
+    /** Archived cards do not count, as in every other write that fills a column. */
+    @Test
+    void aGitMoveTakesTheLastPlaceOfAColumnButNoMore() throws Exception {
+        jdbc.update("""
+                INSERT INTO tasks (column_id, title, "position", is_archived, archived_at)
+                SELECT ?, 'card ' || i, i, i > 999, CASE WHEN i > 999 THEN now() END FROM generate_series(1, 1003) i
+                """, inProgress);
+        UUID late = task("Late", 4);
+        var second = event("git.commit_linked", late, workspace, 1);
+
+        assertThat(consume(event("git.commit_linked", task, workspace, 1)))
+                .isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(consume(second)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(columnOf(task)).isEqualTo(inProgress);
+        assertThat(columnOf(late)).isEqualTo(todo);
+        assertThat(activeIn(inProgress)).isEqualTo(1000);
+        assertThat(hints).extracting(BoardMutationMessage::type)
+                .containsExactly(BoardMutationType.CARD_MOVED, BoardMutationType.CARD_UPDATED);
+        assertThat(outcome(second)).isEqualTo("SKIPPED_TARGET_FULL");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_status_transitions WHERE task_id = ?",
+                Integer.class, late)).isZero();
+
+        // A repeat changes nothing, and the next event of the card is not held up.
+        assertThat(consume(second)).isEqualTo(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED);
+        consume(event("git.pr_merged", late, workspace, 2));
+        assertThat(columnOf(late)).isEqualTo(done);
+    }
+
+    @Test
+    void twoGitMovesAtOnceShareTheLastPlace() throws Exception {
+        jdbc.update("""
+                INSERT INTO tasks (column_id, title, "position")
+                SELECT ?, 'card ' || i, i FROM generate_series(1, 999) i
+                """, inProgress);
+        UUID other = task("Other", 4);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var quiet = new BoardGitEventConsumer(jdbc.getDataSource(),
+                    new JdbcSplitTransportStore(jdbc.getDataSource(), "ops-token"));
+            var moves = threads.invokeAll(List.of(task, other).stream().<Callable<ConsumerDeliveryOutcome>>map(card ->
+                    () -> quiet.consume(event("git.commit_linked", card, workspace, 1), BASE.plusSeconds(1))).toList());
+            for (var move : moves) assertThat(move.get()).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        }
+        assertThat(activeIn(inProgress)).isEqualTo(1000);
+        assertThat(List.of(columnOf(task), columnOf(other))).containsExactlyInAnyOrder(inProgress, todo);
+    }
+
+    private static UUID columnOf(UUID card) {
+        return jdbc.queryForObject("SELECT column_id FROM tasks WHERE id = ?", UUID.class, card);
+    }
+
+    private static int activeIn(UUID column) {
+        return jdbc.queryForObject("SELECT count(*) FROM tasks WHERE column_id = ? AND NOT is_archived",
+                Integer.class, column);
+    }
+
+    private static String outcome(SplitEventEnvelope event) {
+        return jdbc.queryForObject("SELECT outcome FROM board_git_event_receipts WHERE event_id = ?", String.class,
+                event.eventId());
     }
 
     private String place(UUID id) {

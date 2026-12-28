@@ -358,59 +358,108 @@ class BoardAttachmentSplitIntegrationTest {
     }
 
     @Test
-    void aCopyThatOutlivesTheRequestLeavesNothingBehindAfterTheSweep() throws Exception {
+    void aCopyThatOutlivesTheRequestLeavesNothingBehind() throws Exception {
         UUID member = UUID.randomUUID();
         var card = card(member);
         byte[] png = png(64);
         var presigned = presign(member, card, "slow.png", "image/png", png.length, 200);
         assertThat(put(presigned.path("uploadUrl").asText(), "image/png", png)).isEqualTo(200);
-        String key = jdbc.queryForObject("SELECT object_key FROM task_attachments", String.class);
-        var storage = owner.getBean(ObjectStorageClient.class);
-        internal.delay("PUT ", Duration.ofSeconds(3));
-
-        call("POST", card.attachments(), member,
-                Map.of("attachmentId", presigned.path("attachmentId").asText()), 503);
-        // The copy finishes after the deadline, so nothing may be committed, not even the cleanup.
-        await(() -> exists(storage, key));
-        assertThat(jdbc.queryForObject("SELECT status FROM task_attachments", String.class)).isEqualTo("PENDING");
-
-        internal.restore();
-        jdbc.update("UPDATE task_attachments SET expires_at = now() - interval '1 hour'");
-        assertThat(owner.getBean(AttachmentDeletionWorker.class).sweepExpiredPending()).isEqualTo(1);
-        assertPermanentKeyWaitsForALateCopyAndGoes(storage, key);
-    }
-
-    @Test
-    void aSecondConfirmAfterTheExpiryAlsoCleansUpTheLateCopyOfTheFirst() throws Exception {
-        UUID member = UUID.randomUUID();
-        var card = card(member);
-        byte[] png = png(64);
-        var presigned = presign(member, card, "slow.png", "image/png", png.length, 200);
-        assertThat(put(presigned.path("uploadUrl").asText(), "image/png", png)).isEqualTo(200);
-        String key = jdbc.queryForObject("SELECT object_key FROM task_attachments", String.class);
         var storage = owner.getBean(ObjectStorageClient.class);
         var confirm = Map.of("attachmentId", presigned.path("attachmentId").asText());
         internal.delay("PUT ", Duration.ofSeconds(3));
+
         call("POST", card.attachments(), member, confirm, 503);
-        await(() -> exists(storage, key));
+        // The copy finishes after the deadline, so nothing may be committed. Its deletion was stored before it began.
+        String late = reservedCopies().getFirst();
+        await(() -> exists(storage, late));
+        assertThat(jdbc.queryForObject("SELECT status FROM task_attachments", String.class)).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT next_attempt_at > now() + interval '60 seconds'"
+                + " FROM attachment_deletion_outbox WHERE object_key=?", Boolean.class, late))
+                .as("deleting it at once would miss a copy that is still running").isTrue();
         internal.restore();
 
-        jdbc.update("UPDATE task_attachments SET expires_at = now() - interval '1 second'");
-        assertThat(json(call("POST", card.attachments(), member, confirm, 409)).path("code").asText())
-                .isEqualTo("UPLOAD_EXPIRED");
-        assertThat(rows()).isZero();
-        assertPermanentKeyWaitsForALateCopyAndGoes(storage, key);
-    }
-
-    /** Deleting the key at once would miss a copy that is still running. */
-    private static void assertPermanentKeyWaitsForALateCopyAndGoes(ObjectStorageClient storage, String key)
-            throws Exception {
-        assertThat(jdbc.queryForObject("SELECT min(next_attempt_at) > now() + interval '40 seconds'"
-                + " FROM attachment_deletion_outbox WHERE object_key=?", Boolean.class, key)).isTrue();
-        assertThat(exists(storage, key)).isTrue();
+        // The upload is still valid. The confirm that wins keeps its own copy, and only that one.
+        call("POST", card.attachments(), member, confirm, 201);
+        assertThat(reservedCopies()).containsExactly(late);
         jdbc.update("UPDATE attachment_deletion_outbox SET next_attempt_at = now()");
         owner.getBean(AttachmentDeletionWorker.class).processDue();
-        await(() -> !exists(storage, key));
+        await(() -> !exists(storage, late));
+        assertThat(download(member, presigned.path("attachmentId").asText())).isEqualTo(png);
+    }
+
+    /** The first confirm copies file A. Before it commits, file B replaces the upload and a second confirm copies B. */
+    @Test
+    void aRefusedConfirmCannotChangeTheConfirmedFile() throws Exception {
+        UUID member = UUID.randomUUID();
+        var card = card(member);
+        byte[] a = png(512);
+        byte[] b = a.clone();
+        b[511] = 42;
+        var presigned = presign(member, card, "a.png", "image/png", a.length, 200);
+        String id = presigned.path("attachmentId").asText();
+        String url = presigned.path("uploadUrl").asText();
+        var confirm = Map.of("attachmentId", id);
+        var storage = owner.getBean(ObjectStorageClient.class);
+        assertThat(put(url, "image/png", a)).isEqualTo(200);
+
+        var copies = internal.holdCopies();
+        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = threads.submit(() -> call("POST", card.attachments(), member, confirm, 201));
+            copies.awaitAnswer(); // A is copied, but the first confirm does not know it yet.
+            assertThat(put(url, "image/png", b)).isEqualTo(200);
+            var second = threads.submit(() -> call("POST", card.attachments(), member, confirm, 409));
+            copies.awaitSecondRequest(); // The second confirm has checked B and wants to copy it.
+            copies.releaseAnswer();
+            first.get(5, TimeUnit.SECONDS);
+            copies.releaseSecondRequest();
+            assertThat(json(second.get(5, TimeUnit.SECONDS)).path("code").asText())
+                    .isEqualTo("ATTACHMENT_ALREADY_CONFIRMED");
+        } finally {
+            internal.restore();
+        }
+        assertThat(download(member, id)).isEqualTo(a);
+
+        String loser = reservedCopies().getFirst();
+        assertThat(exists(storage, loser)).isTrue();
+        jdbc.update("UPDATE attachment_deletion_outbox SET next_attempt_at = now()");
+        owner.getBean(AttachmentDeletionWorker.class).processDue();
+        await(() -> !exists(storage, loser));
+        assertThat(download(member, id)).isEqualTo(a);
+    }
+
+    /** A confirm that is so slow that the cleanup took its copy must not commit a file that may be gone. */
+    @Test
+    void aConfirmWhoseCopyIsBeingDeletedCanBeRepeated() throws Exception {
+        UUID member = UUID.randomUUID();
+        var card = card(member);
+        byte[] png = png(64);
+        var presigned = presign(member, card, "a.png", "image/png", png.length, 200);
+        assertThat(put(presigned.path("uploadUrl").asText(), "image/png", png)).isEqualTo(200);
+        var confirm = Map.of("attachmentId", presigned.path("attachmentId").asText());
+        var copies = internal.holdCopies();
+        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var slow = threads.submit(() -> call("POST", card.attachments(), member, confirm, 503));
+            copies.awaitAnswer();
+            // What a cleanup does when it claims the copy.
+            jdbc.update("UPDATE attachment_deletion_outbox SET next_attempt_at = next_attempt_at + interval '1 minute'");
+            copies.releaseAnswer();
+            assertThat(json(slow.get(5, TimeUnit.SECONDS)).path("code").asText()).isEqualTo("STORAGE_UNAVAILABLE");
+        } finally {
+            internal.restore();
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM task_attachments", String.class)).isEqualTo("PENDING");
+        call("POST", card.attachments(), member, confirm, 201);
+        assertThat(download(member, presigned.path("attachmentId").asText())).isEqualTo(png);
+    }
+
+    private static List<String> reservedCopies() {
+        return jdbc.queryForList("SELECT object_key FROM attachment_deletion_outbox"
+                + " WHERE object_key ~ '^workspaces/[^/]+/tasks/[^/]+/[^/]+/' ORDER BY created_at", String.class);
+    }
+
+    private byte[] download(UUID member, String attachment) throws Exception {
+        return get(json(call("GET", "/api/v1/attachments/" + attachment + "/download", member, null, 200))
+                .path("downloadUrl").asText()).body();
     }
 
     @Test
@@ -740,6 +789,46 @@ class BoardAttachmentSplitIntegrationTest {
     }
 
     /** A TCP relay in front of storage that can be cut, or can refuse or hold deletes. */
+    /** Orders two copies that overlap, which a delay alone cannot do reliably. */
+    private static final class Copies {
+        private final AtomicInteger requests = new AtomicInteger();
+        private final CountDownLatch answered = new CountDownLatch(1);
+        private final CountDownLatch answer = new CountDownLatch(1);
+        private final CountDownLatch requested = new CountDownLatch(1);
+        private final CountDownLatch request = new CountDownLatch(1);
+
+        private void pass(boolean outbound, String start, String text) throws InterruptedException {
+            if (outbound && start.startsWith("PUT ") && requests.incrementAndGet() == 2) {
+                requested.countDown();
+                request.await(10, TimeUnit.SECONDS);
+            } else if (!outbound && requests.get() == 1 && text.contains("CopyObjectResult")) {
+                answered.countDown();
+                answer.await(10, TimeUnit.SECONDS);
+            }
+        }
+
+        void awaitAnswer() throws InterruptedException {
+            assertThat(answered.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+
+        void awaitSecondRequest() throws InterruptedException {
+            assertThat(requested.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+
+        void releaseAnswer() {
+            answer.countDown();
+        }
+
+        void releaseSecondRequest() {
+            request.countDown();
+        }
+
+        void releaseAll() {
+            releaseAnswer();
+            releaseSecondRequest();
+        }
+    }
+
     private static final class Relay implements AutoCloseable {
         private final ServerSocket server;
         private final String host;
@@ -752,6 +841,7 @@ class BoardAttachmentSplitIntegrationTest {
         private volatile CountDownLatch hold;
         private volatile String delayed;
         private volatile Duration delay;
+        private volatile Copies copies;
 
         Relay(String host, int target) throws IOException {
             this.host = host;
@@ -792,7 +882,15 @@ class BoardAttachmentSplitIntegrationTest {
             delayed = method;
         }
 
+        /** Stops the answer to the first copy and the request of the second. */
+        Copies holdCopies() {
+            return copies = new Copies();
+        }
+
         void restore() {
+            Copies held = copies;
+            copies = null;
+            if (held != null) held.releaseAll();
             down = false;
             refuseDeletes = false;
             hold = null;
@@ -834,6 +932,8 @@ class BoardAttachmentSplitIntegrationTest {
                     }
                     String method = delayed;
                     if (outbound && method != null && start.startsWith(method)) Thread.sleep(delay.toMillis());
+                    Copies pair = copies;
+                    if (pair != null) pair.pass(outbound, start, new String(buffer, 0, read, StandardCharsets.US_ASCII));
                     out.write(buffer, 0, read);
                     out.flush();
                 }

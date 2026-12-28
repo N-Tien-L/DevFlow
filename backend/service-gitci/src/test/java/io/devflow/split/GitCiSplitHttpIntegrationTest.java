@@ -1052,6 +1052,29 @@ class GitCiSplitHttpIntegrationTest {
     }
 
     @Test
+    void theWaitThatGitHubAsksForBeginsWithItsAnswer() throws Exception {
+        var repo = connected("acme/logs-throttle", 9011);
+        Path tokens = Files.writeString(temp.resolve("throttle-tokens"), repo.id() + " 9011 " + "canary2".repeat(6));
+        try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
+            var worker = new GitCiLogFetchAndOutboxWorker(runtime, new GitHubLogSource(logs,
+                    (id, remote, run, attempt, sha) -> "error: local"), REPOSITORY_KEY);
+            var answered = new java.util.concurrent.atomic.AtomicReference<Instant>();
+            github.on("/repos/acme/logs-throttle/actions/runs/9201/attempts/1", exchange -> {
+                java.util.concurrent.locks.LockSupport.parkNanos(700_000_000L);
+                exchange.getResponseHeaders().set("Retry-After", "120");
+                answered.set(Instant.now());
+                exchange.sendResponseHeaders(429, -1);
+            });
+            UUID job = addLogJob(repo.id(), "9201", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            Instant due = jdbc.queryForObject("SELECT next_attempt_at FROM ci_log_fetch_jobs WHERE failure_id=?",
+                    java.sql.Timestamp.class, job).toInstant();
+            jdbc.update("DELETE FROM ci_log_fetch_jobs WHERE failure_id=?", job);
+            assertThat(due).isBetween(answered.get().plusSeconds(120), answered.get().plusSeconds(130));
+        }
+    }
+
+    @Test
     void countsOnlyRequestsThatGitHubAnsweredAndWaitsAsLongAsTheMonolith() throws Exception {
         var repo = connected("acme/logs-retry", 9010);
         Path tokens = Files.writeString(temp.resolve("retry-tokens"), repo.id() + " 9010 " + "canary2".repeat(6));

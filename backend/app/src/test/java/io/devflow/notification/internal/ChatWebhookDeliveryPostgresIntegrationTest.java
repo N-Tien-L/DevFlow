@@ -340,10 +340,17 @@ class ChatWebhookDeliveryPostgresIntegrationTest extends SharedPostgresDatabase 
         UUID delivery = enqueue(destination, UUID.randomUUID());
 
         // This is what a PUT with enabled=false does inside the service transaction.
-        assertThat(deliveries.cancelPending(destination, NOW.get())).isOne();
+        assertThat(deliveries.cancelQueued(destination, NOW.get())).isOne();
         jdbc.update("UPDATE chat_webhook_destinations SET enabled = TRUE WHERE id = ?", destination);
 
         assertThat(statusOf(delivery)).isEqualTo("CANCELLED");
+
+        // The same for a message that a worker has claimed but not sent.
+        enqueue(destination, UUID.randomUUID());
+        Claim claimed = deliveries.claim(NOW.get(), NOW.get().plusSeconds(120)).orElseThrow();
+        assertThat(deliveries.destination(claimed)).isPresent();
+        assertThat(deliveries.cancelQueued(destination, NOW.get())).isOne();
+        assertThat(deliveries.destination(claimed)).isEmpty();
         assertThat(worker.process()).isFalse();
         verify(sender, never()).deliver(any(Claim.class));
     }

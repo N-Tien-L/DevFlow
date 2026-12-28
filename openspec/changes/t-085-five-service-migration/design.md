@@ -417,9 +417,11 @@ connection of the monolith apply to every attempt.
   membership check and outside any transaction. All five routes, list and delete included, answer 503
   while that fails; the monolith still lists and deletes then. The two jobs run on a two-thread
   scheduler: only deletion calls storage and it never overlaps itself, so a slow storage delays no
-  recurring task. A confirm whose copy outlives the request can neither commit nor clean up, so the
-  expired-upload sweep, and a confirm after the expiry, now remove the permanent key as well as the
-  staging key, 60 seconds later so that no copy is still running. Deleting a task
+  recurring task. A confirm copies to a new key each time and writes that key
+  to the deletion outbox before the copy starts. The transaction that makes the row ready takes the key
+  out again, so a copy that outlives its request never changes a confirmed file and is removed once it
+  can no longer be running. If the deletion took the key first, the confirm answers 503 and can be
+  repeated. Deleting a task
   stays closed until W6, so its attachment cascade is not reachable in the split yet.
 - The bucket is not yet in backups. `recovery.py` covers `compose.split.yml` only, so restoring a
   stack with attachments keeps their rows and loses the files. Missing: (1) its policy check must

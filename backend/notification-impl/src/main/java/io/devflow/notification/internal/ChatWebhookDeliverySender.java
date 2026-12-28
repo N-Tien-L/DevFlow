@@ -57,7 +57,7 @@ class ChatWebhookDeliverySender {
     Result deliver(Claim job) {
         Destination destination;
         try {
-            destination = store.destination(job.destinationId()).orElse(null);
+            destination = store.destination(job).orElse(null);
         } catch (RuntimeException exception) {
             // A deleted destination and a database hiccup both leave the work queued for a later attempt.
             return new Result(Kind.TRANSIENT, null, Duration.ZERO);

@@ -264,6 +264,8 @@ export function boardCrudErrorMessage(
         return 'Bạn không có quyền thao tác trong workspace này.';
       case 'RESOURCE_NOT_FOUND':
         return 'Dữ liệu không còn tồn tại hoặc bạn không có quyền truy cập.';
+      case 'ROUTE_CLOSED':
+        return 'Bản triển khai này không hỗ trợ thao tác vừa chọn.';
       case 'PERMISSION_CHECK_UNAVAILABLE':
         return 'Hệ thống tạm thời chưa kiểm tra được quyền workspace. Vui lòng thử lại sau.';
       case 'RATE_LIMIT_EXCEEDED': {

@@ -11,6 +11,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,8 @@ public class AttachmentDeletionWorker {
      * running when its row goes would otherwise land after the deletion and stay for good.
      */
     static final Duration LATE_COPY_GRACE = Duration.ofSeconds(60);
+    /** A confirm has this long to copy the file and commit. After that its copy is deleted. */
+    static final Duration COPY_RESERVATION = LATE_COPY_GRACE.multipliedBy(2);
     static final Duration STAGING_CLEANUP_GRACE = Duration.ofSeconds(5);
     private static final Duration LEASE_DURATION = Duration.ofSeconds(60);
     private static final int OUTBOX_BATCH_SIZE = 25;
@@ -98,6 +101,26 @@ public class AttachmentDeletionWorker {
         if (!dueAt.isAfter(now)) {
             registerAfterCommitDispatch();
         }
+    }
+
+    record CopyReservation(UUID outboxId, Instant dueAt) {
+    }
+
+    /** Schedules the deletion of a copy that is about to be made. Call {@link #keepCopy} to keep the copy. */
+    CopyReservation reserveCopy(String objectKey, UUID workspaceId) {
+        Instant now = clock.instant();
+        // The database keeps microseconds, and keepCopy compares for equality.
+        Instant dueAt = now.plus(COPY_RESERVATION).truncatedTo(ChronoUnit.MICROS);
+        var entry = outboxRepository.save(new AttachmentDeletionOutboxEntity(objectKey, workspaceId, now, dueAt));
+        return new CopyReservation(entry.getId(), dueAt);
+    }
+
+    /**
+     * Cancels the deletion in the caller's transaction. Returns false when a worker has taken it: a claim moves
+     * {@code next_attempt_at}, and from then on the object may be gone.
+     */
+    boolean keepCopy(CopyReservation reservation) {
+        return outboxRepository.deleteUnclaimed(reservation.outboxId(), reservation.dueAt()) == 1;
     }
 
     /** Enqueues all attachments for a deleted task and removes their metadata rows in the caller's transaction. */
@@ -252,8 +275,8 @@ public class AttachmentDeletionWorker {
                         continue;
                     }
                     if (attachmentRepository.deleteIfPending(pending.getId()) == 1) {
-                        // The permanent key too: a confirm that copied the file and then could neither commit
-                        // nor clean up leaves it behind. Deleting a missing object succeeds.
+                        // The row's own key too: a confirm of an older version may have copied the file there and then
+                        // neither committed nor cleaned up. Deleting a missing object succeeds.
                         outboxRepository.saveAll(toOutboxEntries(pending.getObjectKey(), pending.getWorkspaceId(),
                                 pending.getStatus(), pending.getExpiresAt(), now));
                         count++;
@@ -304,8 +327,8 @@ public class AttachmentDeletionWorker {
     }
 
     /**
-     * Enqueues both {@code staging/<key>} and permanent {@code <key>} for {@code PENDING} attachments so an
-     * out-of-TX confirm copy racing with workspace/board deletion cannot orphan the permanent object (T-064).
+     * Enqueues both {@code staging/<key>} and the row's own {@code <key>} for {@code PENDING} attachments (T-064).
+     * Confirms used to copy to the row's key. Now each has a key of its own, see {@link #reserveCopy}.
      */
     private static List<AttachmentDeletionOutboxEntity> toOutboxEntries(
             String permanentKey,

@@ -94,7 +94,7 @@ public final class BoardApplication {
         var rules = new BoardGitRules(context.getBean(PlatformTransactionManager.class),
                 context.getBean(BoardAutomationEngine.class), context.getBean(BoardJobAccess.class));
         return new BoardGitEventConsumer(data, new JdbcSplitTransportStore(new JoinedDataSource(data), null), hints,
-                rules);
+                rules, context.getEnvironment().getProperty("devflow.board.tasks.max-per-column", Integer.class, 1000));
     }
 
     private static BoardRealtimeRelay realtime(JdbcTemplate jdbc, MeterRegistry meters) {

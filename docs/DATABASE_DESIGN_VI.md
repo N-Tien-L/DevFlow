@@ -531,7 +531,7 @@ Sổ receipt chống trùng lặp cho cơ chế tự động chuyển trạng th
 | `workspace_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Auth) |
 | `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
 | `fingerprint` | `VARCHAR(64)` | NOT NULL | Digest chuẩn hóa của payload để phát hiện xung đột |
-| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS` |
+| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS`, `SKIPPED_TARGET_FULL` (chỉ ở split stack) |
 | `received_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm phát sinh/nhận sự kiện |
 | `processed_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm commit xử lý |
 

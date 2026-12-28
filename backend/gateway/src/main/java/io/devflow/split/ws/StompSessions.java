@@ -30,6 +30,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -307,12 +308,22 @@ public final class StompSessions {
 
     /** Sends a frame that the gateway wrote itself to every reader of a user queue. */
     void say(RealtimeTarget target, String message) {
+        say(target, message, () -> true);
+    }
+
+    /** {@code wanted} as in {@link #deliver(RealtimeTarget, List, Instant, BooleanSupplier)}. */
+    void say(RealtimeTarget target, String message, BooleanSupplier wanted) {
         var payload = new Payload(message);
-        snapshot().forEach(socket -> socket.say(target, payload));
+        snapshot().forEach(socket -> socket.say(target, payload, wanted));
     }
 
     /** False only for a chat frame that a reader did not get because nobody could confirm the reader's session. */
     public boolean deliver(RealtimeTarget target, List<String> messages, Instant deadline) {
+        return deliver(target, messages, deadline, () -> true);
+    }
+
+    /** {@code wanted} is asked again on every socket after its access check, right before the messages are queued. */
+    boolean deliver(RealtimeTarget target, List<String> messages, Instant deadline, BooleanSupplier wanted) {
         var payloads = messages.stream().map(Payload::new).toList();
         var checks = new ArrayList<CompletableFuture<Boolean>>();
         for (var socket : snapshot()) {
@@ -320,7 +331,7 @@ public final class StompSessions {
             if (selected.isEmpty()) continue;
             try {
                 checks.add(CompletableFuture.supplyAsync(
-                        () -> socket.deliver(target, selected, payloads, deadline), deliveries));
+                        () -> socket.deliver(target, selected, payloads, deadline, wanted), deliveries));
             } catch (RejectedExecutionException busy) {
                 dropped(selected.size() * payloads.size());
                 if (target.chat()) checks.add(CompletableFuture.completedFuture(false));

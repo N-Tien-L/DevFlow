@@ -82,6 +82,7 @@ public final class BoardGitEventConsumer {
     private final JdbcSplitTransportStore transportStore;
     private final Consumer<BoardMutationMessage> hints;
     private final Automation automation;
+    private final int maxTasksPerColumn;
 
     public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore) {
         this(boardDataSource, transportStore, hint -> {});
@@ -90,16 +91,20 @@ public final class BoardGitEventConsumer {
     /** {@code hints} receives one live-view hint for every event that this consumer accepted, after its commit. */
     public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore,
             Consumer<BoardMutationMessage> hints) {
-        this(boardDataSource, transportStore, hints, NO_RULES);
+        this(boardDataSource, transportStore, hints, NO_RULES, 1000);
     }
 
-    /** With {@code automation}, {@code transportStore} must join the transaction that it opens. */
+    /**
+     * With {@code automation}, {@code transportStore} must join the transaction that it opens.
+     * {@code maxTasksPerColumn} is the limit of the REST writes, {@code devflow.board.tasks.max-per-column}.
+     */
     public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore,
-            Consumer<BoardMutationMessage> hints, Automation automation) {
+            Consumer<BoardMutationMessage> hints, Automation automation, int maxTasksPerColumn) {
         this.boardDataSource = boardDataSource;
         this.transportStore = transportStore;
         this.hints = hints;
         this.automation = automation;
+        this.maxTasksPerColumn = maxTasksPerColumn;
     }
 
     public ConsumerDeliveryOutcome consume(SplitEventEnvelope envelope, Instant now) throws SQLException {
@@ -250,6 +255,12 @@ public final class BoardGitEventConsumer {
                     }
                 }
             }
+            if ("APPLIED".equals(outcome) && activeTasks(conn, destinationColumnId) >= maxTasksPerColumn) {
+                // A later event of the task may still move it. Trying again now would only hold up its other events.
+                outcome = "SKIPPED_TARGET_FULL";
+                log.warn("Git move skipped, column is full columnId={} taskId={} eventId={}",
+                        destinationColumnId, payload.taskId(), env.eventId());
+            }
         }
 
         // Idempotent receipt in board_git_event_receipts
@@ -348,6 +359,18 @@ public final class BoardGitEventConsumer {
         return hint(env, boardId, now, BoardMutationType.CARD_MOVED, new BoardMutationData(
                 payload.taskId(), null, currentColumnId, destinationColumnId, position, newPosition,
                 List.copyOf(affected), List.of("columnId", "position"), REFRESH));
+    }
+
+    /** Call it with the board locked: every other write that fills a column holds that lock too. */
+    private static int activeTasks(Connection conn, UUID column) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT count(*) FROM tasks WHERE column_id = ? AND NOT is_archived")) {
+            ps.setObject(1, column);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
     }
 
     /** Numbers the active cards of both columns from 0, under the board lock. Answers the place of the moved card. */
