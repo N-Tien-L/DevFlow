@@ -57,6 +57,8 @@ const errors = [];
       }
       if (guestRoutes.includes(route)) assert.ok(page.url().includes(route), `${route} redirected to ${page.url()}`);
       visited.add(route);
+      // Features kept for later must not reach the real app view.
+      assert.equal(await page.locator('[data-nav="dashboard"], [data-dashboard-scope-note], [data-ownership], [data-inbox] input[type="search"]').count(), 0, `${route} shows a future feature`);
       await scan(`${lang} ${route}`);
       if (route === "settings") for (const section of await page.locator("[data-section]:visible").all()) {
         await section.click();

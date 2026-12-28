@@ -101,7 +101,7 @@ export function CiProvenanceBar() {
         </div>
         <DemoOnly><Badge variant="outline" data-testid="b7-gap041-deferred">
           <ShieldAlert size={12} className="mr-1" />
-          {t("Phân công lỗi: chờ quyết định", "Failure ownership: awaiting decision")}
+          {t("Phân công lỗi: chưa có backend", "Failure ownership: no backend yet")}
         </Badge></DemoOnly>
       </div>
 

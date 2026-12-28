@@ -19,7 +19,7 @@ function BranchIllustration() {
     <div
       aria-hidden="true"
       data-auth-illustration
-      className="relative hidden overflow-hidden bg-[var(--df-canvas)] bg-[radial-gradient(var(--df-border)_1px,transparent_1px)] [background-size:15px_15px] text-[var(--df-brand)] @min-[55rem]:order-last @min-[55rem]:m-3.5 @min-[55rem]:block @min-[55rem]:rounded-2xl"
+      className="relative order-first h-28 overflow-hidden bg-[var(--df-canvas)] bg-[radial-gradient(var(--df-border)_1px,transparent_1px)] [background-size:15px_15px] text-[var(--df-brand)] @min-[55rem]:order-last @min-[55rem]:m-3.5 @min-[55rem]:h-auto @min-[55rem]:rounded-2xl"
     >
       <svg className="absolute inset-0 size-full" viewBox="0 0 600 840" preserveAspectRatio="xMidYMid slice" focusable="false">
         {Array.from({ length: 25 }, (_, index) => {

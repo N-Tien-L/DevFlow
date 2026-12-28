@@ -152,19 +152,6 @@ test("GAP-047: resolveNoticeLink handles archived, cross-workspace, and missing 
   );
 });
 
-// 3. GAP-048: Local unread override never mutates server authoritative unread count
-test("GAP-048: toggleLocalUnreadPreview marks local only and preserves authoritativeUnreadCount", () => {
-  const initial = m.createInitialInboxState("devflow");
-  const readItem = initial.items.find((i) => i.isRead);
-  assert.ok(readItem);
-  const next = m.toggleLocalUnreadPreview(initial, readItem.id);
-  const updated = next.items.find((i) => i.id === readItem.id);
-  assert.equal(updated.localUnreadOverride, true);
-  assert.equal(updated.isRead, true);
-  assert.equal(next.authoritativeUnreadCount, initial.authoritativeUnreadCount);
-  assert.equal(m.countLocalUnreadOverrides(next), 1);
-});
-
 // 4. GAP-049: Preferences timezone, empty preview, stale version 409, preserve push/DND, board/task mute
 test("GAP-049: validatePreferencesDraft rejects invalid zoneId and empty digestTime", () => {
   const prefs = m.createDefaultPreferences();

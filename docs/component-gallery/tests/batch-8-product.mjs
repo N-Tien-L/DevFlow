@@ -47,13 +47,9 @@ try {
     await page.locator("[data-mark-retry]").click();
     await page.locator("[data-mark-error]").waitFor({ state: "detached" });
 
-    // Local unread override never changes server authoritative count
-    const authCountAfterRead = await page.locator("[data-unread-authoritative]").innerText();
-    await page.locator("aside [data-mark-local-unread]").click();
-    await page.locator("[data-unread-local]").waitFor();
-    const authCountAfterLocal = await page.locator("[data-unread-authoritative]").innerText();
-    assert.equal(authCountAfterLocal, authCountAfterRead);
-    assert.notEqual(authCountAfterRead, beforeUnread);
+    // Reading is final: there is no way to mark a notification unread again
+    assert.notEqual(await page.locator("[data-unread-authoritative]").innerText(), beforeUnread);
+    assert.equal(await page.getByRole("button", { name: /chưa đọc trên|Mark unread/ }).count(), 0);
 
     // Board mute toggle
     const boardMute = page.locator('[data-mute-scope="BOARD"]').first();

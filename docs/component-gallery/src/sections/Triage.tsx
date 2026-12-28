@@ -1,4 +1,5 @@
 import { FailureOwner } from "./FailureOwner";
+import { FutureOnly } from "@/product/demo-mode";
 import { useEffect, useState } from "react";
 import { Check, CircleAlert, GitPullRequest, LoaderCircle, Sparkles } from "lucide-react";
 import { incidentBranch, PipelineEvidence } from "./PipelineEvidence";
@@ -230,7 +231,7 @@ export function Triage() {
         : "grid gap-4 @min-[54rem]:grid-cols-[1.15fr_1fr]"}>
         <PipelineEvidence />
         <div className={product ? "@container grid min-w-0 gap-4" : "contents"}>
-          <FailureOwner key={product ? failure.actor : undefined} />
+          <FutureOnly><FailureOwner key={product ? failure.actor : undefined} /></FutureOnly>
           {product && overview}
           {product && !showAnalysis && !!failure.fixes?.length && <div className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
             <h3 className="font-semibold">{t("Kiểm thử lại","Retest")} · CI #{ci}</h3>

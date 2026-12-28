@@ -29,9 +29,7 @@ try {
   await click("Xem tất cả");
   await root.getByRole("searchbox").fill("#882");
   await click(/CI #882/);
-  // Marking unread is local to this device, so the server count does not change.
-  await click("Đánh dấu chưa đọc trên máy này");
-  await btn("Bỏ đánh dấu chưa đọc").waitFor();
+  assert.equal(await root.getByRole("button", { name: /Đánh dấu chưa đọc/ }).count(), 0);
   await btn("Chưa đọc · 0").waitFor();
   await click("Mở phân tích AI");
   await p.locator("[data-ownership]").waitFor();

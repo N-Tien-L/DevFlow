@@ -1,3 +1,4 @@
+import { pages as servedPages } from "../routes";
 import {
   BarChart3, Bell, Building2, CalendarDays, ChartGantt, ChevronDown, Columns3, GitPullRequest,
   Layers, LayoutDashboard, List, Settings, Timer, Workflow, Zap,
@@ -134,7 +135,7 @@ export function SidebarNavigation({ page, scope, navigate, switchScope }:
           <div key={en}>
             <p className="mb-1 px-2.5 text-xs font-bold text-muted-foreground">{t(vi, en)}</p>
             <ul className="grid gap-0.5">
-              {links.map((target) => {
+              {links.filter(target => servedPages.includes(target)).map((target) => {
                 const { vi: labelVi, en: labelEn, icon: Icon } = pages[target];
                 const active = page === target;
                 return (

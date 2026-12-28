@@ -14,7 +14,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoOnly } from "@/product/demo-mode";
+import { DemoOnly, FutureOnly } from "@/product/demo-mode";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
 import type { Notice, Kind } from "@/notices";
@@ -85,7 +85,6 @@ export function Inbox() {
   const [sync, setSync] = useState<"idle" | "busy" | "error" | "done">("idle");
   const [feedback, setFeedback] = useState("");
   const [hasNextPage, setHasNextPage] = useState(true);
-  const [localUnreadIds, setLocalUnreadIds] = useState<number[]>([]);
   const [failedMarkId, setFailedMarkId] = useState<number | null>(null);
   const [simulateMarkFail, setSimulateMarkFail] = useState(false);
   const [dedupeCount, setDedupeCount] = useState(0);
@@ -117,11 +116,7 @@ export function Inbox() {
   }, [disconnect, setSettings]);
 
   // Authoritative unread count comes strictly from server/fixture `read === false`
-  // Local unread preview overrides (GAP-048) never alter authoritative unread count.
   const authoritativeUnread = notices.filter((n) => !n.read).length;
-  const localUnreadCount = localUnreadIds.filter((id) =>
-    notices.some((n) => n.id === id && n.read),
-  ).length;
 
   const labels: Record<Kind, string> = {
     ci: "CI",
@@ -145,11 +140,10 @@ export function Inbox() {
 
   const matches = notices.filter((n) => {
     const task = taskFor(n);
-    const isEffectivelyUnread = !n.read || localUnreadIds.includes(n.id);
     return (
       (filter === "all" ||
         (filter === "unread"
-          ? isEffectivelyUnread
+          ? !n.read
           : filter === "ci"
             ? ["pr", "ci"].includes(n.kind)
             : n.kind === "mention")) &&
@@ -175,22 +169,10 @@ export function Inbox() {
     }
     idempotency.current.complete(opKey);
     setFailedMarkId(null);
-    setLocalUnreadIds((prev) => prev.filter((item) => item !== id));
     setNotices((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
     setFeedback(t("Đã đánh dấu đã đọc.", "Marked read."));
   }
 
-  function toggleLocalUnread(id: number) {
-    setLocalUnreadIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-    setFeedback(
-      t(
-        "Chỉ đánh dấu trên thiết bị này. Số chưa đọc không đổi.",
-        "Marked on this device only. The unread count stays the same.",
-      ),
-    );
-  }
 
   function show(n: Notice, compact: boolean) {
     if (!product && n.kind === "update" && n.task && taskFor(n)) {
@@ -321,7 +303,6 @@ export function Inbox() {
       availableTaskIds,
     );
     const incident = n.kind === "ci" && (!product || task?.id === "T-201");
-    const isLocalUnread = n.read && localUnreadIds.includes(n.id);
     const owner = teamMembers.find((m) => m.initials === task?.owner);
 
     return (
@@ -421,21 +402,10 @@ export function Inbox() {
         )}
 
         <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-          {!n.read ? (
+          {!n.read && (
             <Button variant="ghost" data-mark-read onClick={() => commitMarkRead(n.id)}>
               <Mail />
               {t("Đánh dấu đã đọc", "Mark read")}
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              data-mark-local-unread
-              onClick={() => toggleLocalUnread(n.id)}
-            >
-              <Mail />
-              {isLocalUnread
-                ? t("Bỏ đánh dấu chưa đọc", "Clear unread mark")
-                : t("Đánh dấu chưa đọc trên máy này", "Mark unread on this device")}
             </Button>
           )}
           {n.read && (
@@ -467,11 +437,6 @@ export function Inbox() {
             <span data-unread-authoritative className="font-semibold text-foreground">
               {authoritativeUnread} {t("chưa đọc", "unread")}
             </span>
-            {localUnreadCount > 0 && (
-              <span data-unread-local className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                +{localUnreadCount} {t("trên máy này", "on this device")}
-              </span>
-            )}
             {dedupeCount > 0 && (
               <span data-dedupe-count className="rounded bg-muted px-1.5 py-0.5 text-xs">
                 {t(`Đã loại ${dedupeCount} trùng`, `${dedupeCount} deduplicated`)}
@@ -490,7 +455,6 @@ export function Inbox() {
             variant="outline"
             disabled={!authoritativeUnread}
             onClick={() => {
-              setLocalUnreadIds([]);
               setFailedMarkId(null);
               setNotices((list) => list.map((n) => ({ ...n, read: true })));
             }}
@@ -561,7 +525,7 @@ export function Inbox() {
             </button>
           ))}
         </div>
-        <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 max-sm:w-full">
+        <FutureOnly><label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 max-sm:w-full">
           <Search size={16} />
           <input
             type="search"
@@ -574,7 +538,7 @@ export function Inbox() {
             }}
             className="min-w-0 flex-1 bg-transparent py-2 text-sm"
           />
-        </label>
+        </label></FutureOnly>
       </div>
 
       {!matches.length ? (
@@ -610,7 +574,6 @@ export function Inbox() {
                       {rows.map((n) => {
                         const Icon = n.failure ? CircleAlert : icons[n.kind];
                         const task = taskFor(n);
-                        const isLocalUnread = n.read && localUnreadIds.includes(n.id);
                         return (
                           <li key={n.id}>
                             <button
@@ -641,14 +604,13 @@ export function Inbox() {
                                 <Icon size={17} />
                               </span>
                               <span className="grid min-w-0 flex-1 gap-1">
-                                <span className={cn("wrap-anywhere", (!n.read || isLocalUnread) && "font-bold")}>
+                                <span className={cn("wrap-anywhere", !n.read && "font-bold")}>
                                   {n[lang]}
                                 </span>
                                 <span className="truncate text-xs text-muted-foreground">
                                   {task && !n.archived
                                     ? `${task.id} · ${title(task)}`
                                     : labels[n.kind]}
-                                  {isLocalUnread ? ` · ${t("Cục bộ", "Local")}` : ""}
                                 </span>
                               </span>
                               <span className="grid shrink-0 justify-items-end gap-2 text-xs text-muted-foreground">

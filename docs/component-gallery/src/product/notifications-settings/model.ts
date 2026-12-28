@@ -101,7 +101,6 @@ export interface InboxNoticeItem {
   referenceId: string | null;
   referenceScope?: "core" | "studio" | "other";
   isRead: boolean;
-  localUnreadOverride?: boolean;
   createdAt: string;
   readAt: string | null;
   failure?: boolean;
@@ -360,7 +359,7 @@ export function markReadSuccess(
     ...state,
     items: state.items.map((item) =>
       item.id === id
-        ? { ...item, isRead: true, localUnreadOverride: false, readAt: new Date().toISOString() }
+        ? { ...item, isRead: true, readAt: new Date().toISOString() }
         : item,
     ),
     pendingMarkIds: state.pendingMarkIds.filter((item) => item !== id),
@@ -380,7 +379,6 @@ export function markAllReadSuccess(
     items: state.items.map((item) => ({
       ...item,
       isRead: true,
-      localUnreadOverride: false,
       readAt: item.readAt ?? now,
     })),
     pendingMarkIds: [],
@@ -388,28 +386,6 @@ export function markAllReadSuccess(
     markError: null,
     authoritativeUnreadCount: Math.max(0, serverUnreadCount),
   };
-}
-
-/**
- * GAP-048: Local-only unread override for UI review.
- * Never alters `isRead` (server state) or `authoritativeUnreadCount`.
- */
-export function toggleLocalUnreadPreview(
-  state: InboxPageState,
-  id: string,
-): InboxPageState {
-  return {
-    ...state,
-    items: state.items.map((item) =>
-      item.id === id
-        ? { ...item, localUnreadOverride: !item.localUnreadOverride }
-        : item,
-    ),
-  };
-}
-
-export function countLocalUnreadOverrides(state: InboxPageState): number {
-  return state.items.filter((item) => item.localUnreadOverride).length;
 }
 
 export type NoticeLinkResolution = "OK" | "ARCHIVED" | "CROSS_WORKSPACE" | "MISSING";

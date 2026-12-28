@@ -1054,7 +1054,6 @@ export function TaskDiscussionPanel({
   const { role, archived: boardArchived } = RoleOf(work, boardId);
   const [page, setPage] = useState(0);
   const [draft, setDraft] = useState("");
-  const [replyTo, setReplyTo] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [editVersion, setEditVersion] = useState(1);
@@ -1076,11 +1075,10 @@ export function TaskDiscussionPanel({
     try {
       const res = addComment(work.state, work.discussion, {
         boardId, taskId, authorId: currentUserId, authorName: currentUserName,
-        body: draft, parentId: replyTo, clientRequestId,
+        body: draft, clientRequestId,
       });
       work.setDiscussion(res.disc);
       setDraft("");
-      setReplyTo(null);
       setError("");
     } catch (reason) {
       // Preserve draft on error!
@@ -1103,15 +1101,10 @@ export function TaskDiscussionPanel({
           const isAuthor = c.authorId === currentUserId;
           const canDelete = (isAuthor || role === "ADMIN" || role === "OWNER") && !boardArchived;
           return (
-            <li key={c.id} className={"rounded-lg border p-2.5 text-sm " + (c.parentId ? "ml-4 bg-muted/20" : "bg-background")} data-comment-id={c.id}>
+            <li key={c.id} className={"rounded-lg border bg-background p-2.5 text-sm"} data-comment-id={c.id}>
               <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span className="font-semibold">{c.authorName} <span className="font-normal text-muted-foreground">· v{c.version}</span></span>
                 <div className="flex gap-1">
-                  {!boardArchived && (
-                    <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" onClick={() => setReplyTo(c.id)}>
-                      {t("Trả lời", "Reply")}
-                    </Button>
-                  )}
                   {isAuthor && !boardArchived && (
                     <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]"
                       onClick={() => { setEditingId(c.id); setEditBody(c.body); setEditVersion(c.version); setError(""); }}>
@@ -1184,12 +1177,6 @@ export function TaskDiscussionPanel({
 
       {!boardArchived && (
         <form className="space-y-2" onSubmit={sendComment}>
-          {replyTo && (
-            <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              {t(`Đang trả lời ${replyTo}`, `Replying to ${replyTo}`)}
-              <button type="button" className="underline" onClick={() => setReplyTo(null)}>{t("Hủy", "Cancel")}</button>
-            </p>
-          )}
           <div className="flex flex-wrap gap-1">
             {candidates.map(m => (
               <button key={m.id} type="button"

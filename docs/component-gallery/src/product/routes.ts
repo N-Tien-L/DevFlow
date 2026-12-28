@@ -1,9 +1,12 @@
 import { reviews } from "@/sections/dashboardReviews";
+import { futureFeatures } from "./demo-mode";
 import { boardFor, workspaceFor, type Page, type Scope } from "./contract";
 
 import type { WorkspaceSettingsView } from "./workspace/ReviewSettings";
 
-export const pages: Page[] = ["dashboard", "my-tasks", "board", "backlog", "sprints", "calendar", "timeline", "sprint", "reports", "automation", "triage", "notifications", "settings"];
+const allPages: Page[] = ["dashboard", "my-tasks", "board", "backlog", "sprints", "calendar", "timeline", "sprint", "reports", "automation", "triage", "notifications", "settings"];
+export const pages = allPages.filter(page => futureFeatures || page !== "dashboard");
+const home = pages[0];
 export type Route = { page: Page; scope: Scope; pr?: number; settingsView?: WorkspaceSettingsView; taskId?: string; invalid: boolean };
 
 export function parseRoute(hash: string): Route {
@@ -24,11 +27,11 @@ export function parseRoute(hash: string): Route {
     (parts[1] === "142" || reviews.some(r => String(r.id) === parts[1]))
     ? Number(parts.splice(1, 1)[0]) : undefined;
   const [page, kind, taskId] = parts;
-  const known = pages.find(key => key === page);
+  const known = pages.find(key => key === page) ?? (page === "dashboard" ? home : undefined);
   const settingsView = page === "settings" && parts.length === 2 && (kind === "general" || kind === "audit") ? kind : undefined;
   const detail = parts.length === 3 && kind === "task" && /^T-\d+$/.test(taskId);
   return {
-    scope, pr, settingsView, page: known ?? "dashboard", taskId: detail ? taskId : undefined,
+    scope, pr, settingsView, page: known ?? home, taskId: detail ? taskId : undefined,
     invalid: !known || (parts.length !== 1 && !detail && !settingsView)
       || (!!requestedWorkspace && workspaceFor(scope) !== requestedWorkspace),
   };

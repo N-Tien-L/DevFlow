@@ -8,7 +8,6 @@ export interface CommentRecord {
   authorId: string;
   authorName: string;
   body: string;
-  parentId: string | null;
   createdAt: string;
   updatedAt: string | null;
   version: number;
@@ -84,7 +83,6 @@ export function seedDiscussion(state: State): DiscussionState {
         authorId: "MK",
         authorName: "Minh Khoa",
         body: "Mình tái hiện được trên hai cửa sổ. Bộ lọc vẫn còn, nhưng thẻ không đổi cột.",
-        parentId: null,
         createdAt: "2026-12-20T09:10:00Z",
         updatedAt: null,
         version: 1,
@@ -98,7 +96,6 @@ export function seedDiscussion(state: State): DiscussionState {
         authorId: "XL",
         authorName: "Xuan Le",
         body: "CI #882 tái hiện lỗi đồng bộ. Mình đã liên kết log với PR #142 để @tienlam cùng xem.",
-        parentId: "cmt-seed-1",
         createdAt: "2026-12-21T14:25:00Z",
         updatedAt: null,
         version: 1,
@@ -119,7 +116,6 @@ export function addComment(
     authorId: string;
     authorName: string;
     body: string;
-    parentId?: string | null;
     clientRequestId?: string;
     nowIso?: string;
   },
@@ -141,7 +137,6 @@ export function addComment(
     authorId: input.authorId,
     authorName: input.authorName,
     body: validated.value,
-    parentId: input.parentId ?? null,
     createdAt: input.nowIso ?? new Date().toISOString(),
     updatedAt: null,
     version: 1,

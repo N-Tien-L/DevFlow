@@ -24,11 +24,12 @@ async function layoutSnapshot(page, route) {
       mainCenter: mainBox.left + mainBox.width / 2, viewport: innerWidth,
       overflow: document.documentElement.scrollWidth - innerWidth,
       illustration: art ? {
-        display: artStyle.display, width: artBox.width, left: artBox.left, right: artBox.right,
+        display: artStyle.display, width: artBox.width, height: artBox.height, bottom: artBox.bottom, left: artBox.left, right: artBox.right,
         color: artStyle.color, radius: artStyle.borderRadius, hiddenFromAT: art.getAttribute("aria-hidden"),
         background: artStyle.backgroundColor, backgroundImage: artStyle.backgroundImage,
         label: art.textContent.trim(),
       } : null,
+      headingTop: heading.getBoundingClientRect().top,
       heading: heading.textContent, headingFocused: document.activeElement === heading,
       headingVisible: heading.getBoundingClientRect().width > 0 && heading.getBoundingClientRect().height > 0,
     };
@@ -68,8 +69,10 @@ function assertFocused(snapshot) {
 
 function assertSingleColumn(snapshot) {
   assert.equal(snapshot.layout, "illustrated");
-  assert.equal(snapshot.illustration.display, "none", "Decorative panel must be hidden on mobile and tablet");
-  assert.equal(snapshot.illustration.width, 0);
+  assert.equal(snapshot.illustration.display, "block", "Decorative strip must show on mobile and tablet");
+  assert.equal(snapshot.illustration.height, 112);
+  assert.ok(snapshot.illustration.bottom <= snapshot.headingTop, "Decorative strip must sit above the form");
+  assert.equal(snapshot.illustration.hiddenFromAT, "true");
   assert.ok(snapshot.headingVisible && snapshot.headingFocused, "Form heading must stay visible and focused");
   assert.ok(snapshot.width <= Math.min(496, snapshot.viewport - 24) + 0.5, "Single-column card must retain page gutters");
   assert.ok(snapshot.width >= Math.min(496, snapshot.viewport - 48) - 0.5, "Single-column card should use the available width");

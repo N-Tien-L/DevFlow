@@ -13,8 +13,9 @@ import { boardFor, scopes, workspaceFor, type Page, type ShellProps } from "../c
 import { useIdentity } from "../identity/contract";
 import { searchTasks } from "../workspace/search";
 import { pages } from "./navigation";
+import { pages as available } from "../routes";
 
-const pageIds = Object.keys(pages) as Page[];
+const pageIds = (Object.keys(pages) as Page[]).filter(page => available.includes(page));
 const shownOverlay = "dialog[open], [role=dialog], [role=menu], [role=listbox]";
 /** The search endpoint rejects shorter queries. */
 const minSearch = 3;
