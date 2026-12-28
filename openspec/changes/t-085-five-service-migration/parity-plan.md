@@ -149,7 +149,7 @@ changed and invitation. The first four are in W3.1, the last in W3.2.
 | Subscribe `/user/queue/notifications` | W1.4 |
 | Subscribe `/user/queue/chat`, send `/app/chat` and `/app/chat/cancel` | W4.3 |
 | Every other destination or command | Denied, tested in W1.2 |
-| `GET /sse`, `POST /mcp/message` | W5.5 |
+| `GET /sse`, `POST /mcp/message` | Done in W5.5 |
 
 ## 3. Slices
 
@@ -522,7 +522,8 @@ Branch `feature/T-085-w1-web-edge`. Tokens: COMPOSE. No Java change, no matrix c
 |---|---|
 | `GET /` and `GET /boards/abc` | 200 and the SPA page |
 | `GET /api/v1/unknown` and a closed route | 404 as `application/problem+json`, never the SPA page |
-| `GET /actuator/health`, `/sse`, `/mcp/message` | 404 |
+| `GET /actuator/health`, `/sse/x`, `/mcp/other` | 404 |
+| `GET /sse`, `POST /mcp/message` without an access token | 401 |
 | Header `X-DevFlow-Actor-Id` from the client | Stripped at the edge, no effect |
 | Sign in, list boards, reload | Works, session kept. Moving a card in the UI needs W1.2, because the page locks edits without a realtime connection. The smoke moves one through the API |
 | `/ws` with the page origin, then with another origin | 101, then 403 |

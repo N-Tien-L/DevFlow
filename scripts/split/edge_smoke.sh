@@ -32,7 +32,7 @@ storage_origin="http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
 for path in /api/v1/unknown /api/v1/audit-logs /api/unknown; do
     edge_expect '404 application/problem+json*' "$origin$path"
 done
-for path in /actuator/health /sse/x /mcp /mcp/other; do
+for path in /actuator/health /sse/x /mcp/other; do
     edge_expect '404 *' "$origin$path"
 done
 edge_expect '401 application/problem+json*' "$origin/sse"

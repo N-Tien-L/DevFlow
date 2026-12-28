@@ -17,7 +17,7 @@ Read this before changing `backend/service-*`, `backend/gateway`, `backend/split
 | Auth decisions | `SplitRuntimeEndpoints`, `OwnerRoutes.AuthDecisions`, `MembershipReads` |
 | Outbox, inbox, retry, quarantine | `backend/split/transport/`, `BrokerLoop` |
 
-`service-ai` has no REST configuration yet. It serves its health route and the CI summary jobs. The gateway also excludes the AI owner from generic forwarding (`SplitRuntimeEndpoints` and `RestrictedRouteEnforcementFilter`), so opening an AI route needs both parts first. The public GitHub webhook is excluded on purpose.
+MCP does not use the generic forwarding, see "MCP" below.
 
 ## Opening a closed route
 
@@ -203,3 +203,20 @@ asks for embeddings. The cluster routes carry the workspace in the query or the 
 The relay marks an event `FAILED` when one destination is `QUARANTINED`. A requeue resets
 the event and only those deliveries, in one transaction. Consumers wait for a missing
 sequence number, so later events of the same task arrive after the requeue.
+
+## MCP
+
+`GET /sse` and `POST /mcp/message` are router functions, not controllers. They are in `McpRoutes`, not in Appendix D.
+Limits and times are in design section 5, "MCP as built".
+
+| Part | Where |
+|---|---|
+| Token check, streams, messages and their limits | `GatewayMcp` in `split/web`, called by `RestrictedRouteEnforcementFilter` |
+| Token check in Auth, approved accounts | `AuthMcpTokens`, `McpApproval` |
+| Session bound to user and token | `McpSessionRegistry`, `McpSessionOwnershipFilter` in `ai-impl` |
+| Heartbeat, lifetime, number of streams | `AiMcpStreams` |
+| Scope, deadline and membership of each tool call | `AiMcpCalls`, `AiMcpReads`, `McpToolCaller` |
+
+A new tool gets its data through `AiMcpReads`, which checks the membership of the one workspace it reads. Add the tool to
+`everyTool` in `McpSplitIntegrationTest`, so the tests for foreign workspaces and failed reads cover it. Tools run on
+Reactor threads: read the caller from `McpToolCaller`, never from a request. Never log a token, session ID, argument or result.
