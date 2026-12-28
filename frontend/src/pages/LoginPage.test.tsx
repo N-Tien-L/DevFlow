@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { messagesEn } from '../i18n/messages.en';
+import { messagesVi } from '../i18n/messages.vi';
 
 vi.hoisted(() => {
   if (!('ResizeObserver' in globalThis)) {
@@ -306,5 +308,15 @@ describe('LoginPage', () => {
     await login();
     expect(container.textContent?.match(/Dịch vụ xác minh hai bước đang tạm thời không khả dụng/g)).toHaveLength(2);
     expect(container.textContent).not.toContain('private error detail');
+  });
+
+  it('translates the errors already on the page when the language changes', async () => {
+    stubServer({ [LOGIN]: () => json(429, { code: 'RATE_LIMIT_EXCEEDED' }, { 'Retry-After': '42' }) });
+    await mount('/login?error=MFA_UNAVAILABLE');
+    await login();
+    const alerts = () => Array.from(container.querySelectorAll('[role="alert"]')).map((element) => element.textContent);
+    expect(alerts()).toEqual([messagesVi['authError.mfaUnavailable'], messagesVi['authError.rateRetry'].replace('{seconds}', '42')]);
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="locale-btn-en"]')?.click());
+    expect(alerts()).toEqual([messagesEn['authError.mfaUnavailable'], messagesEn['authError.rateRetry'].replace('{seconds}', '42')]);
   });
 });

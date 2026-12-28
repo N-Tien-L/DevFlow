@@ -1,3 +1,4 @@
+import { AuthRequestFailed } from '../auth/AuthRequestFailed';
 import { readJsonResponse } from './problemDetail';
 import { ApiError, type AuthResponse } from '../types/board';
 import type {
@@ -111,10 +112,10 @@ async function sendPublic<T>(method: 'GET' | 'POST', path: string, body: unknown
     });
     return await read(response);
   } catch (reason) {
-    if (timedOut) throw new ApiError(t('apiAuth.timeout'), 0);
+    if (timedOut) throw new AuthRequestFailed('apiAuth.timeout');
     if (signal?.aborted) throw cancelled(signal);
     if (reason instanceof ApiError) throw reason;
-    throw new ApiError(t('apiAuth.offline'), 0);
+    throw new AuthRequestFailed('apiAuth.offline');
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener('abort', onCallerAbort);

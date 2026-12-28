@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { ApiError, type WorkspaceSummary } from '../../types/board';
+import { messagesEn } from '../../i18n/messages.en';
 import { BoardTopBar } from './BoardTopBar';
 import { WorkspaceShell } from './WorkspaceShell';
 
@@ -613,6 +614,42 @@ describe('WorkspaceShell', () => {
     expect(container?.querySelector('.df-crumbs #workspace-picker-desktop')).not.toBeNull();
     expect(container?.querySelectorAll('.df-utilities button[aria-haspopup="menu"]')).toHaveLength(1);
     expect(container?.querySelectorAll('[data-testid^="locale-btn"]')).toHaveLength(1);
+  });
+
+  it('keeps the open account menu and its focus when the board page arrives', async () => {
+    mockAuth(async () => []);
+    const onCreateBoard = vi.fn();
+    const render = (page: React.ReactNode) => act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-1']}><WorkspaceShell>{page}</WorkspaceShell></MemoryRouter>
+      </I18nProvider>,
+    ));
+    const board = (workspaceId: string, create: () => void) => (
+      <BoardTopBar
+        user={null} workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]} workspaceId={workspaceId} boards={[]}
+        connectionStatus="connected" syncBlocked={false} onWorkspaceChange={vi.fn()} onBoardChange={vi.fn()}
+        onRetrySync={vi.fn()} onRetryConnection={vi.fn()} onSignOut={vi.fn()} onCreateBoard={create}
+      />
+    );
+    await render(<p>Loading</p>);
+    await act(async () => container?.querySelector<HTMLButtonElement>('.df-actions button[aria-haspopup="menu"]')?.click());
+    const focused = document.activeElement;
+    expect(focused?.getAttribute('role')).toBe('menuitem');
+
+    await render(board('', vi.fn()));
+    await render(board(WS_1, vi.fn()));
+    await render(board(WS_1, onCreateBoard));
+    expect(document.activeElement).toBe(focused);
+    const menu = container?.querySelector('[role="menu"]');
+    expect(menu?.textContent).toContain('Alpha Team');
+    const create = Array.from(menu?.querySelectorAll('button') ?? []).find((item) => item.textContent === messagesEn['topbar.createBoardMenu']);
+    await act(async () => create?.click());
+    expect(onCreateBoard).toHaveBeenCalledTimes(1);
+
+    await render(<p>Gone</p>);
+    await act(async () => container?.querySelector<HTMLButtonElement>('.df-actions button[aria-haspopup="menu"]')?.click());
+    expect(container?.querySelector('[role="menu"]')?.textContent).not.toContain('Alpha Team');
+    expect(container?.querySelector('nav[aria-label="Breadcrumb"]')).not.toBeNull();
   });
 
   it('moves through the account menu with the arrow keys and signs out', async () => {

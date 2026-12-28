@@ -22,6 +22,8 @@ import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import { ApiError } from '../types/board';
 import { useI18n } from '../i18n/I18nProvider';
+import { translate } from '../i18n/translate';
+import { useMessage, type Message } from '../i18n/useMessage';
 
 type LoginField = 'email' | 'password';
 
@@ -29,10 +31,10 @@ export default function LoginPage() {
   const { t } = useI18n();
   const { mfaEnrollmentResult, dismissMfaEnrollment } = useAccountSecurity();
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
-  const [restartMessage, setRestartMessage] = useState<string>();
-  const restart = useCallback((message?: string) => {
+  const [restartReason, setRestartReason] = useState<{ message?: Message }>({});
+  const restart = useCallback((message?: Message) => {
     setChallenge(null);
-    setRestartMessage(message);
+    setRestartReason({ message });
   }, []);
   usePageLifecycle(() => {
     setChallenge(null);
@@ -49,7 +51,7 @@ export default function LoginPage() {
   return (
     <PasswordLoginForm
       onChallenge={setChallenge}
-      restartMessage={restartMessage}
+      restartMessage={restartReason.message}
       enrollmentInterrupted={mfaEnrollmentResult === 'responseLost'}
     />
   );
@@ -57,7 +59,7 @@ export default function LoginPage() {
 
 function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted }: {
   onChallenge: (challenge: MfaChallenge) => void;
-  restartMessage?: string;
+  restartMessage?: Message;
   enrollmentInterrupted: boolean;
 }) {
   const { t } = useI18n();
@@ -69,7 +71,7 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(restartMessage ?? null);
+  const [error, setError] = useMessage(restartMessage);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const wait = useCountdown();
   const turnstile = useTurnstile('login');
@@ -100,8 +102,8 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
     }
     if (!turnstile.satisfied) {
       setError(turnstile.status === 'misconfigured'
-        ? t('login.botLoadFailed')
-        : t('login.completeCheck'));
+        ? () => translate('login.botLoadFailed')
+        : () => translate('login.completeCheck'));
       return;
     }
     const abort = new AbortController();
@@ -123,8 +125,8 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
       } else {
         if (code === AuthErrorCode.RateLimitExceeded || code === AuthErrorCode.DatabaseBusy) wait.start(retryAfterSeconds(reason) ?? 30);
         setError(reason instanceof ApiError && reason.status === 401 && !code
-          ? t('login.badCredentials')
-          : authErrorMessage(reason, t('login.failed')));
+          ? () => translate('login.badCredentials')
+          : () => authErrorMessage(reason, translate('login.failed')));
       }
     } finally {
       if (!abort.signal.aborted) {

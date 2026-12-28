@@ -15,6 +15,7 @@ import { useCountdown } from '../hooks/useCountdown';
 import { validateNewPassword } from '../auth/validation';
 import { ApiError } from '../types/board';
 import { translate } from '../i18n/translate';
+import { useMessage, type Message } from '../i18n/useMessage';
 import { useI18n, type MessageKey } from '../i18n/I18nProvider';
 
 type Outcome =
@@ -23,14 +24,14 @@ type Outcome =
   | { kind: 'verified' }
   | { kind: 'expired' }
   | { kind: 'invalid' }
-  | { kind: 'retryable'; message: string };
+  | { kind: 'retryable'; message: Message };
 
 function outcomeOf(reason: unknown): Outcome {
   const code = problemCode(reason);
   const status = reason instanceof ApiError ? reason.status : 0;
   if (code === AuthErrorCode.VerificationTokenExpired || status === 410) return { kind: 'expired' };
   if (code === AuthErrorCode.VerificationTokenInvalid || status === 400) return { kind: 'invalid' };
-  return { kind: 'retryable', message: authErrorMessage(reason, translate('verifyEmail.failed')) };
+  return { kind: 'retryable', message: () => authErrorMessage(reason, translate('verifyEmail.failed')) };
 }
 
 const titles: Record<Outcome['kind'], MessageKey> = {
@@ -49,7 +50,7 @@ export default function EmailVerificationPage() {
   const [token] = useState(() => new URLSearchParams(window.location.search).get('token')?.trim() || null);
   const [outcome, setOutcome] = useState<Outcome>(() => token ? { kind: 'setup' } : { kind: 'invalid' });
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useMessage();
   const controller = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -66,7 +67,7 @@ export default function EmailVerificationPage() {
     if (!token || controller.current) return;
     const validation = validateNewPassword(password);
     if (validation) {
-      setError(validation);
+      setError(() => validateNewPassword(password) ?? '');
       passwordRef.current?.focus();
       return;
     }
@@ -117,7 +118,7 @@ export default function EmailVerificationPage() {
             error={error || undefined}
             inputRef={passwordRef}
             hint={<PasswordChecklist password={password} />}
-            onChange={(event) => { setPassword(event.target.value); setError(''); }}
+            onChange={(event) => { setPassword(event.target.value); setError(null); }}
             required
           />
           <button type="submit" className={primaryLinkClass}>{t('verifyEmail.submit')}</button>
@@ -156,7 +157,7 @@ export default function EmailVerificationPage() {
 
       {outcome.kind === 'retryable' && (
         <div className="space-y-4">
-          <FormAlert tone="error">{outcome.message}</FormAlert>
+          <FormAlert tone="error">{outcome.message()}</FormAlert>
           <SecondaryButton className="w-full" disabled={wait.active} onClick={() => setOutcome({ kind: 'setup' })}>
             {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('common.retry')}
           </SecondaryButton>

@@ -208,9 +208,12 @@ export default function WorkspaceSettingsPage() {
     };
     // Shell links live outside the form, including the portalled mobile drawer.
     const guardShell = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.df-navigation a, .df-utilities a, .df-utilities [data-leaves-page]') : null;
-      if (!link || link.href === window.location.href || link.target === '_blank') return;
+      if (event.defaultPrevented || event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target.closest('.df-navigation a, .df-utilities a, .df-utilities [data-leaves-page]') : null;
+      if (!target) return;
+      // Only a link opens elsewhere with a modifier or stays here; the sign-out button always leaves.
+      if (target instanceof HTMLAnchorElement
+        && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || target.href === window.location.href || target.target === '_blank')) return;
       if (!window.confirm(t('workspaceSettings.leavePrompt'))) {
         event.preventDefault();
         event.stopPropagation();
