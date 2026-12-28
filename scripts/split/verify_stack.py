@@ -112,12 +112,14 @@ local_origin = re.compile(r'http://([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+localh
 # The characters and names of a Spring cron, so that no other word passes.
 cron_field = r'(?:[0-9*?/,#LW-]|SUN|MON|TUE|WED|THU|FRI|SAT|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC){1,20}'
 scan_cron = re.compile(rf'{cron_field}( {cron_field}){{5}}')
-# Short enough that a provider key pasted here is refused, also between the slashes of a model name.
-ai_model = re.compile(r'([A-Za-z0-9.:_-]{1,31}(/[A-Za-z0-9.:_-]{1,31}){0,2})?')
+# A provider key pasted here is refused, also between the slashes of a model name: a long name needs short words.
+ai_name = r'(?:[A-Za-z0-9.:_-]{1,31}|(?:[A-Za-z0-9]{1,10}[.:_-]){1,12}[A-Za-z0-9]{1,10})'
+ai_model = re.compile(rf'({ai_name}(/{ai_name}){{0,2}})?')
 ai_models = {'GEMINI_MODEL', 'OPENAI_MODEL', 'AI_CHAT_MODEL', 'AI_QA_MODEL', 'AI_BREAKDOWN_MODEL',
              'AI_CI_SUMMARY_MODEL', *(f'DEVFLOW_AI_{feature}_MODEL' for feature in
                                       ('SUGGESTEDFIX', 'AICHECKLIST', 'TASKSUMMARY', 'BOARDDRAFT'))}
-base_path = re.compile(r'(/[A-Za-z0-9._-]{1,31}){0,3}')
+# The AI client adds /v1 itself.
+base_path = re.compile(r'(?!.*/v1/?$)(/[A-Za-z0-9._-]{1,31}){0,3}')
 mail_login = re.compile(r'[A-Za-z0-9._+-]{1,31}(@[a-z0-9.-]{4,100})?')
 mail_sender = re.compile(r'(?:[A-Za-z0-9 ._-]{1,40} <([^<>]+)>|([^<> ]+))')
 site_key = re.compile(r'[0-9]x[0-9A-Za-z_-]{20,30}')

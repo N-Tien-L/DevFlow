@@ -41,8 +41,8 @@ scripts/split/demo.sh stop    # keeps all data
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
 - Verification and password emails stay in the inbox at `http://127.0.0.1:8026`, in
   memory only. Everybody who can open that page can use the links in them. Alert emails and digests go there too.
-  See [Real email](#real-email) to send them. Set `DEVFLOW_ALERT_MAIL_HOST=` (empty) to send no alerts. They then
-  stay queued.
+  See [Real email](#real-email) to send them. Without real email, set `DEVFLOW_ALERT_MAIL_HOST=` (empty) to
+  send no alerts. They then stay queued. With real email, alerts go out as well.
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
@@ -61,7 +61,7 @@ scripts/split/demo.sh stop    # keeps all data
   file means no provider, and AI says so once in its log. The models and the server have the names of
   `docker-compose.yml`: `GEMINI_MODEL`, `OPENAI_MODEL`, `OPENAI_BASE_URL` (without `/v1`), `AI_CHAT_MODEL`,
   `AI_QA_MODEL`, `AI_BREAKDOWN_MODEL`, `AI_CI_SUMMARY_MODEL` and `DEVFLOW_AI_{SUGGESTEDFIX,AICHECKLIST,TASKSUMMARY,BOARDDRAFT}_MODEL`.
-  Compose also reads them from `.env` in the repository root. `verify_stack.py` accepts plain HTTP only for an address
+  Compose also reads them from `.env` in the repository root, so models that you set there for the monolith apply here too. `verify_stack.py` accepts plain HTTP only for an address
   in 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16, because the key travels with every request. Never put the key in a variable.
   AI refuses to start with a key while `SPLIT_AI_DETERMINISTIC_FIXTURE=true`; `demo.sh` sets the
   flag only without a key. Failed CI runs that are still waiting are then summarized too.

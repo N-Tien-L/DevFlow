@@ -965,10 +965,21 @@ class OverlayPolicyTests(unittest.TestCase):
                 self.accept(url(value))
         for value in ('http://api.example.com', 'http://8.8.8.8:80', 'http://169.254.169.254:80', 'http://172.32.0.1:80',
                       'http://999.1.1.1:80', 'http://10.1.2.3:99999', 'https://user:synthetic@ai.example.com',
-                      'https://ai.example.com/v1?key=synthetic', 'file:///etc/passwd', ''):
+                      'https://ai.example.com/v1?key=synthetic', 'https://ai.example.com/v1', 'https://ai.example.com/api/v1/', 'file:///etc/passwd', ''):
             with self.subTest(refused=value):
                 run = verify(url(value), '--web')
                 self.assertIn('Unreviewed setting: ai OPENAI_BASE_URL', run.stderr)
+
+    def test_long_model_names_are_accepted(self):
+        config = rendered_with()
+        for value in ('gemini-2.5-flash-lite-preview-09-2025', 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8'):
+            with self.subTest(value):
+                config['services']['ai']['environment']['OPENAI_MODEL'] = value
+                self.accept(config)
+
+    def test_a_uuid_key_pasted_as_a_model_is_refused(self):
+        self.reject(rendered_with(), 'Unreviewed setting: ai OPENAI_MODEL', lambda services, _: services['ai'][
+            'environment'].update(OPENAI_MODEL='00000000-0000-4000-8000-000000000000'))
 
     def test_a_key_pasted_as_a_model_is_refused_and_not_repeated(self):
         config = rendered_with()
