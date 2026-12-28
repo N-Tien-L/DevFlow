@@ -533,7 +533,7 @@ export function BoardCustomFieldsModal({
                               placeholder={t('boardCustomFields.typeANewOption')}
                               onChange={(event) => setEditOptionInput(event.target.value)}
                               onKeyDown={(event) => {
-                                if (event.key === 'Enter') {
+                                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                                   event.preventDefault();
                                   addEditOption();
                                 }
@@ -743,7 +743,7 @@ export function BoardCustomFieldsModal({
                     placeholder={t('boardCustomFields.forExampleProductionStaging')}
                     onChange={(event) => setNewOptionInput(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                         event.preventDefault();
                         addCreateOption();
                       }

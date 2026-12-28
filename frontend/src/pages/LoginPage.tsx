@@ -7,7 +7,7 @@ import { RecoveryCodes } from '../components/account/RecoveryCodes';
 import { useAccountSecurity, useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { returnToFromSearch } from '../auth/returnTo';
-import { emailFromState, loginNoticeFromState } from '../auth/routerState';
+import { useHandedEmail, loginNoticeFromState } from '../auth/routerState';
 import { EMAIL_MAX_LENGTH, validateLogin, type FieldErrors } from '../auth/validation';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
@@ -66,7 +66,8 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
   const { signIn, sessionEnd } = useAuth();
   const location = useLocation();
   // Handed over through router state ("check your inbox", forgot password); never storage or the URL.
-  const [email, setEmail] = useState(() => emailFromState(location.state));
+  const handedEmail = useHandedEmail();
+  const [email, setEmail] = useState(handedEmail);
   const [notice] = useState(() => loginNoticeFromState(location.state));
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
