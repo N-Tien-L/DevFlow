@@ -340,6 +340,22 @@ describe('WorkspaceWebhookSettingsPage', () => {
     expect(container.textContent).not.toContain(MASKED);
   });
 
+  it('opens the form with its draft again when the last destination is deleted', async () => {
+    stubServer();
+    await mountPage();
+    const form = () => container.querySelector<HTMLElement>('#webhook-form')!;
+    const toggle = () => container.querySelector<HTMLButtonElement>('button[aria-controls="webhook-form"]')!;
+    await click(toggle());
+    await setInput(form().querySelector<HTMLInputElement>('input[aria-label="Tên gợi nhớ"]')!, 'Bản nháp');
+    await click(toggle());
+    expect(form().hidden).toBe(true);
+    await click(buttonIn(cardFor('Kênh CI'), 'Xoá'));
+    await click(buttonIn(cardFor('Kênh CI'), 'Xác nhận xoá'));
+    expect(container.querySelector('article')).toBeNull();
+    expect(form().hidden).toBe(false);
+    expect(form().querySelector<HTMLInputElement>('input[aria-label="Tên gợi nhớ"]')!.value).toBe('Bản nháp');
+  });
+
   it('shows manager-only copy for a member and localizes WORKSPACE_ADMIN_REQUIRED', async () => {
     const detail = 'Only workspace owners and administrators can manage chat webhooks.';
     stubServer({ role: 'MEMBER', listResult: () => json(403, { code: 'WORKSPACE_ADMIN_REQUIRED', detail }) });

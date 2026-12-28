@@ -49,6 +49,19 @@ Account, workspace settings, members, repositories, webhooks, notifications, My 
 - **THEN** they can test each connection and, after confirming, disconnect it through the existing API
 - **AND** an admin, whom the API does not allow to do either, is not offered these actions
 
+#### Scenario: Unknown result of a disconnect
+- **WHEN** the answer to a disconnect is lost and the repository list cannot be read again
+- **THEN** the page keeps saying that the result is unknown and offers to reload the list
+
+#### Scenario: Limited repository actions
+- **WHEN** the API limits a repository action
+- **THEN** the page shows the remaining wait and offers no further repository action until it ends
+
+#### Scenario: Late notification answers
+- **WHEN** a notification request ends after its user signed out or while newer notifications arrive
+- **THEN** nothing of it reaches the next user's inbox
+- **AND** within the same session arrivals, loaded pages and confirmed reads are kept
+
 #### Scenario: Rotating a repository secret
 - **WHEN** an owner or admin chooses to rotate a secret
 - **THEN** the product explains that the old secret stops working and rotates it only after confirmation

@@ -107,6 +107,42 @@ it('reports a task that cannot be opened and stays on the page', async () => {
   expect(host.querySelector('output')?.textContent).toBe('/notifications');
 });
 
+it.each(['selection', 'filter'] as const)('drops a slow task lookup after a new %s', async (change) => {
+  for (const fails of [false, true]) {
+    let settleLookup!: () => void;
+    serve({
+      'GET /api/v1/notifications': list(item('a', { isRead: true }), item('b', { isRead: true })),
+      [`GET /api/v1/tasks/${TASK}`]: () => new Promise((resolve, reject) => {
+        settleLookup = () => (fails ? reject(new Error('gone')) : resolve({ id: TASK, boardId: 'board-1' }));
+      }),
+    });
+    await mount(true);
+    await click('Mở công việc');
+    await click(change === 'selection' ? 'Title b' : 'Chưa đọc');
+    await act(async () => settleLookup());
+    await settle();
+    expect(host.querySelector('output')?.textContent).toBe('/notifications');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => root.unmount());
+    useNotificationStore.getState().reset();
+    root = createRoot(host);
+  }
+});
+
+it('opens the mute panel in the flow of the row on a narrow screen', async () => {
+  serve({
+    'GET /api/v1/notifications': list(item('a', { isRead: true })),
+    [`GET /api/v1/notifications/preferences/workspaces/ws-1/tasks/${TASK}/mute`]: () => { throw new Error('offline'); },
+  });
+  await mount();
+  await click('Title a');
+  const trigger = host.querySelector<HTMLButtonElement>('li button[aria-expanded]')!;
+  await act(async () => trigger.click());
+  await settle();
+  const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+  expect(panel.className.split(' ')).not.toContain('absolute');
+});
+
 it('asks once after a failed load, then again only when the user retries', async () => {
   serve({ 'GET /api/v1/notifications': () => { throw new Error('offline'); } });
   await mount();

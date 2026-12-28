@@ -23,7 +23,7 @@ export default function NotificationsPage() {
     notifications, unreadCount, hasLoaded, isLoading, isLoadingMore, hasMore, error,
     fetchNotifications, loadMore, markAsRead, markAllAsRead,
   } = useNotificationStore();
-  const { open } = useOpenNotification();
+  const { open, cancel } = useOpenNotification();
   const wide = useMediaQuery('(min-width: 1024px)');
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -58,6 +58,7 @@ export default function NotificationsPage() {
     <NotificationDetail
       key={item.id}
       notification={item}
+      wide={wide}
       onMarkRead={() => { setFailedAction(null); void markRead(item.id); }}
       onOpen={() => {
         setFailedAction(null);
@@ -91,7 +92,7 @@ export default function NotificationsPage() {
             key={item.key}
             type="button"
             aria-pressed={filter === item.key}
-            onClick={() => { setFilter(item.key); setSelectedId(null); }}
+            onClick={() => { cancel(); setFilter(item.key); setSelectedId(null); }}
             className={clsx(
               'min-h-10 rounded-lg px-3.5 text-sm font-semibold',
               filter === item.key
@@ -138,7 +139,11 @@ export default function NotificationsPage() {
                       key={item.id}
                       notification={item}
                       selected={item.id === selected?.id}
-                      onSelect={() => setSelectedId(!wide && item.id === selected?.id ? null : item.id)}
+                      onSelect={() => {
+                        // A task still being looked up belongs to the item the user just left.
+                        cancel();
+                        setSelectedId(!wide && item.id === selected?.id ? null : item.id);
+                      }}
                     >
                       {!wide && item.id === selected?.id && detail(item)}
                     </NotificationRow>
@@ -205,8 +210,9 @@ function NotificationRow({ notification, selected, onSelect, children }: {
   );
 }
 
-function NotificationDetail({ notification, onMarkRead, onOpen }: {
+function NotificationDetail({ notification, wide, onMarkRead, onOpen }: {
   notification: NotificationResponse;
+  wide: boolean;
   onMarkRead(): void;
   onOpen(): void;
 }) {
@@ -225,7 +231,7 @@ function NotificationDetail({ notification, onMarkRead, onOpen }: {
       <div className="flex flex-wrap items-center gap-2">
         {taskId && <button type="button" onClick={onOpen} className={primaryButtonClass}>{t('notification.openTask')}</button>}
         {!notification.isRead && <SecondaryButton onClick={onMarkRead}>{t('notification.markRead')}</SecondaryButton>}
-        {taskId && <NotificationMuteMenu workspaceId={notification.workspaceId} scope="TASK" targetId={taskId} />}
+        {taskId && <NotificationMuteMenu workspaceId={notification.workspaceId} scope="TASK" targetId={taskId} inFlow={!wide} />}
       </div>
     </div>
   );
