@@ -31,12 +31,16 @@ import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What every service owes Auth when a workspace or an account is deleted. The tables come from the schema, so a table
  * that a later migration adds and the cleanup forgets makes these tests fail.
  */
+@ExtendWith(OutputCaptureExtension.class)
 abstract class ErasureContract {
     static final String MARKER = "split_erased_workspaces";
     private static final byte[] KEY = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
@@ -225,6 +229,27 @@ abstract class ErasureContract {
         existing.clear();
         assertThat(signed(good)).as("Auth does not answer").isEqualTo(503);
         assertThat(dump()).isEqualTo(before);
+    }
+
+    /** PostgreSQL quotes the bad value in its message, so the log may only name the kind of the failure. */
+    @Test
+    void aFailedErasureLogsTheSqlStateAndNoValue(CapturedOutput output) throws Exception {
+        var failing = server();
+        try {
+            ErasureCalls.register(failing, owner(), KEY, new ScopedReads(owner(), KEY, name -> origin(auth)),
+                    Map.of(Subject.WORKSPACE, id -> {
+                        jdbc().queryForObject("SELECT CAST(? AS integer)", Integer.class, id.toString());
+                        return Answer.ERASED;
+                    }));
+            var broken = new ErasureCalls(KEY, name -> origin(failing));
+
+            assertThatThrownBy(() -> broken.erase(owner(), Subject.WORKSPACE, workspace, TIMEOUT))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            failing.stop(0);
+        }
+        assertThat(output).contains("Erasure of a workspace failed: DataIntegrityViolationException (SQLState 22P02)")
+                .doesNotContain(workspace.toString());
     }
 
     @Test
