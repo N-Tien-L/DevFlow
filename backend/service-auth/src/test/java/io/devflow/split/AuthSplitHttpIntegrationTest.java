@@ -966,7 +966,7 @@ class AuthSplitHttpIntegrationTest {
         SMTP.down(true);
         assertEquals(201, register(gateway, email, Map.of()).statusCode());
         await(() -> SMTP.refused() == 3, "the sender did not use its three attempts");
-        await(() -> output.getAll().contains("Verification email delivery failed for user"),
+        awaitLog(output, "Verification email delivery failed for user",
                 "the lost message left no trace for the operator");
         assertEquals(1, openTokens(email, "EMAIL_VERIFICATION"));
         String active = newEmail();
@@ -1124,7 +1124,7 @@ class AuthSplitHttpIntegrationTest {
                         signed("gateway", "POST", AUTH + route, null, body, Instant.now().plusSeconds(9)))
                         .statusCode());
             }
-            await(() -> output.getAll().contains("No mail sender configured"), "the missing mail host is not logged");
+            awaitLog(output, "No mail sender configured", "the missing mail host is not logged");
         }
         assertEquals(1, openTokens(email, "EMAIL_VERIFICATION"));
         assertTrue(SMTP.to(email).isEmpty());
@@ -2692,6 +2692,17 @@ class AuthSplitHttpIntegrationTest {
 
     private static void awaitMail(String email, int mails) throws Exception {
         await(() -> SMTP.to(email).size() >= mails, "the message did not arrive");
+    }
+
+    /**
+     * CapturedOutput stores the text it has read after it has read it, so a line that arrives in between
+     * stays invisible until something else is printed. The empty line makes every look a fresh one.
+     */
+    private static void awaitLog(CapturedOutput output, String text, String failure) throws Exception {
+        await(() -> {
+            System.out.println();
+            return output.getAll().contains(text);
+        }, failure);
     }
 
     private static void await(BooleanSupplier done, String failure) throws Exception {
