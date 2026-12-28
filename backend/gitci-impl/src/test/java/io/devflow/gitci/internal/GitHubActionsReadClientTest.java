@@ -395,6 +395,10 @@ class GitHubActionsReadClientTest {
         String httpDate = DateTimeFormatter.RFC_1123_DATE_TIME.format(now.plusSeconds(75).atOffset(ZoneOffset.UTC));
         assertThat(GitHubActionsReadClient.retryDelay(httpDate, "", now)).isEqualTo(75);
         assertThat(GitHubActionsReadClient.retryDelay("broken", "broken", now)).isZero();
+        // Part of a second has passed already. The wait still reaches the time that GitHub named.
+        assertThat(GitHubActionsReadClient.retryDelay(httpDate, "", now.plusMillis(400))).isEqualTo(75);
+        assertThat(GitHubActionsReadClient.retryDelay("", Long.toString(now.getEpochSecond() + 30), now.plusMillis(1)))
+                .isEqualTo(30);
     }
 
     private FetchFailure assertFetchFailure(
