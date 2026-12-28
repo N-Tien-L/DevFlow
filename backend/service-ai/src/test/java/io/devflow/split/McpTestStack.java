@@ -81,6 +81,8 @@ final class McpTestStack implements AutoCloseable {
     volatile int authDelayMs;
     volatile Integer authStatus;
     volatile String providerAnswer = "";
+    /** How many of the next provider calls end with an error that may be tried again. */
+    final AtomicInteger providerFailures = new AtomicInteger();
     volatile Runnable duringCall = () -> {};
 
     private final Path temp;
@@ -438,6 +440,10 @@ final class McpTestStack implements AutoCloseable {
             providerCalls.incrementAndGet();
             prompts.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             duringCall.run();
+            if (providerFailures.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+                respond(exchange, 500, Map.of("error", Map.of("message", "stub failure")));
+                return;
+            }
             respond(exchange, 200, Map.of("id", "stub", "object", "chat.completion", "created", 1,
                     "model", "stub-model",
                     "choices", List.of(Map.of("index", 0, "finish_reason", "stop",

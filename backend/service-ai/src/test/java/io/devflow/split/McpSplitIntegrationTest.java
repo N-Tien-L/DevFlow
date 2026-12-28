@@ -472,7 +472,13 @@ class McpSplitIntegrationTest {
         stack.task(project, "Write release notes", "TODO", null, alice);
         try (var client = stack.connect(stack.token(alice))) {
             client.call("queryProject", question(project, "What is the launch budget?"));
-            assertThat(stack.providerCalls).hasValue(2);
+            assertThat(stack.providerCalls).as("one repair of an unusable answer").hasValue(2);
+
+            // A retry after an error uses up the call that the repair would need.
+            stack.providerCalls.set(0);
+            stack.providerFailures.set(1);
+            client.call("queryProject", question(project, "What is the launch budget?"));
+            assertThat(stack.providerCalls).as("a retry and no repair").hasValue(2);
         }
     }
 
