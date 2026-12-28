@@ -21,7 +21,8 @@ their own concurrency group.
 Backend selection requires the split rehearsal and six successful jobs with
 inventory proof. The [split check](../split/README.md) must produce its own
 proof after both isolated stacks pass. Modules
-runs root and non-app checks, including module boundaries. Services A runs the
+runs the root checks, including module boundaries, and those of every project that is
+neither the app nor a split service. Services A runs the
 checks of service-auth and service-board, services B those of the other three
 services. These three jobs run two Gradle workers at most, because more test JVMs
 on one runner starve the tests with a time limit. App H2/general runs
