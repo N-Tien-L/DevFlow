@@ -295,7 +295,7 @@ public final class BoardGitEventConsumer {
             ps.setObject(4, payload.taskId());
             ps.executeUpdate();
         }
-        int newPosition = closeGaps(conn, currentColumnId, destinationColumnId, payload.taskId());
+        int newPosition = closeGaps(conn, currentColumnId, destinationColumnId, payload.taskId(), now);
 
         // Reports read cycle time, lead time, flow and burndown from this table only.
         try (PreparedStatement ps = conn.prepareStatement("""
@@ -351,16 +351,19 @@ public final class BoardGitEventConsumer {
     }
 
     /** Numbers the active cards of both columns from 0, under the board lock. Answers the place of the moved card. */
-    private static int closeGaps(Connection conn, UUID source, UUID destination, UUID taskId) throws SQLException {
+    private static int closeGaps(Connection conn, UUID source, UUID destination, UUID taskId, Instant now)
+            throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
-                UPDATE tasks t SET "position" = o.place, version = t.version + CASE WHEN t.id = ? THEN 0 ELSE 1 END
+                UPDATE tasks t SET "position" = o.place, updated_at = ?,
+                    version = t.version + CASE WHEN t.id = ? THEN 0 ELSE 1 END
                 FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY column_id ORDER BY "position", id) - 1 AS place
                       FROM tasks WHERE column_id IN (?, ?) AND NOT is_archived) o
                 WHERE t.id = o.id AND t."position" <> o.place
                 """)) {
-            ps.setObject(1, taskId); // its version has already gone up
-            ps.setObject(2, source);
-            ps.setObject(3, destination);
+            ps.setTimestamp(1, Timestamp.from(now));
+            ps.setObject(2, taskId); // its version has already gone up
+            ps.setObject(3, source);
+            ps.setObject(4, destination);
             ps.executeUpdate();
         }
         try (PreparedStatement ps = conn.prepareStatement("SELECT \"position\" FROM tasks WHERE id = ?")) {

@@ -389,7 +389,8 @@ public final class SplitGitHubWebhookService {
                 }
             } catch (RuntimeException unavailable) {
                 // The name is attribution only. GitHub does not send a refused delivery again by itself.
-                log.warn("Pull request accepted without its actor: Auth is unavailable");
+                log.warn("Pull request accepted without its actor exceptionType={}",
+                        unavailable.getClass().getSimpleName());
             }
         }
 

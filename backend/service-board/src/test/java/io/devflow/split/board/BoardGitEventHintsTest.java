@@ -122,6 +122,8 @@ class BoardGitEventHintsTest {
         assertThat(place(before)).isEqualTo("0 v1");
         assertThat(place(after)).isEqualTo("1 v1");
         assertThat(hints.getFirst().data().toPosition()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT updated_at FROM tasks WHERE id = ?", java.sql.Timestamp.class, before)
+                .toInstant()).isEqualTo(BASE.plusSeconds(1));
         consume(event("git.pr_merged", task, workspace, 2));
         consume(event("git.pr_merged", task, workspace, 3));
         assertThat(jdbc.queryForList("""
