@@ -72,6 +72,41 @@ The failed-task and summary paths SHALL converge by recipient, pipeline and task
 - **WHEN** a member loses access before delivery
 - **THEN** the item, log and push are withheld from that user
 
+### Requirement: Cleanup after task deletion
+Board SHALL record `task.references_removed` for GitCI and AI in the transaction that deletes the task. GitCI and AI SHALL remove their references to it once in effect, also after an outage, and no later or replayed input SHALL create a reference to a deleted task. Deleting a board SHALL record the same event for all its tasks, archived ones included, in batches of at most 100.
+
+#### Scenario: Normal cleanup
+- **WHEN** a task with commits, pull requests, a failed run and a deadline-risk flag is deleted
+- **THEN** GitCI removes its links and keeps the commits, pull requests and runs, links of other tasks to them stay, and AI removes its flags and completion rows
+
+#### Scenario: Deletion rolls back
+- **WHEN** the deletion fails before its commit
+- **THEN** the task, its attachments and its references in GitCI and AI are unchanged, and no event is recorded
+
+#### Scenario: Consumer stopped
+- **WHEN** GitCI or AI is stopped while a task is deleted
+- **THEN** the member gets 204, and the service removes its references after it restarts
+
+#### Scenario: Repeated delivery
+- **WHEN** the same event arrives again
+- **THEN** nothing changes
+
+#### Scenario: Pending Git event
+- **WHEN** GitCI still has an unsent Git event for the deleted task
+- **THEN** the event is delivered and ignored by Board, and events of other tasks are not held up
+
+#### Scenario: Webhook races with the deletion
+- **WHEN** a webhook resolved the task before its deletion and stores its links during or after the cleanup
+- **THEN** no link to the deleted task remains, and the links to other tasks are stored
+
+#### Scenario: Board batches
+- **WHEN** a board with 0, 1, 100 or 101 tasks is deleted
+- **THEN** 0, 1, 1 or 2 events are recorded, and each task ID appears in exactly one of them
+
+#### Scenario: Late completion
+- **WHEN** AI receives or replays a status change of a task after it processed the removal
+- **THEN** AI acknowledges it and stores no completion row
+
 ### Requirement: Lossy refresh hints
 Only non-authoritative refresh hints MAY be lost. Clients SHALL recover state by authorized reads.
 
