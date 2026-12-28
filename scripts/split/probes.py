@@ -13,7 +13,7 @@ def compose(*cmd):
     return run("docker", "compose", "-f", "compose.split.yml", *cmd)
 
 
-owners = {"auth": (20, 24, 69, 1, 4, 2), "board": (29, 35, 106, 3, 6, 3),
+owners = {"auth": (20, 24, 69, 1, 4, 2), "board": (29, 35, 106, 3, 6, 4),
           "gitci": (15, 16, 61, 0, 4, 4), "ai": (3, 0, 7, 0, 3, 4),
           "notification": (11, 5, 43, 0, 3, 4)}
 expected_transport_tables = {

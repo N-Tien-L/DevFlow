@@ -129,7 +129,7 @@ public final class AiCiSummaryJobs {
 
     /** Jobs that wait for an operator, because nobody knows whether the provider was paid. */
     public int uncertain() {
-        return jobs.uncertainJobs().size();
+        return jobs.countUncertain();
     }
 
     public boolean runOne() throws SQLException {

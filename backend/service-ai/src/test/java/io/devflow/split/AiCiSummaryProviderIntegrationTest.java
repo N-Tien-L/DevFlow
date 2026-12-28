@@ -146,10 +146,15 @@ class AiCiSummaryProviderIntegrationTest {
     void aFailedRunBecomesOneSummaryFromTheProvider(CapturedOutput output) throws Exception {
         answer(200, GOOD, 0);
         var transactions = new AtomicInteger(-1);
-        duringCall = () -> transactions.set(jdbc.queryForObject("""
-                SELECT count(*) FROM pg_stat_activity
-                WHERE state LIKE 'idle in transaction%' OR (state = 'active' AND pid <> pg_backend_pid()
-                    AND backend_type = 'client backend')""", Integer.class));
+        // This test and the gauge ask the database too. Only a transaction that lasts as long as the call is wrong.
+        duringCall = () -> {
+            for (int sample = 0; sample < 20 && transactions.get() != 0; sample++) {
+                transactions.set(jdbc.queryForObject("""
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE state LIKE 'idle in transaction%' OR (state = 'active' AND pid <> pg_backend_pid()
+                            AND backend_type = 'client backend')""", Integer.class));
+            }
+        };
         var event = failure();
         var app = ai("provider.key");
         deliver(event);

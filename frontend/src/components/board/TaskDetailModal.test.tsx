@@ -722,6 +722,34 @@ describe('TaskDetailModal', () => {
     expect(onDeleted).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['ROUTE_CLOSED', false],
+    ['RESOURCE_NOT_FOUND', true],
+  ])('takes a 404 %s for a deleted task: %s', async (code, gone) => {
+    const onDeleted = vi.fn();
+    const onClose = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockRejectedValue(
+      new ApiError('Not found', 404, { title: 'Not Found', status: 404, code }),
+    );
+    mockTaskDetailAuth();
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+    await act(async () => {
+      clickButtonWithText(findDeleteConfirmButtons(container?.querySelector('[role="alertdialog"]')), 'Xóa công việc')?.click();
+    });
+    await settle();
+
+    expect(onDeleted).toHaveBeenCalledTimes(gone ? 1 : 0);
+    expect(onClose).toHaveBeenCalledTimes(gone ? 1 : 0);
+    expect(container?.textContent?.includes('Bản triển khai này không hỗ trợ thao tác vừa chọn.')).toBe(!gone);
+  });
+
   it('shows error alert on 409 delete failure and keeps modal open', async () => {
     const onDeleted = vi.fn();
     const onClose = vi.fn();

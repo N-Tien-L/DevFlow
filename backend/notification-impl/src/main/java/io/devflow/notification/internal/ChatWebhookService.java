@@ -149,7 +149,7 @@ class ChatWebhookService {
                 store.updateCredential(workspaceId, webhookId, command.label(), command.platform(), ciphertext,
                         target.maskedUrl(), target.host(), properties.getCurrentKeyVersion(), command.enabled(),
                         List.copyOf(command.events()));
-                cancelQueuedWork(webhookId, command.enabled());
+                cancelQueuedWork(webhookId, command, stored.platform());
                 return response(workspaceId, webhookId);
             });
             forgetBreaker(webhookId, command.enabled());
@@ -178,7 +178,7 @@ class ChatWebhookService {
             }
             store.updateMetadata(workspaceId, webhookId, command.label(), command.platform(), command.enabled(),
                     List.copyOf(command.events()));
-            cancelQueuedWork(webhookId, command.enabled());
+            cancelQueuedWork(webhookId, command, stored.platform());
             return response(workspaceId, webhookId);
         });
         forgetBreaker(webhookId, command.enabled());
@@ -269,10 +269,14 @@ class ChatWebhookService {
         return "Workspace";
     }
 
-    /** Task 4.1: a disable cancels queued work in the same transaction; enabling replays nothing. */
-    private void cancelQueuedWork(UUID webhookId, boolean enabled) {
-        if (!enabled) {
-            deliveries.cancelPending(webhookId, java.time.Instant.now());
+    /**
+     * Task 4.1: a disable cancels queued work in the same transaction; enabling replays nothing. So does a move to
+     * another platform, because queued messages are already rendered for the old one. A new URL on the same platform
+     * is a rotated secret (design D5) and keeps the queue.
+     */
+    private void cancelQueuedWork(UUID webhookId, Command command, ChatWebhookPlatform previous) {
+        if (!command.enabled() || command.platform() != previous) {
+            deliveries.cancelQueued(webhookId, java.time.Instant.now());
         }
     }
 

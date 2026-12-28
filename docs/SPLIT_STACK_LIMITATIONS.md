@@ -46,9 +46,10 @@ A task can still be archived and restored.
   36 MB of text is refused with 413.
 - An AI question about a project with more than 2,000 active tasks answers 503.
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
-- A bulk edit of 50 cards with two automation rules takes about 1.1 s on an idle machine. On a machine with a full CPU it can pass
-  the 2 s budget and answer 503, with nothing written.
-- A Git event moves a card into a column that already has 1,000 cards; the monolith refuses it.
+- A bulk edit of 50 cards with two automation rules takes 0.5 to 1 s on an idle machine, the first one after a start being
+  the slowest. On a machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written.
+- A Git event does not move a card into a column that already has 1,000 cards. The monolith tries again for a while; the
+  split records `SKIPPED_TARGET_FULL` at once, so the next event of the card is not held up.
 - A GitHub sign-in that takes more than 10 s ends with an error in JSON instead of the sign-in page.
 
 **Behaviour**

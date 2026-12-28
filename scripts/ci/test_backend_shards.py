@@ -90,6 +90,39 @@ class BackendShardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No test reports"):
             list(module_reports(self.root))
 
+    def test_a_shared_report_does_not_stand_in_for_the_tests_of_a_module(self):
+        module = self.root / "service-board"
+        sources = module / "src/test/java/io/devflow/split"
+        sources.mkdir(parents=True)
+        for name, body in {
+            "BoardTest": "class BoardTest { @Test void works() {} }",
+            "Cases": "abstract class Cases { @ParameterizedTest void works(int n) {} }",
+            "InheritedTest": "class InheritedTest extends Cases {}",
+            "OuterTest": "class OuterTest { @Nested class Inner { @org.junit.jupiter.api.Test void works() {} } }",
+            "Fixture": "/** Not a {@code @Test}. */ class Fixture { String text = \"@Test\"; @TestOnly int n; }",
+        }.items():
+            (sources / f"{name}.java").write_text(f"package io.devflow.split;\n{body}", encoding="utf-8")
+        auth = self.root / "service-auth/src/test/java"
+        auth.mkdir(parents=True)
+
+        def report(project, name):
+            path = self.root / project / f"build/test-results/test/TEST-{name}.xml"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('<testsuite tests="1" skipped="0" failures="0" errors="0">'
+                            f'<testcase classname="{name}" name="test"/></testsuite>', encoding="utf-8")
+
+        report("service-auth", "io.devflow.split.ManagementMetricsTest")
+        report("service-board", "io.devflow.split.ManagementMetricsTest")
+        with self.assertRaisesRegex(ValueError, "service-board: 3 of 3 test classes have no report: "
+                                                "io.devflow.split.BoardTest, io.devflow.split.InheritedTest, "):
+            list(module_reports(self.root, "services-a"))
+        report("service-board", "io.devflow.split.BoardTest")
+        report("service-board", "io.devflow.split.InheritedTest")
+        with self.assertRaisesRegex(ValueError, "1 of 3 .*OuterTest"):
+            list(module_reports(self.root, "services-a"))
+        report("service-board", "io.devflow.split.OuterTest$Inner")
+        self.assertEqual([len(result.classes) for _, result in module_reports(self.root, "services-a")], [1, 4])
+
     def test_every_project_belongs_to_one_shard(self):
         for name in ("common", "service-new", "service-auth", "service-board", "app"):
             path = self.root / name / "build/test-results/test/TEST-SomeTest.xml"

@@ -473,6 +473,28 @@ class GatewayStompRelayIntegrationTest {
         }
     }
 
+    /** A missing header means 0,0 in STOMP 1.2: the server sends none, and nothing forbids the client to send some. */
+    @Test
+    void aClientWithoutTheHeartbeatHeaderStaysOnlyWhileItIsHeard() throws Exception {
+        try (var fast = startGateway(freePort(), "--devflow.split.stomp-heartbeat-ms=500")) {
+            String connect = connectFrame("CONNECT", token, "0,0").replace("heart-beat:0,0\n", "");
+            assertThat(connect).doesNotContain("heart-beat");
+            var live = upgrade(fast, null);
+            var silent = upgrade(fast, null);
+            live.send(connect);
+            silent.send(connect);
+            live.next("CONNECTED");
+            silent.next("CONNECTED");
+            for (int periods = 0; periods < 16; periods++) {
+                Thread.sleep(100);
+                live.send("\n");
+            }
+            silent.awaitClose();
+            subscribe(live, INBOX, "inbox", "receipt");
+            assertThat(count(fast, "devflow.split.realtime.sockets")).isEqualTo(1);
+        }
+    }
+
     private SocketProbe connect() throws Exception {
         return connected(gateway, null, token, "CONNECT");
     }

@@ -207,7 +207,9 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.image").value(true))
                 .andExpect(jsonPath("$.filename").value("architecture.png"));
-        assertThat(objectExistsInMinio(objectKey)).isTrue();
+        String confirmedKey = storedKey(attachmentId);
+        assertThat(confirmedKey).startsWith(objectKey + "/");
+        assertThat(objectExistsInMinio(confirmedKey)).isTrue();
 
         // B1 regression against real MinIO: a second PUT of malicious bytes to the still-valid uploadUrl
         // after confirm CANNOT alter the permanent object served by GET /attachments/{id}/download!
@@ -265,13 +267,13 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
                         .content(json.writeValueAsString(Map.of("attachmentId", badId))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("EXECUTABLE_FILE_REJECTED"));
-        assertThat(objectExistsInMinio(badKey)).isFalse();
+        assertNeverCopied(badKey);
         awaitDeletedFromMinio(badStagingKey);
 
         // 6. Deleting task via REST endpoint removes the PNG object from MinIO.
         mvc.perform(delete("/api/v1/tasks/{taskId}", task).header("Authorization", auth))
                 .andExpect(status().isNoContent());
-        awaitDeletedFromMinio(objectKey);
+        awaitDeletedFromMinio(confirmedKey);
 
         // 7. Deleting board via REST endpoint removes objects across its tasks from MinIO.
         UUID board2 = UUID.randomUUID();
@@ -380,7 +382,6 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
             throws Exception {
         JsonNode presigned = presign(auth, targetTask, filename, "image/png", pngBytes.length);
         UUID attachmentId = UUID.fromString(presigned.get("attachmentId").asText());
-        String key = "workspaces/" + workspace + "/tasks/" + targetTask + "/" + attachmentId;
         HttpResponse<Void> putResponse = httpClient.send(
                 HttpRequest.newBuilder(URI.create(presigned.get("uploadUrl").asText()))
                         .header("Content-Type", "image/png")
@@ -393,7 +394,7 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
                         .contentType("application/json")
                         .content(json.writeValueAsString(Map.of("attachmentId", attachmentId))))
                 .andExpect(status().isCreated());
-        return key;
+        return storedKey(attachmentId);
     }
 
     private JsonNode presign(String auth, UUID targetTask, String filename, String contentType, long byteSize)
@@ -408,6 +409,17 @@ class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body);
+    }
+
+    /** A copy is announced in the deletion outbox before it starts, under a key of its own below {@code key}. */
+    private void assertNeverCopied(String key) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM attachment_deletion_outbox WHERE object_key LIKE ?",
+                Long.class, key + "/%")).isZero();
+    }
+
+    /** Every confirm copies to a key of its own under the key of the upload. */
+    private String storedKey(UUID attachment) {
+        return jdbc.queryForObject("SELECT object_key FROM task_attachments WHERE id = ?", String.class, attachment);
     }
 
     private void awaitDeletedFromMinio(String objectKey) throws InterruptedException {

@@ -31,7 +31,7 @@ public class TaskAttachmentEntity {
     @Column(name = "workspace_id", nullable = false, updatable = false)
     private UUID workspaceId;
 
-    @Column(name = "object_key", nullable = false, unique = true, length = 512, updatable = false)
+    @Column(name = "object_key", nullable = false, unique = true, length = 512)
     private String objectKey;
 
     @Column(name = "original_filename", nullable = false, length = 255)
@@ -89,7 +89,9 @@ public class TaskAttachmentEntity {
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
     }
 
-    public void markReady() {
+    /** {@code confirmedKey} holds the copy of the confirm that won. No other confirm ever writes to it. */
+    public void markReady(String confirmedKey) {
+        this.objectKey = Objects.requireNonNull(confirmedKey, "confirmedKey must not be null");
         this.status = TaskAttachmentStatus.READY;
         this.expiresAt = null;
     }

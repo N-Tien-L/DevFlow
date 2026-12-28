@@ -10,6 +10,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.notification.internal.ChatReceiver;
 import io.devflow.notification.internal.ChatWebhookJobs;
+import io.devflow.notification.internal.ChatWebhookQueue;
 import io.devflow.notification.internal.EmailJobs;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
@@ -36,6 +37,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -352,17 +354,147 @@ class ChatWebhookDeliveryIntegrationTest {
     void aWebhookKeepsALimitedNumberOfWaitingMessages() throws Exception {
         UUID full = webhook("SLACK", "/services/full", true, "PR_OPENED");
         UUID free = webhook("SLACK", "/services/free", true, "PR_OPENED");
-        jdbc.update("""
-                INSERT INTO chat_webhook_deliveries(destination_id, workspace_id, event_id, event_type, task_id,
-                    correlation_id, payload)
-                SELECT ?, ?, gen_random_uuid(), 'git.pr_opened', ?, gen_random_uuid(), '{}' FROM generate_series(1, ?)
-                """, full, workspace, task, ChatWebhookJobs.maxWaiting());
+        fill(full, ChatWebhookJobs.maxWaiting());
         consume(opened());
         assertThat(waiting(full)).isEqualTo(ChatWebhookJobs.maxWaiting());
         assertThat(waiting(free)).isOne();
     }
 
+    @Test
+    void twoEventsAtOnceKeepTheLimitOfWaitingMessages() throws Exception {
+        UUID webhook = webhook("SLACK", "/services/a", true, "PR_OPENED");
+        fill(webhook, ChatWebhookJobs.maxWaiting() - 1);
+        try (var first = data.getConnection(); var second = data.getConnection();
+                var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            first.setAutoCommit(false);
+            second.setAutoCommit(false);
+            jobs.queue().queue(first, alert(), START);
+            var waits = threads.submit(() -> {
+                jobs.queue().queue(second, alert(), START);
+                second.commit();
+                return null;
+            });
+            await(() -> jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+                    Long.class) == 1);
+            first.commit();
+            waits.get(5, TimeUnit.SECONDS);
+        }
+        assertThat(waiting(webhook)).isEqualTo(ChatWebhookJobs.maxWaiting());
+    }
+
+    @Test
+    void twoWebhooksAndARepeatedEventDoNotWaitForEachOther() throws Exception {
+        UUID one = webhook("SLACK", "/services/one", true, "PR_OPENED");
+        UUID other = webhook(UUID.randomUUID(), "SLACK", "/services/other", true, "PR_OPENED");
+        var alert = alert();
+        try (var first = data.getConnection(); var second = data.getConnection()) {
+            first.setAutoCommit(false);
+            second.createStatement().execute("SET lock_timeout = '1s'");
+            jobs.queue().queue(first, alert, START);
+            jobs.queue().queue(first, alert, START);
+            jobs.queue().queue(second, new ChatWebhookQueue.Alert("git.pr_opened", UUID.randomUUID(), UUID.randomUUID(),
+                    jdbc.queryForObject("SELECT workspace_id FROM chat_webhook_destinations WHERE id = ?", UUID.class, other),
+                    boardId, task, "Task", "acme/checkout", PR_LINK, null), START);
+            first.commit();
+        }
+        assertThat(waiting(one)).isOne();
+        assertThat(waiting(other)).isOne();
+    }
+
+    /** The webhook was read as enabled, and then disabled before the message was stored. */
+    @Test
+    void anEventThatWaitedForADisabledWebhookQueuesNothing() throws Exception {
+        UUID webhook = webhook("SLACK", "/services/a", true, "PR_OPENED");
+        try (var admin = data.getConnection(); var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            admin.setAutoCommit(false);
+            // The title is read while this transaction is open. It is not one of the application.
+            admin.createStatement().execute("SET LOCAL application_name = 'test-admin'");
+            admin.createStatement().execute("UPDATE chat_webhook_destinations SET enabled = FALSE");
+            // As on a slow machine: long enough for the check of open transactions to see it.
+            Thread.sleep(200);
+            var consumed = threads.submit(() -> consume(opened()));
+            await(() -> jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+                    Long.class) == 1);
+            admin.commit();
+            assertThat(consumed.get(5, TimeUnit.SECONDS)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        }
+        assertThat(waiting(webhook)).isZero();
+    }
+
     // Sending ----------------------------------------------------------------------------------------------------
+
+    /** Disabled and enabled again while Auth and Board answer: the claim is older than the change. */
+    @Test
+    void enablingAgainDoesNotBringBackAClaimedMessage() throws Exception {
+        UUID webhook = webhook("SLACK", "/services/a", true, "PR_OPENED");
+        consume(opened());
+        onRead = () -> {
+            jobs.cancelQueued(webhook);
+            onRead = () -> { };
+        };
+        jobs.deliver();
+        drain();
+        assertThat(chat.posts()).isEmpty();
+        assertThat(statuses()).containsExactly("CANCELLED");
+        consume(opened());
+        drain();
+        assertThat(chat.posts()).as("the webhook goes on with new events").hasSize(1);
+    }
+
+    @Test
+    void aMessageThatWasLeavingWhenItsWebhookChangedIsNotRepeated() throws Exception {
+        UUID webhook = webhook("SLACK", "/services/a", true, "PR_OPENED");
+        consume(opened());
+        chat.answer("/services/a", 500);
+        chat.onPost(() -> jobs.cancelQueued(webhook));
+        jobs.deliver();
+        chat.answer("/services/a", 200);
+        NOW.set(START.plus(Duration.ofHours(2)));
+        drain();
+        assertThat(chat.posts()).hasSize(1);
+        assertThat(statuses()).containsExactly("CANCELLED");
+    }
+
+    @Test
+    void aMessageThatArrivedWhileItsWebhookChangedCountsAsSent() throws Exception {
+        UUID webhook = webhook("SLACK", "/services/a", true, "PR_OPENED");
+        consume(opened());
+        chat.onPost(() -> jobs.cancelQueued(webhook));
+        jobs.deliver();
+        assertThat(statuses()).containsExactly("SENT");
+    }
+
+    /** Same limit for a claimed message as for a waiting one, and still no claim about one that may have left. */
+    @Test
+    void aMessageOfADeadWorkerExpiresAfterADay() throws Exception {
+        webhook("SLACK", "/services/a", true, "PR_OPENED");
+        for (int event = 0; event < 3; event++) consume(opened());
+        var ids = jdbc.queryForList("SELECT id FROM chat_webhook_deliveries ORDER BY id", UUID.class);
+        String[] left = {null, "posting", "posting_last"};
+        for (int index = 0; index < 3; index++) {
+            jdbc.update("""
+                    UPDATE chat_webhook_deliveries SET status = 'PROCESSING', attempts = 1, claim_token = gen_random_uuid(),
+                        lease_until = ?, last_outcome = ? WHERE id = ?
+                    """, at(START.plus(Duration.ofHours(23))), left[index], ids.get(index));
+        }
+        NOW.set(START.plus(Duration.ofHours(24)));
+        drain();
+        assertThat(chat.posts()).isEmpty();
+        assertThat(jdbc.queryForList("SELECT status || ' ' || last_outcome FROM chat_webhook_deliveries", String.class))
+                .containsExactlyInAnyOrder("FAILED expired", "FAILED unknown", "FAILED unknown");
+    }
+
+    @Test
+    void aMessageOfADeadWorkerIsStillSentWithinTheDay() throws Exception {
+        webhook("SLACK", "/services/a", true, "PR_OPENED");
+        consume(opened());
+        jdbc.update("UPDATE chat_webhook_deliveries SET status = 'PROCESSING', attempts = 1, claim_token = gen_random_uuid(),"
+                + " lease_until = ?", at(START.plusSeconds(120)));
+        NOW.set(START.plus(Duration.ofHours(24)).minusSeconds(1));
+        drain();
+        assertThat(chat.posts()).hasSize(1);
+        assertThat(statuses()).containsExactly("SENT");
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"deleted workspace", "archived or deleted task", "disabled webhook", "deleted webhook",
@@ -711,6 +843,7 @@ class ChatWebhookDeliveryIntegrationTest {
         Long open = jdbc.queryForObject("""
                 SELECT count(*) FROM pg_stat_activity
                 WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle in transaction'
+                  AND application_name <> 'test-admin'
                   AND state_change < clock_timestamp() - interval '150 milliseconds'
                 """, Long.class);
         if (open != 0) OPEN_TRANSACTIONS.add(during);
@@ -758,6 +891,19 @@ class ChatWebhookDeliveryIntegrationTest {
             jdbc.update("INSERT INTO chat_webhook_destination_events(destination_id, event_type) VALUES (?, ?)", id, event);
         }
         return id;
+    }
+
+    private void fill(UUID webhook, int messages) {
+        jdbc.update("""
+                INSERT INTO chat_webhook_deliveries(destination_id, workspace_id, event_id, event_type, task_id,
+                    correlation_id, payload)
+                SELECT ?, ?, gen_random_uuid(), 'git.pr_opened', ?, gen_random_uuid(), '{}' FROM generate_series(1, ?)
+                """, webhook, workspace, task, messages);
+    }
+
+    private ChatWebhookQueue.Alert alert() {
+        return new ChatWebhookQueue.Alert("git.pr_opened", UUID.randomUUID(), UUID.randomUUID(), workspace, boardId, task,
+                "Task", "acme/checkout", PR_LINK, null);
     }
 
     private static void finished(UUID id, String status, Duration ago) {

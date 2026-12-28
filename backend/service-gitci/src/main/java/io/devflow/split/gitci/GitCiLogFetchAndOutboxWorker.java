@@ -125,6 +125,7 @@ public final class GitCiLogFetchAndOutboxWorker {
      * @return {@code true} if a job was claimed and processed (or backed off on provider error).
      */
     public boolean runOne(Instant now) throws SQLException {
+        long started = System.nanoTime();
         ClaimedJob job = claimNextJob(now);
         if (job == null) {
             return false;
@@ -149,11 +150,11 @@ public final class GitCiLogFetchAndOutboxWorker {
             }
         } catch (GitHubActionsLogs.Unavailable refused) {
             boolean gone = refused.notFound() && job.notFoundAttempts() + 1 >= MAX_NOT_FOUND;
-            recordJobFailure(job, now, refused.code(), gone ? "UNAVAILABLE" : refused.finalStatus(),
+            recordJobFailure(job, after(now, started), refused.code(), gone ? "UNAVAILABLE" : refused.finalStatus(),
                     refused.delaySeconds(job.attempts()), refused.notFound(), refused.asked());
             return true;
         } catch (Exception providerFailure) {
-            recordJobFailure(job, now, "PROVIDER_UNAVAILABLE");
+            recordJobFailure(job, after(now, started), "PROVIDER_UNAVAILABLE");
             return true;
         }
 
@@ -373,6 +374,11 @@ public final class GitCiLogFetchAndOutboxWorker {
                 return rs.next();
             }
         }
+    }
+
+    /** A wait that GitHub asks for begins with its answer, not with the run that asked. */
+    private static Instant after(Instant start, long since) {
+        return start.plusNanos(System.nanoTime() - since);
     }
 
     private void recordJobFailure(ClaimedJob job, Instant now, String errorCode) throws SQLException {

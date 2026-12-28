@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -8,6 +8,8 @@ const securityHeaders = { 'Referrer-Policy': 'no-referrer' };
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Tests start in the default build, whatever the shell exports. Those about the split build stub the flag.
+  test: { env: { VITE_SPLIT_STACK: '' } },
   preview: { headers: securityHeaders },
   server: {
     headers: securityHeaders,

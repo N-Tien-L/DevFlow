@@ -15,6 +15,7 @@ import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,7 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code FOR UPDATE SKIP LOCKED}, and writes a unique {@code (recurring_task_id, scheduled_for)}
  * receipt row into {@code board_recurring_task_runs} BEFORE instantiating the task. Multi-tenant
  * fairness is preserved by filtering archived boards in the due query, keyset-cursoring past
- * skipped/failing rows within a bounded tick budget, and backing off full-column schedules.
+ * skipped/failing rows within a bounded tick budget, continuing there on the next tick, and backing
+ * off full-column schedules.
  */
 @Component
 public class BoardRecurringTaskScheduler {
@@ -74,6 +76,15 @@ public class BoardRecurringTaskScheduler {
     private final boolean enabled;
     private final BoardWorkspaceWriteFence writeFence;
     private final RunAccess runAccess;
+    /**
+     * Where the last tick ran out of budget, or null when it saw every due schedule. Starting over each time would
+     * let 100 schedules that keep failing hide all later ones. A restart only begins the round again.
+     */
+    private volatile Round unfinished;
+
+    /** @param until what became due later waits for the next round, or a steady inflow would keep this one going */
+    private record Round(DueScheduleCandidate after, Instant until) {
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public BoardRecurringTaskScheduler(
@@ -122,46 +133,53 @@ public class BoardRecurringTaskScheduler {
 
     /**
      * Deterministic entrypoint used by tests to process due recurring schedules as of
-     * {@code referenceNow}, cursoring past skipped/failing rows so one tenant cannot starve others.
+     * {@code referenceNow}, cursoring past skipped/failing rows so one tenant cannot starve others. A tick that
+     * runs out of budget is continued by the next one, so every due schedule gets its turn.
      */
     public int runDueNow(Instant referenceNow) {
         Instant now = referenceNow.truncatedTo(ChronoUnit.MICROS);
         int created = 0;
-        int scanned = 0;
-        Instant cursorNextRunAt = null;
-        UUID cursorId = null;
+        var seen = new HashSet<UUID>();
+        Round round = unfinished;
+        DueScheduleCandidate cursor = round == null ? null : round.after();
+        Instant until = round == null || round.until().isAfter(now) ? now : round.until();
+        boolean fromFront = cursor == null;
 
-        while (created < MAX_EXECUTED_PER_TICK && scanned < MAX_SCANNED_PER_TICK) {
-            int pageLimit = Math.min(PAGE_SIZE, MAX_SCANNED_PER_TICK - scanned);
+        while (created < MAX_EXECUTED_PER_TICK && seen.size() < MAX_SCANNED_PER_TICK) {
+            int pageLimit = Math.min(PAGE_SIZE, MAX_SCANNED_PER_TICK - seen.size());
             List<DueScheduleCandidate> batch;
             try {
-                batch = cursorId == null
-                        ? recurringRepository.findDueEnabledCandidates(now, PageRequest.of(0, pageLimit))
+                batch = cursor == null
+                        ? recurringRepository.findDueEnabledCandidates(until, PageRequest.of(0, pageLimit))
                         : recurringRepository.findDueEnabledCandidatesAfter(
-                                now, cursorNextRunAt, cursorId, PageRequest.of(0, pageLimit));
+                                until, cursor.nextRunAt(), cursor.id(), PageRequest.of(0, pageLimit));
             } catch (RuntimeException exception) {
                 log.error("Recurring task due-schedule query failed exceptionType={}",
                         exception.getClass().getSimpleName());
                 return created;
             }
-            if (batch.isEmpty()) {
-                break;
-            }
             for (DueScheduleCandidate candidate : batch) {
-                scanned++;
-                cursorNextRunAt = candidate.nextRunAt();
-                cursorId = candidate.id();
-                if (executeDueSchedule(candidate.id(), candidate.boardId(), now)) {
-                    created++;
-                    if (created >= MAX_EXECUTED_PER_TICK) {
-                        break;
-                    }
+                if (!seen.add(candidate.id())) {
+                    // The front has caught up with where this tick began: every due schedule had its turn.
+                    unfinished = null;
+                    return created;
+                }
+                cursor = candidate;
+                if (executeDueSchedule(candidate.id(), candidate.boardId(), now)
+                        && ++created >= MAX_EXECUTED_PER_TICK) {
+                    break;
                 }
             }
-            if (batch.size() < pageLimit) {
-                break;
+            if (created < MAX_EXECUTED_PER_TICK && batch.size() < pageLimit) {
+                cursor = null;
+                if (fromFront) {
+                    break;
+                }
+                fromFront = true;
+                until = now;
             }
         }
+        unfinished = cursor == null ? null : new Round(cursor, until);
         return created;
     }
 

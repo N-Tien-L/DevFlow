@@ -20,17 +20,23 @@ SERVICE_SHARDS = {
 PG_SUPPORT = {"CiMultiModuleTestBase", "GitCiPostgresSupport", "MultiModulePostgresSupport"}
 XML_RESULTS = "build/test-results"
 JAVA_CLASS_NAME = re.compile(r"[\w.$]+")
+TEST_ANNOTATION = re.compile(r"@(?:[\w.]+\.)?(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
 LOAD_TEST = (
     "io.devflow.gitci.internal.CiWorkflowWebhookHttpIntegrationTest",
     "sustainsOneHundredCompletedFailuresPerMinuteForTenMinutesWithSlowGitHub()",
 )
 
 
+def read_source(path):
+    """The code of a Java file without its comments and strings."""
+    return re.sub(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|//[^\n]*', " ", path.read_text(encoding="utf-8"), flags=re.S)
+
+
 def app_plan(source_root):
     classes = {}
     by_simple_name = defaultdict(set)
     for path in sorted(source_root.rglob("*.java")):
-        source = re.sub(r'/\*.*?\*/|"(?:\\.|[^"\\])*"|//[^\n]*', " ", path.read_text(encoding="utf-8"), flags=re.S)
+        source = read_source(path)
         package = re.search(r"\bpackage\s+([\w.]+)\s*;", source)
         declaration = re.search(
             rf"\b(abstract\s+)?class\s+{re.escape(path.stem)}\b(?:\s+extends\s+([\w.]+))?",
@@ -128,6 +134,38 @@ def verify_app(backend, shard, plan):
     return actual
 
 
+def test_classes(source_root):
+    """The top-level classes under a test source root that have tests of their own, of a nested class or of a parent."""
+    found = {}
+    for path in sorted(source_root.rglob("*.java")):
+        source = read_source(path)
+        package = re.search(r"\bpackage\s+([\w.]+)\s*;", source)
+        declaration = re.search(
+            rf"\b(abstract\s+)?(?:class|interface|record)\s+{re.escape(path.stem)}\b(?:\s+extends\s+(?:[\w.]+\.)?(\w+))?",
+            source)
+        if declaration:
+            found[path.stem] = (f"{package[1]}.{path.stem}" if package else path.stem, bool(declaration[1]),
+                                declaration[2], bool(TEST_ANNOTATION.search(source)))
+
+    def tested(name, seen=()):
+        if name not in found or name in seen:
+            return False
+        _, _, parent, own = found[name]
+        return own or tested(parent, (*seen, name))
+
+    return {name for simple, (name, abstract, _, _) in found.items() if not abstract and tested(simple)}
+
+
+def verify_module(project, results):
+    """A shared test alone must not stand in for the tests of a module that never ran."""
+    expected = test_classes(project / "src/test/java")
+    missing = expected - {name.split("$", 1)[0] for name in results.classes}
+    if missing:
+        raise ValueError(f"{project.name}: {len(missing)} of {len(expected)} test classes have no report: "
+                         + ", ".join(sorted(missing)[:5]))
+    return results
+
+
 def module_reports(backend, shard="modules"):
     services = set().union(*SERVICE_SHARDS.values())
     projects = [backend / name for name in sorted(SERVICE_SHARDS[shard])] if shard in SERVICE_SHARDS else [
@@ -135,7 +173,7 @@ def module_reports(backend, shard="modules"):
     for project in projects:
         directory = project / XML_RESULTS / "test"
         if shard in SERVICE_SHARDS or directory.is_dir() or any((project / "src/test/java").rglob("*.java")):
-            yield project.name, read_results(directory)
+            yield project.name, verify_module(project, read_results(directory))
 
 
 def main():

@@ -275,11 +275,16 @@ class GitHubActionsReadClient {
         long seconds = 0;
         try {
             seconds = retry.matches("[0-9]+") ? Long.parseLong(retry)
-                    : Duration.between(now, ZonedDateTime.parse(retry, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()).toSeconds();
+                    : secondsUntil(ZonedDateTime.parse(retry, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant(), now);
         } catch (RuntimeException ignored) { /* Invalid upstream header. */ }
-        try { seconds = Math.max(seconds, Duration.between(now, Instant.ofEpochSecond(Long.parseLong(reset))).toSeconds()); }
+        try { seconds = Math.max(seconds, secondsUntil(Instant.ofEpochSecond(Long.parseLong(reset)), now)); }
         catch (RuntimeException ignored) { /* Invalid upstream header. */ }
         return Math.max(0, Math.min(3600, seconds));
+    }
+
+    /** Rounded up, so that a retry is never early. */
+    private static long secondsUntil(Instant time, Instant now) {
+        return Duration.between(now, time).plusNanos(999_999_999).toSeconds();
     }
 
     static URI archiveUri(String location, java.util.Set<String> hosts) {

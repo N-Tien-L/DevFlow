@@ -166,7 +166,7 @@ class TaskAttachmentServiceUnitTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void compensateCopiedPermanentObjectRespectsReadyAndDeletesPendingBeforeEnqueuing() {
+    void aFailedConfirmDiscardsOnlyAPendingUpload() {
         Instant fixedNow = Instant.parse("2026-12-13T05:00:00Z");
         TaskAttachmentRepository attachmentRepo = mock(TaskAttachmentRepository.class);
         TaskRepository taskRepo = mock(TaskRepository.class);
@@ -203,7 +203,7 @@ class TaskAttachmentServiceUnitTest {
         when(readyRow.getStatus()).thenReturn(TaskAttachmentStatus.READY);
         when(attachmentRepo.findByIdAndTaskIdForUpdate(attachmentId, taskId)).thenReturn(Optional.of(readyRow));
 
-        service.compensateCopiedPermanentObjectIfNotReady(attachmentId, taskId, permanentKey, workspaceId);
+        service.discardPendingAndQueueObjectDeletion(attachmentId, taskId, true);
 
         verify(attachmentRepo, never()).deleteIfPending(any());
         verify(deletionWorker, never()).enqueueObject(any(), any());
@@ -220,13 +220,13 @@ class TaskAttachmentServiceUnitTest {
         when(attachmentRepo.findByIdAndTaskIdForUpdate(attachmentId, taskId)).thenReturn(Optional.of(pendingLostRace));
         when(attachmentRepo.deleteIfPending(attachmentId)).thenReturn(0);
 
-        service.compensateCopiedPermanentObjectIfNotReady(attachmentId, taskId, permanentKey, workspaceId);
+        service.discardPendingAndQueueObjectDeletion(attachmentId, taskId, true);
 
         verify(attachmentRepo).deleteIfPending(attachmentId);
         verify(deletionWorker, never()).enqueueObject(any(), any());
         verify(deletionWorker, never()).enqueueObject(any(), any(), any());
 
-        // (c) Row is PENDING and deleteIfPending returns 1 -> enqueue permanentKey at now + stagingKey at expiresAt+5s.
+        // (c) Row is PENDING and deleteIfPending returns 1 -> staging now and after the upload URL expires, row key later.
         reset(deletionWorker, attachmentRepo);
         Instant futureExpiry = fixedNow.plusSeconds(120);
         TaskAttachmentEntity pendingRow = mock(TaskAttachmentEntity.class);
@@ -238,23 +238,24 @@ class TaskAttachmentServiceUnitTest {
         when(attachmentRepo.findByIdAndTaskIdForUpdate(attachmentId, taskId)).thenReturn(Optional.of(pendingRow));
         when(attachmentRepo.deleteIfPending(attachmentId)).thenReturn(1);
 
-        service.compensateCopiedPermanentObjectIfNotReady(attachmentId, taskId, permanentKey, workspaceId);
+        service.discardPendingAndQueueObjectDeletion(attachmentId, taskId, true);
 
         verify(attachmentRepo).deleteIfPending(attachmentId);
         verify(deletionWorker).enqueueObject(eq(permanentKey), eq(workspaceId),
                 eq(fixedNow.plus(AttachmentDeletionWorker.LATE_COPY_GRACE)));
+        verify(deletionWorker).enqueueObject(stagingKey, workspaceId, fixedNow);
         verify(deletionWorker).enqueueObject(
                 eq(stagingKey),
                 eq(workspaceId),
                 eq(futureExpiry.plus(AttachmentDeletionWorker.STAGING_CLEANUP_GRACE)));
 
-        // (d) Row missing -> enqueue permanentKey only.
+        // (d) Row missing -> nothing: the copy goes with its own reservation.
         reset(deletionWorker, attachmentRepo);
         when(attachmentRepo.findByIdAndTaskIdForUpdate(attachmentId, taskId)).thenReturn(Optional.empty());
 
-        service.compensateCopiedPermanentObjectIfNotReady(attachmentId, taskId, permanentKey, workspaceId);
+        service.discardPendingAndQueueObjectDeletion(attachmentId, taskId, true);
 
         verify(attachmentRepo, never()).deleteIfPending(any());
-        verify(deletionWorker).enqueueObject(permanentKey, workspaceId);
+        verify(deletionWorker, never()).enqueueObject(any(), any(), any());
     }
 }

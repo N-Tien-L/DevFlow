@@ -581,7 +581,7 @@ Idempotency receipt ledger for Git-driven automatic task transitions. Prevents r
 | `workspace_id` | `UUID` | NOT NULL | **Soft Reference** to `workspaces.id` (Auth) |
 | `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
 | `fingerprint` | `VARCHAR(64)` | NOT NULL | Canonical payload digest for conflict detection |
-| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS` |
+| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS`, `SKIPPED_TARGET_FULL` (split stack only) |
 | `received_at` | `TIMESTAMPTZ` | NOT NULL | Event occurrence/receipt timestamp |
 | `processed_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Processing commit timestamp |
 
