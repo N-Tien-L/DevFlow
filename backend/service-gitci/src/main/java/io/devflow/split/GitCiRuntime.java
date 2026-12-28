@@ -7,6 +7,7 @@ import io.devflow.gitci.internal.GitCiService;
 import io.devflow.gitci.internal.GitHubActionsLogs;
 import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
+import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -62,6 +63,14 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                 throw new IllegalStateException(impossible);
             }
         };
+    }
+
+    /** Also runs without a repository key, so that no removal waits in the queue. */
+    static void consumeRemovals(DataSource data, SingletonBeanRegistry beans) {
+        if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") == null) return;
+        var store = new JdbcSplitTransportStore(data, null);
+        beans.registerSingleton("gitTaskRemovals", BrokerLoop.consume("gitci", Management.meters(beans), store,
+                new GitCiTaskRemovalConsumer(store)::consume));
     }
 
     static void start(DataSource data, SingletonBeanRegistry beans) {

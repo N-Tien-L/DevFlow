@@ -261,7 +261,7 @@ public class BoardManagementService {
                 new BoardMutationData(null, null, null, null, null, null, List.of(), List.of("deleted"),
                         List.of(BoardRefreshTarget.BOARD)), actorId);
         attachmentDeletionWorker.enqueueForBoardAndDeleteMetadata(boardId);
-        taskReferences.removeBoard(boardId);
+        taskReferences.removeBoard(boardId, workspaceId);
         commentReactionRepository.deleteByBoardId(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
         customFieldValueRepository.deleteByBoardId(boardId);

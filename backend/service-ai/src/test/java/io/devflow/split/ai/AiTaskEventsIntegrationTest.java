@@ -1,10 +1,19 @@
 package io.devflow.split.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.devflow.ai.internal.risk.DeadlineRiskRules;
+import io.devflow.ai.internal.risk.RiskReason;
+import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.TaskDeadlineCandidate;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.RemovedTasks;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -13,6 +22,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -52,9 +65,14 @@ class AiTaskEventsIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE ai_task_completions, split_transport_quarantine, split_transport_receipts,"
+        jdbc.execute("TRUNCATE ai_task_completions, ai_deadline_risk_flags, split_removed_tasks,"
+                + " split_transport_outbox, split_transport_sequences, split_transport_quarantine, split_transport_receipts,"
                 + " split_transport_cursors, split_transport_parked, split_transport_replay_audit CASCADE");
-        consumer = new AiCiSummaryJobs(data, new JdbcSplitTransportStore(data, null), signal -> Optional.empty(), null,
+        consumer = consumer();
+    }
+
+    private static AiCiSummaryJobs consumer() {
+        return new AiCiSummaryJobs(data, new JdbcSplitTransportStore(data, null), signal -> Optional.empty(), null,
                 Clock.systemUTC(), Duration.ofSeconds(15));
     }
 
@@ -173,6 +191,137 @@ class AiTaskEventsIntegrationTest {
         assertEquals(0, count("split_transport_parked"));
         assertEquals(List.of("REPLAY_SEQUENCE_GAP", "REPLAYED_COMMITTED_AND_ACKED", "REPLAYED_COMMITTED_AND_ACKED"),
                 jdbc.queryForList("SELECT outcome FROM split_transport_replay_audit ORDER BY ctid", String.class));
+    }
+
+    @Test
+    void theRemovalAppliesAfterThePendingMoveOfTheCardAndTouchesNoOtherTask() throws Exception {
+        UUID task = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        committed(move(other, 1, "TODO", "DONE", BASE));
+        flagRow(task);
+        flagRow(other);
+        var removal = removed(task, 3, task);
+        assertEquals(ConsumerDeliveryOutcome.GAP_PARKED, consumer.consume(removal, BASE));
+        assertEquals(ConsumerDeliveryOutcome.GAP_PARKED,
+                consumer.consume(move(task, 2, "IN_REVIEW", "DONE", BASE), BASE));
+        assertEquals(2, count("ai_deadline_risk_flags"), "a parked removal changes nothing");
+
+        committed(created(task, 1));
+
+        assertEquals(List.of(), completions(task));
+        assertEquals(List.of(other), jdbc.queryForList("SELECT task_id FROM ai_deadline_risk_flags", UUID.class));
+        assertEquals(List.of(BASE), completions(other));
+        assertEquals(List.of(task), jdbc.queryForList("SELECT task_id FROM split_removed_tasks", UUID.class));
+        assertEquals(0, count("split_transport_parked"));
+        assertEquals(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED, consumer.consume(removal, BASE));
+        assertEquals(1, count("split_removed_tasks"));
+        assertEquals(1, count("ai_task_completions"));
+        assertEquals(0, count("split_transport_quarantine"));
+    }
+
+    @Test
+    void aCrashBeforeTheCommitLeavesEverythingForTheRestartedConsumer() throws Exception {
+        UUID task = UUID.randomUUID();
+        committed(move(task, 1, "TODO", "DONE", BASE));
+        flagRow(task);
+        var removal = removed(task, 2, task);
+        jdbc.execute("CREATE FUNCTION crash() RETURNS trigger LANGUAGE plpgsql AS"
+                + " $$ BEGIN RAISE EXCEPTION 'crash'; END $$");
+        jdbc.execute("CREATE TRIGGER crash BEFORE DELETE ON ai_task_completions EXECUTE FUNCTION crash()");
+        try {
+            assertThrows(Exception.class, () -> consumer.consume(removal, BASE));
+        } finally {
+            jdbc.execute("DROP TRIGGER crash ON ai_task_completions");
+            jdbc.execute("DROP FUNCTION crash()");
+        }
+        assertEquals(1, count("ai_deadline_risk_flags"));
+        assertEquals(List.of(BASE), completions(task));
+        assertEquals(0, count("split_removed_tasks"));
+
+        consumer = consumer();
+        committed(removal);
+        assertEquals(0, count("ai_deadline_risk_flags"));
+        assertEquals(List.of(), completions(task));
+        assertEquals(1, count("split_removed_tasks"));
+    }
+
+    @Test
+    void aLateOrReplayedMoveOfACardOfADeletedBoardStoresNothing() throws Exception {
+        UUID board = UUID.randomUUID();
+        UUID late = UUID.randomUUID();
+        UUID replayed = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        var old = move(replayed, 1, "IN_REVIEW", "DONE", BASE);
+        new JdbcSplitTransportStore(data, null).quarantine("ai", old, "INVALID_TASK_EVENT", 1, BASE);
+        committed(move(other, 1, "IN_REVIEW", "DONE", BASE));
+
+        committed(removed(board, 1, late, replayed));
+        committed(move(late, 1, "IN_REVIEW", "DONE", BASE.plusSeconds(5)));
+        assertEquals(0, replay(old));
+
+        assertEquals(List.of(), completions(late));
+        assertEquals(List.of(), completions(replayed));
+        assertEquals(List.of(BASE), completions(other));
+        assertEquals(4, count("split_transport_receipts"), "every event is settled");
+    }
+
+    @Test
+    void aScanThatReadTheCardBeforeItsRemovalStoresNoFlagAndSendsNoAlert() throws Exception {
+        UUID board = UUID.randomUUID();
+        UUID task = UUID.randomUUID();
+        UUID racing = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        committed(removed(board, 1, task));
+        assertFalse(scan(task));
+
+        try (var cleanup = data.getConnection(); var scanner = Executors.newSingleThreadExecutor()) {
+            cleanup.setAutoCommit(false);
+            RemovedTasks.lock(cleanup, List.of(racing));
+            var flagged = scanner.submit(() -> scan(racing));
+            while (count("pg_stat_activity WHERE wait_event_type='Lock' AND wait_event='advisory'") == 0) {
+                assertFalse(flagged.isDone(), "the scan did not wait for the cleanup");
+                Thread.sleep(20);
+            }
+            RemovedTasks.remember(cleanup, removed(board, 2, racing), List.of(racing));
+            cleanup.commit();
+            assertFalse(flagged.get(10, TimeUnit.SECONDS));
+        }
+        assertEquals(0, count("ai_deadline_risk_flags"));
+        assertEquals(0, count("split_transport_outbox"));
+
+        assertTrue(scan(other));
+        assertEquals(1, count("split_transport_outbox"));
+    }
+
+    @Test
+    void aRemovalThatCannotBeReadIsQuarantinedAndRemovesNothing() throws Exception {
+        UUID task = UUID.randomUUID();
+        committed(move(task, 1, "TODO", "DONE", BASE));
+        String tooMany = IntStream.range(0, 101).mapToObj(n -> "\"" + UUID.randomUUID() + "\"")
+                .collect(Collectors.joining(","));
+        for (String payload : List.of("{}", "[]", "{\"taskIds\":[]}", "{\"taskIds\":\"" + task + "\"}",
+                "{\"taskIds\":[\"" + task + "\",\"" + task + "\"]}", "{\"taskIds\":[\"" + task + "\",7]}",
+                "{\"taskIds\":[\"" + task + "\"],\"title\":\"x\"}", "{\"taskIds\":[" + tooMany + "]}")) {
+            assertEquals(ConsumerDeliveryOutcome.QUARANTINED,
+                    consumer.consume(event(task, 2, RemovedTasks.EVENT, payload, BASE), BASE), payload);
+        }
+        assertEquals(List.of(BASE), completions(task));
+        assertEquals(0, count("split_removed_tasks"));
+    }
+
+    private static boolean scan(UUID task) {
+        return new AiRiskStore(data, new JdbcSplitTransportStore(data, null), workspace -> true, Clock.systemUTC())
+                .flag(new TaskDeadlineCandidate(task, WORKSPACE, UUID.randomUUID(), BASE, ColumnStatusCategory.TODO),
+                        new DeadlineRiskRules.Assessment(RiskDeadlineFlaggedEvent.Severity.HIGH, RiskReason.OVERDUE, "At risk"));
+    }
+
+    private static void flagRow(UUID task) {
+        jdbc.update("INSERT INTO ai_deadline_risk_flags (task_id, due_date, assignee_id, workspace_id, severity,"
+                + " severity_rank, flagged_at) VALUES (?, now(), ?, ?, 'LOW', 1, now())", task, UUID.randomUUID(), WORKSPACE);
+    }
+
+    private static SplitEventEnvelope removed(UUID aggregate, long sequence, UUID... tasks) {
+        return event(aggregate, sequence, RemovedTasks.EVENT, RemovedTasks.toJson(List.of(tasks)), BASE);
     }
 
     private int replay(SplitEventEnvelope event) throws Exception {

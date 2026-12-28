@@ -5,7 +5,7 @@ All 23 types in design Appendix C SHALL have one declared pattern and an allowed
 
 #### Scenario: Valid routing
 - **WHEN** the catalog is checked against the running contracts
-- **THEN** five scoped decisions, four disabled lifecycle types, one GitCI-local type and thirteen distributed types are accounted for with no unclassified event
+- **THEN** five scoped decisions, three disabled lifecycle types, one GitCI-local type and fourteen distributed types are accounted for with no unclassified event
 
 #### Scenario: Invalid replay
 - **WHEN** a deferred cleanup event, unknown version, wrong producer or mismatched tenant arrives
