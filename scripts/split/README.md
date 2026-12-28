@@ -78,11 +78,38 @@ scripts/split/demo.sh stop    # keeps all data
 
 ### Actions this stack does not offer
 
-Seven routes stay closed: deleting an account, a workspace, a board, a column or a task, and the
-combined audit log with its export. The web image hides these buttons and links
+Four routes stay closed: deleting an account or a workspace, and the combined audit log with its export. The web image hides these buttons and links
 (`VITE_SPLIT_STACK` in `frontend/Dockerfile.split`, list in `frontend/src/config/features.ts`), and the
-gateway refuses the routes. Tasks and boards can still be archived. The history of a board or a task is
-not affected.
+gateway refuses the routes. The history of a board or a task is not affected.
+
+### Deleting a task or a board
+
+Board deletes at once and cannot undo it. GitCI and AI then remove their references through
+`task.references_removed`, also after an outage, and store the IDs in `split_removed_tasks` so that
+no late webhook or replayed event links the task again. Never empty that table. When upgrading from a stack without this event, start
+GitCI and AI before Board, and Board before the gateway.
+
+A removal that fails five times in GitCI or AI goes to quarantine, and the references stay there until you
+replay it (see "Replaying a quarantined event"). Grafana shows it under "Quarantined events and uncertain AI
+jobs", but no alert fires. This lists what is left; run it for `devflow_gitci` and `devflow_ai`:
+
+```sh
+docker compose -f compose.split.yml exec -T postgres psql -U postgres -d devflow_gitci -c "
+  SELECT 'quarantined' AS state, event_id, workspace_id, aggregate_id, sequence_number, reason
+    FROM split_transport_quarantine WHERE event_type = 'task.references_removed' AND replayed_at IS NULL
+  UNION ALL
+  SELECT 'parked', event_id, workspace_id, aggregate_id, sequence_number, NULL
+    FROM split_transport_parked WHERE event_type = 'task.references_removed'
+  ORDER BY workspace_id, aggregate_id, sequence_number"
+```
+
+Before going back to an older GitCI or AI, close the two routes and wait until all of this holds. An older
+version does not know the event: it quarantines it or leaves it in the queue.
+
+1. Board has no `PENDING` row in `split_transport_deliveries`. This only means that the broker has the events.
+2. The queues `devflow.split.q.gitci` and `devflow.split.q.ai` are empty, unacknowledged messages included
+   (`docker compose -f compose.split.yml exec -T rabbitmq rabbitmqctl -q list_queues name messages`).
+3. The query above returns no row in either database.
 
 ## Metrics
 
@@ -365,6 +392,7 @@ UIDs inside the private directory). The operator supplies it again from a file:
 scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT --token-file FILE
 ```
 
+Use `gitci` or `ai` instead of `notification` for an event that one of them refused.
 This runs a one-shot container with no HTTP listener. Notification replay needs
 Auth and Board running. Replay the events of one task in the order of
 `sequence_number`: a later one returns 409 `REPLAY_SEQUENCE_GAP` until the earlier

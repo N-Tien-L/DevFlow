@@ -17,7 +17,6 @@ import { useCountdown } from '../../hooks/useCountdown';
 import type { BoardColumn, ColumnResponse, ColumnStatusCategory } from '../../types/board';
 import { AlertCircleIcon, AlertTriangleIcon, TrashIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
-import { isFeatureAvailable } from '../../config/features';
 import { useI18n } from '../../i18n/I18nProvider';
 
 const STATUS_CATEGORY_ORDER: ColumnStatusCategory[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
@@ -398,7 +397,7 @@ export function ColumnModal(props: ColumnModalProps) {
             )}
           </div>
 
-          {mode === 'edit' && column && isFeatureAvailable('columnDeletion') && (
+          {mode === 'edit' && column && (
             <section
               aria-labelledby="column-danger-title"
               className="rounded-2xl border border-rose-200/90 bg-rose-50/70 p-3.5"

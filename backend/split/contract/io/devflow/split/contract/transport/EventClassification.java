@@ -28,10 +28,7 @@ public enum EventClassification {
             "ci.failure_log_read_requested", Pattern.SYNC_DECISION,
             List.of("ai"), List.of("gitci"), true),
 
-    // 4 deferred lifecycle events (cannot emit, consume, or replay in demo)
-    TASK_REFERENCES_REMOVED(
-            "task.references_removed", Pattern.DEFERRED_LIFECYCLE,
-            List.of("board"), List.of("gitci", "ai"), false),
+    // 3 deferred lifecycle events (cannot emit, consume, or replay in demo)
     WORKSPACE_ERASURE_REQUESTED(
             "workspace.erasure_requested", Pattern.DEFERRED_LIFECYCLE,
             List.of("auth"), List.of("board", "gitci", "ai", "notification"), false),
@@ -47,7 +44,10 @@ public enum EventClassification {
             "ci.failure_recorded", Pattern.LOCAL_HINT,
             List.of("gitci"), List.of("gitci"), true),
 
-    // 13 distributed events (12 durable outbox + 1 distributed hint)
+    // 14 distributed events (13 durable outbox + 1 distributed hint)
+    TASK_REFERENCES_REMOVED(
+            "task.references_removed", Pattern.DISTRIBUTED_OUTBOX,
+            List.of("board"), List.of("gitci", "ai"), true),
     TASK_CREATED(
             "task.created", Pattern.DISTRIBUTED_OUTBOX,
             List.of("board"), List.of("ai", "notification"), true),

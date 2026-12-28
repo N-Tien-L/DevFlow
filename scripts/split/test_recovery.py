@@ -136,6 +136,13 @@ class ReconcileTests(unittest.TestCase):
         accounted = {'board': {E3}, 'ai': {E4}, 'notification': {E1, E2}}
         self.assertEqual(recovery.find_missing(confirmed, accounted), [('board', E2, 'ai')])
 
+    def test_a_task_removal_that_gitci_never_received_is_published_again(self):
+        def stack(receipts):
+            return FakeStack(answers={"d.status = 'CONFIRMED'": f'{E1}|gitci|CONFIRMED|1',
+                                      "consumer = 'gitci'": receipts})
+        self.assertIn(('board', E1, 'gitci'), recovery.find_unsettled(stack(''))[0])
+        self.assertNotIn(('board', E1, 'gitci'), recovery.find_unsettled(stack(E1))[0])
+
     def test_a_failed_sibling_keeps_its_parent_failed(self):
         for producer in ('board', 'gitci', 'ai'):
             sql = recovery.requeue_sql(producer, [(E1, 'notification')], 'alice', 'r', E4)

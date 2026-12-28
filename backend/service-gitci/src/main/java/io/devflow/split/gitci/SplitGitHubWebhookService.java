@@ -3,6 +3,7 @@ package io.devflow.split.gitci;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.split.contract.transport.EventClassification;
+import io.devflow.split.transport.RemovedTasks;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -296,6 +297,9 @@ public final class SplitGitHubWebhookService {
                     return WebhookOutcome.duplicate();
                 }
 
+                Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = lockLiveTasks(
+                        conn, repo.workspaceId(), resolved, Set.of());
+                lockCommits(conn, repo.repositoryId(), parsedCommits.stream().map(ParsedCommit::sha).toList());
                 UUID correlationId = UUID.randomUUID();
                 for (ParsedCommit commit : parsedCommits) {
                     UUID commitId = upsertCommit(conn, repo.repositoryId(), commit.sha(),
@@ -303,13 +307,13 @@ public final class SplitGitHubWebhookService {
 
                     Map<UUID, String> taskSources = new LinkedHashMap<>();
                     for (String k : commit.messageKeys()) {
-                        var refTask = resolved.get(k);
+                        var refTask = live.get(k);
                         if (isLinkable(repo, refTask)) {
                             taskSources.putIfAbsent(refTask.taskId(), "MESSAGE");
                         }
                     }
                     for (String k : commit.branchKeys()) {
-                        var refTask = resolved.get(k);
+                        var refTask = live.get(k);
                         if (isLinkable(repo, refTask)) {
                             taskSources.putIfAbsent(refTask.taskId(), "BRANCH");
                         }
@@ -404,6 +408,9 @@ public final class SplitGitHubWebhookService {
                     return WebhookOutcome.duplicate();
                 }
 
+                // A new head can fail the runs of tasks that only the stored links name.
+                Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = lockLiveTasks(
+                        conn, repo.workspaceId(), resolved, findPullRequestTasks(conn, repo.repositoryId(), prNumber));
                 PullRequestState previous = findExistingPr(conn, repo.repositoryId(), prNumber);
                 if (previous != null && previous.shouldIgnore(incomingStatus, providerUpdatedAt)) {
                     completeReceiptAndAttempt(conn, repo.repositoryId(), deliveryId, "pull_request", now);
@@ -417,13 +424,13 @@ public final class SplitGitHubWebhookService {
 
                 Map<UUID, String> taskSources = new LinkedHashMap<>();
                 for (String k : titleKeys) {
-                    var refTask = resolved.get(k);
+                    var refTask = live.get(k);
                     if (isLinkable(repo, refTask)) {
                         taskSources.putIfAbsent(refTask.taskId(), "TITLE");
                     }
                 }
                 for (String k : branchKeys) {
-                    var refTask = resolved.get(k);
+                    var refTask = live.get(k);
                     if (isLinkable(repo, refTask)) {
                         taskSources.putIfAbsent(refTask.taskId(), "BRANCH");
                     }
@@ -577,6 +584,7 @@ public final class SplitGitHubWebhookService {
                 }
 
                 Set<UUID> linkedTasks = findLinkedTasksForCommitSha(conn, repo.repositoryId(), headSha);
+                linkedTasks.removeAll(RemovedTasks.lock(conn, repo.workspaceId(), linkedTasks));
                 if ("FAILED".equals(mappedStatus)) {
                     UUID failureId;
                     try (PreparedStatement ps = conn.prepareStatement("""
@@ -848,6 +856,33 @@ public final class SplitGitHubWebhookService {
                 && !ref.archived()
                 && repo.workspaceId().equals(ref.workspaceId())
                 && (repo.boardId() == null || repo.boardId().equals(ref.boardId()));
+    }
+
+    /**
+     * Board resolved the tasks before this transaction, so one of them can be deleted by now. Such a task gets no link
+     * and no event. The locks come before the commit and pull request rows, as in
+     * {@link GitCiTaskRemovalConsumer}.
+     */
+    private static Map<String, GitCiScopedReadGateway.ResolvedTaskRef> lockLiveTasks(
+            Connection conn, UUID workspaceId, Map<String, GitCiScopedReadGateway.ResolvedTaskRef> resolved,
+            Collection<UUID> linked) throws SQLException {
+        Set<UUID> tasks = new LinkedHashSet<>(linked);
+        resolved.values().forEach(ref -> tasks.add(ref.taskId()));
+        Set<UUID> removed = RemovedTasks.lock(conn, workspaceId, tasks);
+        Map<String, GitCiScopedReadGateway.ResolvedTaskRef> live = new LinkedHashMap<>(resolved);
+        live.values().removeIf(ref -> removed.contains(ref.taskId()));
+        return live;
+    }
+
+    /** In ID order, because a push names its commits in any order and the cleanup of a task locks several too. */
+    private static void lockCommits(Connection conn, UUID repositoryId, List<String> shas) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT id FROM git_commits WHERE repository_id = ? AND sha = ANY(?) ORDER BY id FOR NO KEY UPDATE
+                """)) {
+            ps.setObject(1, repositoryId);
+            ps.setArray(2, conn.createArrayOf("text", shas.toArray()));
+            ps.executeQuery().close();
+        }
     }
 
     private static void lockRepositoryForWrite(Connection conn, GitHubRawWebhookVerifier.VerifiedRepository repo)
@@ -1122,6 +1157,18 @@ public final class SplitGitHubWebhookService {
             ps.setObject(2, taskId);
             ps.setString(3, sourceKind);
             ps.executeUpdate();
+        }
+    }
+
+    private static List<UUID> findPullRequestTasks(Connection conn, UUID repositoryId, int prNumber)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT id FROM pull_requests WHERE repository_id = ? AND pr_number = ?")) {
+            ps.setObject(1, repositoryId);
+            ps.setInt(2, prNumber);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? findPullRequestTasks(conn, rs.getObject(1, UUID.class)) : List.of();
+            }
         }
     }
 
