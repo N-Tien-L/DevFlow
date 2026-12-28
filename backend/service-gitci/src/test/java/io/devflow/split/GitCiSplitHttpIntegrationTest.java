@@ -744,17 +744,18 @@ class GitCiSplitHttpIntegrationTest {
     }
 
     @Test
-    void onlyTheFiveCleanupJobsAreScheduledAndTheyKeepWhatIsCurrent() throws Exception {
+    void onlyTheCleanupAndGaugeJobsAreScheduledAndTheyKeepWhatIsCurrent() throws Exception {
         var jobs = owner.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks();
         assertThat(jobs).extracting(Object::toString).containsExactlyInAnyOrder(
                 "io.devflow.gitci.internal.GitHubWebhookReceiptCleanup.clean",
                 "io.devflow.gitci.internal.GitHubDeliveryAttemptCleanup.clean",
                 "io.devflow.gitci.internal.GitCiRetentionJobs.cleanOutbox",
                 "io.devflow.gitci.internal.GitCiRetentionJobs.expireFailureLogs",
+                "io.devflow.gitci.internal.GitCiRetentionJobs.refreshQueueGauges",
                 "io.devflow.gitci.internal.GitCiRetentionJobs.removeEmptyClusters");
         assertThat(jobs).extracting(job -> job.getTask() instanceof CronTask cron ? cron.getExpression()
                         : ((FixedDelayTask) job.getTask()).getIntervalDuration().toString())
-                .containsExactlyInAnyOrder("0 0 4 * * *", "0 30 4 * * *", "0 15 4 * * *", "PT1M", "PT1M");
+                .containsExactlyInAnyOrder("0 0 4 * * *", "0 30 4 * * *", "0 15 4 * * *", "PT1M", "PT1M", "PT15S");
         assertThat(owner.getBean(ThreadPoolTaskScheduler.class).getScheduledThreadPoolExecutor().getCorePoolSize())
                 .isEqualTo(1);
 
