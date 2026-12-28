@@ -30,7 +30,9 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -40,6 +42,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -59,6 +63,7 @@ class GatewayChatIntegrationTest {
     private static final AtomicInteger CALL_COUNT = new AtomicInteger();
     private static volatile int aiStatus = 200;
     private static volatile boolean silent;
+    private static volatile Checks paused;
 
     @TempDir static Path temp;
     private static HttpServer auth;
@@ -101,6 +106,7 @@ class GatewayChatIntegrationTest {
         AUTH_STATUS.set(200);
         aiStatus = 200;
         silent = false;
+        paused = null;
         CALLS.clear();
         CALL_COUNT.set(0);
     }
@@ -256,6 +262,57 @@ class GatewayChatIntegrationTest {
         assertThat(relay(second, 1, user, frame(conversation, 0, "CHUNK", "new"))).isEqualTo(204);
         assertThat(probe.next().path("content").asText()).isEqualTo("new");
         assertThat(probe.quiet()).isTrue();
+    }
+
+    /** The page knows an answer only by its conversation, so an old END would end the new answer. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CHUNK", "END", "ERROR"})
+    void aFrameWhoseReaderIsBeingCheckedDoesNotEnterTheAnswerThatReplacesIt(String type) throws Exception {
+        var probe = chatting(user);
+        var otherTab = chatting(user);
+        probe.send("/app/chat", question(conversation));
+        var first = CALLS.poll(5, TimeUnit.SECONDS);
+        var checks = pauseAuth(2);
+        var old = relayLater(first, frame(conversation, 0, type, "old"));
+        assertThat(checks.entered().await(5, TimeUnit.SECONDS)).isTrue();
+        probe.send("/app/chat", question(conversation));
+        var second = CALLS.poll(5, TimeUnit.SECONDS);
+        assertThat(second).isNotNull();
+        first.awaitHangUp();
+        checks.go().countDown();
+
+        assertThat(old.get(5, TimeUnit.SECONDS)).isEqualTo(410);
+        assertThat(relay(second, 1, user, frame(conversation, 0, "CHUNK", "new"))).isEqualTo(204);
+        assertThat(relay(second, 2, user, frame(conversation, 1, "END", ""))).isEqualTo(204);
+        for (var tab : List.of(probe, otherTab)) {
+            assertThat(tab.next().path("content").asText()).isEqualTo("new");
+            assertThat(tab.next().path("type").asText()).isEqualTo("END");
+            assertThat(tab.quiet()).isTrue();
+        }
+        assertThat(streams(gateway)).isZero();
+    }
+
+    @Test
+    void aCancelledAnswerEndsOnceAndBeforeTheNextOneBegins() throws Exception {
+        var probe = chatting(user);
+        probe.send("/app/chat", question(conversation));
+        var first = CALLS.poll(5, TimeUnit.SECONDS);
+        var checks = pauseAuth(1);
+        var old = relayLater(first, frame(conversation, 0, "END", ""));
+        assertThat(checks.entered().await(5, TimeUnit.SECONDS)).isTrue();
+        probe.send("/app/chat/cancel", "{\"conversationId\":\"" + conversation + "\"}");
+        var farewell = probe.next();
+        assertThat(farewell.path("type").asText()).isEqualTo("END");
+        assertThat(farewell.path("seq").asInt()).isEqualTo(-1);
+        probe.send("/app/chat", question(conversation));
+        var second = CALLS.poll(5, TimeUnit.SECONDS);
+        assertThat(second).isNotNull();
+        checks.go().countDown();
+
+        assertThat(old.get(5, TimeUnit.SECONDS)).isEqualTo(410);
+        assertThat(probe.quiet()).isTrue();
+        assertThat(relay(second, 1, user, frame(conversation, 0, "CHUNK", "new"))).isEqualTo(204);
+        assertThat(probe.next().path("content").asText()).isEqualTo("new");
     }
 
     @Test
@@ -453,6 +510,21 @@ class GatewayChatIntegrationTest {
         return JSON.writeValueAsString(frame);
     }
 
+    /** The next {@code count} session checks wait until the test lets them go. */
+    private static Checks pauseAuth(int count) {
+        var checks = new Checks(new Semaphore(count), new CountDownLatch(count), new CountDownLatch(1));
+        paused = checks;
+        return checks;
+    }
+
+    private record Checks(Semaphore left, CountDownLatch entered, CountDownLatch go) {}
+
+    private FutureTask<Integer> relayLater(Call call, String frame) {
+        var relay = new FutureTask<>(() -> relay(call, 1, user, frame));
+        Thread.startVirtualThread(relay);
+        return relay;
+    }
+
     private static int relay(Call call, long sequence, UUID recipient, String frame) throws Exception {
         return post(relayPort, "/relay", "ai", batch(call.stream(), sequence, recipient, frame));
     }
@@ -509,6 +581,15 @@ class GatewayChatIntegrationTest {
 
     private static void authDecision(HttpExchange exchange) throws IOException {
         try (exchange) {
+            var checks = paused;
+            if (checks != null && checks.left().tryAcquire()) {
+                checks.entered().countDown();
+                try {
+                    checks.go().await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             var received = new MockHttpServletRequest("GET", exchange.getRequestURI().getRawPath());
             exchange.getRequestHeaders().forEach((name, values) ->
                     values.forEach(value -> received.addHeader(name, value)));

@@ -26,7 +26,8 @@ import java.util.function.Predicate;
  * only signs of life, so either side notices when the other one is gone. The frames come through the relay, numbered
  * from 1 within their stream. Whatever breaks a stream ends it with one ERROR frame, and nothing asks AI again.
  *
- * <p>The monitor guards the map and the streams. No method holds it while it calls a connection.
+ * <p>The monitor guards the map and the streams. No method holds it while it calls a connection. A connection may call
+ * {@link #claim} with its own monitor held.
  */
 final class ChatStreams {
     /** As in the monolith. */
@@ -186,32 +187,48 @@ final class ChatStreams {
             interrupt(stream, INTERRUPTED);
             return 410;
         }
+        String type = frame.path("type").asText();
+        boolean last = "END".equals(type) || "ERROR".equals(type);
         boolean delivered = false;
         try {
-            delivered = sessions.deliver(stream.target, List.of(message), deadline);
+            delivered = sessions.deliver(stream.target, List.of(message), deadline, () -> claim(stream, last));
         } finally {
-            String type = frame.path("type").asText();
-            settle(stream, delivered, "END".equals(type) || "ERROR".equals(type));
+            settle(stream, delivered, last);
         }
         synchronized (this) {
             return delivered && !stream.ended || stream.complete ? 204 : 410;
         }
     }
 
+    /**
+     * Whether a frame may still go out. The check of the reader takes time, and meanwhile the stream may have been
+     * stopped or replaced. The page tells streams apart by their conversation only, so it would take an old END for the
+     * end of the new answer. The caller holds the socket's monitor until the frame is queued, so a farewell or a frame of
+     * the new answer comes after it. A last frame that one tab got goes to the others too, unless a new answer began.
+     */
+    private synchronized boolean claim(Stream stream, boolean last) {
+        if (stream.ended) return stream.said && stream.farewell != null;
+        stream.said |= last;
+        return true;
+    }
+
     private void settle(Stream stream, boolean delivered, boolean last) {
         Runnable farewell = () -> {};
         synchronized (this) {
             stream.busy = false;
-            if (delivered && last) {
+            if (delivered && last && (stream.said || !stream.ended)) {
                 stream.complete = true;
                 // AI closes its call by itself now.
                 stream.call = null;
                 farewell = finish(stream, null);
             } else if (stream.ended) {
-                // It ended while this frame was on its way. The last word comes after the frame.
-                String words = stream.farewell;
-                if (words != null) farewell = () -> sessions.say(stream.target, words);
+                // Another tab got the last frame, so finish() said nothing. This tab may have a new answer by now.
+                String words = stream.said ? stream.farewell : null;
+                if (words != null && select(stream.target.recipientUserId(), stream.conversation).isEmpty()) {
+                    farewell = () -> sessions.say(stream.target, words);
+                }
             } else if (!delivered) {
+                stream.said = false;
                 interrupted.increment();
                 farewell = finish(stream, UNVERIFIED.in(stream.conversation));
             }
@@ -266,8 +283,8 @@ final class ChatStreams {
         stream.ended = true;
         stream.farewell = farewell;
         var call = stream.call;
-        // A frame on its way is followed by the farewell in settle().
-        boolean speak = farewell != null && !stream.busy;
+        // The last frame of AI is the last word, even if it is still on its way to another tab.
+        boolean speak = farewell != null && !stream.said;
         return () -> {
             if (call != null) call.cancel(true);
             if (speak) sessions.say(stream.target, farewell);
@@ -327,6 +344,8 @@ final class ChatStreams {
         private boolean busy;
         private boolean ended;
         private boolean complete;
+        /** The last frame of AI has reached a socket's queue. */
+        private boolean said;
         private String farewell;
 
         private Stream(StompConnection asker, RealtimeTarget target, UUID conversation) {

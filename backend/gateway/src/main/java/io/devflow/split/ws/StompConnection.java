@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 /** One negotiated STOMP session. Authorization and socket I/O run outside the state monitor. */
@@ -354,9 +355,10 @@ public final class StompConnection extends Endpoint {
     /**
      * Returns false only for a chat frame whose reader nobody could check. That socket stays open, so the stream can
      * still end with an ERROR frame. A socket that waits for hints is closed instead, because it has to refetch.
+     * {@code wanted} runs with this socket's monitor held, so it must not call any socket.
      */
     boolean deliver(RealtimeTarget target, List<Subscription> selected, List<StompSessions.Payload> messages,
-                    Instant relayDeadline) {
+                    Instant relayDeadline, BooleanSupplier wanted) {
         Actor actor;
         synchronized (this) {
             if (closed || ending) return true;
@@ -379,7 +381,7 @@ public final class StompConnection extends Endpoint {
             return true;
         }
         synchronized (this) {
-            if (closed || ending) return true;
+            if (closed || ending || !wanted.getAsBoolean()) return true;
             var live = selected.stream().filter(this::current).toList();
             if (live.size() * messages.size() > StompSessions.FRAMES_PER_SOCKET - outbound.size()) {
                 sessions.dropped(live.size() * messages.size());
