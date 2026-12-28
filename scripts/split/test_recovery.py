@@ -219,6 +219,21 @@ class TargetTests(unittest.TestCase):
         recovery.require_no_owner_databases(FakeStack())
 
 
+class BackupTests(unittest.TestCase):
+    def test_stopped_services_start_again_without_reconciling_the_project(self):
+        """`up` with the base file alone would replace the networks that the web overlay changed."""
+        stack = FakeStack(running=['postgres', 'web', 'gateway', 'auth'])
+        stack.check_mounted_key = stack.settle = lambda *_: None
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(recovery, 'load_key', return_value=b'k'), \
+                mock.patch.object(recovery, 'read_gitci_key', return_value=b'g'), \
+                mock.patch.object(recovery, '_require_no_sessions', side_effect=recovery.Refused('busy')), \
+                mock.patch('sys.stdout'), self.assertRaisesRegex(recovery.Refused, 'busy'):
+            recovery.backup(stack, Path(temp) / 'set', None)
+        self.assertEqual([args[0] for args in stack.composed], ['stop', 'login', 'login', 'start'])
+        self.assertEqual(set(stack.composed[-1][-2:]), {'gateway', 'auth'})
+
+
 class ResumeTests(unittest.TestCase):
     """The record is single use and bound to the restored data and the GitCI key."""
 

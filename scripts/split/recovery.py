@@ -497,8 +497,8 @@ def backup(stack, target, key_path):
                     stack.set_login(True)
             finally:
                 if stopped:
-                    stack.compose('up', '-d', '--no-deps', '--no-recreate', '--wait', '--wait-timeout', '160',
-                                  *stopped)
+                    # Not `up`: with the base file alone it would replace the networks of a stack with overlays.
+                    stack.compose('start', '--wait', '--wait-timeout', '160', *stopped)
     print(f'Recovery set written: {target}')
     for owner, database in databases.items():
         print(f"  {owner}: {len(database['history'])} migrations, "
