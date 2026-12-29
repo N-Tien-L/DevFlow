@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import {
-  BarChartIcon, BellIcon, CalendarIcon, CheckSquareIcon, GanttChartIcon, GitBranchIcon, HistoryIcon, KanbanIcon,
+  BarChartIcon, BellIcon, CalendarIcon, CheckSquareIcon, GanttChartIcon, GitBranchIcon, GitPullRequestIcon, HistoryIcon, KanbanIcon,
   LayersIcon, LayoutGridIcon, LinkIcon, ListIcon, SettingsIcon, UsersIcon, ZapIcon,
 } from '../common/Icons';
 import { DashboardIcon } from '../overview/OverviewIcons';
@@ -37,7 +37,7 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
   };
   const boardView = (name: 'kanban' | 'list' | 'timeline' | 'calendar', icon: typeof KanbanIcon): Entry => (
     { label: `subnav.${name}`, icon, to: viewHref(name), active: openView === name });
-  const boardPage = (name: 'overview' | 'backlog' | 'reports' | 'automation', icon: typeof KanbanIcon): Entry[] => (
+  const boardPage = (name: 'overview' | 'backlog' | 'reports' | 'automation' | 'ci-analysis', icon: typeof KanbanIcon): Entry[] => (
     boardId ? [{ label: `subnav.${name}`, icon, to: `/boards/${boardId}/${name}`, active: onBoard && section === name }] : []);
   const workspacePage = (name: string, label: MessageKey, icon: typeof KanbanIcon): Entry => (
     { label, icon, to: `/workspaces/${workspaceId}/${name}`, active: area === 'workspaces' && section === name });
@@ -72,6 +72,7 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
       label: 'shell.groupOperations',
       entries: [
         ...boardPage('automation', ZapIcon),
+        ...boardPage('ci-analysis', GitPullRequestIcon),
         { label: 'notification.title', icon: BellIcon, to: '/notifications', active: area === 'notifications' },
         ...(workspaceId && boardId ? [settings] : []),
       ],

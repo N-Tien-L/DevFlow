@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
 import {
   CI_FAILURE_CLUSTER_MAX_PAGE,
   fetchCiFailureClusters,
@@ -28,6 +29,10 @@ interface CiFailureClustersPanelProps {
   repositoryId: string;
   repositoryName: string;
   runs: TaskGitCiRunItem[];
+  /** Heading of the failed runs; the default names the task that they belong to. */
+  runsTitle?: string;
+  /** Inside a card that already names the repository: no frame or heading, a reload button only after an error, and the failed runs after the groups. */
+  embedded?: boolean;
 }
 
 type ClusterList =
@@ -70,7 +75,7 @@ function retryMessage(message: string, remaining: number, t: Translate): string 
   return message + (remaining > 0 ? t('ciFailureClusters.tryAgainIn') + remaining + t('ciFailureClusters.seconds') : t('ciFailureClusters.youCanTryAgain'));
 }
 
-export function CiFailureClustersPanel({ id, workspaceId, repositoryId, repositoryName, runs }: CiFailureClustersPanelProps) {
+export function CiFailureClustersPanel({ id, workspaceId, repositoryId, repositoryName, runs, runsTitle, embedded = false }: CiFailureClustersPanelProps) {
   const t = useStableT();
   const { request } = useAuth();
   const [list, setList] = useState<ClusterList>({ page: 0, state: 'loading' });
@@ -144,52 +149,54 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
   const { page } = list;
   const loading = list.state === 'loading';
   const hasNext = list.state === 'ready' && list.data.hasNext && page < CI_FAILURE_CLUSTER_MAX_PAGE;
+  const Heading = embedded ? 'h3' : 'h5';
+  const failedRuns = eligible.size > 0 && (
+    <div className={clsx('space-y-1.5 border-[var(--df-border)]', embedded ? 'border-t pt-3' : 'border-b pb-2')}>
+      <Heading className="font-semibold text-[var(--df-ink-secondary)]">{runsTitle ?? t('ciFailureClusters.ciFailuresLinkedToThis')}</Heading>
+      <ul className="space-y-1.5">
+        {Array.from(eligible, ([failureId, run]) => {
+          const { result, error } = submissions[failureId] ?? {};
+          const runLabel = 'Run #' + run.runId + t('ciFailureClusters.attempt') + run.runAttempt + ')';
+          const action = result?.status === 'PENDING' ? t('ciFailureClusters.checkStatus') : t('ciFailureClusters.submitForClustering');
+          return (
+            <li key={failureId} className="space-y-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="break-all font-medium text-[var(--df-ink-secondary)]">{runLabel}</span>
+                {result?.status !== 'ASSIGNED' && (
+                  <button
+                    type="button"
+                    className={actionStyle}
+                    disabled={sendingFailureId !== null || submitWait.active}
+                    aria-label={action + ' · ' + runLabel}
+                    onClick={() => void submit(failureId)}
+                  >
+                    {sendingFailureId === failureId ? t('ciFailureClusters.sending') : action}
+                  </button>
+                )}
+              </div>
+              {result && <p role="status" className="text-[var(--df-brand)]">
+                {result.status === 'PENDING' ? t('ciFailureClusters.waitingToBeClustered') : t('ciFailureClusters.clustered') + matchLabel(result, t)}
+              </p>}
+              {error && <p role="alert" className="text-[var(--destructive)]">
+                {error.throttled ? retryMessage(error.message, submitWait.remaining, t) : error.message}
+              </p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 
   return (
-    <section id={id} aria-label={t('ciFailureClusters.ciFailureClustersOf') + repositoryName} className="min-w-0 space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{t('ciFailureClusters.ciFailureClusters', { repositoryName })}</h4>
+    <section id={id} aria-label={t('ciFailureClusters.ciFailureClustersOf') + repositoryName} className={clsx('min-w-0 space-y-3', !embedded && 'rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3')}>
+      {(!embedded || list.state === 'error') && <div className="flex flex-wrap items-center justify-between gap-2">
+        {!embedded && <h4 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{t('ciFailureClusters.ciFailureClusters', { repositoryName })}</h4>}
         <button type="button" className={actionStyle} onClick={() => void load(page)} disabled={loading || listWait.active}>
           {t('ciFailureClusters.reloadClusters')}
         </button>
-      </div>
+      </div>}
 
-      {eligible.size > 0 && (
-        <div className="space-y-1.5 border-b border-[var(--df-border)] pb-2">
-          <h5 className="font-semibold text-[var(--df-ink-secondary)]">{t('ciFailureClusters.ciFailuresLinkedToThis')}</h5>
-          <ul className="space-y-1.5">
-            {Array.from(eligible, ([failureId, run]) => {
-              const { result, error } = submissions[failureId] ?? {};
-              const runLabel = 'Run #' + run.runId + t('ciFailureClusters.attempt') + run.runAttempt + ')';
-              const action = result?.status === 'PENDING' ? t('ciFailureClusters.checkStatus') : t('ciFailureClusters.submitForClustering');
-              return (
-                <li key={failureId} className="space-y-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="break-all font-medium text-[var(--df-ink-secondary)]">{runLabel}</span>
-                    {result?.status !== 'ASSIGNED' && (
-                      <button
-                        type="button"
-                        className={actionStyle}
-                        disabled={sendingFailureId !== null || submitWait.active}
-                        aria-label={action + ' · ' + runLabel}
-                        onClick={() => void submit(failureId)}
-                      >
-                        {sendingFailureId === failureId ? t('ciFailureClusters.sending') : action}
-                      </button>
-                    )}
-                  </div>
-                  {result && <p role="status" className="text-[var(--df-brand)]">
-                    {result.status === 'PENDING' ? t('ciFailureClusters.waitingToBeClustered') : t('ciFailureClusters.clustered') + matchLabel(result, t)}
-                  </p>}
-                  {error && <p role="alert" className="text-[var(--destructive)]">
-                    {error.throttled ? retryMessage(error.message, submitWait.remaining, t) : error.message}
-                  </p>}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      {!embedded && failedRuns}
 
       {loading && <p role="status" className="text-[var(--df-ink-muted)]">{t('ciFailureClusters.loadingCiFailureClusters')}</p>}
       {list.state === 'error' && (
@@ -203,7 +210,7 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
             {list.data.items.map((item) => (
               <li key={item.clusterId} className="space-y-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <h5 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{item.label}</h5>
+                  <Heading className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{item.label}</Heading>
                   <span className="font-semibold text-[var(--df-brand)]">{t('ciFailureClusters.failures', { count: item.count.toLocaleString(t('board.numberLocale')) })}</span>
                 </div>
                 <p className="text-[var(--df-ink-secondary)]">{t('ciFailureClusters.latest')}{' '}<FailureTime value={item.latestAt} /> · {matchLabel(item, t)}</p>
@@ -237,6 +244,7 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
         </nav>
       )}
 
+      {embedded && failedRuns}
     </section>
   );
 }

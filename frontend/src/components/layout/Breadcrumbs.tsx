@@ -17,6 +17,7 @@ const boardPages: Record<string, MessageKey> = {
   backlog: 'subnav.backlog',
   reports: 'subnav.reports',
   automation: 'subnav.automation',
+  'ci-analysis': 'subnav.ci-analysis',
 };
 const boardViews: Record<string, MessageKey> = {
   kanban: 'subnav.kanban',
