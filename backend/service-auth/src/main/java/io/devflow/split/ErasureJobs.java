@@ -44,8 +44,8 @@ final class ErasureJobs implements DeferredErasure, AutoCloseable {
     private static final long IDLE_MILLIS = 1000;
     private static final long METRICS_EVERY_NANOS = Duration.ofSeconds(15).toNanos();
     private static final List<String> WORKSPACE_PARTICIPANTS = List.of("board", "gitci", "ai", "notification");
-    /** GitCI and AI keep what the monolith also keeps, see docs/SPLIT_STACK_LIMITATIONS.md. */
-    private static final List<String> USER_PARTICIPANTS = List.of("board", "notification");
+    /** AI, and GitCI in its commits, keep what the monolith also keeps, see docs/SPLIT_STACK_LIMITATIONS.md. */
+    private static final List<String> USER_PARTICIPANTS = List.of("board", "gitci", "notification");
 
     private static final Logger log = LoggerFactory.getLogger(ErasureJobs.class);
 

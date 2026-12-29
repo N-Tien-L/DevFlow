@@ -40,12 +40,18 @@ function LeaveQuestion({ onStay, onLeave }: { onStay(): void; onLeave(): void })
   );
 }
 
-/** Asks before a link, Back or Forward leaves the page with dates that are typed but not saved. */
-export function LeaveDraftGuard({ draft }: { draft: boolean }) {
+/** Asks before a link, Back or Forward leaves the page with something that is typed but not saved. */
+export function LeaveDraftGuard({ draft, param }: {
+  draft: boolean;
+  /** The search parameter that names what is open, when the form goes away with it. */
+  param?: string;
+}) {
   const [held, setHeld] = useState<Held | null>(null);
-  // Another sprint or view of the same page keeps the form. An address that is replaced is the page's own doing.
+  // Any other change of the search keeps the form. An address that is replaced is the page's own doing.
   const blocks = useCallback<GuardProps['blocks']>(({ currentLocation, nextLocation, historyAction }) => (
-    draft && historyAction !== 'REPLACE' && currentLocation.pathname !== nextLocation.pathname), [draft]);
+    draft && historyAction !== 'REPLACE' && (currentLocation.pathname !== nextLocation.pathname ||
+      (param !== undefined && new URLSearchParams(currentLocation.search).get(param) !== new URLSearchParams(nextLocation.search).get(param)))
+  ), [draft, param]);
 
   useEffect(() => {
     // A save finished while the question was open, so nothing is left to lose.

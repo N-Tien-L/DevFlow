@@ -7,6 +7,7 @@ import io.devflow.gitci.internal.GitCiService;
 import io.devflow.gitci.internal.GitHubActionsLogs;
 import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
+import io.devflow.split.transport.ErasedWorkspaces;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -79,6 +80,15 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
     static Map<ErasureCalls.Subject, ErasureCalls.Eraser> erasers(DataSource data) {
         return Map.of(ErasureCalls.Subject.WORKSPACE, workspace -> {
             GitCiWorkspaceErasure.erase(data, workspace);
+            return ErasureCalls.Answer.ERASED;
+        }, ErasureCalls.Subject.USER, user -> {
+            // The texts belong to their workspaces and stay without the name.
+            ErasedWorkspaces.inTransaction(data, conn -> {
+                for (String column : List.of("confirmed_by", "approved_by")) {
+                    ErasedWorkspaces.execute(conn, "UPDATE ci_failure_resolutions SET " + column + " = NULL WHERE "
+                            + column + " = ?", user);
+                }
+            });
             return ErasureCalls.Answer.ERASED;
         });
     }

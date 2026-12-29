@@ -40,7 +40,7 @@ public final class GitCiReadException extends RuntimeException {
 
     static GitCiReadException workspaceAdminRequired() {
         return new GitCiReadException(HttpStatus.FORBIDDEN, "WORKSPACE_ADMIN_REQUIRED",
-                "Workspace OWNER or ADMIN role is required for Git outbox operations.", null);
+                "Workspace OWNER or ADMIN role is required for this action.", null);
     }
 
     static GitCiReadException workspaceOwnerRequired() {
@@ -90,6 +90,31 @@ public final class GitCiReadException extends RuntimeException {
     static GitCiReadException failureIneligible() {
         return new GitCiReadException(HttpStatus.CONFLICT, "CI_FAILURE_CLUSTER_INELIGIBLE",
                 "The requested CI failure is ineligible for clustering.", null);
+    }
+
+    static GitCiReadException failureNotGrouped() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "CI_FAILURE_NOT_GROUPED",
+                "This CI failure has no failure group, so a fix cannot be saved for it.", null);
+    }
+
+    static GitCiReadException resolutionsDisabled() {
+        return new GitCiReadException(HttpStatus.NOT_FOUND, "CI_RESOLUTIONS_DISABLED",
+                "Saving how CI failures were solved is turned off.", null);
+    }
+
+    static GitCiReadException resolutionNotYours() {
+        return new GitCiReadException(HttpStatus.FORBIDDEN, "CI_RESOLUTION_NOT_YOURS",
+                "Only the author, an OWNER or an ADMIN can change this text.", null);
+    }
+
+    static GitCiReadException resolutionChanged() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "CI_RESOLUTION_CHANGED",
+                "This text has changed since you read it. Load it again.", null);
+    }
+
+    static GitCiReadException resolutionApproved() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "CI_RESOLUTION_APPROVED",
+                "An approved text cannot be changed. An OWNER or ADMIN can withdraw it.", null);
     }
 
     static GitCiReadException clusterUnavailable() {

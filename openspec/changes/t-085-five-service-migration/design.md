@@ -184,7 +184,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
 
 ### 5. Gateway, identity, realtime and edge
 
-- Appendix D pins 197 controller mappings including M-003 and M-022. Match method and exact segments,
+- Appendix D pins 203 controller mappings including M-003 and M-022. Match method and exact segments,
   literals before variables (including `/tasks/me`). Reject ambiguous encodings, method
   overrides and unknown routes without SPA fallback. Separate workspace settings (Auth),
   boards/search (Board) and webhooks (Notification). No wildcard workspace proxy.
@@ -904,7 +904,7 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 191 required, 0 optional and 6 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 197 required, 0 optional and 6 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -916,6 +916,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Required |
+| ai | PUT | `/api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome` | Required |
 | auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Required |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
@@ -1068,9 +1069,12 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PUT | `/api/v1/tasks/{taskId}/archive` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
+| gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution` | Required |
 | gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
 | gitci | GET | `/api/v1/gitci/failures/clusters` | Required |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/failure-resolutions` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/task-summaries` | Required |
@@ -1081,11 +1085,13 @@ is an internal event path. The optional task-summary API is a separate feature.
 | gitci | POST | `/api/v1/gitci/webhook/github` | Required |
 | gitci | POST | `/api/v1/gitci/webhooks/ci` | Closed |
 | gitci | POST | `/api/v1/gitci/webhooks/git` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
+| gitci | PUT | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution` | Required |
 | notification | DELETE | `/api/v1/notifications/devices/{deviceId}` | Required |
 | notification | DELETE | `/api/v1/notifications/{id}` | Required |
 | notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Required |

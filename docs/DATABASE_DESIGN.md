@@ -104,7 +104,7 @@ graph TD
         GIT_RECEIPTS["board_git_event_receipts"]
     end
 
-    subgraph GitCiDomain["3. Git & CI Module (11 tables)"]
+    subgraph GitCiDomain["3. Git & CI Module (12 tables)"]
         REPOS["repositories"]
         COMMITS["git_commits"]
         PRS["pull_requests"]
@@ -116,6 +116,7 @@ graph TD
         GIT_OUTBOX["git_domain_event_outbox"]
         CI_LOG_JOBS["ci_log_fetch_jobs"]
         CI_OUTBOX["ci_failure_event_outbox"]
+        CI_RESOLUTIONS["ci_failure_resolutions"]
     end
 
     subgraph AiDomain["4. AI Engine (3 tables)"]
@@ -859,6 +860,23 @@ Transactional outbox committed atomically with a `READY` redacted CI log excerpt
 
 ---
 
+#### Table `ci_failure_resolutions` *(V79, V80 in the split)*
+How a person says a CI failure was solved: one text per failure, waiting until an owner or admin approves it. Off unless
+`DEVFLOW_GITCI_RESOLUTIONS_ENABLED=true`. Group, repository, workspace and task are joined through the failure.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `failure_id` | `UUID` | PK, FK, NOT NULL | Internal FK referencing `ci_failures(id)` ON DELETE CASCADE |
+| `summary` | `VARCHAR(1000)` | NOT NULL, not blank | Text after redaction with the rules for CI logs |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `APPROVED`. A refused text is deleted |
+| `confirmed_by` | `UUID` | NULL | **Soft Reference** to `users.id` (Auth). Set to NULL when the account is deleted |
+| `confirmed_at` | `TIMESTAMPTZ` | NOT NULL | Time of the current text |
+| `approved_by` | `UUID` | NULL | **Soft Reference** to `users.id` (Auth). Set to NULL when the account is deleted |
+| `approved_at` | `TIMESTAMPTZ` | NULL | Non-null iff `status = 'APPROVED'` |
+| `version` | `SERIAL` | NOT NULL | Each write takes the next number of one sequence, so a number never names two texts, also after a deletion |
+
+---
+
 ### 3.4. Module 4: AI Engine (`ai`)
 
 > **Scope note:** Persistent per-user chat conversation history is deferred to **Future / Phase 2 (not yet implemented in MVP)**. Chat Q&A currently runs statelessly over STOMP `/app/chat` → `/user/queue/chat` and REST `/api/v1/ai/project-query`.
@@ -916,6 +934,25 @@ De-duplication of `risk.deadline_flagged`: the highest severity already publishe
 
 ---
 
+#### Table `ai_answer_outcomes` *(V81 in `app`, V82 in `service-ai`)*
+What became of one suggested fix or AI checklist. Filled only while `devflow.ai.outcomes.enabled` is true (off by default). It holds no prompt, answer, task, failure or user.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL | Random `answerId`, given only to the person who asked |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `feature` | `VARCHAR(32)` | NOT NULL | `suggested_fix` or `ai_checklist` |
+| `model` | `VARCHAR(255)` | NOT NULL | Name of the model that answered |
+| `outcome` | `VARCHAR(16)` | NOT NULL, DEFAULT `'SHOWN'` | `SHOWN`, then the latest report: `ACCEPTED`, `CHANGED` or `REJECTED` |
+| `shown_at` | `TIMESTAMPTZ` | NOT NULL | When the answer was given |
+| `reported_at` | `TIMESTAMPTZ` | NULL | Set exactly when the outcome is not `SHOWN` (`ck_ai_answer_outcomes_reported`) |
+
+- **Indexes:** `idx_ai_answer_outcomes_shown` on `(shown_at)` (daily purge).
+- **Retention:** 90 days, also while the record is off. Rows are deleted with their workspace.
+- The outcome is what a person reported. It does not prove that a fix worked.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 #### Table `notifications` *(V11, T-040A)*
@@ -956,6 +993,7 @@ Golden Rule: **Zero direct SQL JOINs across module boundaries in Spring Data rep
 | `repositories` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Deleted synchronously inside `workspace.deleted` transaction (cascading Git rows, links, receipts, outbox). |
 | `git_commit_task_links` / `git_pull_request_task_links` | `task_id` | `tasks` (Board) | **Soft UUID** | Resolved synchronously via `task.references_resolve_requested`; cleaned up synchronously on `task.references_removed`. |
 | `ci_failures` | `related_task_id` | `tasks` (Board) | **Soft UUID** | GitCI updates projections via `ci.failure_summarized`; AI never writes GitCI-owned tables directly. |
+| `ci_failure_resolutions` | `confirmed_by` / `approved_by` | `users` (Auth) | **Soft UUID** | Set to NULL on account deletion (`user.account_deleted`, or the erasure call of Auth in the split). The text stays. |
 | `ai_ci_summaries` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Populated from `ci.failure_detected`; MCP `lookupCiFailure` checks workspace membership before serving. |
 | `ai_task_completions` / `ai_deadline_risk_flags` | `task_id` / `workspace_id` / `assignee_id` | `tasks` (Board) / `workspaces`, `users` (Auth) | **Soft UUID** | Cleaned synchronously on `task.references_removed` and `workspace.deleted`; daily purge removes expired rows. |
 | `notifications` | `recipient_id` | `users` (Auth) | **FK CASCADE (V11)** | Explicit GDPR cascade exception; Notification consumes `task.created`, `task.status_changed`, `git.pr_opened`, `git.pr_merged`, `ci.failure_summarized`, `risk.deadline_flagged`. |
@@ -1029,6 +1067,8 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V45` | `V45__refresh_tokens.sql` | Auth | `refresh_tokens` (single-use refresh-token rotation, family revocation, daily expiry purge) |
 | `V65` | `V65__auth_mobile_oauth_link_reauth.sql` | Auth | Mobile `LINK`/`REAUTH` flows, `oauth_mobile_completions` |
 | `V66` | `V66__gitci_repository_disconnect.sql` | GitCI | `repositories.disconnected_at`, relaxed `ck_repositories_secret_source` |
+| `V79` | `V79__gitci_failure_resolutions.sql` | GitCI | `ci_failure_resolutions` |
+| `V81` | `V81__ai_answer_outcomes.sql` (service-ai: `V82`) | AI | `ai_answer_outcomes` |
 
 ---
 
@@ -1038,7 +1078,7 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45`, `V65` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens`, `oauth_mobile_completions` | 12 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 11 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
-| **AI** | `V14`, `V20`, `V23` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags` | 3 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions` | 12 |
+| **AI** | `V14`, `V20`, `V23`, `V81` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes` | 4 |
 | **Notification** | `V11` | `notifications` | 1 |
-| **Total** | **V1–V27 and V45** | **Tables listed above** | **37** |
+| **Total** | **V1–V27, V45, V79 and V81** | **Tables listed above** | **39** |

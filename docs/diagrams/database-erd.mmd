@@ -457,6 +457,16 @@ erDiagram
         timestamptz flagged_at "NOT NULL"
     }
 
+    ai_answer_outcomes {
+        uuid id PK "answerId (V81)"
+        uuid workspace_id "Soft Ref -> workspaces"
+        varchar feature "32 [suggested_fix, ai_checklist]"
+        varchar model "255, NOT NULL"
+        varchar outcome "16 [SHOWN, ACCEPTED, CHANGED, REJECTED]"
+        timestamptz shown_at "NOT NULL"
+        timestamptz reported_at "NULL while SHOWN"
+    }
+
     %% ==========================================
     %% 5. NOTIFICATION MODULE (1 table)
     %% ==========================================

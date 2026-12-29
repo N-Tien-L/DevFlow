@@ -8,7 +8,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -70,10 +69,7 @@ class GatewayPresenceIntegrationTest {
 
     @BeforeEach
     void start() throws IOException {
-        int relayPort;
-        try (var free = new ServerSocket(0)) {
-            relayPort = free.getLocalPort();
-        }
+        int relayPort = RelayPorts.free();
         stub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 32);
         stub.setExecutor(threads);
         stub.createContext("/internal/auth/session", this::session);

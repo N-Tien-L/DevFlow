@@ -7224,6 +7224,123 @@
         "ADMIN",
         "OWNER"
       ],
+      "permissionRules": [
+        "Every member of the workspace may read and write a text",
+        "Only an owner or admin may approve, change or withdraw an approved text and read the list of waiting texts"
+      ],
+      "businessRules": [
+        "Behind devflow.gitci.resolutions.enabled, which is off by default",
+        "Only approved texts are shown for similar failures, three at most",
+        "Secrets and email addresses are replaced before a text is stored"
+      ],
+      "screenIds": [
+        "SCR-GITCI-001",
+        "SCR-BOARD-007"
+      ],
+      "backendImplementation": {
+        "status": "IMPLEMENTED",
+        "evidence": [
+          {
+            "ref": "worktree",
+            "path": "docs/product-registry/evidence/closed-loop-ci-memory/README.md"
+          }
+        ],
+        "dataBinding": "SERVER_MANAGED"
+      },
+      "productionFrontendImplementation": {
+        "status": "IMPLEMENTED",
+        "evidence": [
+          {
+            "ref": "worktree",
+            "path": "docs/product-registry/evidence/closed-loop-ci-memory/README.md"
+          }
+        ],
+        "dataBinding": "API_CONNECTED"
+      },
+      "frontendDemoImplementation": {
+        "status": "NOT_APPLICABLE",
+        "evidence": [],
+        "note": "",
+        "dataBinding": "NOT_APPLICABLE"
+      },
+      "galleryImplementation": {
+        "status": "NOT_APPLICABLE",
+        "evidence": [],
+        "note": "",
+        "dataBinding": "NOT_APPLICABLE"
+      },
+      "prototypeImplementation": {
+        "status": "PARTIAL",
+        "dataBinding": "LOCAL_STATE",
+        "evidence": [
+          {
+            "ref": "worktree",
+            "path": "docs/component-gallery/src/sections/Triage.tsx",
+            "note": "Card with the CI history and the fix"
+          }
+        ],
+        "note": "The prototype shows the fix of an earlier run, without approval."
+      },
+      "apiContracts": [
+        "GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution",
+        "PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution",
+        "DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution",
+        "POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval",
+        "GET /api/v1/gitci/workspaces/{workspaceId}/failure-resolutions"
+      ],
+      "eventContracts": [],
+      "specReferences": [
+        "openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md"
+      ],
+      "testReferences": [
+        "backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java",
+        "frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx"
+      ],
+      "evidence": [],
+      "knownLimitations": [
+        "Solved failures from before the flag was turned on have no text."
+      ],
+      "nextAction": "PRESERVE",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "lastVerifiedAt": "2026-12-29T05:40:00Z",
+      "sourceRevision": "feature/T-085-ci-memory",
+      "id": "CAP-GITCI-005",
+      "name": "How a CI failure was solved",
+      "module": "gitci",
+      "description": "A member writes down how a failed CI run was solved. An owner or admin approves the text, and similar failures of the workspace then show it with its source.",
+      "delivery": {
+        "galleryReadiness": "NOT_ASSESSED",
+        "designApproval": "NEEDS_REVIEW",
+        "businessParity": "NOT_VERIFIED",
+        "contractCompatibility": "NOT_ASSESSED",
+        "migrationReadiness": "NOT_ASSESSED",
+        "blockerGapIds": [],
+        "dimensions": {
+          "uiCoverage": "IMPLEMENTED",
+          "interaction": "NOT_VERIFIED",
+          "navigation": "NOT_VERIFIED",
+          "businessRules": "NOT_VERIFIED",
+          "permissions": "NOT_VERIFIED",
+          "validation": "NOT_VERIFIED",
+          "dtoShape": "NOT_VERIFIED",
+          "stateTransitions": "NOT_VERIFIED",
+          "errorRecovery": "NOT_VERIFIED",
+          "loadingAndEmpty": "NOT_VERIFIED",
+          "realtime": "NOT_VERIFIED",
+          "responsive": "NOT_VERIFIED",
+          "accessibility": "NOT_VERIFIED",
+          "mockSeparation": "NOT_VERIFIED",
+          "reuse": "NOT_ASSESSED",
+          "productionAdapters": "NOT_ASSESSED"
+        }
+      }
+    },
+    {
+      "userRoles": [
+        "MEMBER",
+        "ADMIN",
+        "OWNER"
+      ],
       "permissionRules": [],
       "businessRules": [],
       "screenIds": [

@@ -11,6 +11,7 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.board.api.BoardApi;
@@ -60,25 +61,28 @@ public class AiChecklistService {
     private final BoardApi boardApi;
     private final TaskCiSummaryResolver resolver;
     private final AiProperties properties;
+    private final AnswerOutcomes outcomes;
     private final MeterRegistry registry;
 
     @Autowired
     public AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter,
             WorkspaceMembershipChecker membership, BoardApi boardApi, TaskCiSummaryResolver resolver,
-            AiProperties properties, ObjectProvider<MeterRegistry> registryProvider) {
-        this(gateway, rateLimiter, membership, boardApi, resolver, properties,
+            AiProperties properties, AnswerOutcomes outcomes, ObjectProvider<MeterRegistry> registryProvider) {
+        this(gateway, rateLimiter, membership, boardApi, resolver, properties, outcomes,
                 registryProvider.getIfAvailable(SimpleMeterRegistry::new));
     }
 
     /** Test seam: the same service over an explicit registry, so a slice test can assert on the bounded counter. */
     AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter, WorkspaceMembershipChecker membership,
-            BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties, MeterRegistry registry) {
+            BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties,
+            AnswerOutcomes outcomes, MeterRegistry registry) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
         this.membership = membership;
         this.boardApi = boardApi;
         this.resolver = resolver;
         this.properties = properties;
+        this.outcomes = outcomes;
         this.registry = registry;
     }
 
@@ -152,7 +156,8 @@ public class AiChecklistService {
                 log.info("AI checklist proposed userId={} workspaceId={} taskId={} items={} ciGrounded={} attempt={} "
                                 + "model={}", userId, workspaceId, taskId, draft.items().size(), ciContext.isPresent(),
                         attemptNumber, completion.model());
-                return new AiChecklistProposal(workspaceId, taskId, draft.items());
+                return new AiChecklistProposal(workspaceId, taskId, draft.items(),
+                        outcomes.shown(AiFeature.AI_CHECKLIST, workspaceId, completion.model()));
             } catch (AiMalformedOutputException malformed) {
                 log.warn("AI checklist answer unusable userId={} workspaceId={} taskId={} attempt={}/{} reason={}",
                         userId, workspaceId, taskId, attemptNumber, attempts, malformed.getMessage());

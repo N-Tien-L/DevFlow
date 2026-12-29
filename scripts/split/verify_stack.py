@@ -258,13 +258,15 @@ def reviewed_value(project, name, key, value):
     # Each belongs to one service, and may be empty to keep the feature off.
     if key == 'GITCI_PUBLIC_BASE_URL':
         return name == 'gitci' and (value == '' or public_origin(str(value)))
+    if key == 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED':
+        return name == 'gitci' and value in ('true', 'false')
     if key == 'DEVFLOW_SPLIT_TRUSTED_PROXIES':
         return name == 'gateway' and (value == '' or peer_address.fullmatch(str(value)) is not None)
     if key in {fixed for _, fixed in fixed_values}:
         return value == fixed_values.get((name, key))
     if key == 'AI_PROVIDER':
         return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
-    if key == 'AI_RISK_SCAN_ENABLED':
+    if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED'):
         return name == 'ai' and value in ('true', 'false')
     if key == 'AI_RISK_SCAN_CRON':
         return name == 'ai' and scan_cron.fullmatch(str(value)) is not None

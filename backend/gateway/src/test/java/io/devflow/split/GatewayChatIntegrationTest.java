@@ -7,7 +7,6 @@ import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -89,7 +88,7 @@ class GatewayChatIntegrationTest {
         Files.write(temp.resolve("key"), KEY);
         auth = server("/internal/auth/session", GatewayChatIntegrationTest::authDecision);
         ai = server(PRIVATE_PATH, GatewayChatIntegrationTest::answer);
-        relayPort = freePort();
+        relayPort = RelayPorts.free();
         gateway = startGateway(relayPort);
     }
 
@@ -473,7 +472,7 @@ class GatewayChatIntegrationTest {
 
     @Test
     void aGatewayThatStopsHangsUpOnAi() throws Exception {
-        var second = startGateway(freePort());
+        var second = startGateway(RelayPorts.free());
         try {
             var probe = connect(second, user);
             probe.subscribe(CHAT);
@@ -627,12 +626,6 @@ class GatewayChatIntegrationTest {
                 "--devflow.split.relay-port=" + privatePort,
                 "--devflow.split.auth-url=http://127.0.0.1:" + auth.getAddress().getPort(),
                 "--devflow.split.ai-url=http://127.0.0.1:" + ai.getAddress().getPort());
-    }
-
-    private static int freePort() throws IOException {
-        try (var socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
     }
 
     private static double streams(ServletWebServerApplicationContext app) {

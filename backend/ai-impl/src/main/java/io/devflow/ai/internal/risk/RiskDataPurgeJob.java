@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.risk;
 
 import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
@@ -28,11 +29,12 @@ import org.springframework.stereotype.Component;
  *       scan still running (or started just before) may evaluate, so a purge overlapping a scan never lets the same
  *       alert go out twice. This also removes flags left behind by a due-date change, or written for a task or
  *       workspace whose deletion raced a running scan.</li>
+ *   <li>Records of AI answers after their fixed 90 days ({@link AnswerOutcomes}).</li>
  * </ul>
  *
  * <p>Each purge runs, fails and is counted on its own ({@code devflow.ai.risk_purge{data, outcome}}), so a failing
- * completion purge never skips the flag purge. Both tables stay small (one row per recently completed task, one per
- * open task flagged in the scan window), so each purge is a single bounded delete.
+ * completion purge never skips the flag purge. The two risk tables stay small (one row per recently completed task,
+ * one per open task flagged in the scan window), so each of their purges is a single bounded delete.
  */
 @Component
 public class RiskDataPurgeJob {
@@ -46,15 +48,17 @@ public class RiskDataPurgeJob {
 
     private final RiskData.Pace tracker;
     private final RiskData.ExpiredFlags eraser;
+    private final AnswerOutcomes outcomes;
     private final AiProperties.Risk properties;
     private final ObjectProvider<MeterRegistry> meterRegistry;
     private final Clock clock;
     private final ThreadPoolExecutor purgeExecutor;
 
-    public RiskDataPurgeJob(RiskData.Pace tracker, RiskData.ExpiredFlags eraser, AiProperties aiProperties,
-            ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<Clock> clock) {
+    public RiskDataPurgeJob(RiskData.Pace tracker, RiskData.ExpiredFlags eraser, AnswerOutcomes outcomes,
+            AiProperties aiProperties, ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<Clock> clock) {
         this.tracker = tracker;
         this.eraser = eraser;
+        this.outcomes = outcomes;
         this.properties = aiProperties.getRisk();
         this.meterRegistry = meterRegistry;
         this.clock = clock.getIfAvailable(Clock::systemUTC);
@@ -105,8 +109,10 @@ public class RiskDataPurgeJob {
                     () -> tracker.purgeOlderThan(now.minus(properties.getPaceRetention())));
             int flags = purgeOne("flags",
                     () -> eraser.purgeFlagsDueBefore(now.minus(properties.getOverdueLookback()).minus(FLAG_PURGE_MARGIN)));
-            log.info("Deadline risk data purge deletedCompletions={} deletedFlags={}", completions, flags);
-            return completions + flags;
+            int answers = purgeOne("answer_outcomes", () -> outcomes.purgeExpired(now));
+            log.info("Deadline risk data purge deletedCompletions={} deletedFlags={} deletedAnswerOutcomes={}", completions,
+                    flags, answers);
+            return completions + flags + answers;
         } finally {
             if (previousCorrelation == null) {
                 MDC.remove(CORRELATION_ID_KEY);

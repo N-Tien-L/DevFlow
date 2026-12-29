@@ -47,6 +47,7 @@ class AiWorkspaceErasureIntegrationTest {
     void seed() {
         jdbc.update("DELETE FROM ai_deadline_risk_flags");
         jdbc.update("DELETE FROM ai_task_completions");
+        jdbc.update("DELETE FROM ai_answer_outcomes");
         ciSummaries.deleteAll();
         seedWorkspace(workspace, "pipe-erase");
         seedWorkspace(otherWorkspace, "pipe-keep");
@@ -58,7 +59,7 @@ class AiWorkspaceErasureIntegrationTest {
     }
 
     @Test
-    void deletesAllThreeAiTablesForTheTargetWorkspaceOnlyInsideTheAuthTransaction() {
+    void deletesAllFourAiTablesForTheTargetWorkspaceOnlyInsideTheAuthTransaction() {
         WorkspaceErasureRequestedEvent event = new WorkspaceErasureRequestedEvent(workspace, Instant.now());
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -67,7 +68,7 @@ class AiWorkspaceErasureIntegrationTest {
         });
 
         assertThat(rowsFor(workspace)).isZero();
-        assertThat(rowsFor(otherWorkspace)).as("foreign workspace rows are untouched").isEqualTo(3);
+        assertThat(rowsFor(otherWorkspace)).as("foreign workspace rows are untouched").isEqualTo(4);
         assertThat(ciSummaries.findByPipelineId("pipe-keep")).isPresent();
     }
 
@@ -95,8 +96,8 @@ class AiWorkspaceErasureIntegrationTest {
 
         assertThat(event.acknowledgedParticipants()).doesNotContain(Participant.AI);
         assertThat(event.missingParticipants()).contains(Participant.AI);
-        assertThat(rowsFor(workspace)).isEqualTo(3);
-        assertThat(rowsFor(otherWorkspace)).isEqualTo(3);
+        assertThat(rowsFor(workspace)).isEqualTo(4);
+        assertThat(rowsFor(otherWorkspace)).isEqualTo(4);
     }
 
     @Test
@@ -107,8 +108,8 @@ class AiWorkspaceErasureIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
 
         assertThat(event.acknowledgedParticipants()).doesNotContain(Participant.AI);
-        assertThat(rowsFor(workspace)).isEqualTo(3);
-        assertThat(rowsFor(otherWorkspace)).isEqualTo(3);
+        assertThat(rowsFor(workspace)).isEqualTo(4);
+        assertThat(rowsFor(otherWorkspace)).isEqualTo(4);
     }
 
     @Test
@@ -118,8 +119,8 @@ class AiWorkspaceErasureIntegrationTest {
             status.setRollbackOnly();
         });
 
-        assertThat(rowsFor(workspace)).isEqualTo(3);
-        assertThat(rowsFor(otherWorkspace)).isEqualTo(3);
+        assertThat(rowsFor(workspace)).isEqualTo(4);
+        assertThat(rowsFor(otherWorkspace)).isEqualTo(4);
     }
 
     private void seedWorkspace(UUID workspaceId, String pipelineId) {
@@ -130,6 +131,9 @@ class AiWorkspaceErasureIntegrationTest {
                 task, Timestamp.from(now.plusSeconds(3600)), UUID.randomUUID(), workspaceId, Timestamp.from(now));
         jdbc.update("INSERT INTO ai_task_completions (task_id, workspace_id, completed_at) VALUES (?, ?, ?)",
                 UUID.randomUUID(), workspaceId, Timestamp.from(now));
+        jdbc.update("INSERT INTO ai_answer_outcomes (id, workspace_id, feature, model, outcome, shown_at) "
+                        + "VALUES (?, ?, 'ai_checklist', 'model', 'SHOWN', ?)",
+                UUID.randomUUID(), workspaceId, Timestamp.from(now));
         ciSummaries.save(new CiSummaryEntity(pipelineId, workspaceId, "org/repo", "sha",
                 "- Cause\n- Fix\n- Verify", CiSummarySource.LLM));
     }
@@ -137,6 +141,7 @@ class AiWorkspaceErasureIntegrationTest {
     private int rowsFor(UUID workspaceId) {
         return count("ai_deadline_risk_flags", workspaceId)
                 + count("ai_task_completions", workspaceId)
+                + count("ai_answer_outcomes", workspaceId)
                 + count("ai_ci_summaries", workspaceId);
     }
 

@@ -24,6 +24,7 @@ import java.util.UUID;
  * @param diff         optional unified diff, at most {@value #MAX_DIFF_LENGTH} characters; never auto-applied
  * @param confidence   display-only confidence of the suggestion
  * @param caveats      0-{@value #MAX_CAVEATS} caveats, each at most {@value #MAX_CAVEAT_LENGTH} characters
+ * @param answerId     names this answer in a later report of what became of it; null when none can be made
  */
 public record SuggestedFix(
         @NotNull UUID workspaceId,
@@ -35,7 +36,8 @@ public record SuggestedFix(
         @NotNull @Size(min = 1, max = SuggestedFix.MAX_STEPS) List<String> steps,
         @Size(max = SuggestedFix.MAX_DIFF_LENGTH) String diff,
         @NotNull SuggestedFixConfidence confidence,
-        @Size(max = SuggestedFix.MAX_CAVEATS) List<String> caveats) {
+        @Size(max = SuggestedFix.MAX_CAVEATS) List<String> caveats,
+        UUID answerId) {
 
     /** Same bound as {@code ai_ci_summaries.pipeline_id}. */
     public static final int MAX_PIPELINE_ID_LENGTH = 255;
@@ -46,6 +48,13 @@ public record SuggestedFix(
     public static final int MAX_DIFF_LENGTH = 20_000;
     public static final int MAX_CAVEATS = 5;
     public static final int MAX_CAVEAT_LENGTH = 200;
+
+    /** An answer that nobody can report on. */
+    public SuggestedFix(UUID workspaceId, UUID taskId, String pipelineId, String providerRunId, Integer runAttempt,
+            String summary, List<String> steps, String diff, SuggestedFixConfidence confidence, List<String> caveats) {
+        this(workspaceId, taskId, pipelineId, providerRunId, runAttempt, summary, steps, diff, confidence, caveats,
+                null);
+    }
 
     public SuggestedFix {
         Objects.requireNonNull(workspaceId, "workspaceId must not be null");

@@ -1,7 +1,7 @@
 <!-- GENERATED FILE — do not edit tables by hand. Source: docs/product-registry/data/capabilities. Run: node docs/product-registry/scripts/generate.mjs -->
 # Feature / Capability Registry
 
-> **73 business capabilities** grouped by module, not by endpoint or component count. Each capability records separate implementation status per surface. `SPEC_ONLY` means a specification exists without implementation on that surface.
+> **74 business capabilities** grouped by module, not by endpoint or component count. Each capability records separate implementation status per surface. `SPEC_ONLY` means a specification exists without implementation on that surface.
 
 ## Capability matrix
 
@@ -61,6 +61,7 @@
 | CAP-GITCI-002 | gitci | Pipeline evidence and PR checks | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
 | CAP-GITCI-003 | gitci | CI failure clustering | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | REUSE | SOURCE_VERIFIED |
 | CAP-GITCI-004 | gitci | GitHub webhook ingestion | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
+| CAP-GITCI-005 | gitci | How a CI failure was solved | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | PRESERVE | SOURCE_VERIFIED |
 | CAP-FAIL-001 | gitci | CI failure ownership and handoff | PARTIAL | UNKNOWN | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | DEFER | SOURCE_VERIFIED |
 | CAP-AI-001 | ai | AI chat and project Q&A | IMPLEMENTED | IMPLEMENTED | PARTIAL | PARTIAL | IMPLEMENTED | 1 | 2 | REUSE | TEST_EXISTS |
 | CAP-AI-002 | ai | AI task breakdown and proposal creation | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
@@ -1486,6 +1487,32 @@
 | prototype | NOT_APPLICABLE · NOT_APPLICABLE | — |
 
 **Evidence:** develop:docs/ARCHITECTURE.md
+
+### CAP-GITCI-005 · How a CI failure was solved
+
+- **Module:** gitci
+- **Description:** A member writes down how a failed CI run was solved. An owner or admin approves the text, and similar failures of the workspace then show it with its source.
+- **Roles:** MEMBER, ADMIN, OWNER
+- **Permission rules:** Every member of the workspace may read and write a text; Only an owner or admin may approve, change or withdraw an approved text and read the list of waiting texts
+- **Business rules:** Behind devflow.gitci.resolutions.enabled, which is off by default; Only approved texts are shown for similar failures, three at most; Secrets and email addresses are replaced before a text is stored
+- **Screens:** SCR-GITCI-001, SCR-BOARD-007
+- **Interactions:** —
+- **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval`, `GET /api/v1/gitci/workspaces/{workspaceId}/failure-resolutions`
+- **Event contracts:** —
+- **Specs:** openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md
+- **Tests:** backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java; frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx
+- **Known limitations:** Solved failures from before the flag was turned on have no text.
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
+
+| Surface | Status · data | Evidence / note |
+|---|---|---|
+| backend | IMPLEMENTED · SERVER_MANAGED | worktree:docs/product-registry/evidence/closed-loop-ci-memory/README.md |
+| productionFrontend | IMPLEMENTED · API_CONNECTED | worktree:docs/product-registry/evidence/closed-loop-ci-memory/README.md |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Triage.tsx |
+
+**Evidence:** —
 
 ### CAP-FAIL-001 · CI failure ownership and handoff
 

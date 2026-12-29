@@ -28,6 +28,7 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.board.api.BoardApi;
@@ -63,6 +64,7 @@ class SuggestedFixServiceTest {
     private BoardApi boardApi;
     private GitCiApi gitCiApi;
     private CiSummaryRepository summaries;
+    private AnswerOutcomes outcomes;
     private MeterRegistry meterRegistry;
     private SuggestedFixService service;
 
@@ -74,11 +76,12 @@ class SuggestedFixServiceTest {
         boardApi = mock(BoardApi.class);
         gitCiApi = mock(GitCiApi.class);
         summaries = mock(CiSummaryRepository.class);
+        outcomes = mock(AnswerOutcomes.class);
         meterRegistry = new SimpleMeterRegistry();
         AiProperties properties = new AiProperties();
         properties.getSuggestedFix().setMaxOutputAttempts(2);
         service = new SuggestedFixService(gateway, rateLimiter, membership, boardApi,
-                new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, meterRegistry);
+                new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, outcomes, meterRegistry);
 
         when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, UUID.randomUUID(),
                 USER, true)));
@@ -293,6 +296,7 @@ class SuggestedFixServiceTest {
                 .when(gateway).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
 
         assertApiFailure(null, 502, "AI_OUTPUT_INVALID");
+        verifyNoInteractions(outcomes);
         verify(gateway, times(2)).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
         assertThat(result("invalid_output")).isEqualTo(1.0);
     }

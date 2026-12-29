@@ -9,7 +9,6 @@ import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -77,7 +76,7 @@ class GatewayStompRelayIntegrationTest {
         keyFile = Files.write(temp.resolve("key"), KEY);
         auth = stub("/internal/auth/session", GatewayStompRelayIntegrationTest::auth);
         board = stub("/api/v1/boards/", GatewayStompRelayIntegrationTest::board);
-        relayPort = freePort();
+        relayPort = RelayPorts.free();
         gateway = startGateway(relayPort);
     }
 
@@ -441,7 +440,7 @@ class GatewayStompRelayIntegrationTest {
 
     @Test
     void countsTheClientAddressThatTheTrustedProxyReports() throws Exception {
-        try (var proxied = startGateway(freePort(), "--devflow.split.trusted-proxies=127\\.0\\.0\\.1")) {
+        try (var proxied = startGateway(RelayPorts.free(), "--devflow.split.trusted-proxies=127\\.0\\.0\\.1")) {
             for (int i = 0; i < 16; i++) upgrade(proxied, null, "203.0.113.7");
             await(() -> count(proxied, "devflow.split.realtime.sockets") == 16);
             upgrade(proxied, null, "203.0.113.7").awaitRetryableClose("STOMP_SOCKET_LIMIT");
@@ -453,7 +452,7 @@ class GatewayStompRelayIntegrationTest {
 
     @Test
     void heartbeatsKeepQuietSocketAliveAndShutdownClosesIt() throws Exception {
-        int port = freePort();
+        int port = RelayPorts.free();
         try (var fast = startGateway(port, "--devflow.split.stomp-heartbeat-ms=100")) {
             var live = upgrade(fast, null);
             var silent = upgrade(fast, null);
@@ -476,7 +475,7 @@ class GatewayStompRelayIntegrationTest {
     /** A missing header means 0,0 in STOMP 1.2: the server sends none, and nothing forbids the client to send some. */
     @Test
     void aClientWithoutTheHeartbeatHeaderStaysOnlyWhileItIsHeard() throws Exception {
-        try (var fast = startGateway(freePort(), "--devflow.split.stomp-heartbeat-ms=500")) {
+        try (var fast = startGateway(RelayPorts.free(), "--devflow.split.stomp-heartbeat-ms=500")) {
             String connect = connectFrame("CONNECT", token, "0,0").replace("heart-beat:0,0\n", "");
             assertThat(connect).doesNotContain("heart-beat");
             var live = upgrade(fast, null);
@@ -670,12 +669,6 @@ class GatewayStompRelayIntegrationTest {
 
     private static int port(ServletWebServerApplicationContext app) {
         return app.getWebServer().getPort();
-    }
-
-    private static int freePort() throws IOException {
-        try (var socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
     }
 
     private static double count(ServletWebServerApplicationContext app, String name) {

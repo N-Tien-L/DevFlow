@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2026-12-29: How a CI failure was solved
+
+- Added CAP-GITCI-005 for the change [closed-loop-ci-memory](../../openspec/changes/closed-loop-ci-memory/proposal.md): a member writes down how a failure was solved, an owner or admin approves it, and similar failures show it. It is off by default. The baseline was not refreshed.
+
 ## 2026-12-28: Prototype parity reconciliation
 
 - Recorded the product prototype as brought in line with `origin/develop` 0cb7ff9f, based on source review and [13-DEVELOP_PARITY](../component-gallery/audit/13-DEVELOP_PARITY.md). Updated prototype status on affected capabilities, interactions and screens, including reports, automation, timeline, bulk actions, CI failure clusters, AI chat, AI board draft and chat webhooks.
