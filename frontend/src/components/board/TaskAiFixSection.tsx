@@ -273,29 +273,31 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     setConfirmResult(null);
     const failures: { text: string; message: string }[] = [];
     let created = 0;
+    // Also after the panel was closed: what Board stored until then is stored.
+    const reportStored = () => {
+      if (created === 0 || !proposal?.answerId) return;
+      const complete = storedAsProposedRef.current === proposal.items.length;
+      // The items are stored whatever happens to the report, so a failed one needs no notice.
+      reportAiAnswerOutcome(request, workspaceId, proposal.answerId, complete ? 'ACCEPTED' : 'CHANGED').catch(() => {});
+    };
     for (const item of selected) {
       try {
         await createTaskChecklistItem(request, taskId, item.text);
         created += 1;
         if (item.text.trim() === proposal?.items[item.id - 1]?.trim()) storedAsProposedRef.current += 1;
-        if (!aliveRef.current) return;
+        if (!aliveRef.current) return reportStored();
         // Drop each created item immediately, so a later failure leaves only what still needs action.
         setProposalItems((current) => current.filter((candidate) => candidate !== item));
       } catch (reason) {
-        if (!aliveRef.current) return;
+        if (!aliveRef.current) return reportStored();
         failures.push({ text: item.text, message: checklistFailureMessage(reason, t) });
       }
     }
-    if (!aliveRef.current) return;
     setConfirmResult({ created, failures });
     setConfirming(false);
     // Refresh the real checklist as soon as anything was written, even when later items failed.
     if (created > 0) onChecklistChanged?.();
-    if (created > 0 && proposal?.answerId) {
-      const complete = storedAsProposedRef.current === proposal.items.length;
-      // The items are stored whatever happens to the report, so a failed one needs no notice.
-      reportAiAnswerOutcome(request, workspaceId, proposal.answerId, complete ? 'ACCEPTED' : 'CHANGED').catch(() => {});
-    }
+    reportStored();
   }, [onChecklistChanged, proposal, proposalItems, request, taskId, t, workspaceId]);
 
   const copyMcpCommand = useCallback(async () => {

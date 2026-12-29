@@ -511,6 +511,37 @@ describe('TaskAiFixSection', () => {
       expect(reports.map((report) => report.outcome)).toEqual(['CHANGED', 'ACCEPTED']);
     });
 
+    it.each([
+      { closedDuring: 2, refused: false, outcome: 'ACCEPTED' },
+      { closedDuring: 2, refused: true, outcome: 'CHANGED' },
+      { closedDuring: 1, refused: false, outcome: 'CHANGED' },
+      { closedDuring: 1, refused: true, outcome: null },
+    ])('reports what was stored when the panel closes during item $closedDuring (refused: $refused)', async ({ closedDuring, refused, outcome }) => {
+      let calls = 0;
+      let finish: () => void = () => {};
+      const { reports } = route({
+        answerId: 'c-1',
+        create: () => {
+          calls += 1;
+          if (calls < closedDuring) return Promise.resolve({ id: 'item' });
+          return new Promise((resolve, reject) => {
+            finish = () => refused ? reject(new ApiError('no', 503, { status: 503 })) : resolve({ id: 'item' });
+          });
+        },
+      });
+      await mount();
+      await settle();
+      await click('Tạo checklist AI');
+      await click('Xác nhận tạo checklist');
+      expect(calls).toBe(closedDuring);
+      await act(async () => root!.render(null));
+      expect(reports).toEqual([]);
+      finish();
+      await settle();
+      expect(reports.map((report) => report.outcome)).toEqual(outcome ? [outcome] : []);
+      expect(calls).toBe(closedDuring);
+    });
+
     it('reports nothing when Board stores no item, and hides a failed checklist report', async () => {
       let refuse = true;
       const { reports } = route({
