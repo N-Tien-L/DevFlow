@@ -11,7 +11,7 @@ import { dateLocale } from '../utils/translate';
 import { ChatInput } from './chat/ChatInput';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
-import { RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
+import { MessageSquareIcon, RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
 import { Badge, type BadgeTone } from './common/UiPrimitives';
 
 /** No frame for this long while waiting for an answer: give up and offer a retry (LLM worst case is ~60 s). */
@@ -236,18 +236,15 @@ export default function ChatPanel() {
         aria-controls="devflow-ai-chat-panel"
         aria-label={isOpen ? t('shell.closeAssistant') : t('shell.openAssistant')}
         className={clsx(
-          'df-chat-trigger fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border shadow-md transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:bottom-5 sm:right-5',
-          'size-11 border-[var(--df-border)] bg-[var(--df-surface)] text-[var(--df-ink)] hover:bg-[var(--df-tint)] sm:w-auto sm:px-4',
+          'df-chat-trigger df-tool df-tool-primary fixed! bottom-3 right-3 z-40 size-11 justify-center p-0! shadow-md sm:h-7 sm:w-18',
           isOpen && 'invisible',
         )}
       >
-        <span className="relative inline-flex items-center justify-center">
-          <SparklesIcon className="size-4 text-[var(--df-brand)]" />
-          {streaming && (
-            <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-amber-400 ring-2 ring-slate-900" aria-hidden="true" />
-          )}
-        </span>
-        <span className="hidden text-xs font-semibold sm:inline">{t('shell.assistant')}</span>
+        <MessageSquareIcon className="size-4 sm:hidden" />
+        {streaming && (
+          <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-amber-400 ring-2 ring-slate-900" aria-hidden="true" />
+        )}
+        <span className="hidden sm:inline">{t('shell.assistant')}</span>
       </button>
 
       <div

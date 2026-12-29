@@ -40,7 +40,7 @@ export function Badge({
   );
 }
 
-const PRIORITY_KEY = {
+export const PRIORITY_KEY = {
   LOW: 'ui.priorityLow',
   MEDIUM: 'ui.priorityMedium',
   HIGH: 'ui.priorityHigh',
@@ -219,7 +219,9 @@ interface AvatarProps {
   seed: string;
   name: string;
   avatarUrl?: string | null;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'card' | 'people' | 'md' | 'lg';
+  /** One quiet colour for everybody, where the avatar only says who and need not stand out. */
+  brand?: boolean;
   className?: string;
 }
 
@@ -228,13 +230,17 @@ export function Avatar(props: AvatarProps) {
   return <AvatarContent key={props.avatarUrl} {...props} />;
 }
 
-function AvatarContent({ seed, name, avatarUrl, size = 'sm', className }: AvatarProps) {
+function AvatarContent({ seed, name, avatarUrl, size = 'sm', brand, className }: AvatarProps) {
   const [failed, setFailed] = useState(false);
   const sizeClass =
     size === 'xs'
       ? 'size-5 text-[10px]'
       : size === 'sm'
         ? 'size-6 text-[10px]'
+        : size === 'card'
+          ? 'size-7 text-xs'
+        : size === 'people'
+          ? 'size-9 text-xs'
         : size === 'lg'
           ? 'size-11 text-sm'
           : 'size-8 text-xs';
@@ -251,7 +257,7 @@ function AvatarContent({ seed, name, avatarUrl, size = 'sm', className }: Avatar
     );
   }
 
-  const palette = AVATAR_PALETTES[hashString(seed || name) % AVATAR_PALETTES.length];
+  const palette = brand ? 'bg-[var(--df-tint)] text-[var(--df-on-tint)] ring-transparent' : AVATAR_PALETTES[hashString(seed || name) % AVATAR_PALETTES.length];
   return (
     <span
       className={clsx(

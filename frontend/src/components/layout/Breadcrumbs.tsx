@@ -17,6 +17,12 @@ const boardPages: Record<string, MessageKey> = {
   reports: 'subnav.reports',
   automation: 'subnav.automation',
 };
+const boardViews: Record<string, MessageKey> = {
+  kanban: 'subnav.kanban',
+  list: 'subnav.list',
+  timeline: 'subnav.timeline',
+  calendar: 'subnav.calendar',
+};
 
 interface Crumb {
   label: string;
@@ -26,7 +32,7 @@ interface Crumb {
 /** Where the current page sits. An open board shows its workspace and its own name. */
 export function Breadcrumbs({ workspace, boardName }: { workspace: WorkspaceSummary | null; boardName?: string }) {
   const { t } = useI18n();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [area, first, second] = pathname.toLowerCase().split('/').filter(Boolean);
 
   const crumbs: Crumb[] = [];
@@ -34,7 +40,7 @@ export function Breadcrumbs({ workspace, boardName }: { workspace: WorkspaceSumm
   else if (area === 'notifications') crumbs.push({ label: t('notification.title') });
   else if (area === 'account') crumbs.push({ label: t('topbar.account') });
   else if (area === 'boards') {
-    const page = second ? boardPages[second] : undefined;
+    const page = second ? boardPages[second] : boardName ? boardViews[new URLSearchParams(search).get('view') ?? 'kanban'] ?? 'subnav.kanban' : undefined;
     if (boardName && workspace) crumbs.push({ label: workspace.name });
     crumbs.push({ label: boardName ?? t('shell.boards'), to: page ? `/boards/${pathname.split('/')[2]}` : undefined });
     if (page) crumbs.push({ label: t(page) });

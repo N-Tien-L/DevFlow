@@ -118,8 +118,8 @@ function AuthenticatedApp() {
         <Route path="/workspaces/:workspaceId/settings" element={<RequireAuth><WorkspaceSettingsPage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/audit-logs" element={<RequireAuth><WorkspaceAuditLogPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
-        <Route path="/boards" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />
-        <Route path="/boards/:boardId" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />
+        <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
+        <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId/backlog" element={<RequireAuth><BacklogSprintPage /></RequireAuth>} />
         <Route path="/boards/:boardId/reports" element={<RequireAuth><BoardReportsPage /></RequireAuth>} />
         <Route path="/boards/:boardId/automation" element={<RequireAuth><BoardAutomationPage /></RequireAuth>} />

@@ -587,7 +587,7 @@ describe('WorkspaceShell', () => {
     expect(Array.from(crumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Workspace', 'Alpha Team', 'Repositories']);
     expect(crumbs?.querySelector('[aria-current="page"]')?.textContent).toBe('Repositories');
 
-    await act(async () => {
+    const renderBoardBar = (status: 'connected' | 'reconnecting') => act(async () => {
       root?.render(
         <I18nProvider initialLocale="en">
           <MemoryRouter initialEntries={['/boards']}>
@@ -599,7 +599,7 @@ describe('WorkspaceShell', () => {
                 boards={[{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }] as never}
                 boardId="b-1"
                 currentBoardArchived
-                connectionStatus="connected"
+                connectionStatus={status}
                 syncBlocked={false}
                 onWorkspaceChange={vi.fn()}
                 onBoardChange={vi.fn()}
@@ -612,15 +612,20 @@ describe('WorkspaceShell', () => {
         </I18nProvider>,
       );
     });
+    await renderBoardBar('connected');
     await flush();
     const boardCrumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
-    expect(Array.from(boardCrumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Alpha Team', 'Sprint 5']);
+    expect(Array.from(boardCrumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Alpha Team', 'Sprint 5', 'Board']);
     expect(boardCrumbs?.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(container?.querySelector('.df-crumbs')?.textContent).toContain('Archived');
-    expect(container?.querySelector('.df-crumbs [role="status"]')?.getAttribute('aria-label')).toContain('Realtime');
+    expect(container?.querySelector('.df-crumbs [role="status"]')).toBeNull();
     expect(container?.querySelector('.df-crumbs select')).toBeNull();
     expect(container?.querySelectorAll('.df-utilities button[aria-haspopup="menu"]')).toHaveLength(1);
     expect(container?.querySelectorAll('[data-testid^="locale-btn"]')).toHaveLength(1);
+
+    // The header speaks up only when the connection needs attention.
+    await renderBoardBar('reconnecting');
+    expect(container?.querySelector('.df-crumbs [role="status"]')?.getAttribute('aria-label')).toContain('Reconnecting');
   });
 
   it('switches workspace and board and creates boards from the sidebar menus of a board page', async () => {

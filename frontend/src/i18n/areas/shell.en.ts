@@ -169,4 +169,8 @@ export const shellEn: Record<keyof typeof shellVi, string> = {
   'mute.turnOff': 'Turn off {noun} notifications',
   'mute.turnOffTask': 'Turn off for this task only',
   'mute.reload': 'Reload the setting',
+  'subnav.list': 'Task list',
+  'subnav.timeline': 'Timeline',
+  'subnav.calendar': 'Calendar',
+  'shell.aiBoardDraft': 'AI board draft',
 };

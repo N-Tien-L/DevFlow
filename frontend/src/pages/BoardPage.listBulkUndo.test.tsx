@@ -773,8 +773,6 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     const harness = createStatefulHarness();
     await renderBoard();
 
-    const openMoveBtn = container?.querySelector('button[aria-label="Chuyển cột cho T-001"]') as HTMLButtonElement;
-    act(() => openMoveBtn.click());
     const moveSelect = await waitFor(
       () => container?.querySelector(`#move-task-${TASK_1}`) as HTMLSelectElement | null,
     );
@@ -806,7 +804,7 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     expect(harness.bulkSignals[0]?.aborted).toBe(false);
 
     // Navigate to Board 2 while Board 1 bulk request is still in flight
-    await act(async () => triggerNavigate?.(`/boards/${BOARD_2_ID}`));
+    await act(async () => triggerNavigate?.(`/boards/${BOARD_2_ID}?view=list`));
     await waitFor(() => (container?.textContent?.includes('Board Two Task') ? true : null));
     await waitFor(() => (container?.textContent?.includes('Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.') ? true : null));
     expect(harness.bulkSignals[0]?.aborted).toBe(true);

@@ -338,7 +338,7 @@ export function BoardTopBar({
             <span className="max-sm:sr-only">{t('common.archivedShort')}</span>
           </Badge>
         )}
-        {syncBadge}
+        {(connectionStatus !== 'connected' || syncBlocked) && syncBadge}
       </>,
       slots.crumbs,
     );

@@ -167,4 +167,8 @@ export const shellVi = {
   'mute.turnOff': 'Tắt thông báo {noun}',
   'mute.turnOffTask': 'Tắt riêng cho công việc này',
   'mute.reload': 'Tải lại trạng thái',
+  'subnav.list': 'Danh sách công việc',
+  'subnav.timeline': 'Tiến độ',
+  'subnav.calendar': 'Lịch',
+  'shell.aiBoardDraft': 'Board nháp AI',
 } as const;

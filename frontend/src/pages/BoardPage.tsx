@@ -14,6 +14,7 @@ import {
   executeBoardBulkAction,
   getBoard,
   getTaskDetail,
+  listArchivedCards,
   listBoardFilterPresets,
   listBoardLabels,
   listBoards,
@@ -36,8 +37,8 @@ import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardCustomFieldsModal } from '../components/board/BoardCustomFieldsModal';
 import { BoardExportMenu } from '../components/board/BoardExportMenu';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
+import { BoardPeople } from '../components/board/BoardPeople';
 import { BoardPresenceBar } from '../components/board/BoardPresenceBar';
-import { BoardProgress } from '../components/layout/BoardProgress';
 import { NotificationMuteMenu } from '../components/notification/NotificationMuteMenu';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardListView } from '../components/board/BoardListView';
@@ -57,18 +58,14 @@ import {
   AlertCircleIcon,
   AlertTriangleIcon,
   ArchiveIcon,
-  BarChartIcon,
-  FilterIcon,
   GitBranchIcon,
-  TagIcon,
   InfoIcon,
   KanbanIcon,
+  KeyboardIcon,
   LayoutGridIcon,
-  ListIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
-  SettingsIcon,
   SparklesIcon,
   UserIcon,
   XIcon,
@@ -92,7 +89,7 @@ import {
   type BoardSyncScopes,
 } from '../board/boardSyncCoordinator';
 import { bulkActionErrorMessage, bulkItemFailureLabel, undoErrorMessage } from '../board/boardBulkErrors';
-import { DEFAULT_KANBAN_COLUMNS, boardCrudErrorMessage } from '../board/boardValidation';
+import { DEFAULT_KANBAN_COLUMNS, boardCrudErrorMessage, resolveTaskAssigneeIds } from '../board/boardValidation';
 import {
   activeFilterCount as countActiveFilters,
   criteriaToFilterState,
@@ -127,7 +124,6 @@ import {
 } from '../types/board';
 import { type Translate } from '../utils/translate';
 
-const boardToolClass = 'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 const ISSUE_TYPE_FILTER_LABEL: Record<TaskIssueType, string> = {
@@ -179,6 +175,10 @@ interface DragData extends Record<string, unknown> {
   kind: 'task' | 'column';
   taskId?: string;
   columnId: string;
+}
+
+function boardViewFromParam(value: string | null): BoardViewMode | null {
+  return value === 'kanban' || value === 'list' || value === 'timeline' || value === 'calendar' ? value : null;
 }
 
 function toBoardState(board: BoardResponse): BoardState {
@@ -239,7 +239,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [dueFilter, setDueFilter] = useState<DueFilter>('');
   const [issueTypeFilter, setIssueTypeFilter] = useState<'' | TaskIssueType>('');
   const [blockedOnlyFilter, setBlockedOnlyFilter] = useState(false);
-  const [viewMode, setViewMode] = useState<BoardViewMode>(initialView);
+  // The address names the view, so the sidebar, a shared link and Back all lead to it.
+  const viewMode = boardViewFromParam(searchParams.get('view')) ?? initialView;
+  // Going on to another board stays in the view that is open.
+  const viewQueryRef = useRef('');
+  viewQueryRef.current = viewMode === initialView ? '' : `?view=${viewMode}`;
   const [filterPresets, setFilterPresets] = useState<BoardFilterPreset[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(false);
   const [presetsError, setPresetsError] = useState<string | null>(null);
@@ -257,11 +261,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
   const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
   const [presenceSnapshot, setPresenceSnapshot] = useState<BoardPresenceResponse | null>(null);
+  const [activeUserIds, setActiveUserIds] = useState<readonly string[]>([]);
+  const [archivedCount, setArchivedCount] = useState<number | null>(null);
   const [presenceReconnectVersion, setPresenceReconnectVersion] = useState(0);
   const boardToolsButtonRef = useRef<HTMLButtonElement>(null);
   const boardSearchInputRef = useRef<HTMLInputElement>(null);
   const [filterNow, setFilterNow] = useState(() => new Date());
-  const [toolsOpen, setToolsOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [syncBlocked, setSyncBlocked] = useState(false);
@@ -379,7 +384,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     [workspaceMembers],
   );
   const allAssignees = useMemo(
-    () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.assigneeId).filter((id): id is string => Boolean(id))))].sort(),
+    () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.flatMap(resolveTaskAssigneeIds)))].sort(),
     [board],
   );
   const assigneeFilterOptions = useMemo(() => {
@@ -594,7 +599,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         const entry = pickEntryBoard(response.items, activeWorkspace);
         if (entry) {
           showDeletedBoardOn(entry.id);
-          navigate(`/boards/${entry.id}`, { replace: true });
+          navigate(`/boards/${entry.id}${viewQueryRef.current}`, { replace: true });
         }
       }
     }).catch((reason: unknown) => {
@@ -1061,6 +1066,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     setUndoEntry(null);
     setUndoing(false);
     setPresenceSnapshot(null);
+    setActiveUserIds([]);
+    setArchivedCount(null);
     setShortcutsHelpOpen(false);
     bulkControllerRef.current?.abort();
     bulkControllerRef.current = null;
@@ -1138,6 +1145,16 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       window.removeEventListener('focus', tick);
     };
   }, []);
+
+  useEffect(() => {
+    if (!authReady || !user || !boardId) return undefined;
+    const controller = new AbortController();
+    // Only the number on the button; the drawer reads and explains its own errors.
+    listArchivedCards(request, boardId, 0, controller.signal)
+      .then((page) => { if (!controller.signal.aborted) setArchivedCount(page?.totalElements ?? null); })
+      .catch(() => { if (!controller.signal.aborted) setArchivedCount(null); });
+    return () => controller.abort();
+  }, [archiveRefreshVersion, authReady, boardId, request, sessionGeneration, user]);
 
   const announce = (message: string) => setNotice(message);
 
@@ -1771,12 +1788,19 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   }, [visibleBoardTaskIds]);
 
   const handleViewModeChange = useCallback((nextView: BoardViewMode) => {
-    setViewMode(nextView);
-    if (nextView !== 'list') {
-      setSelectedTaskIds(new Set());
-      setBulkFeedback(null);
-    }
-  }, []);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (nextView === initialView) next.delete('view');
+      else next.set('view', nextView);
+      return next;
+    });
+  }, [initialView, setSearchParams]);
+
+  useEffect(() => {
+    if (viewMode === 'list') return;
+    setSelectedTaskIds(new Set());
+    setBulkFeedback(null);
+  }, [viewMode]);
 
   const handleApplyFilterPreset = useCallback((preset: BoardFilterPreset) => {
     const next = criteriaToFilterState(preset.criteria, labelsLoaded ? validLabelIdSet : undefined);
@@ -2268,6 +2292,85 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     onCloseHelp: closeShortcutsHelpModal,
   });
 
+  const searchField = (
+    <div className="flex w-full items-center gap-2 sm:w-auto">
+      <SearchIcon className="size-4 shrink-0" />
+      <div className="relative min-w-0 flex-1 sm:w-49">
+        <label className="sr-only" htmlFor="board-task-search">{t('board.filters.searchLabel')}</label>
+        <input
+          ref={boardSearchInputRef}
+          id="board-task-search"
+          type="search"
+          className="df-field min-h-11 w-full pr-8 sm:min-h-8"
+          placeholder={t('board.filters.searchPlaceholder')}
+          value={filterText}
+          onChange={(event) => setFilterText(event.target.value)}
+        />
+        {filterText && (
+          <button
+            type="button"
+            onClick={() => setFilterText('')}
+            aria-label={t('board.filters.clearSearch')}
+            className="absolute right-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+  const panelFilterCount = [assigneeFilter, priorityFilter, dueFilter, issueTypeFilter, blockedOnlyFilter, labelFilterIds.length > 0].filter(Boolean).length;
+  const filterButton = (
+    <button
+      type="button"
+      onClick={() => setFiltersOpen((open) => !open)}
+      aria-expanded={filtersOpen}
+      aria-controls="board-secondary-filters"
+      className="df-tool"
+    >
+      {t('board.filters.mobileToggle')}
+      {panelFilterCount > 0 && <span className="tabular-nums grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">{panelFilterCount}</span>}
+    </button>
+  );
+  const createTaskButton = board && !board.archived && firstColumnId && (
+    <button type="button" disabled={!canManageBoard} onClick={() => openCreateTaskModal(firstColumnId)}
+      className="df-tool df-tool-primary text-sm!">
+      <PlusIcon className="size-4" /> {t('board.addTask')}
+    </button>
+  );
+  const toolRow = board && (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('board.tools')}>
+      <button ref={boardToolsButtonRef} type="button" onClick={() => openBoardSettingsModal()} disabled={connectionStatus === 'offline'} className="df-tool">
+        {t('board.settings')}
+      </button>
+      {filterButton}
+      <button type="button" onClick={() => setInsightsOpen((open) => !open)} aria-expanded={insightsOpen} aria-controls="board-insights-panel-region" className="df-tool">
+        {t('board.insights')}
+      </button>
+      <button type="button" onClick={() => setCustomFieldsOpen(true)} disabled={connectionStatus === 'offline'} title={t('board.customFieldsTitle')} className="df-tool">
+        {t('board.customFields')}
+      </button>
+      <BoardExportMenu key={`export:${board.id}`} boardId={board.id} disabled={connectionStatus === 'offline'} />
+      <button type="button" onClick={() => setLabelsOpen(true)} disabled={connectionStatus === 'offline'} title={t('board.labelsTitle')} className="df-tool">
+        {t('board.labels')}
+      </button>
+      <button type="button" className="df-tool"
+        onClick={(event) => {
+          rememberModalTrigger(event.currentTarget);
+          setArchiveDrawerBoardId(board.id);
+        }}>
+        {archivedCount === null ? t('board.archivedCards') : t('board.archivedCardsCount', { count: archivedCount })}
+      </button>
+      <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} tool />
+      {viewMode === 'kanban' && !board.archived && board.columns.length > 0 && (
+        <button type="button" onClick={() => openCreateColumnModal()} disabled={pending || connectionStatus === 'offline'} className="df-tool">
+          <PlusIcon className="size-4" /> {t('board.addColumn')}
+        </button>
+      )}
+      {viewMode === 'list' && createTaskButton}
+    </div>
+  );
+
   return (
     <main className="min-h-screen overflow-x-clip bg-[var(--df-canvas)] text-[var(--df-ink)]">
       <BoardTopBar
@@ -2282,7 +2385,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         connectionStatus={connectionStatus}
         syncBlocked={syncBlocked}
         onWorkspaceChange={handleWorkspaceChange}
-        onBoardChange={(nextBoardId) => navigate(`/boards/${nextBoardId}`)}
+        onBoardChange={(nextBoardId) => navigate(`/boards/${nextBoardId}${viewQueryRef.current}`)}
         onRetrySync={() => scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true })}
         onRetryConnection={realtime.retry}
         onSignOut={signOut}
@@ -2290,7 +2393,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         onCreateBoardWithAi={workspaceId ? openAiBoardDraftModal : undefined}
       />
 
-      <div className="mx-auto max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-5 lg:px-8">
+      {workspaceId && (
+        <button type="button" onClick={openAiBoardDraftModal} title={t('topbar.createBoardWithAiAria')}
+          className="df-tool fixed! bottom-3 right-16 z-40 size-11 justify-center p-0! shadow-md sm:right-[5.75rem] sm:h-7 sm:w-auto sm:px-2.5!">
+          <SparklesIcon className="size-4 sm:hidden" />
+          <span className="max-sm:sr-only">{t('shell.aiBoardDraft')}</span>
+        </button>
+      )}
+
+      <div className="mx-auto max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-6">
         {error && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900" role="alert">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -2475,28 +2586,44 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
         {board && (
           <>
-            {boardMetrics && (
-              <BoardProgress metrics={boardMetrics} expanded={insightsOpen} onToggle={() => setInsightsOpen((open) => !open)} />
+            {viewMode === 'kanban' && (
+              <BoardPresenceBar
+                key={`presence:${board.id}`}
+                boardId={board.id}
+                currentUserId={user?.id}
+                membersById={membersById}
+                connectionStatus={connectionStatus}
+                liveSnapshot={presenceSnapshot}
+                reconnectVersion={presenceReconnectVersion}
+                onActiveUsersChange={setActiveUserIds}
+                onReload={() => {
+                  if (connectionStatus !== 'connected') realtime.retry();
+                  scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+                }}
+              />
             )}
-            {/* Keep tools on their own row so long board names and the search field never collapse. */}
-            <section className="mb-4 flex flex-col gap-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-3">
-                <div className="min-w-0 basis-full sm:flex-1 sm:basis-52">
-                  <h1 className="text-xl font-extrabold leading-tight tracking-tight sm:text-3xl">
-                    {board.name}
-                  </h1>
-                  {board.description && <p className="mt-1 line-clamp-2 text-sm text-[var(--df-ink-muted)]">{board.description}</p>}
+            <section className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-bold wrap-anywhere">{board.name}</h1>
+                  {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />{t('common.archivedReadOnly')}</Badge>}
                 </div>
-                {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />{t('common.archivedReadOnly')}</Badge>}
-                {boardMetrics && boardMetrics.overdueCount > 0 && <Badge tone="danger">{t('board.overdueCount', { count: boardMetrics.overdueCount })}</Badge>}
-                <BoardPresenceBar
-                  key={`presence:${board.id}`}
-                  boardId={board.id}
-                  currentUserId={user?.id}
+                <p className="line-clamp-2 text-sm text-[var(--df-ink-muted)]">
+                  {board.description && <>{board.description} · </>}
+                  <span className="tabular-nums">{t('board.taskCount', { count: board.columns.reduce((sum, column) => sum + column.totalElements, 0) })}</span>
+                  {boardMetrics && boardMetrics.overdueCount > 0 && (
+                    <span className="tabular-nums font-semibold text-[var(--destructive)]"> · {t('board.overdueCount', { count: boardMetrics.overdueCount })}</span>
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <BoardPeople
+                  userIds={allAssignees}
+                  activeUserIds={activeUserIds}
                   membersById={membersById}
-                  connectionStatus={connectionStatus}
-                  liveSnapshot={presenceSnapshot}
-                  reconnectVersion={presenceReconnectVersion}
+                  currentUserId={user?.id}
+                  selected={assigneeFilter}
+                  onSelect={setAssigneeFilter}
                 />
                 <button
                   type="button"
@@ -2504,180 +2631,26 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   title={t('board.shortcutsTitle')}
                   aria-label={t('board.shortcutsTitle')}
                   data-testid="board-shortcuts-trigger"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="df-tool size-11 justify-center p-0! sm:size-8"
                 >
-                  <kbd className="font-mono-code rounded border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--df-ink)]">?</kbd>
-                  <span className="hidden xl:inline">{t('board.shortcuts')}</span>
+                  <KeyboardIcon className="size-4" />
                 </button>
-                <button ref={boardToolsButtonRef} type="button" aria-label={t('board.tools')} aria-expanded={toolsOpen} aria-controls="board-tools"
-                  onClick={() => setToolsOpen((open) => !open)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] aria-expanded:bg-[var(--df-tint)] aria-expanded:text-[var(--df-brand)]">
-                  <SettingsIcon className="size-4" /> <span className="hidden sm:inline">{t('board.tools')}</span>
-                </button>
-                {!board.archived && board.columns.length > 0 && (
-                  <button type="button" aria-label={t('board.addTask')} disabled={!canManageBoard} onClick={() => openCreateTaskModal(board.columns[0].id)}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-3 sm:px-4 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">
-                    <PlusIcon className="size-4" /> <span className="hidden sm:inline">{t('board.addTask')}</span>
-                  </button>
-                )}
+                {createTaskButton}
               </div>
-              {boardMetrics && (
-                <div id="board-tools" hidden={!toolsOpen} className="rounded-xl border border-slate-200 bg-white text-xs">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 px-3 py-2">
-                    <div className="mr-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600"
-                      title={t('board.completedTitle', { done: boardMetrics.doneCount, total: boardMetrics.totalLoaded })}>
-                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                        <span className="block h-full rounded-full bg-emerald-500 transition-all"
-                          style={{ width: `${boardMetrics.percent}%` }} />
-                      </span>
-                      <span><strong className="tabular-nums text-slate-900">{boardMetrics.doneCount}/{boardMetrics.totalLoaded}</strong> {t('board.completedSuffix')}</span>
-                      <span className="hidden sm:inline">· {t('board.columnsAndTasks', { columns: board.columns.length, tasks: boardMetrics.totalLoaded })}</span>
-                    </div>
-                    {activeWorkspace && <RoleBadge role={activeWorkspace.role} className="xl:hidden" />}
-                    <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-1 p-1.5 sm:flex sm:flex-wrap sm:items-center">
-                    <button
-                      type="button"
-                      onClick={() => setInsightsOpen((open) => !open)}
-                      aria-expanded={insightsOpen}
-                      aria-controls="board-insights-panel-region"
-                      className={clsx(boardToolClass, insightsOpen && 'bg-indigo-50 text-indigo-700')}
-                    >
-                      <BarChartIcon className="size-4 shrink-0" />
-                      <span>{t('board.insights')}</span>
-                    </button>
-                    <button type="button"
-                      onClick={(event) => {
-                        rememberModalTrigger(event.currentTarget);
-                        setArchiveDrawerBoardId(board.id);
-                      }}
-                      className={boardToolClass}
-                    >
-                      <ArchiveIcon className="size-4 shrink-0" />
-                      <span>{t('board.archivedCards')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLabelsOpen(true)}
-                      disabled={connectionStatus === 'offline'}
-                      className={boardToolClass}
-                      title={t('board.labelsTitle')}
-                    >
-                      <TagIcon className="size-4 shrink-0" />
-                      <span>{t('board.labels')}</span>
-                      {boardLabels.length > 0 && (
-                        <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
-                          {boardLabels.length}
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCustomFieldsOpen(true)}
-                      disabled={connectionStatus === 'offline'}
-                      className={boardToolClass}
-                      title={t('board.customFieldsTitle')}
-                    >
-                      <ListIcon className="size-4 shrink-0" />
-                      <span>{t('board.customFields')}</span>
-                    </button>
-                    <BoardExportMenu
-                      key={`export:${board.id}`}
-                      boardId={board.id}
-                      disabled={connectionStatus === 'offline'}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => openBoardSettingsModal()}
-                      disabled={connectionStatus === 'offline'}
-                      className={boardToolClass}
-                    >
-                      <SettingsIcon className="size-4 shrink-0" />
-                      <span>{t('board.settings')}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
             </section>
 
-            {insightsOpen && (
-              <div id="board-insights-panel-region">
-                <BoardInsightsPanel
-                  boardId={board.id}
-                  boardName={board.name}
-                  membersById={membersById}
-                  refreshVersion={insightsRefreshVersion}
-                  onSelectTask={(taskId) => openTaskModal(taskId)}
-                  onClose={() => setInsightsOpen(false)}
-                />
-              </div>
-            )}
-
-            {/* Compact Responsive Filter Toolbar */}
-            <section
-              className="mb-3 border-b border-[var(--df-border)] pb-2"
-              aria-label={t('board.filters.ariaLabel')}
-            >
-              {/* Wrap on a narrow desktop row instead of squeezing: the filter cluster is wider than the row at
-                  1024–1440, which collapsed the search box to 0px (same failure as the title header above). */}
-              <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+            <section className="mb-2 mt-4 space-y-4" aria-label={t('board.filters.ariaLabel')}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
-                {/* Search and filters */}
-                <div className="flex min-w-0 flex-1 items-center gap-2 lg:ml-auto lg:max-w-md lg:basis-[280px]">
-                  <div className="relative min-w-0 flex-1">
-                    <label className="sr-only" htmlFor="board-task-search">{t('board.filters.searchLabel')}</label>
-                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      ref={boardSearchInputRef}
-                      id="board-task-search"
-                      type="search"
-                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 py-2 pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15"
-                      placeholder={t('board.filters.searchPlaceholder')}
-                      value={filterText}
-                      onChange={(event) => setFilterText(event.target.value)}
-                    />
-                    {filterText && (
-                      <button
-                        type="button"
-                        onClick={() => setFilterText('')}
-                        aria-label={t('board.filters.clearSearch')}
-                        className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Mobile collapsible filters button */}
-                  <button
-                    type="button"
-                    onClick={() => setFiltersOpen((open) => !open)}
-                    aria-expanded={filtersOpen}
-                    aria-controls="board-secondary-filters"
-                    className={clsx(
-                      'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                      filtersOpen || assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
-                    )}
-                  >
-                    <FilterIcon className="size-3.5" />
-                    <span>{t('board.filters.mobileToggle')}</span>
-                    {(assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0) && (
-                      <span className="tabular-nums grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
-                        {[assigneeFilter, priorityFilter, dueFilter, issueTypeFilter, blockedOnlyFilter ? 'blocked' : '', labelFilterIds.length > 0 ? 'labels' : ''].filter(Boolean).length}
-                      </span>
-                    )}
-                  </button>
-                </div>
-
+                {searchField}
+              </div>
+              {toolRow}
                 {/* Extra filters expand on demand at every width */}
                 <div
                   id="board-secondary-filters"
                   className={clsx(
-                    'min-w-0 basis-full flex-wrap items-center gap-2 border-t border-slate-200',
-                    filtersOpen ? 'grid grid-cols-1 pt-3 sm:grid-cols-2 md:flex' : 'hidden',
+                    'min-w-0 flex-wrap items-center gap-2',
+                    filtersOpen ? 'grid grid-cols-1 sm:grid-cols-2 md:flex' : 'hidden',
                   )}
                 >
                   {user && (
@@ -2814,7 +2787,6 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                     </button>
                   )}
                 </div>
-              </div>
 
               <div hidden={!filtersOpen}>
                 <FilterPresetsBar
@@ -2835,7 +2807,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
               </div>
               {(filtersActive || (viewMode === 'kanban' && !allTasksComplete)) && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-1 pt-2 text-[11px] font-medium">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs font-medium">
                   {filtersActive && boardMetrics && (
                     <span className="text-indigo-700">
                       {t('boardPage.showing')}{' '}<strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong>{' '}{t('boardPage.tasksMatchingTheFilters')}
@@ -2850,6 +2822,19 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 </div>
               )}
             </section>
+
+            {insightsOpen && (
+              <div id="board-insights-panel-region">
+                <BoardInsightsPanel
+                  boardId={board.id}
+                  boardName={board.name}
+                  membersById={membersById}
+                  refreshVersion={insightsRefreshVersion}
+                  onSelectTask={(taskId) => openTaskModal(taskId)}
+                  onClose={() => setInsightsOpen(false)}
+                />
+              </div>
+            )}
 
             {/* Unified Contextual Sync / Offline / Retry Bar (zero duplicate banners) */}
             {showUnifiedStatusBar && (
@@ -3026,9 +3011,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               />
             ) : (
               /* Only the Kanban lane track scrolls horizontally when needed */
+              <>
+              <p className="text-xs text-[var(--df-ink-muted)] max-sm:hidden">{t('board.dragHint')}</p>
+              <p className="text-xs text-[var(--df-ink-muted)] sm:hidden">{t('board.dragHintTouch')}</p>
               <DragDropProvider<DragData> onDragStart={handleDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
                 <div
-                  className="@container/kanban devflow-scroll -mx-3 flex min-h-[60vh] snap-x snap-proximity items-stretch gap-3.5 overflow-x-auto px-3 pb-6 sm:mx-0 sm:gap-4 sm:px-0"
+                  className="devflow-scroll grid min-h-[60vh] auto-cols-[minmax(min(264px,95%),1fr)] grid-flow-col snap-x snap-proximity gap-3 overflow-x-auto p-1 pb-4"
                   ref={kanbanRef}
                   aria-label="Kanban board"
                 >
@@ -3055,19 +3043,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       onLoadMore={() => void loadColumn(column.id, generationRef.current, false)}
                     />
                   ))}
-                  {!board.archived && (
-                    <button
-                      type="button"
-                      onClick={() => openCreateColumnModal()}
-                      disabled={pending || connectionStatus === 'offline'}
-                      className="flex min-h-14 w-[min(86vw,300px)] shrink-0 snap-start items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300/90 bg-white/60 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-indigo-400 hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-[280px]"
-                    >
-                      <PlusIcon className="size-4" />
-                      <span>{t('board.addColumn')}</span>
-                    </button>
-                  )}
                 </div>
               </DragDropProvider>
+              </>
             )}
 
             {undoEntry && undoEntry.boardId === board.id && (

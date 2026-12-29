@@ -464,7 +464,6 @@ describe('BoardPage Git & CI integration', () => {
       await settle();
       await connect();
       await wait(700);
-      await press('Công cụ');
       await press('Cài đặt board');
       await wait(100);
       const confirm = container!.querySelector<HTMLInputElement>('#board-settings-confirm-name')!;
