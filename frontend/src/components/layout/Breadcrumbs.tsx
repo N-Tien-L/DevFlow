@@ -13,6 +13,7 @@ const workspacePages: Record<string, MessageKey> = {
   new: 'wsCreate.submit',
 };
 const boardPages: Record<string, MessageKey> = {
+  overview: 'subnav.overview',
   backlog: 'subnav.backlog',
   reports: 'subnav.reports',
   automation: 'subnav.automation',
