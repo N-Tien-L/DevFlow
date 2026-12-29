@@ -14,6 +14,7 @@ import { SprintPicker, SprintScheduleCard } from '../components/sprint/SprintSch
 import { SprintTaskDialog, type DialogVersions } from '../components/sprint/SprintTaskDialog';
 import { useBoardSync } from '../hooks/useBoardSync';
 import { useCountdown } from '../hooks/useCountdown';
+import { isDenied, useLoaded } from '../hooks/useLoaded';
 import { useI18n } from '../i18n/I18nProvider';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { ApiError, type SprintResponse, type TaskDetail } from '../types/board';
@@ -30,40 +31,6 @@ function subscribeOnline(notify: () => void) {
     window.removeEventListener('online', notify);
     window.removeEventListener('offline', notify);
   };
-}
-
-function isDenied(error: unknown) {
-  return error instanceof ApiError && (error.status === 403 || error.status === 404);
-}
-
-interface Loaded<T> {
-  data: T | null;
-  error: unknown;
-  loading: boolean;
-}
-
-/** One request with its own state. A failed reload keeps the data, unless the access itself is gone. */
-function useLoaded<T>(load: (signal: AbortSignal) => Promise<T>, enabled: boolean) {
-  const [state, setState] = useState<Loaded<T>>({ data: null, error: null, loading: true });
-  const controllerRef = useRef<AbortController | null>(null);
-  const reload = useCallback(() => {
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setState((current) => ({ ...current, loading: true }));
-    load(controller.signal).then(
-      (data) => { if (!controller.signal.aborted) setState({ data, error: null, loading: false }); },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setState((current) => ({ data: isDenied(error) ? null : current.data, error, loading: false }));
-      },
-    );
-  }, [load]);
-  useEffect(() => {
-    if (!enabled) return undefined;
-    reload();
-    return () => controllerRef.current?.abort();
-  }, [enabled, reload]);
-  return { ...state, reload, setState };
 }
 
 /** The start of today; moves on at midnight. */
@@ -116,6 +83,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
   const timerRef = useRef<number | undefined>(undefined);
   const boardDueRef = useRef(false);
   const lastReloadRef = useRef(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const scheduleReload = useCallback((withBoard: boolean) => {
     boardDueRef.current ||= withBoard;
     if (timerRef.current !== undefined) return;
@@ -123,6 +91,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
       timerRef.current = undefined;
       lastReloadRef.current = Date.now();
       reloadSprints();
+      setRefreshVersion((version) => version + 1);
       if (boardDueRef.current) reloadBoard();
       boardDueRef.current = false;
     }, Math.max(RELOAD_DELAY, RELOAD_INTERVAL - (Date.now() - lastReloadRef.current)));
@@ -197,7 +166,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
       ...current,
       data: current.data && current.data.map((item): SprintResponse => ({
         ...item,
-        tasks: item.tasks.map((task) => (task.id === updated.id ? { ...task, startDate: updated.startDate ?? null, dueDate: updated.dueDate } : task)),
+        tasks: item.tasks.map((task) => (task.id === updated.id ? { ...task, dueDate: updated.dueDate } : task)),
       })),
     }));
     refreshSprints();
@@ -257,7 +226,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
     content = (
       <>
         {Boolean(sprintList.error) && notice(t('sprint.stale'), retry(reloadSprints, sprintList.loading))}
-        <SprintScheduleCard key={sprint.id} sprint={sprint} sprints={sprints} today={today} canEdit={canEdit} readOnly={!board.data || archived}
+        <SprintScheduleCard key={sprint.id} sprint={sprint} sprints={sprints} today={today} refreshVersion={refreshVersion} canEdit={canEdit} readOnly={!board.data || archived}
           onChooseSprint={chooseSprint} onStale={refreshAll} onSaved={onSaved}
           onOpenTask={(id, trigger) => {
             // The dialog needs the workspace of the board. Without it the board page opens the task and reports its own errors.

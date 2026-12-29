@@ -60,7 +60,13 @@ function makeSprint(id: string, over: Partial<SprintResponse> = {}): SprintRespo
     totalStoryPoints: 0, doneStoryPoints: 0, tasks, ...over,
   };
 }
-const ACTIVE = makeSprint('s-1', { status: 'ACTIVE', goal: 'Ship the split', startDate: '2026-12-28', endDate: '2027-01-08', tasks: TASKS });
+/** As the API answers: a task of a sprint has no start, the schedule has it. */
+const listed = (tasks: BacklogTaskItem[]) => tasks.map((task) => ({ ...task, startDate: undefined }));
+const ACTIVE = makeSprint('s-1', { status: 'ACTIVE', goal: 'Ship the split', startDate: '2026-12-28', endDate: '2027-01-08', tasks: listed(TASKS) });
+const SCHEDULE = {
+  boardId: 'b-1', truncated: false, columns: [],
+  tasks: TASKS.filter((task) => task.startDate || task.dueDate).map(({ id, startDate, dueDate }) => ({ id, startDate, dueDate })),
+};
 const PLANNED = makeSprint('s-2', { startDate: '2027-01-11', endDate: '2027-01-22', tasks: [makeTask('t-9')] });
 const COMPLETED = makeSprint('s-0', { status: 'COMPLETED' });
 const problem = (status: number, code: string) => new ApiError('refused', status, { code });
@@ -71,7 +77,7 @@ let calls: { path: string; init: RequestInit }[];
 /** Stable like the real one: the page loads again when it changes. */
 const request = ((path: string, init: RequestInit = {}) => {
   calls.push({ path, init });
-  const key = `${init.method ?? 'GET'} ${path.replace('/api/v1', '')}`;
+  const key = `${init.method ?? 'GET'} ${path.replace('/api/v1', '').replace(/schedule\?.*/, 'schedule')}`;
   const handler = handlers[key];
   if (handler === undefined) return new Promise(() => undefined);
   try {
@@ -127,6 +133,7 @@ describe('BoardSprintPage', () => {
     handlers = {
       'GET /boards/b-1': BOARD,
       'GET /boards/b-1/sprints': [ACTIVE, PLANNED, COMPLETED],
+      'GET /boards/b-1/schedule': SCHEDULE,
       'GET /boards/b-1/backlog': { items: [makeTask('t-7')] },
       'GET /tasks/t-1': { ...TASKS[0], boardId: 'b-1', archived: false, version: 4 },
     };
@@ -165,8 +172,7 @@ describe('BoardSprintPage', () => {
     expect(container.querySelectorAll('[data-today]')).toHaveLength(1);
     expect(container.querySelector('[data-today]')?.textContent).toBe('T329');
     expect(row('t-1').querySelectorAll('[data-weekend]')).toHaveLength(4);
-    // Both requests start together, and nothing else is asked for the page itself.
-    expect(calls.map(({ path }) => path).sort()).toEqual(['/api/v1/boards/b-1', '/api/v1/boards/b-1/sprints']);
+    expect(calls.map(({ path }) => path.replace('/api/v1/boards/b-1', ''))).toEqual(['', '/sprints', '/schedule?from=2026-06-30&to=2027-06-01']);
   });
 
   it('shows 7, 15 or 30 days and moves back, forward and to today', async () => {
@@ -372,6 +378,32 @@ describe('BoardSprintPage', () => {
     await flush(50);
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(title);
+  });
+
+  it('draws no bar while the start of a task is unknown, and recovers with its own button', async () => {
+    handlers['GET /boards/b-1/schedule'] = fail(problem(500, 'X'));
+    await render();
+    expect(text()).toContain('Không tải được ngày bắt đầu');
+    expect(container.querySelector('[data-duration]')).toBeNull();
+    expect(row('t-1').textContent).toContain('Đang làm · Hạn 31/12');
+    expect(row('t-1').textContent).toContain('Chưa đọc được ngày bắt đầu');
+    // The editor reads the start itself, and that is not a change by someone else.
+    await openEditor('t-1');
+    expect(inputs()[0].value).toBe('2026-12-29T09:00');
+    expect(container.querySelector('form [role="alert"]')).toBeNull();
+    handlers['GET /boards/b-1/schedule'] = { ...SCHEDULE, truncated: true };
+    await click(button('Thử lại'));
+    expect(row('t-1').querySelector<HTMLElement>('[data-duration]')?.dataset.duration).toBe('3');
+    expect(text()).toContain('chỉ đọc được một phần ngày bắt đầu');
+  });
+
+  it('asks for the schedule again only when the range reaches another month', async () => {
+    await render();
+    await click(button('Tiến 7 ngày'));
+    await click(button('Tiến 7 ngày'));
+    expect(calls.filter(({ path }) => path.includes('/schedule')).map(({ path }) => path.split('?')[1])).toEqual([
+      'from=2026-06-30&to=2027-06-01', 'from=2026-07-31&to=2027-07-01',
+    ]);
   });
 
   it('is read-only on an archived board', async () => {

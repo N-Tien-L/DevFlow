@@ -6,12 +6,15 @@ import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardV
 import { toDateTimeLocalInput } from '../../board/scheduleDateUtils';
 import { instantFromInput } from '../../board/sprintSchedule';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, type BacklogTaskItem, type TaskDetail } from '../../types/board';
+import { ApiError, type TaskDetail } from '../../types/board';
 import { useStableT } from '../../utils/useStableT';
 import { LoadingSpinner } from '../common/UiPrimitives';
 
 interface SprintDatesFormProps {
-  task: BacklogTaskItem;
+  taskId: string;
+  /** `undefined` when the page does not know it. */
+  startDate: string | null | undefined;
+  dueDate: string | null;
   name: string;
   canEdit: boolean;
   /** Counts the refusals to leave an unsaved change; each one shows the reason and moves the focus here. */
@@ -33,11 +36,11 @@ function sameInstant(left: string | null, right: string | null) {
 }
 
 /** The dates of one task. The sprint has no task version, so the form reads the task before it can save. */
-export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, onStale, onSaved, onCancel }: SprintDatesFormProps) {
+export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownDue, name, canEdit, refusals, onDirtyChange, onStale, onSaved, onCancel }: SprintDatesFormProps) {
   const t = useStableT();
   const { request } = useAuth();
   const id = useId();
-  const [saved, setSaved] = useState<Dates>({ startDate: task.startDate ?? null, dueDate: task.dueDate });
+  const [saved, setSaved] = useState<Dates>({ startDate: shownStart ?? null, dueDate: shownDue });
   const [version, setVersion] = useState<number | null>(null);
   const [start, setStart] = useState(() => toDateTimeLocalInput(saved.startDate));
   const [due, setDue] = useState(() => toDateTimeLocalInput(saved.dueDate));
@@ -51,6 +54,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
   const controllerRef = useRef<AbortController | null>(null);
   const savingRef = useRef(false);
   const savedRef = useRef(saved);
+  const startKnownRef = useRef(shownStart !== undefined);
   const staleRef = useRef(onStale);
   staleRef.current = onStale;
   // A new session must not read again under the user's hands or cancel a save.
@@ -68,7 +72,10 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
   const adopt = useCallback((detail: TaskDetail, conflict: boolean) => {
     const next = { startDate: detail.startDate ?? null, dueDate: detail.dueDate };
     const before = savedRef.current;
-    if (conflict || !sameInstant(before.startDate, next.startDate) || !sameInstant(before.dueDate, next.dueDate)) {
+    // A start that the page never showed is no surprise, unless the user already typed another one.
+    const startSeen = startKnownRef.current || Boolean(startRef.current?.value);
+    startKnownRef.current = true;
+    if (conflict || (startSeen && !sameInstant(before.startDate, next.startDate)) || !sameInstant(before.dueDate, next.dueDate)) {
       const dates = [next.startDate, next.dueDate].map((value) => (
         value ? new Date(value).toLocaleString(t('board.numberLocale'), { dateStyle: 'short', timeStyle: 'short' }) : '—')).join(' – ');
       setError(t('sprint.conflict', { dates }));
@@ -92,7 +99,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
   const read = useCallback(async (controller: AbortController, conflict = false) => {
     setReadFailed(false);
     try {
-      const detail = await getTaskDetail(requestRef.current, task.id, controller.signal);
+      const detail = await getTaskDetail(requestRef.current, taskId, controller.signal);
       if (!controller.signal.aborted) adopt(detail, conflict);
     } catch (reason) {
       if (!controller.signal.aborted) {
@@ -100,7 +107,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
         noteFailure(reason, t('sprint.readFailed'));
       }
     }
-  }, [adopt, noteFailure, t, task.id]);
+  }, [adopt, noteFailure, t, taskId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,7 +149,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
     savingRef.current = true;
     setSaving(true);
     try {
-      const updated = await patchTaskSchedule(request, { id: task.id, version }, { startDate, dueDate }, controller.signal);
+      const updated = await patchTaskSchedule(request, { id: taskId, version }, { startDate, dueDate }, controller.signal);
       if (!controller.signal.aborted) onSaved(updated);
     } catch (reason) {
       if (controller.signal.aborted) return;

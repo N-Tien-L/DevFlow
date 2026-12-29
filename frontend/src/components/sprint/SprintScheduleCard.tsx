@@ -1,10 +1,15 @@
 import clsx from 'clsx';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getBoardSchedule } from '../../api/boardApi';
+import { retryAfterSeconds } from '../../api/problemDetail';
+import { useAuth } from '../../auth/AuthProvider';
 import { barPlacement, daysFrom, defaultRangeStart, parseSprintDay, shortDay, SPANS, type SpanDays } from '../../board/sprintSchedule';
 import { addLocalDays } from '../../board/boardFilters';
-import { isSameLocalDay } from '../../board/scheduleDateUtils';
+import { formatIsoDate, getTimelineMonths, isSameLocalDay } from '../../board/scheduleDateUtils';
+import { useCountdown } from '../../hooks/useCountdown';
+import { useLoaded } from '../../hooks/useLoaded';
 import { useI18n } from '../../i18n/I18nProvider';
-import type { BacklogTaskItem, ColumnStatusCategory, SprintResponse, TaskDetail } from '../../types/board';
+import { ApiError, type BacklogTaskItem, type ColumnStatusCategory, type SprintResponse, type TaskDetail } from '../../types/board';
 import { Badge, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import { SprintDatesForm } from './SprintDatesForm';
 
@@ -21,9 +26,9 @@ const select = 'h-10 max-w-full rounded-lg border border-[var(--df-border)] bg-[
 export function SprintPicker({ sprints, value, onChange }: { sprints: readonly SprintResponse[]; value: string; onChange(id: string): void }) {
   const { t } = useI18n();
   return (
-    <select aria-label={t('sprint.choose')} className={clsx(select, 'w-48')} value={value} onChange={(event) => onChange(event.target.value)}>
+    <select aria-label={t('sprint.choose')} className={clsx(select, 'w-44 min-w-0 @max-[38rem]:flex-1')} value={value} onChange={(event) => onChange(event.target.value)}>
       {!value && <option value="" disabled>{t('sprint.chooseHint')}</option>}
-      {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name} · {t(STATE_LABEL[sprint.status])}</option>)}
+      {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}{sprint.status !== 'ACTIVE' && ` · ${t(STATE_LABEL[sprint.status])}`}</option>)}
     </select>
   );
 }
@@ -32,6 +37,8 @@ interface SprintScheduleCardProps {
   sprint: SprintResponse;
   sprints: readonly SprintResponse[];
   today: Date;
+  /** Grows when something on the board changed. */
+  refreshVersion: number;
   canEdit: boolean;
   /** Archived board or a board that did not load: the action is not offered at all. */
   readOnly: boolean;
@@ -42,7 +49,7 @@ interface SprintScheduleCardProps {
 }
 
 /** One sprint by day: a row per task with a bar from its start to its deadline. */
-export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, onChooseSprint, onOpenTask, onStale, onSaved }: SprintScheduleCardProps) {
+export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, canEdit, readOnly, onChooseSprint, onOpenTask, onStale, onSaved }: SprintScheduleCardProps) {
   const { t, locale } = useI18n();
   const numberLocale = t('board.numberLocale');
   const [filter, setFilter] = useState<'all' | ColumnStatusCategory>('all');
@@ -57,6 +64,32 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
 
   const rangeStart = movedStart ?? defaultRangeStart(sprint, today, span);
   const days = daysFrom(rangeStart, span);
+
+  // The sprint gives the deadline of a task but not its start, so the start comes from the schedule of the board.
+  // One request covers the months around the range; moving by a few days does not ask again.
+  const { request } = useAuth();
+  const month = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1).getTime();
+  const loadStarts = useCallback(async (signal: AbortSignal) => {
+    const months = getTimelineMonths(new Date(month));
+    const from = formatIsoDate(addLocalDays(months.start, -1));
+    const to = formatIsoDate(addLocalDays(months.end, 1));
+    const schedule = await getBoardSchedule(request, sprint.boardId, { from, to }, signal);
+    return { byTask: new Map(schedule.tasks.map((task) => [task.id, task.startDate])), truncated: schedule.truncated };
+  }, [month, request, sprint.boardId]);
+  const starts = useLoaded(loadStarts, true);
+  const { reload: reloadStarts, setState: setStarts } = starts;
+  const wait = useCountdown();
+  const { start: startWait } = wait;
+  useEffect(() => {
+    if (starts.error instanceof ApiError && starts.error.status === 429) startWait(retryAfterSeconds(starts.error) ?? 5);
+  }, [starts.error, startWait]);
+  const seenVersion = useRef(refreshVersion);
+  useEffect(() => {
+    if (seenVersion.current === refreshVersion) return;
+    seenVersion.current = refreshVersion;
+    reloadStarts();
+  }, [refreshVersion, reloadStarts]);
+  const startOf = (task: BacklogTaskItem) => starts.data?.byTask.get(task.id);
   const columns = { gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` };
   const short = (day: Date) => shortDay(day, today);
   const counts = useMemo(() => {
@@ -74,10 +107,12 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
     : start ? t('sprint.fromDay', { day: short(start) }) : end ? t('sprint.toDay', { day: short(end) }) : t('sprint.noDates');
 
   const taskDates = (task: BacklogTaskItem) => {
-    const from = task.startDate ? short(new Date(task.startDate)) : null;
+    const start = startOf(task);
+    const from = start ? short(new Date(start)) : null;
     if (!task.dueDate) return from ? t('sprint.startOnly', { day: from }) : t('sprint.noDeadline');
     const to = short(new Date(task.dueDate));
-    return from && from !== to ? `${from} – ${to}` : to;
+    if (!from) return t('sprint.dueOnly', { day: to });
+    return from !== to ? `${from} – ${to}` : to;
   };
 
   const leaveEditor = () => {
@@ -102,7 +137,7 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
 
   return (
     <section aria-label={sprint.name} className="@container rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
-      <header className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4">
         <div className="min-w-0">
           <h2 className="text-lg font-bold wrap-anywhere">
             {sprint.name} <span className="ml-1 text-sm font-medium text-[var(--df-ink-muted)]">{sprintDates}</span>
@@ -112,9 +147,8 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
             {t('sprint.progress', { done: sprint.doneTaskCount, total: sprint.totalTaskCount })}
             <span className="hidden @min-[38rem]:inline"> · {t('sprint.barHint')}</span>
           </p>
-          {sprint.goal && <p className="mt-1 max-w-prose text-sm wrap-anywhere"><span className="font-semibold">{t('sprint.goal')}</span> {sprint.goal}</p>}
         </div>
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className="flex max-w-full items-center gap-2 @max-[38rem]:w-full @min-[38rem]:flex-wrap">
           {/* The days are only drawn when the card is wide enough, so their controls come and go with them. */}
           <div className="hidden flex-wrap items-center gap-2 @min-[38rem]:flex">
             <div role="group" aria-label={t('sprint.zoom')} className="flex gap-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-0.5">
@@ -130,12 +164,24 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
             <button type="button" aria-label={t('sprint.forward')} title={t('sprint.forward')} className="df-tool" onClick={() => setMovedStart(addLocalDays(rangeStart, 7))}><span aria-hidden="true">→</span></button>
           </div>
           {sprints.length > 1 && <SprintPicker sprints={sprints} value={sprint.id} onChange={chooseSprint} />}
-          <select aria-label={t('sprint.filter')} className={select} value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
+          <select aria-label={t('sprint.filter')} className={clsx(select, 'min-w-0')} value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
             <option value="all">{t('sprint.allStatuses')}</option>
             {STATUSES.map((status) => <option key={status} value={status}>{t(STATUS_CATEGORY_META[status].key)} ({counts[status]})</option>)}
           </select>
         </div>
+        {sprint.goal && <p className="w-full text-sm wrap-anywhere"><span className="font-semibold">{t('sprint.goal')}</span> {sprint.goal}</p>}
       </header>
+
+      {(Boolean(starts.error) || starts.data?.truncated) && (
+        <div role="alert" className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3 py-1.5 text-xs">
+          <span>{t(!starts.error ? 'sprint.startsPartial' : starts.data ? 'sprint.stale' : 'sprint.startsFailed')}</span>
+          {Boolean(starts.error) && (
+            <button type="button" className="df-tool" disabled={wait.active || starts.loading} onClick={reloadStarts}>
+              {wait.active ? t('sprint.retryIn', { remaining: wait.remaining }) : t('common.retry')}
+            </button>
+          )}
+        </div>
+      )}
 
       <p role="status" className={clsx('mx-4 text-xs', saved || editingGone ? 'mb-2 rounded border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3 py-1.5' : 'sr-only')}>
         {editingGone ? t('sprint.gone') : saved ? t('sprint.saved', { name: saved }) : ''}
@@ -161,11 +207,15 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
       <ul aria-label={t('sprint.tasks')} className="border-t border-[var(--df-border)] empty:hidden @min-[38rem]:border-t-0">
         {visible.map((task) => {
           const name = task.taskKey ?? task.title;
-          const bar = barPlacement(task, rangeStart, span);
+          const start = startOf(task);
+          const deadline = barPlacement({ startDate: start ?? null, dueDate: task.dueDate }, rangeStart, span);
+          // Without its start a task would look as if it took one day.
+          const unknown = start === undefined && deadline !== null;
+          const bar = unknown ? null : deadline;
           return (
             <li key={task.id} data-schedule={task.id} className="border-b border-[var(--df-border)] last:border-0">
               <div className="grid grid-cols-1 text-left text-sm hover:bg-[var(--df-tint)]/40 @min-[38rem]:grid-cols-[35%_1fr]">
-                <div className="grid min-w-0 gap-1 px-4 py-2">
+                <div className="grid min-w-0 gap-1 px-4 py-2 pointer-coarse:gap-0 pointer-coarse:py-0">
                   <button type="button" aria-haspopup="dialog" onClick={(event) => onOpenTask(task.id, event.currentTarget)}
                     className="min-h-6 min-w-0 rounded-sm text-left font-semibold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
                     {task.title}
@@ -195,15 +245,17 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
                     <span data-duration={bar.to - bar.from + 1} className={clsx('z-[1] mx-1 h-4 rounded-md', STATUS_COLOR[task.statusCategory])}
                       style={{ gridRow: 1, gridColumn: `${bar.from + 1} / ${bar.to + 2}` }} />
                   ) : (
-                    <span className="absolute left-3 text-xs text-[var(--df-ink-muted)]">{t(task.dueDate ? 'sprint.outside' : 'sprint.noDeadline')}</span>
+                    <span className="absolute left-3 text-xs text-[var(--df-ink-muted)]">{unknown ? !starts.loading && t('sprint.startUnknown') : t(task.dueDate ? 'sprint.outside' : 'sprint.noDeadline')}</span>
                   )}
                 </span>
               </div>
               {editing?.id === task.id && !readOnly && (
-                <SprintDatesForm task={task} name={name} canEdit={canEdit} refusals={refusals} onDirtyChange={setDirty} onStale={onStale} onCancel={leaveEditor}
+                <SprintDatesForm taskId={task.id} startDate={start} dueDate={task.dueDate} name={name} canEdit={canEdit} refusals={refusals} onDirtyChange={setDirty} onStale={onStale} onCancel={leaveEditor}
                   onSaved={(updated) => {
                     leaveEditor();
                     setSaved(name);
+                    setStarts((current) => (current.data
+                      ? { ...current, data: { ...current.data, byTask: new Map(current.data.byTask).set(updated.id, updated.startDate ?? null) } } : current));
                     onSaved(updated);
                   }} />
               )}

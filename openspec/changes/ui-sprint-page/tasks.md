@@ -8,5 +8,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Unit tests, lint, type check, both builds and OpenSpec validation
-- [ ] 2.2 Compare with the prototype on the live stack at 1440 px and 390 px, light and dark
+- [x] 2.1 Unit tests, lint, type check, both builds and OpenSpec validation
+- [x] 2.2 Compare with the prototype on the live stack at 1440 px and 390 px, light and dark
