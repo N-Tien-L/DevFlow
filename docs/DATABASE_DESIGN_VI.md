@@ -103,7 +103,7 @@ graph TD
         GIT_RECEIPTS["board_git_event_receipts"]
     end
 
-    subgraph GitCiDomain["3. Git & CI Module (11 bảng)"]
+    subgraph GitCiDomain["3. Git & CI Module (12 bảng)"]
         REPOS["repositories"]
         COMMITS["git_commits"]
         PRS["pull_requests"]
@@ -115,6 +115,7 @@ graph TD
         GIT_OUTBOX["git_domain_event_outbox"]
         CI_LOG_JOBS["ci_log_fetch_jobs"]
         CI_OUTBOX["ci_failure_event_outbox"]
+        CI_RESOLUTIONS["ci_failure_resolutions"]
     end
 
     subgraph AiDomain["4. AI Engine (3 bảng)"]
@@ -810,6 +811,23 @@ Transactional outbox commit nguyên tử cùng đoạn log CI `READY` để phá
 
 ---
 
+#### Bảng `ci_failure_resolutions` *(V79, V80 ở bản tách dịch vụ)*
+Cách một người nói rằng lỗi CI đã được sửa: mỗi lỗi một nội dung, chờ tới khi owner hoặc admin duyệt. Tắt cho tới khi đặt
+`DEVFLOW_GITCI_RESOLUTIONS_ENABLED=true`. Nhóm lỗi, kho mã, workspace và công việc được join qua lỗi.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `failure_id` | `UUID` | PK, FK, NOT NULL | Khóa ngoại nội bộ tới `ci_failures(id)` ON DELETE CASCADE |
+| `summary` | `VARCHAR(1000)` | NOT NULL, không rỗng | Nội dung sau khi che dữ liệu nhạy cảm theo quy tắc của log CI |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `APPROVED`. Nội dung bị từ chối thì xoá |
+| `confirmed_by` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Auth). Đặt NULL khi tài khoản bị xoá |
+| `confirmed_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm của nội dung hiện tại |
+| `approved_by` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Auth). Đặt NULL khi tài khoản bị xoá |
+| `approved_at` | `TIMESTAMPTZ` | NULL | Khác NULL khi và chỉ khi `status = 'APPROVED'` |
+| `version` | `INTEGER` | NOT NULL, DEFAULT `0` | Tăng theo mỗi nội dung mới và khi được duyệt |
+
+---
+
 ### 3.4. Module 4: AI Engine (`ai`)
 
 Quản lý bản tóm tắt lỗi CI, dữ liệu tốc độ hoàn thành và cờ cảnh báo rủi ro deadline.
@@ -930,6 +948,7 @@ Nguyên tắc tối thượng: **Tuyệt đối không JOIN trực tiếp giữa
 | `repositories` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Xoá đồng bộ ngay trong transaction `workspace.deleted` (cascade toàn bộ dòng Git, liên kết, receipt, outbox). |
 | `git_commit_task_links` / `git_pull_request_task_links` | `task_id` | `tasks` (Board) | **Soft UUID** | Phân giải đồng bộ qua `task.references_resolve_requested`; dọn dẹp đồng bộ khi nhận `task.references_removed`. |
 | `ci_failures` | `related_task_id` | `tasks` (Board) | **Soft UUID** | GitCI cập nhật projection qua `ci.failure_summarized`; AI không ghi trực tiếp vào bảng của GitCI. |
+| `ci_failure_resolutions` | `confirmed_by` / `approved_by` | `users` (Auth) | **Soft UUID** | Đặt NULL khi xoá tài khoản (`user.account_deleted`, hoặc lời gọi xoá của Auth ở bản tách dịch vụ). Nội dung được giữ. |
 | `ai_ci_summaries` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Ghi nhận từ `ci.failure_detected`; MCP `lookupCiFailure` kiểm tra membership workspace trước khi trả kết quả. |
 | `ai_task_completions` / `ai_deadline_risk_flags` | `task_id` / `workspace_id` / `assignee_id` | `tasks` (Board) / `workspaces`, `users` (Auth) | **Soft UUID** | Dọn đồng bộ theo `task.references_removed` và `workspace.deleted`; job hằng ngày purge các dòng quá hạn. |
 | `notifications` | `recipient_id` | `users` (Auth) | **FK CASCADE (V11)** | Ngoại lệ cascade GDPR; Notification tiêu thụ `task.created`, `task.status_changed`, `git.pr_opened`, `git.pr_merged`, `ci.failure_summarized`, `risk.deadline_flagged`. |
@@ -999,6 +1018,8 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | `V22` | `V22__gitci_outbox_actor_github_id.sql` | GitCI | `git_domain_event_outbox.actor_github_id` |
 | `V23` | `V23__ai_deadline_risk.sql` | AI | `ai_task_completions`, `ai_deadline_risk_flags` |
 | `V24` | `V24__pull_request_head_sha.sql` | GitCI | `pull_requests.head_sha`, `pull_requests.head_sha_updated_at` |
+| `V79` | `V79__gitci_failure_resolutions.sql` | GitCI | `ci_failure_resolutions` |
+| `V81` | `V81__ai_answer_outcomes.sql` (service-ai: `V82`) | AI | `ai_answer_outcomes` |
 
 ---
 
@@ -1008,7 +1029,7 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 10 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
-| **AI** | `V14`, `V20`, `V23` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags` | 3 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions` | 12 |
+| **AI** | `V14`, `V20`, `V23`, `V81` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes` | 4 |
 | **Notification** | `V11` | `notifications` | 1 |
-| **Tổng cộng** | **`V1`–`V24`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **35** |
+| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **37** |

@@ -112,7 +112,8 @@ Not measured: a longer stop, two services at once, and object storage.
 - After a webhook secret is rotated, the old one stays valid for 24 hours. The key that encrypts the secrets cannot be
   rotated.
 - Start Notification before AI when upgrading, so that a new event type has a consumer. Start GitCI and AI before Board
-  for the same reason.
+  for the same reason. Start GitCI before Auth, because Auth asks GitCI to erase accounts too. An older GitCI refuses that,
+  and Auth asks again until the new one runs. Until then the erasure stays open.
 - GitCI and AI keep the ID of every deleted task without a time limit, because an operator can replay an old event.
   For the same reason Board, GitCI, AI and Notification keep the ID of every deleted workspace, and nothing else of it.
 - An erasure that a service does not confirm is tried again without end, at least every 5 minutes. No alert fires.
@@ -129,6 +130,8 @@ Not measured: a longer stop, two services at once, and object storage.
 
 **Personal data that stays after an account is deleted**
 
+- A text about a solved CI failure stays in its workspace without its author and approver. If somebody typed a name into it,
+  the name stays too. The hint below the field asks to leave names out.
 - GitCI keeps the author names and email addresses that Git commits carry, as the monolith does.
 - AI keeps a deadline-risk flag with the ID of the user until its purge, four days after the due date, as the monolith does.
 - Stored events of workspaces that go on keep the IDs of the users they concern, without a name or an address. Board and

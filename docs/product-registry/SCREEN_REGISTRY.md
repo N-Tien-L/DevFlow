@@ -665,7 +665,7 @@
 - **Entry points:** Click card body / list title / dashboard task / search / notification / deep link ?task= or #product/<page>/task/<id>
 - **Wireframes:** docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail.jpg; docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg
 - **Design references:** —
-- **Capabilities:** CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005, CAP-TASK-006, CAP-TASK-007, CAP-TASK-008, CAP-GITCI-001, CAP-GITCI-002, CAP-AI-003, CAP-AI-005, CAP-A11Y-001
+- **Capabilities:** CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005, CAP-TASK-006, CAP-TASK-007, CAP-TASK-008, CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-005, CAP-AI-003, CAP-AI-005, CAP-A11Y-001
 - **Interactions:** INT-TASK-001, INT-TASK-002, INT-TASK-004, INT-TASK-005, INT-TASK-006, INT-TASK-007, INT-TASK-008, INT-TASK-009, INT-GITCI-001, INT-AI-003
 - **Decisions:** DEC-006, DEC-009, DEC-020, DEC-023, DEC-025
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** EXTEND · **Confidence:** medium
@@ -951,7 +951,7 @@
 - **Entry points:** Sidebar Operations → AI triage; Dashboard incident Analyze with AI; Notification CI link
 - **Wireframes:** docs/wireframes/devflow-wireframe-preview/shots-v2/insights-panel.jpg
 - **Design references:** —
-- **Capabilities:** CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-003, CAP-FAIL-001, CAP-AI-005
+- **Capabilities:** CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-003, CAP-GITCI-005, CAP-FAIL-001, CAP-AI-005
 - **Interactions:** INT-GITCI-003
 - **Decisions:** DEC-009, DEC-015, DEC-016
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** DEFER · **Confidence:** medium

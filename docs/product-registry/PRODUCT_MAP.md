@@ -20,7 +20,7 @@
 | Registry | Records |
 |---|---:|
 | Logical screens | 47 |
-| Capabilities | 73 |
+| Capabilities | 74 |
 | Interactions | 81 |
 | Design decisions | 26 |
 | Gaps (incl. GAP-058 restricted demo) | 60 |
@@ -75,7 +75,7 @@
 |---|---|
 | IMPLEMENTED | 65 |
 | NOT_APPLICABLE | 2 |
-| NOT_IMPLEMENTED | 1 |
+| NOT_IMPLEMENTED | 2 |
 | PARTIAL | 4 |
 | UNKNOWN | 1 |
 
@@ -119,11 +119,11 @@
 |---|---|---|
 | Gallery asset readiness | 28 | 29 |
 | Prototype screen implementation | 44 | 47 |
-| Prototype capability implementation | 60 | 73 |
+| Prototype capability implementation | 60 | 74 |
 | Prototype interaction implementation | 80 | 81 |
-| Business parity verified | 0 | 73 |
-| Migration ready | 0 | 73 |
-| Recorded runtime or test pass at record scope | 25 | 201 |
+| Business parity verified | 0 | 74 |
+| Migration ready | 0 | 74 |
+| Recorded runtime or test pass at record scope | 25 | 202 |
 
 Counts describe the current inventory. Partials, unknowns and unverified records remain in the denominators.
 
@@ -136,4 +136,4 @@ Counts describe the current inventory. Partials, unknowns and unverified records
 - Owner review: DEC-019, DEC-021
 - Migration blocked: CAP-GITCI-003, CAP-AI-001, CAP-AI-002, CAP-AI-004, CAP-RT-004
 - Historical evidence with source drift: SCR-WORK-003, SCR-WORK-004, SCR-WORK-005, SCR-BOARD-016, CAP-WORK-002, CAP-WORK-003, CAP-WORK-007, CAP-SEARCH-001, INT-WORK-002, INT-WORK-003, INT-WORK-006, INT-SEARCH-001
-- Without a recorded scoped runtime or test pass: 176
+- Without a recorded scoped runtime or test pass: 177
