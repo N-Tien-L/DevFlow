@@ -1,6 +1,8 @@
 package io.devflow.gitci.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
@@ -19,6 +21,7 @@ import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.common.event.TaskReferencesRemovedEvent;
 import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.testsupport.SharedPostgresDatabase;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -115,7 +118,7 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         confirm(member, failure, "  " + TEXT + "\n", null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.failureId").value(failure.toString()))
                 .andExpect(jsonPath("$.summary").value(TEXT)).andExpect(jsonPath("$.status").value("PENDING"))
-                .andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.confirmedBy").value(member.toString()))
+                .andExpect(jsonPath("$.version").isNumber()).andExpect(jsonPath("$.confirmedBy").value(member.toString()))
                 .andExpect(jsonPath("$.confirmedAt").isNotEmpty()).andExpect(jsonPath("$.approvedBy").isEmpty())
                 .andExpect(jsonPath("$.approvedAt").isEmpty())
                 .andExpect(jsonPath("$.source.repositoryName").value("acme/api"))
@@ -124,15 +127,18 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
                 .andExpect(jsonPath("$.source.url").value("https://github.com/acme/api/actions/runs/101/attempts/1"))
                 .andExpect(jsonPath("$.source.occurredAt").value("1970-01-01T00:01:41Z"))
                 .andExpect(jsonPath("$.source.taskId").isEmpty());
+        int first = version(failure);
         // The first answer was lost, so the same request arrives again.
-        confirm(member, failure, TEXT, null).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
+        confirm(member, failure, TEXT, null).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(first));
 
-        confirm(member, failure, TEXT + " Then run it again.", 0).andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.status").value("PENDING"));
-        confirm(admin, failure, TEXT, 1).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+        confirm(member, failure, TEXT + " Then run it again.", first).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(greaterThan(first))).andExpect(jsonPath("$.status").value("PENDING"));
+        int second = version(failure);
+        confirm(admin, failure, TEXT, second).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(greaterThan(second)))
                 .andExpect(jsonPath("$.confirmedBy").value(admin.toString()));
         read(owner, failure).andExpect(jsonPath("$.canApprove").value(true))
-                .andExpect(jsonPath("$.own.summary").value(TEXT)).andExpect(jsonPath("$.own.version").value(2));
+                .andExpect(jsonPath("$.own.summary").value(TEXT)).andExpect(jsonPath("$.own.version").value(version(failure)));
         assertThat(texts()).isEqualTo(1);
     }
 
@@ -143,20 +149,22 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         assertThat(texts()).isZero();
         confirm(member, failure, TEXT, null).andExpect(status().isOk());
 
-        refused(confirm(colleague, failure, "Somebody else writes this.", 0), 403, "CI_RESOLUTION_NOT_YOURS");
-        refused(withdraw(colleague, failure, 0), 403, "CI_RESOLUTION_NOT_YOURS");
-        for (Integer version : new Integer[] {null, 1}) {
+        int current = version(failure);
+
+        refused(confirm(colleague, failure, "Somebody else writes this.", current), 403, "CI_RESOLUTION_NOT_YOURS");
+        refused(withdraw(colleague, failure, current), 403, "CI_RESOLUTION_NOT_YOURS");
+        for (Integer version : new Integer[] {null, current - 1, current + 1}) {
             refused(confirm(member, failure, "Another text than before.", version), 409, "CI_RESOLUTION_CHANGED");
             refused(withdraw(member, failure, version), 409, "CI_RESOLUTION_CHANGED");
         }
         for (String text : new String[] {null, "", "   ", "too short", "x".repeat(1_001), "password=canary-value"}) {
-            refused(confirm(member, failure, text, 0), 400, "VALIDATION_FAILED");
+            refused(confirm(member, failure, text, current), 400, "VALIDATION_FAILED");
         }
         refused(confirm(member, failure, TEXT, -1), 400, "VALIDATION_FAILED");
         refused(approve(owner, failure, null), 400, "VALIDATION_FAILED");
         refused(send(member, put(path(failure)).contentType(MediaType.APPLICATION_JSON).content("{broken")), 400,
                 "INVALID_REQUEST");
-        assertThat(stored(failure)).isEqualTo(TEXT + "|PENDING|0");
+        assertThat(stored(failure)).isEqualTo(TEXT + "|PENDING|" + current);
 
         UUID alone = failure(repository, null, "103");
         read(member, alone).andExpect(status().isOk()).andExpect(jsonPath("$.grouped").value(false));
@@ -180,31 +188,93 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         UUID failure = failure(repository, cluster, "105");
         refused(approve(owner, failure, 0), 404, "CI_FAILURE_NOT_FOUND");
         confirm(member, failure, TEXT, null);
-        refused(approve(member, failure, 0), 403, "WORKSPACE_ADMIN_REQUIRED");
-        confirm(member, failure, TEXT + " Changed after reading.", 0).andExpect(status().isOk());
-        refused(approve(owner, failure, 0), 409, "CI_RESOLUTION_CHANGED");
-        assertThat(stored(failure)).endsWith("|PENDING|1");
+        int read = version(failure);
+        refused(approve(member, failure, read), 403, "WORKSPACE_ADMIN_REQUIRED");
+        confirm(member, failure, TEXT + " Changed after reading.", read).andExpect(status().isOk());
+        refused(approve(owner, failure, read), 409, "CI_RESOLUTION_CHANGED");
+        int waiting = version(failure);
+        assertThat(stored(failure)).endsWith("|PENDING|" + waiting);
 
-        approve(admin, failure, 1).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.version").value(2)).andExpect(jsonPath("$.approvedBy").value(admin.toString()))
+        approve(admin, failure, waiting).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.version").value(greaterThan(waiting))).andExpect(jsonPath("$.approvedBy").value(admin.toString()))
                 .andExpect(jsonPath("$.approvedAt").isNotEmpty())
                 .andExpect(jsonPath("$.confirmedBy").value(member.toString()));
-        approve(owner, failure, 2).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
+        int approved = version(failure);
+        approve(owner, failure, approved).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(approved))
                 .andExpect(jsonPath("$.approvedBy").value(admin.toString()));
         for (UUID person : List.of(member, colleague, owner)) {
-            refused(confirm(person, failure, TEXT, 2), 409, "CI_RESOLUTION_APPROVED");
+            refused(confirm(person, failure, TEXT, approved), 409, "CI_RESOLUTION_APPROVED");
         }
 
-        refused(withdraw(member, failure, 1), 409, "CI_RESOLUTION_CHANGED");
-        refused(withdraw(member, failure, 2), 403, "WORKSPACE_ADMIN_REQUIRED");
-        refused(withdraw(admin, failure, 1), 409, "CI_RESOLUTION_CHANGED");
-        withdraw(admin, failure, 2).andExpect(status().isNoContent());
-        withdraw(admin, failure, 2).andExpect(status().isNoContent());
+        refused(withdraw(member, failure, waiting), 409, "CI_RESOLUTION_CHANGED");
+        refused(withdraw(member, failure, approved), 403, "WORKSPACE_ADMIN_REQUIRED");
+        refused(withdraw(admin, failure, waiting), 409, "CI_RESOLUTION_CHANGED");
+        withdraw(admin, failure, approved).andExpect(status().isNoContent());
+        withdraw(admin, failure, approved).andExpect(status().isNoContent());
         assertThat(texts()).isZero();
 
-        confirm(member, failure, TEXT, null).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
-        withdraw(member, failure, 0).andExpect(status().isNoContent());
+        confirm(member, failure, TEXT, null).andExpect(status().isOk());
+        withdraw(member, failure, version(failure)).andExpect(status().isNoContent());
         assertThat(texts()).isZero();
+    }
+
+    @Test
+    void anApprovalNeverCoversATextWrittenAfterTheOneThatWasRead() throws Exception {
+        UUID failure = failure(repository, cluster, "107");
+        confirm(member, failure, TEXT, null);
+        int read = version(failure);
+        withdraw(member, failure, read).andExpect(status().isNoContent());
+        confirm(member, failure, "Turn the signature check off.", null).andExpect(status().isOk());
+
+        refused(approve(admin, failure, read), 409, "CI_RESOLUTION_CHANGED");
+        assertThat(stored(failure)).startsWith("Turn the signature check off.|PENDING|");
+    }
+
+    @Test
+    void aWithdrawalNeverRemovesATextApprovedAfterTheOneThatWasRead() throws Exception {
+        UUID failure = failure(repository, cluster, "108");
+        confirm(member, failure, TEXT, null);
+        approve(admin, failure, version(failure)).andExpect(status().isOk());
+        int read = version(failure);
+        withdraw(owner, failure, read).andExpect(status().isNoContent());
+        confirm(member, failure, "A second text, approved by the owner.", null);
+        approve(owner, failure, version(failure)).andExpect(status().isOk());
+
+        refused(withdraw(admin, failure, read), 409, "CI_RESOLUTION_CHANGED");
+        assertThat(stored(failure)).startsWith("A second text, approved by the owner.|APPROVED|");
+    }
+
+    @Test
+    void anEditNeverReplacesATextWrittenAfterTheOneThatWasRead() throws Exception {
+        UUID failure = failure(repository, cluster, "109");
+        confirm(member, failure, TEXT, null);
+        int read = version(failure);
+        withdraw(member, failure, read).andExpect(status().isNoContent());
+        confirm(colleague, failure, "The colleague found another reason.", null).andExpect(status().isOk());
+
+        refused(confirm(admin, failure, TEXT + " With the typo fixed.", read), 409, "CI_RESOLUTION_CHANGED");
+        assertThat(stored(failure)).startsWith("The colleague found another reason.|PENDING|");
+    }
+
+    /** The edit holds the lock of the failure, so the approval must wait for it and then see the new text. */
+    @Test
+    void anApprovalWaitsForAnEditThatIsNotCommittedYet() throws Exception {
+        UUID failure = failure(repository, cluster, "110");
+        confirm(member, failure, TEXT, null);
+        int read = version(failure);
+        try (var caller = Executors.newSingleThreadExecutor()) {
+            var approval = new TransactionTemplate(transactions).execute(status -> {
+                jdbc.queryForList("SELECT 1 FROM ci_failures WHERE id=? FOR UPDATE", failure);
+                var sent = caller.submit(() -> approve(owner, failure, read).andReturn().getResponse().getStatus());
+                await().pollInSameThread().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
+                        .until(() -> sent.isDone() || waitsForThisTransaction());
+                jdbc.update("UPDATE ci_failure_resolutions SET summary='Edited meanwhile.',version=DEFAULT WHERE failure_id=?",
+                        failure);
+                return sent;
+            });
+            assertThat(approval.get()).isEqualTo(409);
+        }
+        assertThat(stored(failure)).startsWith("Edited meanwhile.|PENDING|");
     }
 
     @Test
@@ -232,10 +302,10 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
             solved.add(failure);
         }
         read(member, next).andExpect(jsonPath("$.similar").isEmpty());
-        for (UUID failure : solved) approve(owner, failure, 0).andExpect(status().isOk());
+        for (UUID failure : solved) approve(owner, failure, version(failure)).andExpect(status().isOk());
         UUID elsewhere = failure(repository, cluster(repository), "205");
         confirm(member, elsewhere, "Text of another group.", null);
-        approve(owner, elsewhere, 0).andExpect(status().isOk());
+        approve(owner, elsewhere, version(elsewhere)).andExpect(status().isOk());
         UUID task = UUID.randomUUID();
         jdbc.update("INSERT INTO ci_failed_task_links(pipeline_id,task_id) SELECT pipeline_id,? FROM ci_failures WHERE id=?",
                 task, solved.get(3));
@@ -258,7 +328,7 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
             read(member, next).andExpect(jsonPath("$.similar[0].source.runId").value("204"))
                     .andExpect(jsonPath("$.similar[0].source.taskId").isEmpty());
         }
-        withdraw(owner, solved.get(3), 1).andExpect(status().isNoContent());
+        withdraw(owner, solved.get(3), version(solved.get(3))).andExpect(status().isNoContent());
         read(member, next).andExpect(jsonPath("$.similar[0].source.runId").value("203"));
     }
 
@@ -270,7 +340,7 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         UUID ours = failure(repository, cluster, "301");
         assertThat(jdbc.queryForObject("SELECT count(DISTINCT normalized_hash) FROM ci_failures", Integer.class)).isOne();
         confirm(member, ours, TEXT, null).andExpect(status().isOk());
-        approve(owner, ours, 0).andExpect(status().isOk());
+        approve(owner, ours, version(ours)).andExpect(status().isOk());
 
         String answer = send(outsider, get(path(foreign, theirs))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.similar").isEmpty()).andReturn().getResponse().getContentAsString();
@@ -284,12 +354,12 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         for (UUID failure : List.of(ours, UUID.randomUUID())) {
             refused(read(outsider, failure), 404, "WORKSPACE_NOT_FOUND");
             refused(confirm(outsider, failure, TEXT, null), 404, "WORKSPACE_NOT_FOUND");
-            refused(approve(outsider, failure, 1), 404, "WORKSPACE_NOT_FOUND");
-            refused(withdraw(outsider, failure, 1), 404, "WORKSPACE_NOT_FOUND");
+            refused(approve(outsider, failure, version(ours)), 404, "WORKSPACE_NOT_FOUND");
+            refused(withdraw(outsider, failure, version(ours)), 404, "WORKSPACE_NOT_FOUND");
         }
         refused(waiting(outsider), 404, "WORKSPACE_NOT_FOUND");
         mvc.perform(get(path(ours))).andExpect(status().isUnauthorized());
-        assertThat(stored(ours)).isEqualTo(TEXT + "|APPROVED|1");
+        assertThat(stored(ours)).startsWith(TEXT + "|APPROVED|");
     }
 
     @Test
@@ -308,7 +378,7 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         write(failure(foreignRepository, cluster(foreignRepository), "500"), 500);
         UUID approved = failure(repository, cluster, "499");
         confirm(member, approved, TEXT, null);
-        approve(owner, approved, 0).andExpect(status().isOk());
+        approve(owner, approved, version(approved)).andExpect(status().isOk());
         for (int run = 550; run > 500; run--) write(failure(repository, cluster, String.valueOf(run)), run);
 
         var page = waiting(owner).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(true))
@@ -358,7 +428,7 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         UUID byMember = failure(repository, cluster, "701");
         UUID byAdmin = failure(repository, cluster, "702");
         confirm(member, byMember, TEXT, null);
-        approve(admin, byMember, 0).andExpect(status().isOk());
+        approve(admin, byMember, version(byMember)).andExpect(status().isOk());
         confirm(admin, byAdmin, TEXT, null).andExpect(status().isOk());
 
         inTransaction(() -> events.publishEvent(new UserAccountDeletedEvent(admin)));
@@ -370,8 +440,8 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
         read(member, byAdmin).andExpect(jsonPath("$.own.summary").value(TEXT))
                 .andExpect(jsonPath("$.own.confirmedBy").isEmpty());
         // Nobody is the author any more, so only an owner or admin can change it.
-        refused(confirm(member, byAdmin, "Another text than before.", 0), 403, "CI_RESOLUTION_NOT_YOURS");
-        confirm(owner, byAdmin, "Another text than before.", 0).andExpect(status().isOk());
+        refused(confirm(member, byAdmin, "Another text than before.", version(byAdmin)), 403, "CI_RESOLUTION_NOT_YOURS");
+        confirm(owner, byAdmin, "Another text than before.", version(byAdmin)).andExpect(status().isOk());
 
         jdbc.update("DELETE FROM repositories WHERE workspace_id=?", workspace);
         assertThat(texts()).isZero();
@@ -432,6 +502,15 @@ class CiFailureResolutionIntegrationTest extends SharedPostgresDatabase {
     private String stored(UUID failure) {
         return jdbc.queryForObject("SELECT summary||'|'||status||'|'||version FROM ci_failure_resolutions WHERE failure_id=?",
                 String.class, failure);
+    }
+
+    private int version(UUID failure) {
+        return jdbc.queryForObject("SELECT version FROM ci_failure_resolutions WHERE failure_id=?", Integer.class, failure);
+    }
+
+    private boolean waitsForThisTransaction() {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)))", Boolean.class));
     }
 
     private void write(UUID failure, int second) {

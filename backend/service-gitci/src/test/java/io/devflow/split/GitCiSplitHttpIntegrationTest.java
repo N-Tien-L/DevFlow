@@ -136,6 +136,8 @@ class GitCiSplitHttpIntegrationTest {
         jdbc.execute("CREATE ROLE gitci_runtime LOGIN PASSWORD 'local-test-only'");
         jdbc.execute("GRANT USAGE ON SCHEMA public TO gitci_runtime");
         jdbc.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO gitci_runtime");
+        // As provision.sh does.
+        jdbc.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO gitci_runtime");
         runtime = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "gitci_runtime", "local-test-only");
         assertThat(Database.ready(runtime, "gitci", "gitci_runtime")).isTrue();
         var random = new SecureRandom();
@@ -876,6 +878,7 @@ class GitCiSplitHttpIntegrationTest {
         while (recovery.recoverOne(Instant.now().plusSeconds(5)) != null) { }
 
         var written = JSON.readTree(call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(null), 200, null).body());
+        int waitingVersion = written.path("version").asInt(-1);
         assertThat(written.path("status").asText()).isEqualTo("PENDING");
         assertThat(written.path("summary").asText()).isEqualTo("Set Java 21 in the workflow. [redacted]");
         assertThat(written.path("confirmedBy").asText()).isEqualTo(MEMBER.toString());
@@ -886,10 +889,12 @@ class GitCiSplitHttpIntegrationTest {
         assertThat(JSON.readTree(waiting.body()).path("items").findValuesAsText("failureId")).contains(first.toString());
         call(gateway, "GET", WAITING, MEMBER, null, 403, "WORKSPACE_ADMIN_REQUIRED");
 
-        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", MEMBER, "{\"version\":0}", 403,
-                "WORKSPACE_ADMIN_REQUIRED");
-        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", ADMIN, "{\"version\":0}", 200, null);
-        call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(1), 409, "CI_RESOLUTION_APPROVED");
+        String approval = "{\"version\":" + waitingVersion + "}";
+        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", MEMBER, approval, 403, "WORKSPACE_ADMIN_REQUIRED");
+        int approvedVersion = JSON.readTree(call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", ADMIN, approval, 200,
+                null).body()).path("version").asInt(-1);
+        assertThat(approvedVersion).isGreaterThan(waitingVersion);
+        call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(approvedVersion), 409, "CI_RESOLUTION_APPROVED");
         var shown = JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body());
         assertThat(shown.path("grouped").asBoolean()).isTrue();
         assertThat(shown.path("canApprove").asBoolean()).isFalse();
@@ -898,12 +903,17 @@ class GitCiSplitHttpIntegrationTest {
         assertThat(source.path("repositoryName").asText()).isEqualTo("acme/solved");
         assertThat(source.path("url").asText()).isEqualTo("https://github.com/acme/solved/actions/runs/8201/attempts/1");
 
-        call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=0", ADMIN, null, 409, "CI_RESOLUTION_CHANGED");
+        call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=" + waitingVersion, ADMIN, null, 409,
+                "CI_RESOLUTION_CHANGED");
         for (int repeat = 0; repeat < 2; repeat++) {
-            call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=1", ADMIN, null, 204, null);
+            call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=" + approvedVersion, ADMIN, null, 204, null);
         }
         assertThat(JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body())
                 .path("similar")).isEmpty();
+        // Written again, the failure never gets a number that somebody has read before.
+        assertThat(JSON.readTree(call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(null), 200, null).body())
+                .path("version").asInt(-1)).isGreaterThan(approvedVersion);
+        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", ADMIN, approval, 409, "CI_RESOLUTION_CHANGED");
     }
 
     @Test
@@ -935,12 +945,12 @@ class GitCiSplitHttpIntegrationTest {
         }
         assertThat(texts(failure)).isZero();
 
-        call(gateway, "PUT", path, MEMBER, solved(null), 200, null);
+        int version = JSON.readTree(call(gateway, "PUT", path, MEMBER, solved(null), 200, null).body()).path("version").asInt(-1);
         UUID colleague = UUID.randomUUID();
-        call(gateway, "PUT", path, colleague, solved(0), 403, "CI_RESOLUTION_NOT_YOURS");
-        call(gateway, "PUT", path, ADMIN, solved(7), 409, "CI_RESOLUTION_CHANGED");
+        call(gateway, "PUT", path, colleague, solved(version), 403, "CI_RESOLUTION_NOT_YOURS");
+        call(gateway, "PUT", path, ADMIN, solved(version + 7), 409, "CI_RESOLUTION_CHANGED");
         assertThat(jdbc.queryForObject("SELECT confirmed_by || '|' || version FROM ci_failure_resolutions WHERE failure_id=?",
-                String.class, failure)).isEqualTo(MEMBER + "|0");
+                String.class, failure)).isEqualTo(MEMBER + "|" + version);
     }
 
     @Test

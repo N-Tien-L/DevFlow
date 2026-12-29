@@ -873,7 +873,7 @@ How a person says a CI failure was solved: one text per failure, waiting until a
 | `confirmed_at` | `TIMESTAMPTZ` | NOT NULL | Time of the current text |
 | `approved_by` | `UUID` | NULL | **Soft Reference** to `users.id` (Auth). Set to NULL when the account is deleted |
 | `approved_at` | `TIMESTAMPTZ` | NULL | Non-null iff `status = 'APPROVED'` |
-| `version` | `INTEGER` | NOT NULL, DEFAULT `0` | Grows with each new text and with the approval |
+| `version` | `SERIAL` | NOT NULL | Each write takes the next number of one sequence, so a number never names two texts, also after a deletion |
 
 ---
 

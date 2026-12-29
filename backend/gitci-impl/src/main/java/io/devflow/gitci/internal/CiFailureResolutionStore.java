@@ -17,6 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * One text per CI failure. Group, repository, workspace and source come from joins, so nothing can disagree with the
  * failure, and each statement names the workspace.
+ * <p>Each write takes a new version from the default of the column, a sequence. Never count up from the stored version: a
+ * text that is deleted and written again would get a number that somebody has read for the old text.
  */
 @Component
 class CiFailureResolutionStore {
@@ -92,7 +94,7 @@ class CiFailureResolutionStore {
             if (!author && !actor.admin()) throw GitCiReadException.resolutionNotYours();
             jdbc.update("""
                     UPDATE ci_failure_resolutions
-                    SET summary=?,confirmed_by=?,confirmed_at=CURRENT_TIMESTAMP,version=version+1 WHERE failure_id=?
+                    SET summary=?,confirmed_by=?,confirmed_at=CURRENT_TIMESTAMP,version=DEFAULT WHERE failure_id=?
                     """, summary, actor.userId(), failure);
             return text(workspace, failure);
         });
@@ -105,7 +107,7 @@ class CiFailureResolutionStore {
             if (stored.status() == Status.APPROVED) return stored;
             jdbc.update("""
                     UPDATE ci_failure_resolutions
-                    SET status='APPROVED',approved_by=?,approved_at=CURRENT_TIMESTAMP,version=version+1 WHERE failure_id=?
+                    SET status='APPROVED',approved_by=?,approved_at=CURRENT_TIMESTAMP,version=DEFAULT WHERE failure_id=?
                     """, approver, failure);
             return text(workspace, failure);
         });

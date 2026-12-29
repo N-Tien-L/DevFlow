@@ -32,7 +32,12 @@ in AI. The two features share no table, event or endpoint.
 | `confirmed_at` | TIMESTAMPTZ | `NOT NULL` |
 | `approved_by` | UUID | Null while waiting, or after the account is deleted |
 | `approved_at` | TIMESTAMPTZ | `CHECK ((status = 'APPROVED') = (approved_at IS NOT NULL))` |
-| `version` | INTEGER | `NOT NULL DEFAULT 0` |
+| `version` | SERIAL | Every insert, edit and approval takes the next number of one sequence |
+
+**Versions are never used twice for a failure.** A counter in the row would start again after a deletion, and an admin could
+approve, withdraw or overwrite a text they have not seen. One sequence for all texts avoids this without a change to
+`ci_failures`. Writes of one failure are ordered by its lock, so its numbers only grow. They have gaps, and nobody may count
+on the first one. A member could guess from the gaps how many texts are written on the whole server, which is accepted.
 
 There is no `workspace_id`, `cluster_id` or `task_id`. A copy could disagree with the failure, and a stored task ID would
 need `RemovedTasks.lock`. The lookup starts at the group and uses the existing index `idx_ci_failure_members`.
@@ -96,7 +101,7 @@ for such paths.
 - An author who is neither owner nor admin and withdraws their approved text gets 403 `WORKSPACE_ADMIN_REQUIRED`.
 - Broken JSON and malformed IDs answer 400 `INVALID_REQUEST`, as on the other GitCI routes.
 - Repeating the current `PENDING` text of the same author returns 200 without a new version. Approving an approved text with
-  its current version returns 200 as well. An approval raises the version by one.
+  its current version returns 200 as well. An approval gives the text a new, higher version.
 
 | Status | Code | When |
 |---|---|---|
@@ -190,7 +195,9 @@ The text may name a person if somebody types a name. The hint below the field as
 
 ## 7. Security, limits and observability
 
-- Text cleaning: make the redaction of `CiLogSanitizer` a package-private static method and use it. No second set of rules.
+- Text cleaning: make the redaction of `CiLogSanitizer` a package-private static method and use it. `CiResolutionText` adds
+  rules for what only people write: Markdown around a name or value, "Mật khẩu:", webhook addresses of Slack and Discord.
+  They run inside the same order and not on logs, because a log cleaned in another way would change the group of a failure.
   Strip and count characters after cleaning. The answer shows the stored text, so the author sees what was removed.
 - Access: role from Auth on each request, workspace and failure in one SQL condition, 404 for anything foreign.
 - The text never goes to a model or to MCP, so a planted instruction reaches people only. React renders it as text, without links.
