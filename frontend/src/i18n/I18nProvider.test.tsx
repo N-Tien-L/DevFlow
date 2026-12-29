@@ -5,7 +5,7 @@ import { translate } from './translate';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
-import { BoardSubNav } from '../components/board/BoardSubNav';
+import { SidebarLinks } from '../components/layout/SidebarLinks';
 import { BoardViewSwitcher } from '../components/board/BoardViewSwitcher';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import { useNotificationStore } from '../stores/notificationStore';
@@ -103,7 +103,7 @@ describe('I18nProvider', () => {
               onSignOut={vi.fn()}
               onCreateBoard={vi.fn()}
             />
-            <BoardSubNav boardId="b-1" activeTab="kanban" />
+            <SidebarLinks boardId="b-1" workspaceId="ws-1" canManageWorkspace />
             <BoardViewSwitcher value="kanban" onChange={vi.fn()} />
             <LocaleProbe />
           </MemoryRouter>

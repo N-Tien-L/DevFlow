@@ -25,7 +25,7 @@ import {
   setTaskArchived,
 } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
-import { writeWorkspacePreference } from '../board/workspacePreference';
+import { readWorkspacePreference, writeWorkspacePreference } from '../board/workspacePreference';
 import { pickEntryBoard } from '../board/workspaceDefaultBoard';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardShortcuts } from '../hooks/useBoardShortcuts';
@@ -494,7 +494,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (!active) return;
       retainWorkspacePullRequests(new Set(result.map((workspace) => workspace.id)));
       setWorkspaces(result);
-      const preferred = result.find((workspace) => workspace.id === requestedWorkspaceId) ?? result[0];
+      // Links without a workspace, such as those of the sidebar on the notifications page, lead back to the last one.
+      const lastWorkspaceId = readWorkspacePreference();
+      const preferred = result.find((workspace) => workspace.id === requestedWorkspaceId)
+        ?? result.find((workspace) => workspace.id === lastWorkspaceId) ?? result[0];
       if (!boardId && preferred) setWorkspaceId(preferred.id);
     }).catch((reason: unknown) => {
       if (active) setError(errorMessage(reason, t));

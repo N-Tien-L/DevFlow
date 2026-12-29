@@ -77,9 +77,8 @@ export const messagesVi = {
   'topbar.account': 'Tài khoản',
   'topbar.signOut': 'Đăng xuất',
 
-  'subnav.ariaLabel': 'Chuyển đổi góc nhìn board',
   'subnav.kanban': 'Bảng Kanban',
-  'subnav.backlog': 'Backlog & Sprint',
+  'subnav.backlog': 'Lập kế hoạch sprint',
   'subnav.reports': 'Báo cáo',
   'subnav.automation': 'Tự động hóa',
 

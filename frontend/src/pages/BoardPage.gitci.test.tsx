@@ -94,6 +94,7 @@ describe('BoardPage Git & CI integration', () => {
     container = null;
     clearTaskPullRequests();
     sessionStorage.clear();
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 

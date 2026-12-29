@@ -60,10 +60,11 @@ describe('BoardPage address and header', () => {
     vi.restoreAllMocks();
   });
 
+  let otherWorkspaces: object[] = [];
   function setupAuthMock() {
     const request = vi.fn(async (path: string) => {
       if (path === '/api/v1/auth/workspaces') {
-        return [{ id: WS_ID, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+        return [...otherWorkspaces, { id: WS_ID, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
       }
       if (path.startsWith(`/api/v1/auth/workspaces/${WS_ID}/members`)) {
         return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
@@ -153,6 +154,15 @@ describe('BoardPage address and header', () => {
   }
   const selected = () => container?.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
   const button = (text: string) => Array.from(container!.querySelectorAll('button')).find((item) => item.textContent?.trim() === text);
+
+  it('leads back to the workspace that was open last when the link names none', async () => {
+    otherWorkspaces = [{ id: '99999999-9999-4999-8999-999999999999', name: 'Other', slug: 'other', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+    window.localStorage.setItem('devflow.workspace.v1', WS_ID);
+    await open('/boards?view=timeline');
+    otherWorkspaces = [];
+    window.localStorage.clear();
+    expect(address).toBe(`/boards/${BOARD_ID}?view=timeline`);
+  });
 
   it('opens Kanban first, and the view that a link names', async () => {
     await open(`/boards/${BOARD_ID}`);

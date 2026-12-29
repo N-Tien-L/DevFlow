@@ -78,9 +78,8 @@ export const messagesEn = {
   'topbar.account': 'Account',
   'topbar.signOut': 'Sign out',
 
-  'subnav.ariaLabel': 'Switch board section',
   'subnav.kanban': 'Board',
-  'subnav.backlog': 'Backlog & Sprints',
+  'subnav.backlog': 'Sprint planning',
   'subnav.reports': 'Reports',
   'subnav.automation': 'Automation',
 
