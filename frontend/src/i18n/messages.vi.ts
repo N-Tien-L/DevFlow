@@ -1,9 +1,11 @@
 import { boardVi } from './areas/board.vi';
+import { ciAnalysisVi } from './areas/ciAnalysis.vi';
 import { pagesVi } from './areas/pages.vi';
 import { shellVi } from './areas/shell.vi';
 
 export const messagesVi = {
   ...boardVi,
+  ...ciAnalysisVi,
   ...pagesVi,
   ...shellVi,
   'shell.closeNav': 'Đóng điều hướng',

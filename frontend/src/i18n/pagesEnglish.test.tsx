@@ -7,6 +7,7 @@ import { AuthProvider } from '../auth/AuthProvider';
 import AccountPage from '../pages/AccountPage';
 import BacklogSprintPage from '../pages/BacklogSprintPage';
 import BoardAutomationPage from '../pages/BoardAutomationPage';
+import BoardCiAnalysisPage from '../pages/BoardCiAnalysisPage';
 import BoardReportsPage from '../pages/BoardReportsPage';
 import EmailVerificationPage from '../pages/EmailVerificationPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
@@ -54,6 +55,7 @@ describe('English pages', () => {
     ['/account', '/account', <AccountPage />],
     ['/boards/b1/backlog', '/boards/:boardId/backlog', <BacklogSprintPage />],
     ['/boards/b1/automation', '/boards/:boardId/automation', <BoardAutomationPage />],
+    ['/boards/b1/ci-analysis', '/boards/:boardId/ci-analysis', <BoardCiAnalysisPage />],
     ['/boards/b1/reports', '/boards/:boardId/reports', <BoardReportsPage />],
     ['/verify-email', '/verify-email', <EmailVerificationPage />],
     ['/forgot-password', '/forgot-password', <ForgotPasswordPage />],
