@@ -249,7 +249,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     setProposalError(null);
     setConfirmResult(null);
     try {
-      const data = await requestAiChecklist(request, taskId);
+      const data = await requestAiChecklist(request, taskId, { language: currentLocale() });
       if (!aliveRef.current) return;
       storedAsProposedRef.current = 0;
       setProposal(data);

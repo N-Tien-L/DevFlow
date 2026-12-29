@@ -110,7 +110,7 @@ public class AiChecklistService {
                         "This task is archived, so no checklist can be proposed for it.");
             }
             AiChecklistProposal proposal = propose(userId, taskId, context.workspaceId(), optionalSummary(
-                    context.workspaceId(), taskId, request));
+                    context.workspaceId(), taskId, request), request == null ? null : request.language());
             result = RESULT_SUCCESS;
             return proposal;
         } catch (AiApiException failure) {
@@ -138,7 +138,7 @@ public class AiChecklistService {
     }
 
     private AiChecklistProposal propose(UUID userId, UUID taskId, UUID workspaceId,
-            Optional<ResolvedTaskCiSummary> ciContext) {
+            Optional<ResolvedTaskCiSummary> ciContext, String language) {
         TaskSummary task = taskOf(taskId);
         String storedSummary = ciContext.map(resolved -> resolved.summary().summaryMarkdown()).orElse(null);
         String userPrompt = AiChecklistPrompts.user(
@@ -150,7 +150,8 @@ public class AiChecklistService {
         for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
             try {
                 AiStructuredCompletion<AiChecklistDraft> completion = gateway.completeEntity(
-                        AiFeature.AI_CHECKLIST, AiChecklistPrompts.SYSTEM, userPrompt, AiChecklistDraft.class,
+                        AiFeature.AI_CHECKLIST, AiChecklistPrompts.system(language), userPrompt,
+                        AiChecklistDraft.class,
                         properties.getAiChecklist().getMaxOutputTokens(), AiChecklistValidator::normalize);
                 AiChecklistDraft draft = completion.entity();
                 log.info("AI checklist proposed userId={} workspaceId={} taskId={} items={} ciGrounded={} attempt={} "

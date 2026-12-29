@@ -24,7 +24,7 @@ export const AI_REQUEST_TIMEOUT_MS = 65_000;
 export interface AiRequestOptions {
   /** Optional exact CI attempt to ground the request; omitted means the task's newest linked failed attempt. */
   pipelineId?: string;
-  /** Language of the answer. Only the suggested fix reads it. */
+  /** Language of the answer. */
   language?: Locale;
   signal?: AbortSignal;
 }

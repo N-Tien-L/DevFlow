@@ -94,7 +94,7 @@ class StructuredOutputSchemaBuilderTest {
 
         Map<String, Object> schema = format.getJsonSchema().getSchema();
         assertThat(schema.get("additionalProperties")).isEqualTo(false);
-        assertThat((List<String>) schema.get("required")).containsExactly("items");
+        assertThat((List<String>) schema.get("required")).containsExactly("cause", "items");
     }
 
     @Test

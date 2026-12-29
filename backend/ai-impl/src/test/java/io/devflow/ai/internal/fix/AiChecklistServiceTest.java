@@ -259,6 +259,15 @@ class AiChecklistServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("the answer language of the request reaches the system prompt")
+    void languageReachesTheSystemPrompt() {
+        service.propose(USER, TASK, new AiChecklistRequest(null, "vi"));
+
+        verify(gateway).completeEntity(eq(AiFeature.AI_CHECKLIST), eq(AiChecklistPrompts.system("vi")), any(),
+                eq(AiChecklistDraft.class), anyInt(), any());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private void givenModelAnswer(AiChecklistDraft draft) {

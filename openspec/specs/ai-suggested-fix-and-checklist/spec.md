@@ -89,6 +89,12 @@ confirms the selection.
 - **AND** after the member confirms, the client persists confirmed items through the Board endpoint and the checklist
   list refreshes immediately
 
+#### Scenario: Checklist follows the cause of the failure
+
+- **WHEN** the task has a CI failure summary whose suggested fix contradicts the quoted error
+- **THEN** the items address the value the error shows to be wrong, not the suggested fix of the summary
+- **AND** with `language` as `vi` the items are in Vietnamese, and any value other than `en` or `vi` returns HTTP 400
+
 #### Scenario: Card is already at the checklist cap
 
 - **WHEN** the task already holds the maximum number of checklist items and the member confirms the proposal
