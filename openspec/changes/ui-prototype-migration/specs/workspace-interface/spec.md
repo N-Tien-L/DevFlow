@@ -132,6 +132,20 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **AND** after the drop the card stands exactly there at once, and nothing else on the board moves while the server answers
 - **AND** the block returns to the card's own place when the card cannot land or the board changed in the meantime
 
+#### Scenario: A second finger during a drag
+- **WHEN** a person holds a card with one finger and taps, moves or lifts another finger anywhere on the screen
+- **THEN** the card stays held and its landing place does not change
+- **AND** only the finger that lifted the card decides where and when it lands
+
+#### Scenario: Moving with the keyboard and a screen reader
+- **WHEN** a person lifts a card or a column with the keyboard, moves it, drops it or cancels
+- **THEN** each step is read out in the chosen language with the position, and for a card also the column
+- **AND** a card is named by its task key and a column by its name, never by an internal ID
+
+#### Scenario: A refused move
+- **WHEN** the server refuses the move of a card or a column
+- **THEN** it returns to its place and the reason stays on the screen until the next move or until the person closes it
+
 #### Scenario: Card signals
 - **WHEN** a task has points, a checklist, a pull request or a CI result
 - **THEN** its card shows a small mark whose full words are in the tooltip and the accessible name

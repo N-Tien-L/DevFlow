@@ -172,6 +172,8 @@ export function BoardColumnView({
           )}
           <button
             ref={handleRef}
+            aria-describedby="board-drag-hint"
+            aria-roledescription={t('boardPage.draggable')}
             type="button"
             disabled={!canReorder}
             className="grid size-8 shrink-0 df-grip cursor-grab touch-none place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default"
