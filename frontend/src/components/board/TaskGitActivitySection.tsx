@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { fetchTaskGitActivity } from '../../api/gitciApi';
 import { useAuth } from '../../auth/AuthProvider';
@@ -6,7 +6,7 @@ import { ApiError } from '../../types/board';
 import { isSafeGitHubUrl, type TaskGitActivityResponse } from '../../types/gitci';
 import {
   AlertCircleIcon,
-  ExternalLinkIcon,
+  ChevronDownIcon,
   GitBranchIcon,
   GitCommitIcon,
   GitMergeIcon,
@@ -18,6 +18,9 @@ import { CiFailureClustersPanel } from './CiFailureClustersPanel';
 import { CI_STATUS_META, PR_STATUS_META } from './TaskGitBadges';
 import { useStableT } from '../../utils/useStableT';
 import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
+
+/** The most commits that the server returns for one task. */
+const MAX_COMMITS = 50;
 
 interface TaskGitActivitySectionProps {
   workspaceId: string;
@@ -42,6 +45,17 @@ function failedCiState(activity: TaskGitActivityResponse | null): FailedCiState 
   return { status: 'ready', runKey: failed.length > 0 ? failed.join(',') : null };
 }
 
+/** A link to GitHub, or plain text when the address is missing or not one of GitHub. */
+function GitHubLink({ url, label, className, children }: { url: string | null; label?: string; className?: string; children: ReactNode }) {
+  if (!isSafeGitHubUrl(url)) return label ? null : <span className={className}>{children}</span>;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" aria-label={label}
+      className={clsx('rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]', className)}>
+      {children}
+    </a>
+  );
+}
+
 /** Git & CI drill-down inside TaskDetailModal, scoped independently of the task draft. */
 export function TaskGitActivitySection(props: TaskGitActivitySectionProps) {
   const { sessionGeneration, user } = useAuth();
@@ -60,6 +74,7 @@ function ScopedTaskGitActivity({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [clusterRepositoryId, setClusterRepositoryId] = useState<string | null>(null);
+  const [commitsLimit, setCommitsLimit] = useState(20);
   const clusterPanelId = useId();
   const sequenceRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
@@ -72,7 +87,7 @@ function ScopedTaskGitActivity({
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTaskGitActivity(request, workspaceId, taskId, controller.signal);
+      const data = await fetchTaskGitActivity(request, workspaceId, taskId, controller.signal, commitsLimit);
       if (controller.signal.aborted || seq !== sequenceRef.current) return;
       setActivity(data);
       onFailedCi?.(failedCiState(data));
@@ -95,7 +110,7 @@ function ScopedTaskGitActivity({
       if (controllerRef.current === controller) controllerRef.current = null;
       if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
-  }, [onFailedCi, request, taskId, workspaceId, t]);
+  }, [commitsLimit, onFailedCi, request, taskId, workspaceId, t]);
 
   useEffect(() => {
     void load();
@@ -108,11 +123,8 @@ function ScopedTaskGitActivity({
   const hasData = Boolean(
     activity && (activity.totalCommits > 0 || activity.totalPullRequests > 0 || activity.totalCiRuns > 0),
   );
-  const repositories = new Map<string, string>();
-  for (const run of activity?.ciRuns ?? []) {
-    if (run.repositoryId) repositories.set(run.repositoryId, run.repositoryName);
-  }
-  const clusterRepositoryName = clusterRepositoryId ? repositories.get(clusterRepositoryId) : undefined;
+  // A run names its repository and commit, not its pull request, so the runs stand under the pull requests of their repository.
+  const repositoryNames = [...new Set([...(activity?.pullRequests ?? []), ...(activity?.ciRuns ?? [])].map((item) => item.repositoryName))];
 
   return (
     <section
@@ -169,173 +181,105 @@ function ScopedTaskGitActivity({
 
       {activity && hasData && (
         <div className="space-y-3.5 text-xs">
-          {activity.ciRuns.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="font-semibold text-slate-700">
-                CI Pipelines ({activity.totalCiRuns})
-              </p>
-              <ul className="space-y-1.5">
-                {activity.ciRuns.map((run) => {
-                  const meta = CI_STATUS_META[run.status];
-                  const safeUrl = isSafeGitHubUrl(run.url) ? run.url : null;
-                  const content = (
-                    <>
-                      <span className={clsx('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset', meta.className)}>
-                        {t(meta.label)}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-slate-700">
-                        {t('taskGitActivity.runAttempt', { runId: run.runId, runAttempt: run.runAttempt })}{' '}<span className="font-mono-code text-slate-500">{run.commitSha.slice(0, 7)}</span>
-                      </span>
-                      {safeUrl && <ExternalLinkIcon className="size-3 shrink-0 text-slate-400" />}
-                    </>
-                  );
-                  return (
-                    <li key={`${run.repositoryId ?? run.repositoryName}:${run.runId}:${run.runAttempt}`}>
-                      {safeUrl ? (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/80 transition hover:ring-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                        >
-                          {content}
-                        </a>
-                      ) : (
-                        <div className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/80">
-                          {content}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {repositories.size > 0 && (
-                <div className="space-y-2 pt-1">
-                  <div role="group" aria-label={t('taskGitActivity.repositoryForCiFailureClusters')} className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-semibold text-slate-700">{t('taskGitActivity.viewCiFailureClusters')}</span>
-                    {Array.from(repositories, ([id, name]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-expanded={clusterRepositoryId === id}
-                        aria-controls={clusterRepositoryId === id ? clusterPanelId : undefined}
-                        onClick={() => setClusterRepositoryId((current) => current === id ? null : id)}
-                        className={clsx(
-                          'min-h-9 max-w-full break-all rounded-lg border px-2.5 font-semibold text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600',
-                          clusterRepositoryId === id ? 'border-indigo-300 bg-indigo-100' : 'border-slate-200 bg-white hover:border-indigo-300',
-                        )}
-                      >
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                  {clusterRepositoryId && clusterRepositoryName && (
-                    <CiFailureClustersPanel
-                      key={clusterRepositoryId}
-                      id={clusterPanelId}
-                      workspaceId={workspaceId}
-                      repositoryId={clusterRepositoryId}
-                      repositoryName={clusterRepositoryName}
-                      runs={activity.ciRuns}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activity.pullRequests.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="font-semibold text-slate-700">
-                Pull Requests ({activity.totalPullRequests})
-              </p>
-              <ul className="space-y-1.5">
-                {activity.pullRequests.map((pr) => {
+          {repositoryNames.map((name) => {
+            const pullRequests = activity.pullRequests.filter((pr) => pr.repositoryName === name);
+            const runs = activity.ciRuns.filter((run) => run.repositoryName === name);
+            const repositoryId = runs.find((run) => run.repositoryId)?.repositoryId;
+            return (
+              <div key={name} className="space-y-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-canvas)] p-3">
+                {pullRequests.length === 0 && <p className="break-all text-sm font-semibold">{name}</p>}
+                {pullRequests.map((pr) => {
                   const meta = PR_STATUS_META[pr.status];
-                  const safeUrl = isSafeGitHubUrl(pr.url) ? pr.url : null;
-                  const content = (
-                    <>
-                      {pr.status === 'MERGED'
-                        ? <GitMergeIcon className="size-3.5 shrink-0 text-violet-600" />
-                        : <GitPullRequestIcon className={clsx('size-3.5 shrink-0', pr.status === 'OPEN' ? 'text-emerald-600' : 'text-slate-500')} />}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono-code font-bold text-slate-900">#{pr.prNumber}</span>
-                          <span className={clsx('rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset', meta.className)}>
-                            {t(meta.label)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-slate-600" title={pr.title}>{pr.title}</p>
-                      </div>
-                      {safeUrl && <ExternalLinkIcon className="size-3 shrink-0 text-slate-400" />}
-                    </>
-                  );
+                  const Icon = pr.status === 'MERGED' ? GitMergeIcon : GitPullRequestIcon;
                   return (
-                    <li key={`${pr.repositoryName}#${pr.prNumber}`}>
-                      {safeUrl ? (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-start gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/80 transition hover:ring-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                        >
-                          {content}
-                        </a>
-                      ) : (
-                        <div className="flex items-start gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/80">
-                          {content}
-                        </div>
-                      )}
-                    </li>
+                    <div key={pr.prNumber} className="space-y-1">
+                      <p className="flex flex-wrap items-center gap-x-1.5 text-sm font-semibold">
+                        <Icon className="size-3.5 shrink-0" />
+                        <GitHubLink url={pr.url} className="min-w-0 break-all">{name}#{pr.prNumber}</GitHubLink>
+                        <span className={clsx('ml-auto text-xs', meta.className)}>{t(meta.label)}</span>
+                      </p>
+                      <p className="break-words font-medium">{pr.title}</p>
+                      <p className="break-all font-mono-code text-[11px] text-[var(--df-ink-secondary)]">{pr.sourceBranch}</p>
+                    </div>
                   );
                 })}
-              </ul>
-            </div>
+                {runs.length > 0 && (
+                  <ul className={clsx('space-y-1', pullRequests.length > 0 && 'border-t border-[var(--df-border)] pt-2')}>
+                    {runs.map((run) => {
+                      const meta = CI_STATUS_META[run.status];
+                      return (
+                        <li key={`${run.runId}:${run.runAttempt}`} className="flex flex-wrap items-center justify-between gap-x-2">
+                          <GitHubLink url={run.url} className="min-w-0 text-[var(--df-ink-secondary)]">
+                            {t('taskGitActivity.runAttempt', { runId: run.runId, runAttempt: run.runAttempt })}{' '}
+                            <span className="font-mono-code text-[11px]">{run.commitSha.slice(0, 7)}</span>
+                          </GitHubLink>
+                          <span className={clsx('font-medium', meta.className)}>{t(meta.label)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {repositoryId && (
+                  <button
+                    type="button"
+                    aria-expanded={clusterRepositoryId === repositoryId}
+                    aria-controls={clusterRepositoryId === repositoryId ? clusterPanelId : undefined}
+                    onClick={() => setClusterRepositoryId((current) => current === repositoryId ? null : repositoryId)}
+                    className="inline-flex min-h-7 max-w-full items-center gap-1 break-all rounded-md px-2 text-left font-medium hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
+                  >
+                    {t('taskGitActivity.viewCiFailureClusters', { name })}
+                    <ChevronDownIcon className={clsx('size-3 shrink-0 transition', clusterRepositoryId === repositoryId && 'rotate-180')} />
+                  </button>
+                )}
+                {repositoryId && clusterRepositoryId === repositoryId && (
+                  <CiFailureClustersPanel
+                    key={repositoryId}
+                    id={clusterPanelId}
+                    workspaceId={workspaceId}
+                    repositoryId={repositoryId}
+                    repositoryName={name}
+                    runs={activity.ciRuns}
+                  />
+                )}
+              </div>
+            );
+          })}
+
+          {(activity.pullRequests.length < activity.totalPullRequests || activity.ciRuns.length < activity.totalCiRuns) && (
+            <p className="text-[var(--df-ink-secondary)]">
+              {t('taskGitActivity.latestOnly', {
+                pullRequests: `${activity.pullRequests.length}/${activity.totalPullRequests}`, runs: `${activity.ciRuns.length}/${activity.totalCiRuns}`,
+              })}
+            </p>
           )}
 
           {activity.commits.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="font-semibold text-slate-700">
-                Commits ({activity.totalCommits})
+            <div className="space-y-1.5 border-t border-[var(--df-border)] pt-3">
+              <p className="flex items-center gap-1.5 text-[var(--df-ink-secondary)]">
+                <GitCommitIcon className="size-3.5" />
+                Commit ({activity.commits.length}/{activity.totalCommits})
               </p>
               <ul className="space-y-1.5">
-                {activity.commits.map((commit) => {
-                  const safeUrl = isSafeGitHubUrl(commit.url) ? commit.url : null;
-                  const content = (
-                    <>
-                      <GitCommitIcon className="mt-0.5 size-3.5 shrink-0 text-slate-400" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono-code font-semibold text-indigo-700">{commit.shortSha}</span>
-                          <span className="truncate text-xs text-slate-600">{commit.repositoryName}</span>
-                        </div>
-                        <p className="mt-0.5 truncate text-slate-700" title={commit.messagePreview}>
-                          {commit.messagePreview || t('taskGitActivity.linkedCommit')}
-                        </p>
-                      </div>
-                      {safeUrl && <ExternalLinkIcon className="mt-0.5 size-3 shrink-0 text-slate-400" />}
-                    </>
-                  );
-                  return (
-                    <li key={`${commit.repositoryName}:${commit.sha}`}>
-                      {safeUrl ? (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-start gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/80 transition hover:ring-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                        >
-                          {content}
-                        </a>
-                      ) : (
-                        <div className="flex items-start gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/80">
-                          {content}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
+                {activity.commits.map((commit) => (
+                  <li key={`${commit.repositoryName}:${commit.sha}`} className="flex items-center gap-2 rounded-md border border-[var(--df-border)] px-2.5 py-1.5">
+                    <p className="min-w-0 flex-1 break-words">
+                      <span className="mr-1.5 font-mono-code text-[11px] text-[var(--df-brand)]">{commit.shortSha}</span>
+                      {commit.messagePreview || t('taskGitActivity.linkedCommit')}
+                      <span className="ml-1.5 text-[11px] text-[var(--df-ink-secondary)]">· {commit.repositoryName}</span>
+                    </p>
+                    {commit.url && (
+                      <GitHubLink url={commit.url} label={t('taskGitActivity.openCommit', { sha: commit.shortSha })} className="shrink-0 text-[11px] text-[var(--df-brand)]">
+                        {t('taskGitActivity.link')}
+                      </GitHubLink>
+                    )}
+                  </li>
+                ))}
               </ul>
+              {activity.commits.length < activity.totalCommits && commitsLimit < MAX_COMMITS && (
+                <button type="button" className="df-tool" disabled={loading} onClick={() => setCommitsLimit(MAX_COMMITS)}>
+                  {t('taskGitActivity.moreCommits')}
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -17,7 +17,6 @@ import {
   ArchiveIcon,
   BellIcon,
   CheckCircleIcon,
-  CheckSquareIcon,
   ChevronDownIcon,
   EditPencilIcon,
   HistoryIcon,
@@ -66,7 +65,7 @@ type Draft = {
   dueLocal: string;
 };
 
-const WORK_TABS = ['checklist', 'files', 'history'] as const;
+const WORK_TABS = ['files', 'history'] as const;
 /** A section that brings its own card, shown inside another one. */
 const FLAT_SECTION = '[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none';
 const CONFIG_HEADING = 'text-xs font-semibold uppercase tracking-wide text-[var(--df-ink-secondary)]';
@@ -272,7 +271,7 @@ export function TaskDetailModal({
   const t = useStableT();
   const { request, user, sessionGeneration } = useAuth();
   const tabsId = useId();
-  const [workTab, setWorkTab] = useState<(typeof WORK_TABS)[number]>('checklist');
+  const [workTab, setWorkTab] = useState<(typeof WORK_TABS)[number]>('files');
   const [pullRequestOpen, setPullRequestOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -1576,6 +1575,13 @@ export function TaskDetailModal({
                     </div>
                   )}
                 </section>
+
+                <TaskChecklistSection
+                  taskId={task.id}
+                  canEdit={!isArchived && !saving}
+                  refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
+                  onProgressChange={handleChecklistProgressChange}
+                />
               </section>
 
               {isArchived && (
@@ -1859,7 +1865,6 @@ export function TaskDetailModal({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div role="tablist" aria-label={t('taskDetail.taskDetails')} className="flex flex-wrap gap-1">
                         {([
-                          ['checklist', CheckSquareIcon, 'taskDetail.tabChecklist', task.checklistTotal ? `${task.checklistCompleted ?? 0}/${task.checklistTotal}` : ''],
                           ['files', PaperclipIcon, 'taskDetail.tabFiles', task.attachmentCount ? String(task.attachmentCount) : ''],
                           ['history', HistoryIcon, 'taskDetail.tabHistory', ''],
                         ] as const).map(([tab, Icon, label, count]) => (
@@ -1914,14 +1919,6 @@ export function TaskDetailModal({
                 </span>
               </button>
             )}
-                    </div>
-                    <div role="tabpanel" id={`${tabsId}-checklist-panel`} aria-labelledby={`${tabsId}-checklist`} hidden={workTab !== 'checklist'} className={FLAT_SECTION}>
-                  <TaskChecklistSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
-                    onProgressChange={handleChecklistProgressChange}
-                  />
                     </div>
                     <div role="tabpanel" id={`${tabsId}-files-panel`} aria-labelledby={`${tabsId}-files`} hidden={workTab !== 'files'} className={FLAT_SECTION}>
                   <TaskAttachmentsSection

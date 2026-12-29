@@ -140,7 +140,8 @@ describe('TaskAiFixSection', () => {
     await mount();
     await settle();
 
-    expect(container!.textContent).toContain('trước V39');
+    expect(container!.textContent).toContain('Những lần chạy thất bại quá cũ không được bổ sung lại');
+    expect(container!.textContent).not.toMatch(/V\d/);
     expect(button('Sao chép lệnh MCP')).toBeUndefined();
   });
 

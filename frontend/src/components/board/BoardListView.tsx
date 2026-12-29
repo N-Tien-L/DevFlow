@@ -327,7 +327,7 @@ export function BoardListView({
               </span>
             )}
             {(task.checklistTotal ?? 0) > 0 && (
-              <span title={t('taskDetail.tabChecklist')} className="tabular-nums inline-flex items-center gap-1 text-[11px] text-[var(--df-ink-secondary)]">
+              <span title={t('boardList.checklist')} className="tabular-nums inline-flex items-center gap-1 text-[11px] text-[var(--df-ink-secondary)]">
                 <CheckSquareIcon className="size-3" />{task.checklistCompleted ?? 0}/{task.checklistTotal}
               </span>
             )}

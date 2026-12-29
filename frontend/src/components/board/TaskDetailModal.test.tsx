@@ -1390,6 +1390,22 @@ describe('TaskDetailModal', () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the acceptance criteria under the description, outside the tabs', async () => {
+    mockTaskDetailAuth();
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const description = container!.querySelector('[data-testid="task-description-text"]')!;
+    const checklist = container!.querySelector('[data-testid="task-checklist-section"]')!;
+    const discussion = container!.querySelector('#task-discussion-title')!;
+    expect(description.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checklist.compareDocumentPosition(discussion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checklist.closest('[role="tabpanel"]')).toBeNull();
+    expect(Array.from(container!.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent)).toEqual(['Tệp', 'Lịch sử']);
+  });
+
   it('preserves unsaved edits and restores keyboard focus when cancelling the discard safeguard via button or Escape', async () => {
     const onClose = vi.fn();
     mockTaskDetailAuth();

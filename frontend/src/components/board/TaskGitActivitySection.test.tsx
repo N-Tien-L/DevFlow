@@ -191,9 +191,9 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
     await settle();
 
     const section = container?.querySelector('[data-testid="task-git-activity-section"]');
-    expect(section?.textContent).toContain('CI Pipelines (1)');
-    expect(section?.textContent).toContain('Pull Requests (1)');
-    expect(section?.textContent).toContain('Commits (2)');
+    expect(section?.textContent).toContain('Run #4001 (lần 2)');
+    expect(section?.textContent).toContain('devflow/web#77');
+    expect(section?.textContent).toContain('Commit (1/2)');
     expect(section?.textContent).toContain('CI lỗi');
     expect(section?.textContent).toContain('#77');
     expect(section?.textContent).toContain('ccccccc');
@@ -266,6 +266,14 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
     if (commentBox) expect(commentBox.value).toBe('Bình luận đang gõ dở');
   });
 
+  it('asks for more commits when the task has more than shown', async () => {
+    const request = mockAuth(async () => sampleActivity('FAILED'));
+    await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
+    await act(async () => button('Xem thêm commit').click());
+    expect(request.mock.calls.map(([path]) => new URLSearchParams(path.split('?')[1]).get('commitsLimit'))).toEqual(['20', '50']);
+    expect(container?.textContent).not.toContain('Xem thêm commit');
+  });
+
   it('passes AbortSignal on manual reload and displays retryAfterSeconds on 429', async () => {
     const signals: Array<AbortSignal | undefined> = [];
     let attempt = 0;
@@ -315,7 +323,7 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
 
     await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
     expect(request).toHaveBeenCalledTimes(1);
-    await act(async () => button('devflow/web').click());
+    await act(async () => button('Xem nhóm lỗi devflow/web').click());
 
     const panel = () => container?.querySelector('[aria-label="Nhóm lỗi CI của devflow/web"]');
     expect(panel()?.textContent).toContain('TypeError');
@@ -350,7 +358,7 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
         : { failureId: FAILURE_ID, status: 'ASSIGNED', clusterId: CLUSTER_ID, method: 'STACK_HASH', similarity: null };
     });
     await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
-    await act(async () => button('devflow/web').click());
+    await act(async () => button('Xem nhóm lỗi devflow/web').click());
     expect(container?.textContent).toContain('Chưa có nhóm lỗi CI');
     expect(container?.querySelector('button[aria-label*="Gửi phân nhóm"][aria-label*="#4002"]')).toBeNull();
 
@@ -379,7 +387,7 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       throw new ApiError('Internal detail', 409);
     });
     await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
-    await act(async () => button('devflow/web').click());
+    await act(async () => button('Xem nhóm lỗi devflow/web').click());
     expect(container?.textContent).toContain('Không tải được nhóm lỗi CI.');
     await act(async () => button('Tải lại nhóm lỗi').click());
     expect(container?.textContent).toContain('18 giây');
@@ -405,10 +413,10 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       return { items: [], hasNext: false };
     });
     await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
-    await act(async () => button('devflow/web').click());
+    await act(async () => button('Xem nhóm lỗi devflow/web').click());
     expect(container?.textContent).toContain('Đang tải nhóm lỗi CI');
     await act(async () => button('Gửi phân nhóm').click());
-    await act(async () => button('devflow/api').click());
+    await act(async () => button('Xem nhóm lỗi devflow/api').click());
     expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true);
     expect(request.mock.calls[2][1]?.signal?.aborted).toBe(true);
     await act(async () => {
@@ -430,7 +438,7 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       throw new ApiError('Rate limited', 429, { retryAfterSeconds: 2 });
     });
     await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
-    await act(async () => button('devflow/web').click());
+    await act(async () => button('Xem nhóm lỗi devflow/web').click());
     await act(async () => button('Gửi phân nhóm').click());
     await act(async () => button('Kiểm tra trạng thái').click());
     expect(container?.textContent).toContain('Đang chờ phân nhóm');
