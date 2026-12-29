@@ -34,3 +34,4 @@
 - [x] 4.6 Sidebar groups and entries, return to the last workspace
 - [x] 4.7 Compare each screen with the prototype at 1440 px and list the differences
 - [x] 4.8 Verify as in 1.6
+- [x] 4.9 Dragging a card: landing block, place by the middle of the card, no movement after the drop

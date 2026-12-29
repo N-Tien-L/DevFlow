@@ -10,7 +10,7 @@ import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,

@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react';
-import { useSortable } from '@dnd-kit/react/sortable';
+import { useDraggable } from '@dnd-kit/react';
 import clsx from 'clsx';
 import type { BoardColumn, TaskIssueType, TaskListItem, TaskPriority, WorkspaceMember } from '../../types/board';
 import type { TaskGitSummary } from '../../types/gitci';
@@ -16,7 +16,7 @@ import {
 } from '../common/Icons';
 import { ISSUE_TYPE_KEY, PRIORITY_KEY } from '../common/UiPrimitives';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
-import { cardSensors } from '../../board/cardSensors';
+import { cardFeedback, cardSensors } from '../../board/cardSensors';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { TaskGitBadges } from './TaskGitBadges';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -40,7 +40,6 @@ export interface TaskCardProps {
   currentUserId?: string;
   gitSummary?: TaskGitSummary;
   isAssignedToMe: boolean;
-  index: number;
   disabled: boolean;
   onMoveTask(taskId: string, destinationColumnId: string): void;
   onOpenTask(taskId: string, trigger?: HTMLElement | null): void;
@@ -55,7 +54,6 @@ export function TaskCard({
   currentUserId,
   gitSummary,
   isAssignedToMe,
-  index,
   disabled,
   onMoveTask,
   onOpenTask,
@@ -64,14 +62,12 @@ export function TaskCard({
   const titleRef = useRef<HTMLButtonElement>(null);
   const pressedOnCard = useRef(false);
 
-  const { ref, handleRef, isDragging, isDropTarget } = useSortable({
+  const { ref, handleRef, isDragging } = useDraggable({
     id: `task:${task.id}`,
-    index,
     type: 'task',
-    accept: 'task',
-    group: 'board-tasks',
     disabled,
     sensors: cardSensors,
+    plugins: cardFeedback,
     data: { kind: 'task', taskId: task.id, columnId: column.id },
   });
 
@@ -104,9 +100,8 @@ export function TaskCard({
         onOpenTask(task.id, titleRef.current);
       }}
       className={clsx(
-        'df-card relative grid min-w-0 cursor-grab select-none gap-2 rounded-lg border bg-[var(--df-surface)] p-3 shadow-xs wrap-anywhere',
+        'df-card relative grid min-w-0 cursor-grab select-none gap-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-3 shadow-xs wrap-anywhere',
         isDragging && 'cursor-grabbing',
-        isDropTarget ? 'border-[var(--df-brand)] ring-2 ring-[var(--df-brand)]/20' : 'border-[var(--df-border)]',
       )}
     >
       <div className="flex min-h-6 items-center gap-2 text-xs font-bold text-[var(--df-ink-muted)]">
@@ -139,7 +134,7 @@ export function TaskCard({
           type="button"
           disabled={disabled}
           className={clsx(
-            '-m-1 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40',
+            'df-grip -m-1 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default',
             !task.labels?.length && 'ml-auto',
           )}
           aria-label={t('taskCard.dragToMove', { title: task.title })}
