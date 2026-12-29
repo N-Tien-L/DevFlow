@@ -67,9 +67,9 @@ Implementation:
 
 ## 3. Slice 3: list of waiting texts (drop first)
 
-- [ ] 3.1 Tests: order, limit of 50 and `hasMore`, member gets 403, other workspace, flag off. Vitest: only owners and admins ask, approve and withdraw from the list
+- [x] 3.1 Tests: order, limit of 50 and `hasMore`, member gets 403, other workspace, flag off. Vitest: only owners and admins ask, approve and withdraw from the list
 - [x] 3.2 `GET /failure-resolutions` in the controller of slice 1, with the read deadline
-- [ ] 3.3 Card "Cách sửa chờ duyệt" on the list of `BoardCiAnalysisPage`, reusing the entry of `CiResolutionCard`. Route matrix with one row
+- [x] 3.3 Card "Cách sửa chờ duyệt" on the list of `BoardCiAnalysisPage`, reusing the entry of `CiResolutionCard`. Route matrix with one row
 
 ## 4. Demo without GitHub and without an AI key
 

@@ -7248,17 +7248,14 @@
         "dataBinding": "SERVER_MANAGED"
       },
       "productionFrontendImplementation": {
-        "status": "NOT_IMPLEMENTED",
-        "evidence": [],
-        "note": "Built on feature/T-085-ci-memory-ui",
-        "dataBinding": "NOT_APPLICABLE",
-        "checkedScope": [
+        "status": "IMPLEMENTED",
+        "evidence": [
           {
-            "ref": "develop",
-            "path": "frontend/src/components/board/TaskGitActivitySection.tsx",
-            "note": "No card yet"
+            "ref": "worktree",
+            "path": "docs/product-registry/evidence/closed-loop-ci-memory/README.md"
           }
-        ]
+        ],
+        "dataBinding": "API_CONNECTED"
       },
       "frontendDemoImplementation": {
         "status": "NOT_APPLICABLE",
@@ -7296,13 +7293,14 @@
         "openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md"
       ],
       "testReferences": [
-        "backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java"
+        "backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java",
+        "frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx"
       ],
       "evidence": [],
       "knownLimitations": [
         "Solved failures from before the flag was turned on have no text."
       ],
-      "nextAction": "CONNECT",
+      "nextAction": "PRESERVE",
       "verificationStatus": "SOURCE_VERIFIED",
       "lastVerifiedAt": "2026-12-29T05:40:00Z",
       "sourceRevision": "feature/T-085-ci-memory",
@@ -7318,7 +7316,7 @@
         "migrationReadiness": "NOT_ASSESSED",
         "blockerGapIds": [],
         "dimensions": {
-          "uiCoverage": "NOT_VERIFIED",
+          "uiCoverage": "IMPLEMENTED",
           "interaction": "NOT_VERIFIED",
           "navigation": "NOT_VERIFIED",
           "businessRules": "NOT_VERIFIED",
