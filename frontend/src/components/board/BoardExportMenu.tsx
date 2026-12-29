@@ -1,10 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import clsx from 'clsx';
 import { downloadBoardExport, triggerBlobDownload } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { ApiError, type BoardExportFormat } from '../../types/board';
-import { AlertCircleIcon, ChevronDownIcon, DownloadIcon, FileTextIcon, XIcon } from '../common/Icons';
+import { AlertCircleIcon, FileTextIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useI18n } from '../../i18n/I18nProvider';
 import { type Translate } from '../../utils/translate';
@@ -160,15 +159,11 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
           setError(null);
           setOpen((current) => !current);
         }}
-        className={clsx(
-          'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50',
-          open && 'bg-indigo-50 text-indigo-700',
-        )}
+        className="df-tool"
         title={t('boardExport.exportTheBoardAndProgress')}
       >
-        {busy ? <LoadingSpinner className="size-3.5 text-indigo-600" /> : <DownloadIcon className="size-4 shrink-0" />}
+        {busy && <LoadingSpinner className="size-3.5 text-indigo-600" />}
         <span>{busy ? (busyFormat === 'csv' ? t('boardExport.exportingCsv') : t('boardExport.exportingPdf')) : t('boardExport.export')}</span>
-        <ChevronDownIcon className="hidden size-3 text-slate-500 sm:block" />
       </button>
 
       {open && (

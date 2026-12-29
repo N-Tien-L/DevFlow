@@ -198,7 +198,8 @@ describe('TaskCard & TaskGitBadges', () => {
       from.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
       to.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
-    const [handle, title, move] = Array.from(card.querySelectorAll('button'));
+    const [handle, title] = Array.from(card.querySelectorAll('button'));
+    const move = card.querySelector('select')!;
 
     click(handle, card);
     click(handle, handle);
@@ -314,9 +315,9 @@ describe('TaskCard & TaskGitBadges', () => {
     });
 
     expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.getAttribute('data-issue-type')).toBe('BUG');
-    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.textContent).toBe('Bug');
+    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.textContent).toBe('Lỗi');
     expect(container?.querySelector('[data-testid="task-story-points-badge"]')?.textContent).toBe('8 pts');
-    expect(container?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toContain('Blocked (2)');
+    expect(container?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toBe('Đang bị chặn bởi 2 công việc chưa hoàn thành');
 
     // When unblocked and storyPoints is null, both Blocked and storyPoints badges disappear
     act(() => {
@@ -337,6 +338,48 @@ describe('TaskCard & TaskGitBadges', () => {
     expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.getAttribute('data-issue-type')).toBe('FEATURE');
     expect(container?.querySelector('[data-testid="task-story-points-badge"]')).toBeNull();
     expect(container?.querySelector('[data-testid="task-blocked-badge"]')).toBeNull();
+  });
+
+  it('shows a signal only when it says something, with the words in the tooltip and read out', () => {
+    renderCard(undefined, { taskOverrides: { priority: 'MEDIUM', issueType: 'TASK' } });
+    expect(container?.querySelector('[data-testid="task-priority"]')).toBeNull();
+    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')).toBeNull();
+    expect(container?.querySelector('[data-testid="task-due"]')?.textContent).toBe('Chưa đặt');
+
+    renderCard(makeSummary(), { taskOverrides: { priority: 'URGENT', blockedByCount: 2, labels: [{ id: 'l1', name: 'board', color: '#111111' }, { id: 'l2', name: 'ui', color: '#222222' }] } });
+    for (const [testId, words] of [['task-priority', 'Ưu tiên: Khẩn cấp'], ['task-blocked-badge', 'Đang bị chặn bởi 2 công việc chưa hoàn thành']]) {
+      const signal = container?.querySelector(`[data-testid="${testId}"]`);
+      expect(signal?.getAttribute('title')).toBe(words);
+      expect(signal?.textContent).toBe(words);
+    }
+    // The first row has the ID and the label before the handle; the second label is counted and still read out.
+    const first = container!.querySelector('article')!.firstElementChild!;
+    expect(first.textContent).toContain('T-026');
+    expect(first.lastElementChild?.getAttribute('aria-label')).toContain('Kéo để di chuyển');
+    expect(Array.from(first.querySelectorAll('li')).map((label) => label.textContent)).toEqual(['board', 'ui', '+1']);
+    // CI and pull request stand in the last row beside the date.
+    expect(container?.querySelector('[data-testid="task-due"]')?.parentElement?.querySelector('[data-testid="task-git-badges"]')).not.toBeNull();
+  });
+
+  it('moves the card with one choice in the list, and an arrow key opens the list instead of moving', () => {
+    const onMoveTask = vi.fn();
+    act(() => root?.render(
+      <TaskCard task={baseTask} column={baseColumn} columns={[baseColumn, otherColumn]} isAssignedToMe={false} index={0} disabled={false} onMoveTask={onMoveTask} onOpenTask={vi.fn()} />,
+    ));
+    const select = container!.querySelector<HTMLSelectElement>('select[aria-label="Chuyển cột cho T-026"]')!;
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['In Progress', 'Done']);
+    const showPicker = vi.fn();
+    select.showPicker = showPicker;
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    act(() => { select.dispatchEvent(arrow); });
+    expect(arrow.defaultPrevented).toBe(true);
+    expect(showPicker).toHaveBeenCalledOnce();
+    expect(onMoveTask).not.toHaveBeenCalled();
+    act(() => {
+      select.value = 'col-2';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(onMoveTask).toHaveBeenCalledExactlyOnceWith(baseTask.id, 'col-2');
   });
 
   it('omits checklist counter when total is 0 and renders live x/y progress badge with completion styling (T-065)', () => {

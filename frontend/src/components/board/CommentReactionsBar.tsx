@@ -167,20 +167,16 @@ export function CommentReactionsBar({
               disabled={disabled || cooldown.active || busy}
               onClick={() => void handleToggle(option.emoji)}
               className={clsx(
-                'inline-flex min-h-7 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55',
+                'inline-flex min-h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11 pointer-coarse:px-3 disabled:cursor-not-allowed disabled:opacity-55',
                 reacted
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100/80'
-                  : count > 0
-                    ? 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                    : 'border-transparent bg-slate-100/70 text-slate-500 hover:border-slate-200 hover:bg-white hover:text-slate-800',
+                  ? 'border-[var(--df-brand)] bg-[var(--df-tint)] text-[var(--df-on-tint)]'
+                  : 'border-[var(--df-border)] text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]',
               )}
             >
               <span aria-hidden="true">{option.glyph}</span>
-              {count > 0 && (
-                <span className="tabular-nums text-[11px]" data-testid={`reaction-count-${commentId}-${option.emoji}`}>
-                  {count}
-                </span>
-              )}
+              <span className="tabular-nums" data-testid={count > 0 ? `reaction-count-${commentId}-${option.emoji}` : undefined}>
+                {count}
+              </span>
             </button>
           );
         })}

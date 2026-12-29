@@ -1,30 +1,24 @@
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import type { ApiRequest } from '../../api/boardApi';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import type { BoardColumn, TaskIssueType, TaskListItem, TaskPriority, WorkspaceMember } from '../../types/board';
 import type { TaskGitSummary } from '../../types/gitci';
 import {
   AlertTriangleIcon,
-  CalendarIcon,
+  BanIcon,
   CheckSquareIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   ChevronUpIcon,
   GitPullRequestIcon,
-  PrioritySignalIcon,
+  KanbanIcon,
   RefreshIcon,
-  UserIcon,
+  SortIcon,
 } from '../common/Icons';
-import {
-  BlockedBadge,
-  IssueTypeBadge,
-  PriorityBadge,
-  STATUS_CATEGORY_META,
-  StoryPointsBadge,
-} from '../common/UiPrimitives';
+import { ISSUE_TYPE_KEY, PRIORITY_KEY } from '../common/UiPrimitives';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { MAX_BULK_SELECTION } from './BulkActionToolbar';
-import { BoardTaskPreview } from './BoardTaskPreview';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../i18n/messages.vi';
 
@@ -34,9 +28,10 @@ export type BoardListSortColumn =
   | 'column'
   | 'priority'
   | 'assignee'
+  | 'dueDate'
   | 'issueType'
   | 'storyPoints'
-  | 'dueDate';
+  | 'labels';
 
 export type SortDirection = 'asc' | 'desc';
 
@@ -48,25 +43,33 @@ interface BoardListViewProps {
   columns: readonly BoardListColumnGroup[];
   membersById: ReadonlyMap<string, WorkspaceMember>;
   gitSummariesByTaskId?: ReadonlyMap<string, TaskGitSummary>;
-  request?: ApiRequest;
   currentUserId?: string;
   selectedTaskIds: ReadonlySet<string>;
   selectionEnabled: boolean;
   filtersActive: boolean;
+  /** Changes with the filters, so that the table goes back to its first page. */
+  filterKey?: string;
   now?: Date;
+  /** The search field of the board, which stands in the head of the table. */
+  search?: ReactNode;
+  /** The actions for the selected tasks. */
+  bulkActions?: ReactNode;
   onToggleTaskSelection: (taskId: string) => void;
   onToggleSelectAllVisible: (visibleTaskIds: string[]) => void;
-  onOpenTask: (taskId: string, trigger?: HTMLElement | null) => void;
+  onClearSelection?: () => void;
+  /** `taskOrder` holds the tasks of all pages in the order of the table. */
+  onOpenTask: (taskId: string, trigger: HTMLElement | null, taskOrder: string[]) => void;
   onClearFilters: () => void;
   onRetryColumn: (columnId: string) => void;
   onLoadMoreColumn: (columnId: string) => void;
 }
 
+// The first press on the header puts the urgent tasks on top.
 const PRIORITY_RANK: Record<TaskPriority, number> = {
-  LOW: 0,
-  MEDIUM: 1,
-  HIGH: 2,
-  URGENT: 3,
+  URGENT: 0,
+  HIGH: 1,
+  MEDIUM: 2,
+  LOW: 3,
 };
 
 const ISSUE_TYPE_RANK: Record<TaskIssueType, number> = {
@@ -76,22 +79,41 @@ const ISSUE_TYPE_RANK: Record<TaskIssueType, number> = {
   CHORE: 3,
 };
 
-const SORT_LABELS: Record<BoardListSortColumn, MessageKey> = {
+const COLUMNS = ['taskKey', 'title', 'column', 'priority', 'assignee', 'dueDate', 'issueType', 'storyPoints', 'labels'] as const;
+const COLUMN_LABEL: Record<BoardListSortColumn, MessageKey> = {
   taskKey: 'boardList.key',
-  title: 'boardList.title',
-  column: 'boardList.column',
+  title: 'boardList.headTask',
+  column: 'boardList.headStatus',
   priority: 'boardList.priority',
-  assignee: 'boardList.assignee',
+  assignee: 'boardList.headAssignee',
   issueType: 'boardList.type',
   storyPoints: 'boardList.points',
   dueDate: 'boardList.due',
+  labels: 'boardList.labels',
 };
+const FIXED_COLUMNS: readonly BoardListSortColumn[] = ['taskKey', 'title'];
+const PAGE_SIZES = [5, 10, 20];
+const SETTINGS_KEY = 'devflow.board-list';
 
-const PREVIEW_MEDIA = '(min-width: 1280px)';
-const STATUS_COLUMN = 'hidden @[34rem]/list:table-cell';
-const ASSIGNEE_COLUMN = 'hidden @[20rem]/list:table-cell';
-const METADATA_COLUMN = 'hidden @[54rem]/list:table-cell';
-const COMPACT_METADATA = 'inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @[54rem]/list:hidden';
+/** The table is set up once per browser, not once per board. */
+function readSettings(): { pageSize: number; hidden: BoardListSortColumn[] } {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? '{}') as { pageSize?: unknown; hidden?: unknown };
+    return {
+      pageSize: PAGE_SIZES.find((size) => size === saved.pageSize) ?? 5,
+      hidden: Array.isArray(saved.hidden) ? COLUMNS.filter((column) => !FIXED_COLUMNS.includes(column) && (saved.hidden as unknown[]).includes(column)) : [],
+    };
+  } catch {
+    return { pageSize: 5, hidden: [] };
+  }
+}
+
+const CELL = 'h-11 border-b border-[var(--df-border)] bg-[var(--df-surface)] py-1.5 group-hover/row:bg-[var(--df-surface-subtle)] group-data-[selected]/row:bg-[var(--df-tint)]';
+const PINNED = {
+  select: 'sticky left-0 z-10 w-11 min-w-11 pl-3 pr-0',
+  taskKey: 'sticky left-11 z-10 w-16 min-w-16 px-2',
+  title: 'min-w-44 px-2 sm:min-w-56 sm:px-3',
+} as const;
 
 interface FlattenedRow {
   task: TaskListItem;
@@ -106,13 +128,6 @@ function parseTaskKeyOrder(taskKey: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function formatDueDate(iso: string | null, locale: string): string {
-  if (!iso) return '—';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(parsed);
-}
-
 function isOverdue(task: TaskListItem, column: BoardColumn, nowMs: number): boolean {
   return task.dueDate !== null
     && column.statusCategory !== 'DONE'
@@ -123,41 +138,44 @@ export function BoardListView({
   columns,
   membersById,
   gitSummariesByTaskId,
-  request,
   currentUserId,
   selectedTaskIds,
   selectionEnabled,
   filtersActive,
+  filterKey,
   now,
+  search,
+  bulkActions,
   onToggleTaskSelection,
   onToggleSelectAllVisible,
+  onClearSelection,
   onOpenTask,
   onClearFilters,
   onRetryColumn,
   onLoadMoreColumn,
 }: BoardListViewProps) {
   const { t } = useI18n();
-  const [sortBy, setSortBy] = useState<BoardListSortColumn>('column');
+  const locale = t('board.numberLocale');
+  // Without a choice the tasks stand as on the board.
+  const [sortBy, setSortBy] = useState<BoardListSortColumn | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [settings, setSettings] = useState(readSettings);
+  const [wantedPage, setWantedPage] = useState(0);
+  const [pagedFilterKey, setPagedFilterKey] = useState(filterKey);
+  if (pagedFilterKey !== filterKey) {
+    setPagedFilterKey(filterKey);
+    setWantedPage(0);
+  }
   const [fallbackNow] = useState(() => new Date());
-  const [previewedTaskId, setPreviewedTaskId] = useState<string>();
-  const [wideScreen, setWideScreen] = useState(() => window.matchMedia?.(PREVIEW_MEDIA).matches ?? false);
-  // Without the preview every column of the table fits.
-  const [previewOn, setPreviewOn] = useState(true);
-  const desktopPreview = wideScreen && previewOn;
   const selectAllRef = useRef<HTMLInputElement | null>(null);
-  const previewTitleRef = useRef<HTMLHeadingElement | null>(null);
-  const focusPreviewTitle = useRef(false);
-  const previewId = useId();
+  const pageSizeId = useId();
+  const { pageSize, hidden } = settings;
 
-  useEffect(() => {
-    const media = window.matchMedia?.(PREVIEW_MEDIA);
-    if (!media) return;
-    const updatePreview = () => setWideScreen(media.matches);
-    media.addEventListener('change', updatePreview);
-    updatePreview();
-    return () => media.removeEventListener('change', updatePreview);
-  }, []);
+  const changeSettings = (next: Partial<typeof settings>) => {
+    const merged = { ...settings, ...next };
+    setSettings(merged);
+    try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged)); } catch { /* The choice lasts until the page closes. */ }
+  };
 
   const incompleteColumns = useMemo(
     () => columns.filter((column) => !column.complete || Boolean(column.error)),
@@ -185,6 +203,7 @@ export function BoardListView({
   }, [columns, currentUserId, membersById, t]);
 
   const sortedRows = useMemo(() => {
+    if (!sortBy) return rows;
     const direction = sortDirection === 'asc' ? 1 : -1;
     const copy = [...rows];
     copy.sort((left, right) => {
@@ -228,6 +247,15 @@ export function BoardListView({
           else cmp = lp - rp;
           break;
         }
+        case 'labels': {
+          const ll = left.task.labels?.[0]?.name;
+          const rl = right.task.labels?.[0]?.name;
+          if (!ll && !rl) cmp = 0;
+          else if (!ll) return 1; // No label always sorted last
+          else if (!rl) return -1;
+          else cmp = ll.localeCompare(rl, 'vi');
+          break;
+        }
         case 'dueDate': {
           const ld = left.task.dueDate ? Date.parse(left.task.dueDate) : Number.NaN;
           const rd = right.task.dueDate ? Date.parse(right.task.dueDate) : Number.NaN;
@@ -248,371 +276,313 @@ export function BoardListView({
     return copy;
   }, [rows, sortBy, sortDirection]);
 
-  const previewIndex = Math.max(0, sortedRows.findIndex(({ task }) => task.id === previewedTaskId));
-  const previewRow = desktopPreview ? sortedRows[previewIndex] : undefined;
-  const groupByColumn = desktopPreview && sortBy === 'column';
+  const pageCount = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const page = Math.min(wantedPage, pageCount - 1);
+  const pageRows = sortedRows.slice(page * pageSize, (page + 1) * pageSize);
+  const pageTaskIds = pageRows.map(({ task }) => task.id);
+  const selectedOnPage = pageTaskIds.filter((id) => selectedTaskIds.has(id)).length;
+  const allOnPageSelected = pageRows.length > 0 && selectedOnPage === pageRows.length;
+  const someOnPageSelected = selectedOnPage > 0 && !allOnPageSelected;
+  const total = columns.reduce((sum, column) => sum + Math.max(column.totalElements, column.tasks.length), 0);
+  const shown = COLUMNS.filter((column) => !hidden.includes(column));
+  const nowMs = (now ?? fallbackNow).getTime();
+  const formatDate = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 
   useEffect(() => {
-    if (focusPreviewTitle.current && previewRow) {
-      focusPreviewTitle.current = false;
-      previewTitleRef.current?.focus();
-    }
-  }, [previewRow]);
-
-  const previewTask = (taskId: string) => {
-    setPreviewedTaskId(taskId);
-    if (previewRow?.task.id === taskId) {
-      previewTitleRef.current?.focus();
-      return;
-    }
-    focusPreviewTitle.current = true;
-  };
-
-  const visibleTaskIds = useMemo(() => sortedRows.map((row) => row.task.id), [sortedRows]);
-  const selectedVisibleCount = useMemo(
-    () => visibleTaskIds.filter((id) => selectedTaskIds.has(id)).length,
-    [selectedTaskIds, visibleTaskIds],
-  );
-  const selectableCap = Math.min(visibleTaskIds.length, MAX_BULK_SELECTION);
-  const allVisibleSelected = selectableCap > 0 && selectedVisibleCount >= selectableCap;
-  const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someVisibleSelected;
-    }
-  }, [someVisibleSelected]);
+    if (selectAllRef.current) selectAllRef.current.indeterminate = someOnPageSelected;
+  }, [someOnPageSelected]);
 
   const toggleSort = (column: BoardListSortColumn) => {
-    if (sortBy === column) {
-      setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'));
-    } else {
+    setWantedPage(0);
+    if (sortBy !== column) {
       setSortBy(column);
+      setSortDirection('asc');
+    } else if (sortDirection === 'asc') {
+      setSortDirection('desc');
+    } else {
+      setSortBy(null);
       setSortDirection('asc');
     }
   };
 
-  const renderSortHeader = (column: BoardListSortColumn, className: string, icon?: ReactNode) => {
-    const active = sortBy === column;
-    return (
-      <th
-        scope="col"
-        aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
-        className={clsx('whitespace-nowrap px-2 py-2.5', className)}
-      >
-        <button
-          type="button"
-          onClick={() => toggleSort(column)}
-          data-testid={`list-sort-${column}`}
-          className="inline-flex max-w-full items-center gap-0.5 rounded font-semibold text-slate-600 transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-        >
-          {icon}
-          <span className={icon ? 'sr-only' : 'truncate'}>{t(SORT_LABELS[column])}</span>
-          {active && (sortDirection === 'asc'
-            ? <ChevronUpIcon className="size-3 shrink-0 text-indigo-700" />
-            : <ChevronDownIcon className="size-3 shrink-0 text-indigo-700" />)}
-        </button>
-      </th>
-    );
+  const cell = (name: BoardListSortColumn, { task, column, assigneeName }: FlattenedRow): ReactNode => {
+    switch (name) {
+      case 'taskKey':
+        return <span className="font-mono-code whitespace-nowrap text-xs">{task.taskKey}</span>;
+      case 'title': {
+        const pullRequest = gitSummariesByTaskId?.get(task.id)?.primaryPr;
+        const blocked = task.blocked || (task.blockedByCount ?? 0) > 0;
+        const blockedText = t('ui.blockedBy', { count: Math.max(1, task.blockedByCount ?? 0) });
+        return (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <button
+              type="button"
+              onClick={(event) => onOpenTask(task.id, event.currentTarget, sortedRows.map((row) => row.task.id))}
+              className="rounded-sm text-left font-medium underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
+            >
+              {task.title}
+            </button>
+            {blocked && (
+              <span data-testid="task-blocked-badge" title={blockedText} className="text-rose-700">
+                <BanIcon className="size-3.5" /><span className="sr-only">{blockedText}</span>
+              </span>
+            )}
+            {(task.checklistTotal ?? 0) > 0 && (
+              <span title={t('boardList.checklist')} className="tabular-nums inline-flex items-center gap-1 text-[11px] text-[var(--df-ink-secondary)]">
+                <CheckSquareIcon className="size-3" />{task.checklistCompleted ?? 0}/{task.checklistTotal}
+              </span>
+            )}
+            {pullRequest && (
+              <span title={`Pull request #${pullRequest.prNumber}`} className="tabular-nums inline-flex items-center gap-0.5 text-[11px] text-[var(--df-ink-secondary)]">
+                <GitPullRequestIcon className="size-3" />#{pullRequest.prNumber}
+              </span>
+            )}
+          </span>
+        );
+      }
+      case 'column':
+        return <span className="inline-block max-w-40 truncate align-middle rounded-md bg-[var(--df-surface-subtle)] px-2 py-1 text-xs font-medium" title={column.name}>{column.name}</span>;
+      case 'priority':
+        return (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+            <span aria-hidden="true" className={clsx('h-2.5 w-0.5 rounded-full',
+              task.priority === 'URGENT' ? 'bg-rose-600' : task.priority === 'HIGH' ? 'bg-[var(--df-brand)]'
+                : task.priority === 'MEDIUM' ? 'bg-amber-600' : 'bg-[var(--df-ink-muted)]')} />
+            {t(PRIORITY_KEY[task.priority])}
+          </span>
+        );
+      case 'assignee': {
+        const ids = resolveTaskAssigneeIds(task);
+        if (ids.length === 0) return <span className="text-xs text-[var(--df-ink-muted)]">{t('assignee.unassigned')}</span>;
+        if (ids.length === 1) return <span className="block max-w-44 truncate text-xs" title={assigneeName}>{assigneeName}</span>;
+        return <AssigneeAvatarStack assigneeIds={ids} membersById={membersById} currentUserId={currentUserId} compact />;
+      }
+      case 'dueDate':
+        if (!task.dueDate || Number.isNaN(Date.parse(task.dueDate))) return <span className="whitespace-nowrap text-xs text-[var(--df-ink-muted)]">{t('taskCard.noDueDate')}</span>;
+        return (
+          <time dateTime={task.dueDate} className={clsx('whitespace-nowrap text-xs', isOverdue(task, column, nowMs) ? 'text-rose-700' : 'text-[var(--df-ink-secondary)]')}>
+            {formatDate(task.dueDate)}
+            {isOverdue(task, column, nowMs) && <span className="sr-only">{t('boardCalendar.overdue')}</span>}
+          </time>
+        );
+      case 'issueType':
+        return <span data-issue-type={task.issueType ?? 'TASK'} className="whitespace-nowrap text-xs">{t(ISSUE_TYPE_KEY[task.issueType ?? 'TASK'])}</span>;
+      case 'storyPoints':
+        return <span className="tabular-nums text-xs">{task.storyPoints ?? '—'}</span>;
+      case 'labels':
+        if (!task.labels?.length) return <span className="text-xs text-[var(--df-ink-muted)]">—</span>;
+        return (
+          <span className="flex gap-1.5" title={task.labels.map((label) => label.name).join(', ')}>
+            {task.labels.slice(0, 2).map((label) => (
+              <span key={label.id} className="font-mono-code inline-flex max-w-28 items-center gap-1 text-xs text-[var(--df-ink-secondary)]">
+                <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
+                <span className="truncate">{label.name}</span>
+              </span>
+            ))}
+            {task.labels.length > 2 && <span className="tabular-nums text-xs text-[var(--df-ink-secondary)]">+{task.labels.length - 2}</span>}
+          </span>
+        );
+    }
   };
-
-  const nowMs = (now ?? fallbackNow).getTime();
 
   return (
     <section
       aria-label={t('boardList.taskTable')}
       data-testid="board-list-view"
-      className="space-y-3"
+      className="min-w-0 overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]"
     >
-      {incompleteColumns.length > 0 && (
-        <div
-          role="status"
-          data-testid="list-view-incomplete-banner"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/95 px-4 py-3 text-xs text-amber-950"
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" />
-            <span className="min-w-0 font-medium">
-              {t('boardList.someColumnsAreNotFully')}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {incompleteColumns.map((column) => (
-              <button
-                key={column.id}
-                type="button"
-                disabled={column.loading}
-                onClick={() => (column.error ? onRetryColumn(column.id) : onLoadMoreColumn(column.id))}
-                className="inline-flex min-h-7 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-300 transition hover:bg-amber-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"
-              >
-                <RefreshIcon className="size-3" />
-                <span>{column.error ? t('boardList.retry', { name: column.name }) : t('boardList.loadMoreOf', { name: column.name })}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {sortedRows.length === 0 ? (
-        <div
-          className="rounded-2xl border border-slate-200/90 bg-white px-6 py-12 text-center shadow-2xs"
-          data-testid="board-list-empty"
-        >
-          <p className="text-sm font-semibold text-slate-800">
-            {incompleteColumns.length > 0
-              ? t('boardList.noMatchingTasksInThe')
-              : filtersActive
-                ? t('boardList.noTasksMatchTheCurrent')
-                : t('boardList.thisBoardHasNoTasks')}
-          </p>
-          {filtersActive && (
-            <button
-              type="button"
-              onClick={onClearFilters}
-              className="mt-3 inline-flex min-h-9 items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
-            >
-              {t('boardCalendar.clearFilters')}
-            </button>
+      <div className="space-y-2 border-b border-[var(--df-border)] p-3 sm:p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full sm:mr-auto sm:max-w-xs">{search}</div>
+          {filtersActive && <button type="button" className={QUIET_BUTTON} onClick={onClearFilters}>{t('boardCalendar.clearFilters')}</button>}
+          {selectedTaskIds.size > 0 && onClearSelection && (
+            <button type="button" className={QUIET_BUTTON} onClick={onClearSelection}>{t('bulkActionToolbar.clearSelection')}</button>
           )}
+          <ColumnMenu hidden={hidden} onChange={(next) => {
+            if (sortBy && next.includes(sortBy)) setSortBy(null);
+            changeSettings({ hidden: next });
+          }} />
         </div>
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
-            <p className="text-xs font-semibold text-slate-600">{t('boardList.tasks', { count: sortedRows.length })}</p>
-            <div className="flex items-center gap-1.5">
-              <label htmlFor={`${previewId}-sort`} className="text-xs font-semibold text-slate-600">{t('boardList.sort')}</label>
-              <select
-                id={`${previewId}-sort`}
-                value={sortBy}
-                onChange={(event) => { setSortBy(event.target.value as BoardListSortColumn); setSortDirection('asc'); }}
-                className="min-h-8 max-w-36 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-500"
-              >
-                {Object.entries(SORT_LABELS).map(([column, label]) => <option value={column} key={column}>{t(label)}</option>)}
-              </select>
-              {wideScreen && (
+        {bulkActions}
+        {incompleteColumns.length > 0 && (
+          <div
+            role="status"
+            data-testid="list-view-incomplete-banner"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" />
+              <span className="min-w-0 font-medium">
+                {t('boardList.someColumnsAreNotFully')}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {incompleteColumns.map((column) => (
                 <button
+                  key={column.id}
                   type="button"
-                  aria-pressed={previewOn}
-                  data-testid="list-preview-toggle"
-                  onClick={() => setPreviewOn((on) => !on)}
-                  className="min-h-8 rounded-lg border border-[var(--df-border)] px-2.5 text-xs font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] aria-pressed:bg-[var(--df-tint)] aria-pressed:text-[var(--df-on-tint)]"
+                  disabled={column.loading}
+                  onClick={() => (column.error ? onRetryColumn(column.id) : onLoadMoreColumn(column.id))}
+                  className="df-tool"
                 >
-                  {t('boardList.preview')}
+                  <RefreshIcon className="size-3" />
+                  <span>{column.error ? t('boardList.retry', { name: column.name }) : t('boardList.loadMoreOf', { name: column.name })}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => toggleSort(sortBy)}
-                aria-label={sortDirection === 'asc' ? t('boardList.switchToDescendingOrder') : t('boardList.switchToAscendingOrder')}
-                title={sortDirection === 'asc' ? t('boardList.sortedAscending') : t('boardList.sortedDescending')}
-                className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500"
-              >
-                {sortDirection === 'asc' ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
-              </button>
+              ))}
             </div>
           </div>
-          <div className={clsx(previewRow && 'grid grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]')}>
-            <div className={clsx('@container/list min-w-0', previewRow && 'devflow-scroll max-h-[max(420px,calc(100dvh-235px))] overflow-auto')}>
-              <table className="w-full table-fixed text-left text-xs">
-                <thead className="sticky top-0 z-10 border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)]">
-                  <tr>
-                    <th scope="col" className="w-9 px-2.5 py-2.5">
-                      <input
-                        ref={selectAllRef}
-                        type="checkbox"
-                        checked={allVisibleSelected}
-                        disabled={!selectionEnabled || visibleTaskIds.length === 0}
-                        onChange={() => onToggleSelectAllVisible(visibleTaskIds)}
-                        aria-label={t('boardList.selectAllVisibleTasks')}
-                        data-testid="list-select-all"
-                        className="size-4 rounded border-slate-300 accent-indigo-600 disabled:opacity-40"
-                      />
-                    </th>
-                    {renderSortHeader('taskKey', 'w-[4.75rem]')}
-                    {renderSortHeader('title', '')}
-                    {renderSortHeader('column', groupByColumn ? 'hidden' : clsx(STATUS_COLUMN, 'w-24'))}
-                    {renderSortHeader('priority', 'w-10', <PrioritySignalIcon priority="HIGH" />)}
-                    {renderSortHeader('assignee', clsx(ASSIGNEE_COLUMN, 'w-10'), <UserIcon className="size-3.5" />)}
-                    {renderSortHeader('issueType', clsx(METADATA_COLUMN, 'w-20'))}
-                    {renderSortHeader('storyPoints', clsx(METADATA_COLUMN, 'w-16'))}
-                    {renderSortHeader('dueDate', clsx(METADATA_COLUMN, 'w-28'))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {sortedRows.map(({ task, column }, index) => {
-                    const selected = selectedTaskIds.has(task.id);
-                    const previewed = previewRow?.task.id === task.id;
-                    const statusMeta = STATUS_CATEGORY_META[column.statusCategory] ?? STATUS_CATEGORY_META.TODO;
-                    const overdue = isOverdue(task, column, nowMs);
-                    const selectionCapReached = !selected && selectedTaskIds.size >= MAX_BULK_SELECTION;
-                    const assigneeIds = resolveTaskAssigneeIds(task);
-                    const gitSummary = gitSummariesByTaskId?.get(task.id);
-                    const issueType = <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />;
-                    const storyPoints = task.storyPoints == null ? null : <StoryPointsBadge storyPoints={task.storyPoints} />;
-                    const dueDate = task.dueDate ? (
-                      <time
-                        dateTime={task.dueDate}
-                        className={clsx('tabular-nums inline-flex items-center gap-1 font-semibold', overdue ? 'text-rose-700' : 'text-slate-600')}
-                      >
-                        <span className="sr-only">{t('boardList.due')}{' '}</span>
-                        <CalendarIcon className="size-3 shrink-0" aria-hidden="true" />
-                        {formatDueDate(task.dueDate, t('board.numberLocale'))}
-                      </time>
-                    ) : null;
+        )}
 
-                    return (
-                      <Fragment key={task.id}>
-                        {groupByColumn && sortedRows[index - 1]?.column.id !== column.id && (
-                          <tr className="bg-slate-50">
-                            <th scope="row" colSpan={3} className="px-3 py-2.5">
-                              <span className="flex items-center gap-2 font-bold text-slate-800">
-                                <span className={clsx('size-2 rounded-full', statusMeta.dot)} aria-hidden="true" />
-                                <span className="wrap-anywhere">{column.name}</span>
-                                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
-                                  {column.visibleTasks.length}
-                                </span>
-                              </span>
-                            </th>
-                            <td />
-                            <td className={ASSIGNEE_COLUMN} />
-                            <td colSpan={3} className={METADATA_COLUMN} />
-                          </tr>
-                        )}
-                        <tr
-                          data-testid={`board-list-row-${task.id}`}
-                          className={clsx(
-                            'transition hover:bg-slate-50',
-                            selected && 'bg-indigo-50/60',
-                            previewed && 'bg-indigo-50 shadow-[inset_3px_0_var(--color-indigo-600)] hover:bg-indigo-50',
-                          )}
-                        >
-                          <td className="px-2.5 py-2">
-                            <input
-                              type="checkbox"
-                              checked={selected}
-                              disabled={!selectionEnabled || selectionCapReached}
-                              onChange={() => onToggleTaskSelection(task.id)}
-                              aria-label={t('boardList.selectTask', { taskKey: task.taskKey })}
-                              data-testid={`list-select-${task.id}`}
-                              className="size-4 rounded border-slate-300 accent-indigo-600 disabled:opacity-40"
-                            />
-                          </td>
-                          <td className="px-2 py-2 font-mono-code text-[11px] font-semibold text-slate-600">
-                            <button
-                              type="button"
-                              onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                              aria-label={t('boardList.openDetailsOf', { taskKey: task.taskKey })}
-                              className="max-w-full truncate rounded align-middle hover:text-indigo-700 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500"
-                            >
-                              {task.taskKey}
-                            </button>
-                          </td>
-                          <td className="px-2 py-2">
-                            <button
-                              type="button"
-                              aria-controls={desktopPreview ? previewId : undefined}
-                              aria-pressed={desktopPreview ? previewed : undefined}
-                              onClick={(event) => desktopPreview ? previewTask(task.id) : onOpenTask(task.id, event.currentTarget)}
-                              className="min-h-8 w-full rounded text-left text-sm font-bold leading-snug wrap-anywhere text-slate-950 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                            >
-                              {task.title}
-                            </button>
-                            <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-                              {!groupByColumn && (
-                                <span className="inline-flex max-w-full items-center gap-1.5 font-semibold text-slate-600 @[34rem]/list:hidden">
-                                  <span className={clsx('size-1.5 shrink-0 rounded-full', statusMeta.dot)} aria-hidden="true" />
-                                  <span className="truncate">{column.name}</span>
-                                </span>
-                              )}
-                              <span className={COMPACT_METADATA}>
-                                {issueType}
-                                {storyPoints}
-                                {dueDate}
-                              </span>
-                              {(task.blocked || (task.blockedByCount ?? 0) > 0) && <BlockedBadge blockedByCount={task.blockedByCount} />}
-                              {(task.checklistTotal ?? 0) > 0 && (
-                                <span className="tabular-nums inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-                                  <CheckSquareIcon className="size-3" />
-                                  {task.checklistCompleted ?? 0}/{task.checklistTotal}
-                                </span>
-                              )}
-                              {gitSummary?.primaryPr && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-600"
-                                  title={`Pull request #${gitSummary.primaryPr.prNumber}`}
-                                >
-                                  <GitPullRequestIcon className="size-3" />
-                                  <span>#{gitSummary.primaryPr.prNumber}</span>
-                                </span>
-                              )}
-                              {task.labels?.slice(0, 4).map((label) => (
-                                <span
-                                  key={label.id}
-                                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
-                                >
-                                  <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
-                                  <span className="truncate">{label.name}</span>
-                                </span>
-                              ))}
-                            </div>
-                          </td>
-                          <td className={clsx('px-2 py-2', groupByColumn ? 'hidden' : STATUS_COLUMN)}>
-                            <span title={column.name} className="flex items-center gap-1.5 font-semibold text-slate-700">
-                              <span className={clsx('size-2 shrink-0 rounded-full', statusMeta.dot)} aria-hidden="true" />
-                              <span className="truncate">{column.name}</span>
-                            </span>
-                          </td>
-                          <td className="px-2 py-2">
-                            <PriorityBadge priority={task.priority} className="px-1 [&>span]:sr-only" />
-                          </td>
-                          <td className={clsx(ASSIGNEE_COLUMN, 'px-2 py-2')}>
-                            <AssigneeAvatarStack
-                              assigneeIds={assigneeIds}
-                              membersById={membersById}
-                              currentUserId={currentUserId}
-                              compact
-                            />
-                          </td>
-                          <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
-                            {issueType}
-                          </td>
-                          <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
-                            {storyPoints ?? <span className="text-slate-500">—</span>}
-                          </td>
-                          <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
-                            {dueDate ?? <span className="text-slate-500">—</span>}
-                          </td>
-                        </tr>
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {previewRow && (
-              <BoardTaskPreview
-                id={previewId}
-                titleRef={previewTitleRef}
-                task={previewRow.task}
-                column={previewRow.column}
-                member={(() => {
-                  const firstAssigneeId = resolveTaskAssigneeIds(previewRow.task)[0];
-                  return firstAssigneeId ? membersById.get(firstAssigneeId) : undefined;
-                })()}
-                assigneeName={previewRow.assigneeName}
-                dueDate={formatDueDate(previewRow.task.dueDate, t('board.numberLocale'))}
-                overdue={isOverdue(previewRow.task, previewRow.column, nowMs)}
-                gitSummary={gitSummariesByTaskId?.get(previewRow.task.id)}
-                request={request}
-                previousTaskId={sortedRows[previewIndex - 1]?.task.id}
-                nextTaskId={sortedRows[previewIndex + 1]?.task.id}
-                onPreviewTask={previewTask}
-                onOpenTask={onOpenTask}
-              />
+        <p role="status" className="tabular-nums text-xs text-[var(--df-ink-secondary)]">
+          {t('boardList.summary', { visible: sortedRows.length, total, onPage: selectedOnPage, selected: selectedTaskIds.size })}
+        </p>
+      </div>
+
+      <p className="px-3 py-2 text-xs text-[var(--df-ink-secondary)] sm:hidden">{t('boardList.swipe')}</p>
+      <div role="region" aria-label={t('boardList.scrollRegion')} tabIndex={0}
+        className="devflow-scroll relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--df-brand)]">
+        <table className="w-full border-separate border-spacing-0 text-left text-sm">
+          <caption className="sr-only">{t('boardList.taskTable')}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={clsx(HEAD, PINNED.select)}>
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  checked={allOnPageSelected}
+                  disabled={!selectionEnabled || pageRows.length === 0}
+                  onChange={() => onToggleSelectAllVisible(pageTaskIds)}
+                  aria-label={t('boardList.selectPage')}
+                  data-testid="list-select-all"
+                  className={CHECKBOX}
+                />
+              </th>
+              {shown.map((column) => {
+                const active = sortBy === column;
+                const Icon = !active ? SortIcon : sortDirection === 'asc' ? ChevronUpIcon : ChevronDownIcon;
+                return (
+                  <th key={column} scope="col" aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
+                    className={clsx(HEAD, column in PINNED ? PINNED[column as keyof typeof PINNED] : 'px-3')}>
+                    <button type="button" onClick={() => toggleSort(column)} data-testid={`list-sort-${column}`}
+                      className="inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-sm font-medium hover:text-[var(--df-ink)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+                      {t(COLUMN_LABEL[column])}
+                      <Icon className={clsx('size-3.5', !active && 'opacity-60')} />
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {pageRows.length === 0 && (
+              <tr>
+                <td colSpan={shown.length + 1} data-testid="board-list-empty" className="h-24 px-3 text-sm text-[var(--df-ink-secondary)]">
+                  {incompleteColumns.length > 0
+                    ? t('boardList.noMatchingTasksInThe')
+                    : filtersActive
+                      ? t('boardList.noTasksMatchTheCurrent')
+                      : t('boardList.thisBoardHasNoTasks')}
+                </td>
+              </tr>
             )}
-          </div>
+            {pageRows.map((row) => {
+              const { task } = row;
+              const selected = selectedTaskIds.has(task.id);
+              return (
+                <tr key={task.id} data-testid={`board-list-row-${task.id}`} data-selected={selected ? '' : undefined} className="group/row">
+                  <td className={clsx(CELL, PINNED.select)}>
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={!selectionEnabled || (!selected && selectedTaskIds.size >= MAX_BULK_SELECTION)}
+                      onChange={() => onToggleTaskSelection(task.id)}
+                      aria-label={t('boardList.selectTask', { taskKey: task.taskKey })}
+                      data-testid={`list-select-${task.id}`}
+                      className={CHECKBOX}
+                    />
+                  </td>
+                  {shown.map((column) => (
+                    <td key={column} className={clsx(CELL, column in PINNED ? PINNED[column as keyof typeof PINNED] : 'px-3')}>{cell(column, row)}</td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-[var(--df-ink-secondary)] sm:px-4">
+        <span className="flex items-center gap-2">
+          <label htmlFor={pageSizeId}>{t('boardList.rowsPerPage')}</label>
+          <select id={pageSizeId} data-testid="list-page-size" value={pageSize} className="df-field min-h-8 bg-[var(--df-surface)] text-[var(--df-ink)] pointer-coarse:min-h-11"
+            onChange={(event) => { changeSettings({ pageSize: Number(event.target.value) }); setWantedPage(0); }}>
+            {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </span>
+        <nav aria-label={t('boardList.pagination')} className="flex items-center gap-2">
+          <button type="button" className="df-tool" aria-label={t('boardList.previousPage')} disabled={page === 0} onClick={() => setWantedPage(page - 1)}>
+            <ChevronLeftIcon className="size-4" />
+          </button>
+          <span aria-live="polite" className="tabular-nums">{t('boardList.pageOf', { page: page + 1, pages: pageCount })}</span>
+          <button type="button" className="df-tool" aria-label={t('board.nextPage')} disabled={page + 1 >= pageCount} onClick={() => setWantedPage(page + 1)}>
+            <ChevronRightIcon className="size-4" />
+          </button>
+        </nav>
+      </div>
+    </section>
+  );
+}
+
+const HEAD = 'border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] py-1 text-xs text-[var(--df-ink-secondary)]';
+const CHECKBOX = 'block size-5 accent-[var(--df-brand)] disabled:opacity-40';
+const QUIET_BUTTON = 'min-h-8 rounded-md px-2.5 text-[13px] font-medium hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11';
+
+function ColumnMenu({ hidden, onChange }: { hidden: BoardListSortColumn[]; onChange(hidden: BoardListSortColumn[]): void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative"
+      onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }}>
+      <button ref={triggerRef} type="button" data-testid="list-columns" className="df-tool" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((current) => !current)}>
+        <KanbanIcon className="size-3.5" />
+        {t('boardList.visibleColumns')}
+      </button>
+      {open && (
+        <div id={panelId} role="group" aria-label={t('boardList.visibleColumns')}
+          className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-1 text-sm shadow-lg max-sm:left-0 max-sm:right-auto">
+          {COLUMNS.filter((column) => !FIXED_COLUMNS.includes(column)).map((column) => (
+            <label key={column} className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-[var(--df-surface-subtle)] pointer-coarse:min-h-11">
+              <input type="checkbox" checked={!hidden.includes(column)} className="size-4 accent-[var(--df-brand)]"
+                onChange={(event) => onChange(event.target.checked ? hidden.filter((item) => item !== column) : [...hidden, column])} />
+              {t(COLUMN_LABEL[column])}
+            </label>
+          ))}
+          <button type="button" disabled={hidden.length === 0} onClick={() => onChange([])}
+            className="mt-1 min-h-8 w-full rounded-b-md border-t border-[var(--df-border)] px-2 text-left hover:bg-[var(--df-surface-subtle)] disabled:opacity-50 pointer-coarse:min-h-11">
+            {t('boardList.restoreColumns')}
+          </button>
         </div>
       )}
-    </section>
+    </div>
   );
 }

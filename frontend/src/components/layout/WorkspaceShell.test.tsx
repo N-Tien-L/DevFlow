@@ -9,6 +9,7 @@ import { ApiError, type WorkspaceSummary } from '../../types/board';
 import { messagesEn } from '../../i18n/messages.en';
 import { BoardTopBar } from './BoardTopBar';
 import { useBoardShell } from './useBoardShell';
+import { SidebarLinks } from './SidebarLinks';
 import { WorkspaceShell } from './WorkspaceShell';
 
 const stomp = vi.hoisted(() => ({ active: 0, started: 0 }));
@@ -271,6 +272,34 @@ describe('WorkspaceShell', () => {
 
     // Account link remains intact in the footer.
     expect(linkByHref(container as HTMLElement, '/account')).not.toBeNull();
+  });
+
+  it('groups the pages of an open board like the prototype and marks the open view', async () => {
+    mockAuth(async () => [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
+    const render = (url: string, role: string) => act(async () => {
+      root?.render(
+        <MemoryRouter key={url} initialEntries={[url]}>
+          <I18nProvider initialLocale="en"><SidebarLinks boardId="b-1" workspaceId={WS_1} canManageWorkspace={role === 'OWNER'} /></I18nProvider>
+        </MemoryRouter>,
+      );
+    });
+    await render('/boards/b-1', 'OWNER');
+    const groups = () => Array.from(container?.querySelectorAll('[role="group"]') ?? []).map((group) => [
+      group.getAttribute('aria-label'), ...Array.from(group.querySelectorAll('a')).map((link) => link.getAttribute('href')),
+    ]);
+    expect(groups()).toEqual([
+      ['Work', '/my-tasks', '/boards/b-1', '/boards/b-1?view=list', '/boards/b-1/backlog'],
+      ['Planning', '/boards/b-1?view=timeline', '/boards/b-1?view=calendar', '/boards/b-1/reports'],
+      ['Operations', '/boards/b-1/automation', '/notifications', `/workspaces/${WS_1}/settings`],
+    ]);
+    const current = () => Array.from(container?.querySelectorAll('[aria-current="page"]') ?? []).map((link) => link.getAttribute('href'));
+    expect(current()).toEqual(['/boards/b-1']);
+    await render('/boards/b-1?view=timeline', 'MEMBER');
+    expect(current()).toEqual(['/boards/b-1?view=timeline']);
+    // A member cannot open the settings and gets the page that they may see.
+    expect(groups()[2].at(-1)).toBe(`/workspaces/${WS_1}/members`);
+    await render('/boards/b-1/reports', 'MEMBER');
+    expect(current()).toEqual(['/boards/b-1/reports']);
   });
 
   it('keeps one bell and one realtime connection across signed-in pages', async () => {
@@ -587,7 +616,7 @@ describe('WorkspaceShell', () => {
     expect(Array.from(crumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Workspace', 'Alpha Team', 'Repositories']);
     expect(crumbs?.querySelector('[aria-current="page"]')?.textContent).toBe('Repositories');
 
-    await act(async () => {
+    const renderBoardBar = (status: 'connected' | 'reconnecting') => act(async () => {
       root?.render(
         <I18nProvider initialLocale="en">
           <MemoryRouter initialEntries={['/boards']}>
@@ -599,7 +628,7 @@ describe('WorkspaceShell', () => {
                 boards={[{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }] as never}
                 boardId="b-1"
                 currentBoardArchived
-                connectionStatus="connected"
+                connectionStatus={status}
                 syncBlocked={false}
                 onWorkspaceChange={vi.fn()}
                 onBoardChange={vi.fn()}
@@ -612,15 +641,20 @@ describe('WorkspaceShell', () => {
         </I18nProvider>,
       );
     });
+    await renderBoardBar('connected');
     await flush();
     const boardCrumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
-    expect(Array.from(boardCrumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Alpha Team', 'Sprint 5']);
+    expect(Array.from(boardCrumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Alpha Team', 'Sprint 5', 'Board']);
     expect(boardCrumbs?.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(container?.querySelector('.df-crumbs')?.textContent).toContain('Archived');
-    expect(container?.querySelector('.df-crumbs [role="status"]')?.getAttribute('aria-label')).toContain('Realtime');
+    expect(container?.querySelector('.df-crumbs [role="status"]')).toBeNull();
     expect(container?.querySelector('.df-crumbs select')).toBeNull();
     expect(container?.querySelectorAll('.df-utilities button[aria-haspopup="menu"]')).toHaveLength(1);
     expect(container?.querySelectorAll('[data-testid^="locale-btn"]')).toHaveLength(1);
+
+    // The header speaks up only when the connection needs attention.
+    await renderBoardBar('reconnecting');
+    expect(container?.querySelector('.df-crumbs [role="status"]')?.getAttribute('aria-label')).toContain('Reconnecting');
   });
 
   it('switches workspace and board and creates boards from the sidebar menus of a board page', async () => {
@@ -736,7 +770,7 @@ describe('WorkspaceShell', () => {
     await flush();
     expect(triggers()).toEqual([expect.stringContaining('Alpha Team'), expect.stringContaining('Sprint 5')]);
     expect(Array.from(container?.querySelectorAll('nav[aria-label="Breadcrumb"] li') ?? []).map((item) => item.textContent))
-      .toEqual(['Alpha Team', 'Sprint 5', 'Backlog & Sprints']);
+      .toEqual(['Alpha Team', 'Sprint 5', 'Sprint planning']);
 
     await render(
       <BoardTopBar

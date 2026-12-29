@@ -15,7 +15,6 @@ import {
   DownloadIcon,
   FileTextIcon,
   ImageIcon,
-  PaperclipIcon,
   RefreshIcon,
   TrashIcon,
   UploadCloudIcon,
@@ -445,8 +444,7 @@ export function TaskAttachmentsSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <PaperclipIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">{t('taskAttachments.attachments')}</h3>
+          <h3 className="sr-only">{t('taskAttachments.attachments')}</h3>
           <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
             {items.length}/{maxAttachmentsPerTask}
           </span>

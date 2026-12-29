@@ -123,6 +123,7 @@ describe('BoardPage task editing during background sync', () => {
     });
     await settle();
 
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="task-edit-title"]')?.click());
     const title = container.querySelector<HTMLInputElement>('dialog input[required]');
     if (!title) throw new Error('The task dialog did not open');
     title.focus();

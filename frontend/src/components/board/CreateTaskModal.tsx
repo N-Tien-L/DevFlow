@@ -24,7 +24,7 @@ import {
   localizedFieldError,
 } from '../../board/boardValidation';
 import { AlertCircleIcon, CalendarIcon, CheckSquareIcon, PlusIcon, SparklesIcon, XIcon } from '../common/Icons';
-import { ISSUE_TYPE_LABEL, LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
+import { ISSUE_TYPE_KEY, LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
 import { useI18n } from '../../i18n/I18nProvider';
 
@@ -346,7 +346,7 @@ export function CreateTaskModal({
                 </div>
                 {selectedTemplate && (
                   <p className="mt-2 text-xs text-indigo-900/90">
-                    {t('createTask.applyingTemplate')}{' '}<strong>{selectedTemplate.name}</strong> ({ISSUE_TYPE_LABEL[selectedTemplate.defaultIssueType]} · {PRIORITY_LABEL[selectedTemplate.defaultPriority]}
+                    {t('createTask.applyingTemplate')}{' '}<strong>{selectedTemplate.name}</strong> ({ISSUE_TYPE_KEY[selectedTemplate.defaultIssueType]} · {PRIORITY_LABEL[selectedTemplate.defaultPriority]}
                     {selectedTemplate.defaultStoryPoints !== null ? ` · ${selectedTemplate.defaultStoryPoints} SP` : ''}
                     {selectedTemplate.checklistItems.length > 0 ? t('createTask.createsChecklistItemsAutomatically', { count: selectedTemplate.checklistItems.length }) : ''}).
                   </p>
@@ -449,7 +449,7 @@ export function CreateTaskModal({
                   className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                 >
                   {ISSUE_TYPES.map((item) => (
-                    <option key={item} value={item}>{ISSUE_TYPE_LABEL[item]}</option>
+                    <option key={item} value={item}>{t(ISSUE_TYPE_KEY[item])}</option>
                   ))}
                 </select>
               </label>

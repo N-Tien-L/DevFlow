@@ -13,6 +13,8 @@ export interface AssigneeAvatarStackProps {
   currentUserId?: string;
   isAssignedToMe?: boolean;
   compact?: boolean;
+  /** The larger, quiet avatars of the board card. */
+  brand?: boolean;
   hideEmpty?: boolean;
   className?: string;
 }
@@ -24,6 +26,7 @@ export function AssigneeAvatarStack({
   currentUserId,
   isAssignedToMe,
   compact = false,
+  brand = false,
   hideEmpty = false,
   className,
 }: AssigneeAvatarStackProps) {
@@ -82,7 +85,8 @@ export function AssigneeAvatarStack({
           seed={userId}
           name={member?.fullName || userId}
           avatarUrl={member?.avatarUrl}
-          size="xs"
+          size={brand ? 'card' : 'xs'}
+          brand={brand}
         />
         <span className={compact ? 'sr-only' : 'truncate'}>{display}</span>
       </span>
@@ -109,7 +113,8 @@ export function AssigneeAvatarStack({
                 seed={userId}
                 name={member?.fullName || userId}
                 avatarUrl={member?.avatarUrl}
-                size="xs"
+                size={brand ? 'card' : 'xs'}
+                brand={brand}
               />
             </span>
           );

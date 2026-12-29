@@ -72,10 +72,11 @@ export async function fetchTaskGitActivity(
   workspaceId: string,
   taskId: string,
   signal?: AbortSignal,
+  commitsLimit = 20,
 ): Promise<TaskGitActivityResponse | null> {
   if (!workspaceId || !taskId) return null;
   const raw = await request<unknown>(
-    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(taskId)}/activity?commitsLimit=20&prsLimit=20&ciRunsLimit=10`,
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(taskId)}/activity?commitsLimit=${commitsLimit}&prsLimit=20&ciRunsLimit=10`,
     { signal },
   );
   return parseTaskGitActivity(raw, workspaceId, taskId);

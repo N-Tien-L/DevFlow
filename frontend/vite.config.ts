@@ -9,7 +9,7 @@ const securityHeaders = { 'Referrer-Policy': 'no-referrer' };
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Tests start in the default build, whatever the shell exports. Those about the split build stub the flag.
-  test: { env: { VITE_SPLIT_STACK: '' } },
+  test: { setupFiles: ['./src/test/setup.ts'], env: { VITE_SPLIT_STACK: '' } },
   preview: { headers: securityHeaders },
   server: {
     headers: securityHeaders,

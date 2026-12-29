@@ -16,7 +16,6 @@ import {
   GitBranchIcon,
   HistoryIcon,
   RefreshIcon,
-  XIcon,
 } from '../common/Icons';
 import { Avatar, LoadingSpinner } from '../common/UiPrimitives';
 import { translate } from '../../i18n/translate';
@@ -29,7 +28,6 @@ interface BoardInsightsPanelProps {
   /** Incremented on board sync mutations so open insights stay fresh automatically. */
   refreshVersion: number;
   onSelectTask(taskId: string): void;
-  onClose(): void;
 }
 
 type InsightsTab = 'progress' | 'activity';
@@ -157,7 +155,6 @@ export function BoardInsightsPanel({
   membersById,
   refreshVersion,
   onSelectTask,
-  onClose,
 }: BoardInsightsPanelProps) {
   const { t, locale } = useI18n();
   const { request } = useAuth();
@@ -257,7 +254,6 @@ export function BoardInsightsPanel({
     <section
       data-testid="board-insights-panel"
       aria-label={t('insights.dialogTitle', { boardName })}
-      className="mb-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5"
     >
       {/* Header & Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
@@ -332,14 +328,6 @@ export function BoardInsightsPanel({
           >
             <RefreshIcon className={(tab === 'progress' ? progressLoading : activityLoading) ? 'size-3.5 animate-spin' : 'size-3.5'} />
             <span className="hidden sm:inline">{t('automation.refresh')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('insights.close')}
-            className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <XIcon className="size-4" />
           </button>
         </div>
       </div>

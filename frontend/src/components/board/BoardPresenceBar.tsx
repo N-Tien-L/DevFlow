@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import type { BoardConnectionStatus } from '../../hooks/useBoardSync';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import type { BoardPresenceResponse, WorkspaceMember } from '../../types/board';
+import { RadioIcon, RefreshIcon, WifiOffIcon } from '../common/Icons';
 import { Avatar } from '../common/UiPrimitives';
 
 const MAX_VISIBLE_AVATARS = 5;
@@ -16,6 +17,9 @@ interface BoardPresenceBarProps {
   connectionStatus: BoardConnectionStatus;
   liveSnapshot: BoardPresenceResponse | null;
   reconnectVersion?: number;
+  onActiveUsersChange?(userIds: readonly string[]): void;
+  /** Reads the board again and reconnects if needed. */
+  onReload?(): void;
   className?: string;
 }
 
@@ -35,6 +39,8 @@ export function BoardPresenceBar({
   connectionStatus,
   liveSnapshot,
   reconnectVersion = 0,
+  onActiveUsersChange,
+  onReload,
   className,
 }: BoardPresenceBarProps) {
   const { user, ready: authReady, request, sessionGeneration } = useAuth();
@@ -96,6 +102,8 @@ export function BoardPresenceBar({
     return [currentUserId, ...ids.filter((id) => id !== currentUserId)];
   }, [boardId, currentUserId, hydratedSnapshot, liveSnapshot]);
 
+  useEffect(() => { onActiveUsersChange?.(activeUserIds); }, [activeUserIds, onActiveUsersChange]);
+
   const resolvedUsers = useMemo(
     () => activeUserIds.map((userId) => {
       const member = membersById.get(userId);
@@ -115,14 +123,6 @@ export function BoardPresenceBar({
   const overflowTitle = overflowUsers.map((entry) => entry.displayName).join(', ');
   const statusLabel = t(STATUS_KEY_MAP[connectionStatus]);
 
-  const statusDotTone = connectionStatus === 'connected'
-    ? 'bg-[var(--success)]'
-    : connectionStatus === 'error'
-      ? 'bg-[var(--destructive)]'
-      : connectionStatus === 'offline' || connectionStatus === 'reconnecting' || connectionStatus === 'connecting'
-        ? 'bg-[var(--warning)]'
-        : 'bg-[var(--df-ink-muted)]';
-
   const summaryText = resolvedUsers.length === 0
     ? t('presence.nobodyOnline')
     : resolvedUsers.length === 1 && resolvedUsers[0]?.userId === currentUserId
@@ -135,19 +135,10 @@ export function BoardPresenceBar({
       role="group"
       aria-label={t('presence.ariaLabel')}
       className={clsx(
-        'inline-flex min-h-9 items-center gap-2 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1 text-xs shadow-2xs',
+        'flex flex-wrap items-center gap-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-1.5 text-xs',
         className,
       )}
     >
-      <span
-        data-testid="presence-connection-status"
-        className="inline-flex items-center gap-1.5 font-semibold text-[var(--df-ink-secondary)]"
-        title={statusLabel}
-      >
-        <span className={clsx('size-2 rounded-full', statusDotTone)} aria-hidden="true" />
-        <span className="sr-only">{statusLabel}</span>
-      </span>
-
       {visibleUsers.length > 0 && (
         <div className="flex items-center -space-x-1.5" data-testid="presence-avatar-stack">
           {visibleUsers.map((entry) => (
@@ -161,7 +152,7 @@ export function BoardPresenceBar({
                 seed={entry.userId}
                 name={entry.displayName}
                 avatarUrl={entry.avatarUrl}
-                size="xs"
+                size="sm"
               />
             </span>
           ))}
@@ -178,9 +169,32 @@ export function BoardPresenceBar({
         </div>
       )}
 
-      <span className="tabular-nums font-medium text-[var(--df-ink-secondary)]" data-testid="presence-count-label">
+      <span className="tabular-nums text-[var(--df-ink-muted)]" data-testid="presence-count-label">
         {summaryText}
       </span>
+      <span
+        data-testid="presence-connection-status"
+        className={clsx(
+          'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+          connectionStatus === 'connected'
+            ? 'bg-[var(--df-surface-subtle)]'
+            : clsx('border border-[var(--df-border)]', connectionStatus === 'error' ? 'text-[var(--destructive)]' : 'text-[var(--warning)]'),
+        )}
+        title={statusLabel}
+      >
+        {connectionStatus === 'offline' || connectionStatus === 'error' ? <WifiOffIcon className="size-3" /> : <RadioIcon className="size-3" />}
+        {statusLabel}
+      </span>
+      {onReload && (
+        <button
+          type="button"
+          onClick={onReload}
+          className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-[10px] font-medium hover:bg-[var(--df-surface-subtle)] focus-visible:ring-2 focus-visible:ring-indigo-500 sm:min-h-6"
+        >
+          <RefreshIcon className="size-3" />
+          {t('presence.reload')}
+        </button>
+      )}
     </div>
   );
 }

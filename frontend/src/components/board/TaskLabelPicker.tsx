@@ -118,6 +118,7 @@ export function TaskLabelPicker({
       {canEdit && (
         <div>
           <button
+            id="task-label-toggle"
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}

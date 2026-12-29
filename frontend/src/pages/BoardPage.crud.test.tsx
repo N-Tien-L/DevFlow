@@ -241,7 +241,7 @@ describe('BoardPage CRUD integration', () => {
       setNativeValue(nameInput as HTMLInputElement, 'Sprint Alpha');
     });
 
-    const dialog = container?.querySelector('dialog');
+    const dialog = container?.querySelector('dialog[open]');
     const submitBtn = dialog?.querySelector<HTMLButtonElement>('button[type="submit"]');
     await act(async () => {
       submitBtn?.click();
@@ -433,7 +433,7 @@ describe('BoardPage CRUD integration', () => {
     });
     await settle();
 
-    const dialog = container?.querySelector('dialog');
+    const dialog = container?.querySelector('dialog[open]');
     const titleInput = dialog?.querySelector<HTMLInputElement>('input[required]');
     await act(async () => {
       setNativeValue(titleInput as HTMLInputElement, 'Triển khai UI tạo board');
@@ -568,7 +568,7 @@ describe('BoardPage CRUD integration', () => {
     await settle();
 
     await act(async () => {
-      findButton(container?.querySelector('dialog') ?? null, 'Lưu trữ board')?.click();
+      findButton(container?.querySelector('dialog[open]') ?? null, 'Lưu trữ board')?.click();
     });
     await settle();
 
@@ -578,7 +578,7 @@ describe('BoardPage CRUD integration', () => {
 
     // Restore board
     await act(async () => {
-      findButton(container?.querySelector('dialog') ?? null, 'Khôi phục board')?.click();
+      findButton(container?.querySelector('dialog[open]') ?? null, 'Khôi phục board')?.click();
     });
     await settle();
 
@@ -592,7 +592,7 @@ describe('BoardPage CRUD integration', () => {
       setNativeValue(confirmInput as HTMLInputElement, 'Mobile Release');
     });
     await act(async () => {
-      findButton(container?.querySelector('dialog') ?? null, 'Xóa board vĩnh viễn')?.click();
+      findButton(container?.querySelector('dialog[open]') ?? null, 'Xóa board vĩnh viễn')?.click();
     });
     await settle();
     await settle();
@@ -682,7 +682,7 @@ describe('BoardPage CRUD integration', () => {
       setNativeValue(nameInput as HTMLInputElement, 'Board Partial');
     });
     await act(async () => {
-      container?.querySelector('dialog')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      container?.querySelector('dialog[open]')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     });
     // Wait past initial loadBoard + throttled STOMP sync (320ms) to confirm warning is NOT wiped
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
@@ -774,7 +774,7 @@ describe('BoardPage CRUD integration', () => {
       setNativeValue(createInput as HTMLInputElement, 'QA Testing');
     });
     await act(async () => {
-      container?.querySelector('dialog')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      container?.querySelector('dialog[open]')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     });
     await settle();
     expect(container?.textContent).toContain('QA Testing');
@@ -789,7 +789,7 @@ describe('BoardPage CRUD integration', () => {
       setNativeValue(editInput as HTMLInputElement, 'QA Verified');
     });
     await act(async () => {
-      container?.querySelector('dialog')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+      container?.querySelector('dialog[open]')?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     });
     await settle();
     expect(container?.textContent).toContain('QA Verified');
@@ -800,10 +800,10 @@ describe('BoardPage CRUD integration', () => {
     });
     await settle();
     await act(async () => {
-      findButton(container?.querySelector('dialog') ?? null, 'Xóa cột')?.click();
+      findButton(container?.querySelector('dialog[open]') ?? null, 'Xóa cột')?.click();
     });
     await act(async () => {
-      findButton(container?.querySelector('dialog') ?? null, 'Xác nhận xóa cột')?.click();
+      findButton(container?.querySelector('dialog[open]') ?? null, 'Xác nhận xóa cột')?.click();
     });
     await settle();
     expect(container?.textContent).not.toContain('QA Verified');
@@ -943,7 +943,7 @@ describe('BoardPage CRUD integration', () => {
     if (archived) {
       const warningText = () => container?.querySelector('[data-testid="board-link-warning"]')?.textContent ?? '';
       await waitFor(() => warningText().includes('Công việc đã được lưu trữ') || null);
-      expect(container?.querySelector('dialog')).toBeNull();
+      expect(container?.querySelector('dialog[open]')).toBeNull();
       expect(currentUrl).toBe(`/boards/${BOARD_1}`);
 
       // A later realtime resync rewrites the sync notice; it must not wipe the deep-link warning.
@@ -1173,7 +1173,7 @@ describe('BoardPage CRUD integration', () => {
     await act(async () => {
       dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
-    await waitFor(() => (container?.querySelector('dialog') === null ? true : null));
+    await waitFor(() => (container?.querySelector('dialog[open]') === null ? true : null));
     await act(async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     });
