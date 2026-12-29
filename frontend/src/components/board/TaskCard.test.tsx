@@ -344,6 +344,12 @@ describe('TaskCard & TaskGitBadges', () => {
       expect(signal?.getAttribute('title')).toBe(words);
       expect(signal?.textContent).toBe(words);
     }
+    renderCard(undefined, { taskOverrides: { storyPoints: 1 } });
+    const points = container!.querySelector('[data-testid="task-story-points-badge"]')!;
+    // The short "pts" is only seen; the words are the name of the sign.
+    expect([points.getAttribute('role'), points.getAttribute('aria-label'), points.getAttribute('title')])
+      .toEqual(['img', 'Story Points: 1', 'Story Points: 1']);
+    renderCard(makeSummary(), { taskOverrides: { priority: 'URGENT', blockedByCount: 2, labels: [{ id: 'l1', name: 'board', color: '#111111' }, { id: 'l2', name: 'ui', color: '#222222' }] } });
     // The first row has the ID and the label before the handle; the second label is counted and still read out.
     const first = container!.querySelector('article')!.firstElementChild!;
     expect(first.textContent).toContain('T-026');

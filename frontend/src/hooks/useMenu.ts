@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 
+/** The entries that are shown; some are hidden at certain widths. */
+function menuItems(menu: HTMLElement | null) {
+  return Array.from(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])
+    .filter((item) => getComputedStyle(item).display !== 'none');
+}
+
 /** Open state, outside click, Escape and arrow keys for a button that opens a role="menu" list. */
 export function useMenu() {
   const [open, setOpen] = useState(false);
@@ -10,7 +16,7 @@ export function useMenu() {
 
   useEffect(() => {
     if (!open) return undefined;
-    menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
+    menuItems(menuRef.current)[0]?.focus({ preventScroll: true });
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -46,7 +52,7 @@ export function useMenu() {
       setOpen(false);
       return;
     }
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+    const items = menuItems(menuRef.current);
     if (items.length === 0) return;
     const current = items.indexOf(document.activeElement as HTMLElement);
     const next = event.key === 'ArrowDown' ? (current + 1) % items.length

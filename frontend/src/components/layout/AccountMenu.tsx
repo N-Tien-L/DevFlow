@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 import { useMenu } from '../../hooks/useMenu';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -18,6 +19,8 @@ import { Avatar, RoleBadge } from '../common/UiPrimitives';
 interface AccountMenuProps {
   user: UserSummary | null;
   workspaceId: string;
+  /** Workspace pages that the sidebar lists, so this menu does not repeat them beside it. */
+  sidebarPages?: string[];
   activeWorkspace: WorkspaceSummary | null;
   onSignOut(): void;
   onCreateBoard?(): void;
@@ -27,6 +30,7 @@ interface AccountMenuProps {
 export function AccountMenu({
   user,
   workspaceId,
+  sidebarPages = [],
   activeWorkspace,
   onSignOut,
   onCreateBoard,
@@ -35,6 +39,8 @@ export function AccountMenu({
   const { t } = useI18n();
   const menu = useMenu();
   const canManage = Boolean(workspaceId) && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN');
+  // Below 1024 px the sidebar is closed, so everything stays here.
+  const repeated = (page: string) => sidebarPages.includes(page) && 'lg:hidden';
   return (
     <div className="relative" onKeyDown={menu.onKeyDown}>
       <button
@@ -151,7 +157,7 @@ export function AccountMenu({
                 to={`/workspaces/${workspaceId}/repositories`}
                 role="menuitem"
                 onClick={menu.close}
-                className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
+                className={clsx('flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2', repeated('repositories'))}
               >
                 <LayoutGridIcon className="size-4 text-slate-500" />
                 <span>{t('topbar.githubConnections')}</span>
@@ -162,7 +168,7 @@ export function AccountMenu({
                 to={`/workspaces/${workspaceId}/webhooks`}
                 role="menuitem"
                 onClick={menu.close}
-                className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
+                className={clsx('flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2', repeated('webhooks'))}
               >
                 <MessageSquareIcon className="size-4 text-slate-500" />
                 <span>{t('topBar.chatWebhooks')}</span>
@@ -173,7 +179,7 @@ export function AccountMenu({
                 to={`/workspaces/${workspaceId}/settings`}
                 role="menuitem"
                 onClick={menu.close}
-                className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
+                className={clsx('flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2', repeated('settings'))}
               >
                 <SettingsIcon className="size-4 text-slate-500" />
                 <span>{t('topBar.settings')}</span>
@@ -184,7 +190,7 @@ export function AccountMenu({
                 to={`/workspaces/${workspaceId}/audit-logs`}
                 role="menuitem"
                 onClick={menu.close}
-                className="flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2"
+                className={clsx('flex min-h-11 items-center gap-2.5 lg:min-h-10 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus-visible:-outline-offset-2', repeated('audit-logs'))}
               >
                 <ClockIcon className="size-4 text-slate-500" />
                 <span>{t('topBar.auditLog')}</span>

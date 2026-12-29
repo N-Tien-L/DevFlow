@@ -111,7 +111,7 @@ export function TaskCard({
           <CardPriority priority={task.priority} />
           <CardBlocked blocked={task.blocked} count={task.blockedByCount} />
           {task.storyPoints != null && (
-            <span data-testid="task-story-points-badge" title={`${task.storyPoints} story points`} className="tabular-nums shrink-0 text-[11px] font-semibold">
+            <span data-testid="task-story-points-badge" role="img" title={t('taskCard.storyPoints', { count: task.storyPoints })} aria-label={t('taskCard.storyPoints', { count: task.storyPoints })} className="tabular-nums shrink-0 text-[11px] font-semibold">
               {task.storyPoints} pts
             </span>
           )}

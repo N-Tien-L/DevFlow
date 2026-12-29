@@ -102,6 +102,7 @@ export function matchesScheduleFilters(
     title: task.title,
     priority: task.priority,
     assigneeId: task.assigneeId,
+    assigneeIds: task.assigneeIds,
     startDate: task.startDate,
     dueDate: task.dueDate,
     position: task.position,

@@ -501,6 +501,7 @@ describe('WorkspaceSettingsPage', () => {
       throw new Error(`Unexpected request ${method} ${path}`);
     });
     window.localStorage.setItem(WORKSPACE_PREFERENCE_KEY, WS_1);
+    window.localStorage.setItem(`${WORKSPACE_PREFERENCE_KEY}:u-1`, WS_1);
     useTaskPullRequestCache.setState({
       tasks: new Map([
         [JSON.stringify([1, 'u-1', WS_1, 'task-1']), {
@@ -575,6 +576,7 @@ describe('WorkspaceSettingsPage', () => {
 
     // Local workspace cache is cleared while other workspaces remain cached; deleted preference removed.
     expect(window.localStorage.getItem(WORKSPACE_PREFERENCE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(`${WORKSPACE_PREFERENCE_KEY}:u-1`)).toBeNull();
     const remaining = useTaskPullRequestCache.getState().tasks;
     expect(remaining.size).toBe(1);
     expect(Array.from(remaining.values())[0].key.workspaceId).toBe(WS_2);

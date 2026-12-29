@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { DragDropProvider } from '@dnd-kit/react';
 import type { DragDropManager, DragEndEvent, DragStartEvent } from '@dnd-kit/react';
 import { isSortable } from '@dnd-kit/react/sortable';
@@ -27,6 +27,8 @@ import {
   setTaskArchived,
 } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
+import { restoreMovedTasks } from '../board/restoreMovedTasks';
+import { orderAround } from '../board/taskOrder';
 import { readWorkspacePreference, writeWorkspacePreference } from '../board/workspacePreference';
 import { pickEntryBoard } from '../board/workspaceDefaultBoard';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
@@ -56,6 +58,7 @@ import { FilterPresetsBar } from '../components/board/FilterPresetsBar';
 import { ToolDialog } from '../components/board/ToolDialog';
 import { KeyboardShortcutsHelpModal } from '../components/board/KeyboardShortcutsHelpModal';
 import { UndoToast, type UndoToastItem } from '../components/board/UndoToast';
+import { PageActionsContext } from '../components/layout/shellSlots';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
   AlertCircleIcon,
@@ -211,6 +214,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const navigate = useNavigate();
   // Chosen on /workspaces; ignored unless it is one of the caller's workspaces.
   const [searchParams, setSearchParams] = useSearchParams();
+  const pageActions = useContext(PageActionsContext);
   const requestedWorkspaceId = searchParams.get('workspace');
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
@@ -269,7 +273,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [syncBlocked, setSyncBlocked] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [syncNotice, setNotice] = useState<string | null>(null);
   /** The notice of a save or sync that goes well. It is read out, but opens no bar that would push the board down. */
   const [progressNotice, setProgressNotice] = useState<string | null>(null);
   const reportProgress = useCallback((message: string) => {
@@ -301,6 +305,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskOrder, setTaskOrder] = useState<string[]>([]);
+  const listOrderRef = useRef<string[]>([]);
+  /** The task that the address named and that is open because of it. */
+  const linkedTaskRef = useRef<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<BoardConnectionStatus>('idle');
   const [taskDetailRefreshVersion, setTaskDetailRefreshVersion] = useState(0);
   const [archiveDrawerBoardId, setArchiveDrawerBoardId] = useState<string | null>(null);
@@ -385,6 +392,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const activeFilterCount = countActiveFilters(filterState);
   const filtersActive = activeFilterCount > 0;
   const allTasksComplete = Boolean(board?.columns.every((column) => column.complete));
+  // A sync ends before React has applied its columns, or while others still load, so it can see too few tasks.
+  // The note about missing tasks therefore depends on what the board holds now.
+  const missingTasksNotice = t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN });
+  const notice = syncNotice === missingTasksNotice && (allTasksComplete || board?.columns.some((column) => column.loading)) ? null : syncNotice;
   const activeWorkspace = useMemo(
     () => workspaces.find((ws) => ws.id === workspaceId) ?? null,
     [workspaceId, workspaces],
@@ -510,7 +521,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       retainWorkspacePullRequests(new Set(result.map((workspace) => workspace.id)));
       setWorkspaces(result);
       // Links without a workspace, such as those of the sidebar on the notifications page, lead back to the last one.
-      const lastWorkspaceId = readWorkspacePreference();
+      const lastWorkspaceId = readWorkspacePreference(user?.id);
       const preferred = result.find((workspace) => workspace.id === requestedWorkspaceId)
         ?? result.find((workspace) => workspace.id === lastWorkspaceId) ?? result[0];
       if (!boardId && preferred) setWorkspaceId(preferred.id);
@@ -520,7 +531,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (active) setLoadingWorkspaces(false);
     });
     return () => { active = false; };
-  }, [boardId, request, requestedWorkspaceId, sessionGeneration, t]);
+  }, [boardId, request, requestedWorkspaceId, sessionGeneration, t, user?.id]);
 
   useEffect(() => {
     if (!workspaceId) {
@@ -538,8 +549,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   }, [request, workspaceId]);
 
   useEffect(() => {
-    if (workspaceId) writeWorkspacePreference(workspaceId);
-  }, [workspaceId]);
+    writeWorkspacePreference(user?.id, workspaceId);
+  }, [user?.id, workspaceId]);
 
   const deepLinkBoardReady = board?.id === boardId;
   const deepLinkBoardArchived = board?.archived ?? false;
@@ -553,6 +564,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     const warn = (message: string) => {
       if (!active) return;
       setLinkWarning({ boardId, message });
+      linkedTaskRef.current = null;
       clearTaskParam();
     };
     void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
@@ -569,6 +581,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         warn(t('boardPage.theBoardIsArchivedSo2'));
         return;
       }
+      linkedTaskRef.current = detail.id;
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
@@ -822,11 +835,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           setSyncBlocked(false);
           syncBlockedRef.current = false;
           const boardIncomplete = incompleteSnapshot || Boolean(boardRef.current?.columns.some((column) => !column.complete));
-          setNotice(boardIncomplete ? t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN }) : null);
+          setNotice(boardIncomplete ? missingTasksNotice : null);
         }
       })();
     }, wait);
-  }, [boardId, navigate, reconcileBoardSnapshot, reportProgress, request, returnDraggedCard, t, userId]);
+  }, [boardId, missingTasksNotice, navigate, reconcileBoardSnapshot, reportProgress, request, returnDraggedCard, t, userId]);
 
   const handleBoardMutation = useCallback((message: BoardMutationMessage) => {
     if (message.type === 'BOARD_DELETED') removeBoardPullRequests(message.boardId);
@@ -1385,6 +1398,20 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     clearTaskParam();
     restoreModalReturnFocus();
   }, [clearTaskParam, restoreModalReturnFocus]);
+
+  // The Back button takes the task out of the address, so the task that came from there closes.
+  useEffect(() => {
+    const linked = linkedTaskRef.current;
+    if (taskParam || !linked) return;
+    linkedTaskRef.current = null;
+    if (selectedTaskIdRef.current === linked) closeTaskModal();
+  }, [closeTaskModal, taskParam]);
+
+  const followListOrder = useCallback((order: string[]) => {
+    listOrderRef.current = order;
+    // An empty order means that the task was not opened from the list, so there is nothing to step through.
+    setTaskOrder((current) => current.length === 0 ? current : orderAround(current, order, selectedTaskIdRef.current));
+  }, []);
 
   const openCreateBoardModal = useCallback(() => {
     rememberModalTrigger();
@@ -2012,28 +2039,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           });
           setNotice(t('boardPage.bulkMoveUndone'));
         } else {
-          const groupedByColumn = new Map<string, string[]>();
-          for (const item of ordered) {
-            affected.add(item.fromColumnId);
-            const list = groupedByColumn.get(item.fromColumnId);
-            if (list) list.push(item.taskId);
-            else groupedByColumn.set(item.fromColumnId, [item.taskId]);
-          }
-          let totalCount = 0;
-          let succeededCount = 0;
-          let failedCount = 0;
-          for (const [sourceColumnId, groupTaskIds] of groupedByColumn) {
-            if (controller.signal.aborted) return;
-            const res = await executeBoardBulkAction(
-              request,
-              targetBoardId,
-              { action: 'MOVE', taskIds: groupTaskIds, destinationColumnId: sourceColumnId },
-              controller.signal,
-            );
-            totalCount += res.totalCount;
-            succeededCount += res.succeededCount;
-            failedCount += res.failedCount;
-          }
+          for (const item of ordered) affected.add(item.fromColumnId);
+          const { totalCount, succeededCount, failedCount, ordered: inOrder } =
+            await restoreMovedTasks(request, targetBoardId, ordered, controller.signal);
           if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
           scheduleBoardSync({
             ...emptyBoardSyncScopes(),
@@ -2044,6 +2052,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               boardId: targetBoardId,
               message: t('boardPage.onlyTasksCouldBeUndone', { succeededCount, totalCount }),
             });
+          } else if (!inOrder) {
+            setActionWarning({ boardId: targetBoardId, message: t('boardPage.moveUndoneOutOfOrder') });
           } else {
             setNotice(t('boardPage.bulkMoveUndone'));
           }
@@ -2266,8 +2276,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   });
 
   const searchField = (
-    <div className={clsx('flex w-full items-center gap-2', viewMode !== 'list' && 'sm:w-auto')}>
-      {viewMode !== 'list' && <SearchIcon className="size-4 shrink-0" />}
+    <div className={clsx('flex min-w-0 items-center gap-2', viewMode === 'timeline' || viewMode === 'calendar' ? 'flex-1 sm:flex-none' : 'w-full', viewMode === 'kanban' && 'sm:w-auto')}>
+      {viewMode !== 'list' && <SearchIcon className={clsx('size-4 shrink-0', viewMode !== 'kanban' && 'max-sm:hidden')} />}
       <div className={clsx('relative min-w-0 flex-1', viewMode !== 'list' && 'sm:w-49')}>
         {viewMode === 'list' && <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--df-ink-muted)]" />}
         <label className="sr-only" htmlFor="board-task-search">{t('board.filters.searchLabel')}</label>
@@ -2275,7 +2285,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           ref={boardSearchInputRef}
           id="board-task-search"
           type="search"
-          className={clsx('df-field min-h-11 w-full pr-8 sm:min-h-8', viewMode === 'list' && 'pl-8!')}
+          className={clsx('df-field w-full sm:min-h-8', viewMode === 'kanban' ? 'min-h-10' : 'min-h-8', filterText && 'pr-8', viewMode === 'list' && 'pl-8!')}
           placeholder={t(viewMode === 'list' ? 'boardList.filter' : 'board.filters.searchPlaceholder')}
           value={filterText}
           onChange={(event) => setFilterText(event.target.value)}
@@ -2308,7 +2318,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const createTaskButton = board && !board.archived && firstColumnId && (
     <button type="button" disabled={!canManageBoard} onClick={() => openCreateTaskModal(firstColumnId)}
       className="df-tool df-tool-primary text-sm!">
-      <PlusIcon className="size-4" /> {t('board.addTask')}
+      <PlusIcon className={clsx('size-4', viewMode === 'list' && 'max-sm:hidden')} /> {t('board.addTask')}
     </button>
   );
   const toolRow = board && (
@@ -2366,15 +2376,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         onCreateBoardWithAi={workspaceId ? openAiBoardDraftModal : undefined}
       />
 
-      {workspaceId && (
+      {workspaceId && pageActions && createPortal(
         <button type="button" onClick={openAiBoardDraftModal} title={t('topbar.createBoardWithAiAria')}
-          className="df-draft-trigger df-tool fixed! bottom-3 right-16 z-40 size-11 justify-center p-0! shadow-md sm:right-[5.75rem] sm:h-7 sm:w-auto sm:px-2.5!">
-          <SparklesIcon className="size-4 sm:hidden" />
-          <span className="max-sm:sr-only">{t('shell.aiBoardDraft')}</span>
-        </button>
+          className="df-draft-trigger df-tool shadow-md">
+          {t('shell.aiBoardDraft')}
+        </button>,
+        pageActions,
       )}
 
-      <div className="mx-auto max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-6">
+      <div className="mx-auto max-w-[1600px] px-3 pb-6 pt-4 sm:px-6 lg:pb-24 lg:pt-6">
         {error && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900" role="alert">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -2577,13 +2587,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             )}
             {viewMode !== 'kanban' && (
               <header className="space-y-4">
-                <div className="lg:hidden"><BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} /></div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold">{t(VIEW_TITLE[viewMode])}</h1>
                     {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />{t('common.archivedReadOnly')}</Badge>}
                   </div>
-                  {viewMode === 'timeline' && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{searchField}{filterButton}</div>}
+                  {viewMode === 'timeline' && <div className="flex min-w-0 items-center gap-2 max-sm:flex-1">{searchField}{filterButton}</div>}
                   {viewMode === 'calendar' && (
                     <nav aria-label={t('boardViews.calendar')} className="flex gap-1 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-1 text-sm font-medium">
                       <span aria-current="page" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5">
@@ -2626,7 +2635,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   title={t('board.shortcutsTitle')}
                   aria-label={t('board.shortcutsTitle')}
                   data-testid="board-shortcuts-trigger"
-                  className="df-tool size-11 justify-center p-0! sm:size-8"
+                  className="df-tool size-10 justify-center p-0! sm:size-8"
                 >
                   <KeyboardIcon className="size-4" />
                 </button>
@@ -2974,6 +2983,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 onToggleTaskSelection={handleToggleTaskSelection}
                 onToggleSelectAllVisible={handleToggleSelectAllVisible}
                 onOpenTask={openTaskModal}
+                onOrderChange={followListOrder}
                 onClearFilters={clearFilters}
                 onRetryColumn={(columnId) => void loadColumn(columnId, generationRef.current)}
                 onLoadMoreColumn={(columnId) => void loadColumn(columnId, generationRef.current, false)}
@@ -3052,6 +3062,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               </DragDropProvider>
               </>
             )}
+            {/* Below 1024 px the sidebar is closed. The other views stand after the content, so that it starts as high as in the prototype. */}
+            {viewMode !== 'kanban' && (
+              <div className="mt-4 lg:hidden"><BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} /></div>
+            )}
 
             {undoEntry && undoEntry.boardId === board.id && (
               <UndoToast
@@ -3120,6 +3134,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   onSelectTask={(nextTaskId) => {
                     setSelectedTaskDeleted(false);
                     setSelectedTaskId(nextTaskId);
+                    setTaskOrder((current) => current.length === 0 ? current : orderAround(current, listOrderRef.current, nextTaskId));
+                    clearTaskParam();
                   }}
                   onLinksChanged={handleLinksChanged}
                   onChecklistProgressChange={handleChecklistProgressChange}

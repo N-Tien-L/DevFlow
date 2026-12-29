@@ -30,6 +30,8 @@ export interface TaskChecklistSectionProps {
   canEdit: boolean;
   refreshVersion?: number;
   onProgressChange?(completed: number, total: number): void;
+  /** Whether there is typed text that is not saved yet. */
+  onDirtyChange?(dirty: boolean): void;
 }
 
 function checklistErrorMessage(reason: unknown, t: Translate): string {
@@ -65,6 +67,7 @@ export function TaskChecklistSection({
   canEdit,
   refreshVersion = 0,
   onProgressChange,
+  onDirtyChange,
 }: TaskChecklistSectionProps) {
   const t = useStableT();
   const { request } = useAuth();
@@ -131,6 +134,10 @@ export function TaskChecklistSection({
       });
     return () => controller.abort();
   }, [refreshVersion, request, taskId, t]);
+
+  const dirty = newTitle.trim() !== ''
+    || items.some((item) => item.id === editingId && item.title !== editDraft);
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const completedCount = items.filter((item) => item.completed).length;
   const totalCount = items.length;

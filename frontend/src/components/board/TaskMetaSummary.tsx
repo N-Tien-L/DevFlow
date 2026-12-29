@@ -50,6 +50,7 @@ export function TaskMetaSummary({ task, priority, assigneeIds, startDate, dueDat
   const locale = t('board.numberLocale');
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
   const withTime = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+  const overdue = Boolean(dueDate) && task.statusCategory !== 'DONE' && !task.archived && new Date(dueDate).getTime() < Date.now();
   const type = task.issueType ?? 'TASK';
   const blockedBy = task.blockedByCount ?? 0;
   const names = assigneeIds.map((id) => membersById.get(id)?.fullName || t('boardList.member', { value: id.slice(0, 8) }));
@@ -65,7 +66,7 @@ export function TaskMetaSummary({ task, priority, assigneeIds, startDate, dueDat
           <span className="sr-only">{t('createTask.issueType')}: </span>{t(ISSUE_TYPE_KEY[type])}
         </span>
         {task.storyPoints != null && (
-          <span data-testid="task-story-points-badge" title={`${task.storyPoints} story points`}
+          <span data-testid="task-story-points-badge" role="img" title={t('taskCard.storyPoints', { count: task.storyPoints })} aria-label={t('taskCard.storyPoints', { count: task.storyPoints })}
             className={clsx(pill, 'tabular-nums border-transparent bg-[var(--df-surface-subtle)] text-[var(--df-ink)]')}>
             {task.storyPoints} pts
           </span>
@@ -104,6 +105,7 @@ export function TaskMetaSummary({ task, priority, assigneeIds, startDate, dueDat
               <span title={startDate ? withTime(startDate) : undefined}>{startDate ? date(startDate) : t('taskDetail.noStartDate')}</span>
               {' → '}
               <span title={dueDate ? withTime(dueDate) : undefined}>{dueDate ? date(dueDate) : t('taskDetail.noDueDate')}</span>
+              {overdue && <strong data-testid="task-overdue" className="font-semibold text-[var(--destructive)]"> · {t('taskCard.pastDue')}</strong>}
             </>
           )}
         </Property>

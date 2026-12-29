@@ -122,14 +122,14 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
       if (controller.signal.aborted) return;
       setWorkspaces(list);
       const requested = new URLSearchParams(location.search).get('workspace');
-      const preferred = [requested, readWorkspacePreference()]
+      const preferred = [requested, readWorkspacePreference(user?.id)]
         .find((candidate): candidate is string => Boolean(candidate) && list.some((workspace) => workspace.id === candidate));
       setWorkspaceId(preferred ?? list[0]?.id ?? '');
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setWorkspaceError(searchErrorMessage(reason));
     });
     return () => controller.abort();
-  }, [location.search, open, request, retryToken, workspaces]);
+  }, [location.search, open, request, retryToken, user?.id, workspaces]);
 
   useEffect(() => {
     if (!open) return;
@@ -172,7 +172,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
 
   const selectWorkspace = (nextWorkspaceId: string) => {
     setWorkspaceId(nextWorkspaceId);
-    writeWorkspacePreference(nextWorkspaceId);
+    writeWorkspacePreference(user?.id, nextWorkspaceId);
     setPage(0);
     setResult(null);
     setError(null);
@@ -239,7 +239,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
           title={`${t('shell.searchWorkspace')} (Ctrl K)`}
           className={floating ? 'fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-xl bg-[var(--df-surface)] p-3 shadow-md' : 'df-search'}
         >
-          <SearchIcon className="size-4" />
+          <SearchIcon className="size-5 md:size-4" />
           <span className="sr-only md:not-sr-only">{t('shell.search')}</span>{" "}
           <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 md:inline">
             Ctrl K
