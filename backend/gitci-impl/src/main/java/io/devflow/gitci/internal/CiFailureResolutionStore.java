@@ -88,8 +88,8 @@ class CiFailureResolutionStore {
             boolean author = actor.userId().equals(stored.confirmedBy());
             // The first request may have arrived although its answer was lost.
             if (author && summary.equals(stored.summary())) return stored;
-            if (!author && !actor.admin()) throw GitCiReadException.resolutionNotYours();
             requireCurrent(stored, version);
+            if (!author && !actor.admin()) throw GitCiReadException.resolutionNotYours();
             jdbc.update("""
                     UPDATE ci_failure_resolutions
                     SET summary=?,confirmed_by=?,confirmed_at=CURRENT_TIMESTAMP,version=version+1 WHERE failure_id=?
@@ -115,10 +115,10 @@ class CiFailureResolutionStore {
     boolean withdraw(UUID workspace, UUID failure, Actor actor, Integer version) {
         return write(workspace, failure, (locked, stored) -> {
             if (stored == null) return false;
+            requireCurrent(stored, version);
             if (!actor.admin() && !actor.userId().equals(stored.confirmedBy())) {
                 throw GitCiReadException.resolutionNotYours();
             }
-            requireCurrent(stored, version);
             if (stored.status() == Status.APPROVED && !actor.admin()) throw GitCiReadException.workspaceAdminRequired();
             jdbc.update("DELETE FROM ci_failure_resolutions WHERE failure_id=?", failure);
             return true;
@@ -152,6 +152,7 @@ class CiFailureResolutionStore {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
+    /** Asked before the rights, so that who acts on an old view is told to load it again. */
     private static void requireCurrent(CiFailureResolution stored, Integer version) {
         if (version == null || version != stored.version()) throw GitCiReadException.resolutionChanged();
     }
