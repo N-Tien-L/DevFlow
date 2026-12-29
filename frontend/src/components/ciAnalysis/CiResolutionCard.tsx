@@ -163,7 +163,8 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
         )}
         {data?.grouped && !own && !canEdit && <p className="text-xs text-[var(--df-ink-muted)]">{t('ciAnalysis.solvedNoOwn')}</p>}
         {mayWrite && (!own || text !== null) && (
-          <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save(); }}>
+          // Not a form of its own: the task dialog is one, and forms must not be nested.
+          <div className="space-y-2">
             <label className="block text-xs font-medium" htmlFor={`${titleId}-text`}>{t('ciAnalysis.solvedField')}</label>
             <textarea id={`${titleId}-text`} rows={4} value={text ?? ''} readOnly={busy} aria-describedby={`${titleId}-hint`}
               className="df-field block w-full resize-y py-2" onChange={(event) => setText(event.target.value)} />
@@ -172,12 +173,12 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
               <p className={length > MAX_LENGTH ? 'text-[var(--destructive)]' : undefined}>{t('ciAnalysis.solvedLength', { count: length, max: MAX_LENGTH, min: MIN_LENGTH })}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="df-tool df-tool-primary" disabled={busy || length < MIN_LENGTH || length > MAX_LENGTH}>
+              <button type="button" className="df-tool df-tool-primary" disabled={busy || length < MIN_LENGTH || length > MAX_LENGTH} onClick={save}>
                 {busy && <LoadingSpinner className="size-3.5" />}{t('ciAnalysis.solvedSave')}
               </button>
               {own && <button type="button" className="df-tool" disabled={busy} onClick={() => setText(null)}>{t('common.cancel')}</button>}
             </div>
-          </form>
+          </div>
         )}
         {!mayWrite && unsaved && (
           <div className="space-y-2">

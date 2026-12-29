@@ -130,7 +130,7 @@ export function WithdrawButton({ approved, disabled, onWithdraw }: { approved: b
   return (
     <div role="group" aria-label={label} className="flex w-full flex-wrap items-center gap-2">
       <p className="min-w-0 text-xs">{t(approved ? 'ciAnalysis.solvedWithdrawAsk' : 'ciAnalysis.solvedDeleteAsk')}</p>
-      <button type="button" className="df-tool text-[var(--destructive)]" disabled={disabled} onClick={onWithdraw}>
+      <button type="button" className="df-tool text-[var(--destructive)]!" disabled={disabled} onClick={onWithdraw}>
         {disabled && <LoadingSpinner className="size-3.5" />}{label}
       </button>
       <button ref={keepRef} type="button" className="df-tool" disabled={disabled} onClick={keep}>{t('ciAnalysis.solvedKeep')}</button>
