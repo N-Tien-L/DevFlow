@@ -303,9 +303,9 @@ describe('WorkspaceShell', () => {
       group.getAttribute('aria-label'), ...Array.from(group.querySelectorAll('a')).map((link) => link.getAttribute('href')),
     ]);
     expect(groups()).toEqual([
-      ['Work', '/my-tasks', '/boards/b-1', '/boards/b-1?view=list', '/boards/b-1/backlog'],
-      ['Planning', '/boards/b-1?view=timeline', '/boards/b-1?view=calendar', '/boards/b-1/reports'],
-      ['Operations', '/boards/b-1/automation', '/notifications', `/workspaces/${WS_1}/settings`],
+      ['Work', '/boards/b-1/overview', '/my-tasks', '/boards/b-1', '/boards/b-1?view=list', '/boards/b-1/backlog'],
+      ['Planning', '/boards/b-1?view=timeline', '/boards/b-1?view=calendar', '/boards/b-1/sprint', '/boards/b-1/reports'],
+      ['Operations', '/boards/b-1/automation', '/boards/b-1/ci-analysis', '/notifications', `/workspaces/${WS_1}/settings`],
     ]);
     const current = () => Array.from(container?.querySelectorAll('[aria-current="page"]') ?? []).map((link) => link.getAttribute('href'));
     expect(current()).toEqual(['/boards/b-1']);
