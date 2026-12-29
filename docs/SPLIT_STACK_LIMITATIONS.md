@@ -45,7 +45,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 - Exports run one at a time for the whole Board service, one per user and 12 per minute. A board with more than about
   36 MB of text is refused with 413.
 - An AI question about a project with more than 2,000 active tasks answers 503.
-- AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses one of them.
+- AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses none; the
+  analysis of a failed run starts with a click.
 - A bulk edit of 50 cards with two automation rules takes 0.6 to 1.2 s, whatever the size of the columns. A rule that
   moves each card on into a column of 900 makes it 1.3 to 1.5 s. The first one after a start is the slowest. On a
   machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written. Try again.
