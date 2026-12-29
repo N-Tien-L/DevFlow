@@ -248,6 +248,7 @@ class ChatIntentClassifierTest {
             "Nam có tạo thêm task không?", "Nam có tạo cho em vài task không?",
             "Hôm qua Nam tạo thêm công việc cho sprint này chưa?", "Lên kế hoạch kiểm thử do ai làm?",
             "Lên kế hoạch demo đến đâu rồi?", "Lên kế hoạch release khi nào xong?", "Lên task VNPay bị chặn không?",
+            "Lên kế hoạch demo xong chưa vậy?", "Lên kế hoạch demo có bị trễ không vậy?", "Phân task VNPay cho ai?",
             "Tôi cần viết task nào trước?", "Viết task API ai phụ trách?", "Ai viết task API?",
             "Ai chia nhỏ task thanh toán?", "Ai tạo task cho tôi?", "Help me plan what to do today",
             "Help me plan my work for this week"})
@@ -260,7 +261,9 @@ class ChatIntentClassifierTest {
     @ValueSource(strings = {
             "AI tạo task giúp tôi cho tính năng login", "AI chia nhỏ tính năng thanh toán giúp mình",
             "AI lên kế hoạch làm tính năng hoàn tiền giúp mình", "AI tạo cho tôi vài task để làm trang quản trị",
-            "Phân task đăng nhập giúp tôi được không?", "Tạo thêm 3 task cho tính năng login",
+            "Phân task đăng nhập giúp tôi được không?", "Phân task đăng nhập giúp tôi được không ạ?",
+            "Bạn có thể lên kế hoạch cho tính năng đăng nhập không?",
+            "Bạn có thể tạo giúp mình task cho login không?", "Tạo thêm 3 task cho tính năng login",
             "Lên task cho module AI"})
     void aFavourAskedOfTheAssistantIsABreakdown(String message) {
         assertThat(ChatIntentClassifier.classify(message)).isEqualTo(ChatIntent.TASK_BREAKDOWN);
@@ -276,7 +279,7 @@ class ChatIntentClassifierTest {
     void readsAMessageOfMaximumLengthInUnderFiftyMilliseconds() {
         for (String input : List.of("giup toi ".repeat(222), "tach " + "x ".repeat(997), "nhom " + "a ".repeat(997),
                 "len ke hoach " + "chua ".repeat(397), "ai tao " + "cho toi ".repeat(249) + "?",
-                "len task " + "duoc khong ".repeat(181), "phan task " + "nao ".repeat(497), "please ".repeat(285))) {
+                "len task " + "duoc khong ".repeat(181), "len task " + "khong vay ".repeat(199), "phan task " + "nao ".repeat(497), "please ".repeat(285))) {
             Duration elapsed = CpuTime.least(() -> assertThat(ChatIntentClassifier.classify(input)).isNotNull());
             assertThat(elapsed).as(input.substring(0, 12)).isLessThan(Duration.ofMillis(50));
         }

@@ -123,12 +123,17 @@ final class ChatIntentClassifier {
                     + "(?:sub-?tasks?|tasks?|(?:cong |dau )?viec|nhiem vu|buoc)\\b"
                     + ")");
 
+    /** The end of a question, also with a particle such as "vay" after its last word. */
+    private static final String VI_CLOSING = "(?: (?:vay|a|nhi|the|roi|ha))?\\W*+$";
+
     // The title of an existing task may begin with a planning verb, so a question about it is not a request.
-    // "Duoc khong" at the end is the polite form of a request.
+    // "Duoc khong" at the end, or "khong" after "co the", is the polite form of a request.
     private static final Pattern VI_QUESTION = Pattern.compile(
             "\\b(?:nao|bao gio|bao nhieu|(?:den|toi|o) dau|(?:do|cua|boi) ai"
                     + "|ai (?:phu trach|lam|dang|da|nhan|giu|duoc giao))\\b"
-                    + "|\\b(?:chua|gi|(?<!duoc )khong)\\W*+$");
+                    + "|\\bcho ai ?\\?"
+                    + "|\\b(?:chua|gi)" + VI_CLOSING
+                    + "|^(?!(?:(?:ban|em|ai) )?co the ).*\\b(?<!duoc )khong" + VI_CLOSING);
 
     private static final Pattern EN_PLANNING = Pattern.compile(
             "^(?:(?:please|can you|could you|would you|let's|i (?:want|need) to) ){0,3}+(?:"
