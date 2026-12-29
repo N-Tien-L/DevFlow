@@ -12,6 +12,10 @@
 6. **Onboarding stays inside the shell.** The prototype shows it without a sidebar. Production keeps search and notifications reachable there.
 7. **Sign-out counts as leaving the page.** With unsaved workspace settings, the sign-out button asks first whatever modifier key is held. Links opened with a modifier do not ask, because the page stays.
 8. **Public messages are built when shown.** Sign-in, registration, password, verification and MFA pages keep the reason of an error, not its text, so switching the language also translates an error already on the page (`useMessage`).
+9. **Repository actions follow the API.** Test and disconnect are owner only on the server, so only owners see them. Rotating a secret now asks first, because it breaks the webhook until GitHub has the new secret.
+10. **One notification store.** The new `/notifications` page and the bell share the store, the filters and the open-task action. Selecting an item does not mark it as read; opening its task or using the button does.
+11. **Automation history is a fourth tab.** It used to sit below every tab.
+12. **Account and workspace deletion** keep their feature flags. The split stack hides them until their routes open.
 
 ## Risks
 

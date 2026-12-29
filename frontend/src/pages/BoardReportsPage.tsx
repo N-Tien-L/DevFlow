@@ -261,13 +261,13 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
   };
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
-      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-3 py-5 text-[var(--df-ink)] sm:px-6 sm:py-7 lg:pb-20">
+      <header className="mb-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="min-w-0 font-display text-2xl font-extrabold tracking-tight break-words text-slate-950 sm:text-3xl">
+          <h1 className="min-w-0 flex flex-col-reverse text-2xl leading-tight font-bold tracking-tight break-words sm:text-[1.75rem]">
             {board && (
               <>
-                <span className="mb-1 block text-sm font-semibold tracking-normal text-slate-600">{board.name}</span>
+                <span className="mt-1 block text-sm font-medium tracking-normal text-[var(--df-ink-muted)]">{board.name}</span>
                 <span className="sr-only">{' · '}</span>
               </>
             )}
@@ -397,44 +397,6 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
           />
         ) : (
           <>
-            {/* Developer Workload */}
-            {workload && (
-              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
-                      {t('reports.workload')}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {t('reports.workloadHint')}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/boards/${boardId}/backlog`}
-                    className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-500"
-                  >
-                    {t('reports.openBacklog')}
-                  </Link>
-                </div>
-                <WorkloadChart report={workload} membersById={membersById} />
-              </section>
-            )}
-
-            {/* Burndown */}
-            {burndown && (
-              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
-                <div className="mb-3">
-                  <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
-                    Sprint Burndown
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {t('reports.burndownHint')}
-                  </p>
-                </div>
-                <BurndownChart report={burndown} />
-              </section>
-            )}
-
             {/* Cycle Time & Lead Time */}
             <div className="grid gap-4 xl:grid-cols-2">
               {cycleTime && (
@@ -459,7 +421,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
             {cfd && (
               <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                 <div className="mb-3">
-                  <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
+                  <h2 className="text-base font-bold text-[var(--df-ink)]">
                     Cumulative Flow Diagram (CFD)
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -467,6 +429,44 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                   </p>
                 </div>
                 <CfdChart report={cfd} />
+              </section>
+            )}
+
+            {/* Developer Workload */}
+            {workload && (
+              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-[var(--df-ink)]">
+                      {t('reports.workload')}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {t('reports.workloadHint')}
+                    </p>
+                  </div>
+                  <Link
+                    to={`/boards/${boardId}/backlog`}
+                    className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                  >
+                    {t('reports.openBacklog')}
+                  </Link>
+                </div>
+                <WorkloadChart report={workload} membersById={membersById} />
+              </section>
+            )}
+
+            {/* Burndown */}
+            {burndown && (
+              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
+                <div className="mb-3">
+                  <h2 className="text-base font-bold text-[var(--df-ink)]">
+                    Sprint Burndown
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {t('reports.burndownHint')}
+                  </p>
+                </div>
+                <BurndownChart report={burndown} />
               </section>
             )}
           </>

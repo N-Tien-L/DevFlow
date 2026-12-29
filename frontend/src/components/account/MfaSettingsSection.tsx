@@ -12,6 +12,9 @@ import { redirectToProvider } from '../../auth/oauthUrl';
 import { useCountdown } from '../../hooks/useCountdown';
 import { usePageLifecycle } from '../../hooks/usePageLifecycle';
 import type { SignInMethodsState } from '../../hooks/useSignInMethods';
+import { ShieldCheckIcon } from '../common/Icons';
+import { Panel } from '../common/Panel';
+import { Badge } from '../common/UiPrimitives';
 import { ApiError } from '../../types/board';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField } from '../auth/FormControls';
 import { RecoveryCodes } from './RecoveryCodes';
@@ -257,8 +260,16 @@ export function MfaSettingsSection({ methods, githubReturn }: {
   );
 
   return (
-    <section aria-labelledby="account-mfa-heading" className="space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-      <h2 id="account-mfa-heading" className="text-base font-bold text-[var(--df-ink)]">{t('mfa.title')}</h2>
+    <Panel
+      id="account-mfa-heading"
+      icon={<ShieldCheckIcon />}
+      title={t('mfa.title')}
+      description={t('mfa.hint')}
+      aside={settings && !confirmationUnknown && (
+        <Badge tone={settings.enabled ? 'success' : 'neutral'}>{t(settings.enabled ? 'mfa.on' : 'mfa.off')}</Badge>
+      )}
+    >
+      <div className="space-y-3">
       {error && <FormAlert tone="error">{error}</FormAlert>}
       {coolingDown && <p role="status" className="text-sm">{t('mfa.retryIn', { remaining })}</p>}
       {!settings || confirmationUnknown ? (
@@ -272,7 +283,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
           <p className="text-sm">{t('mfa.enabled', { unusedRecoveryCodes: settings.unusedRecoveryCodes })}</p>
           <p className="text-sm text-[var(--df-ink-muted)]">{t('mfa.regenerateWarning')}</p>
           {totpField}
-          <SubmitButton busy={busy} busyLabel={t('mfa.generating')} disabled={blocked}>{t('mfa.generate')}</SubmitButton>
+          <SubmitButton fit busy={busy} busyLabel={t('mfa.generating')} disabled={blocked}>{t('mfa.generate')}</SubmitButton>
         </form>
       ) : enrollment ? (
         <form className="max-w-lg space-y-3" onSubmit={submit('confirm')}>
@@ -281,7 +292,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
           <p className="text-sm">{t('mfa.setupKey')}{' '}<code className="break-all select-all">{enrollment.manualKey}</code></p>
           <p className="text-sm text-[var(--df-ink-muted)]">{t('mfa.signInAgain')}</p>
           {totpField}
-          <SubmitButton busy={busy} busyLabel={t('mfa.verifying')} disabled={blocked}>{t('mfa.enable')}</SubmitButton>
+          <SubmitButton fit busy={busy} busyLabel={t('mfa.verifying')} disabled={blocked}>{t('mfa.enable')}</SubmitButton>
           <SecondaryButton type="button" disabled={busy} onClick={() => {
             setEnrollment(null);
             setCode('');
@@ -301,7 +312,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
             readOnly={busy}
             required
           />
-          <SubmitButton busy={busy} busyLabel={t('mfa.preparing')} disabled={blocked}>{t('mfa.setup')}</SubmitButton>
+          <SubmitButton fit busy={busy} busyLabel={t('mfa.preparing')} disabled={blocked}>{t('mfa.setup')}</SubmitButton>
         </form>
       ) : githubOnly ? (
         <SecondaryButton disabled={blocked} onClick={() => void run('github')}>{t('mfa.confirmGithub')}</SecondaryButton>
@@ -310,6 +321,7 @@ export function MfaSettingsSection({ methods, githubReturn }: {
           {methods.status === 'loading' ? t('connected.loading') : t('mfa.methodsUnavailable')}
         </p>
       )}
-    </section>
+      </div>
+    </Panel>
   );
 }

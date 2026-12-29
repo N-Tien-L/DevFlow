@@ -33,6 +33,8 @@ const BoardPage = lazy(() => import('./pages/BoardPage'));
 
 const BoardReportsPage = lazy(() => import('./pages/BoardReportsPage'));
 
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+
 const MyTasksPage = lazy(() => import('./pages/MyTasksPage'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -93,7 +95,7 @@ function AuthenticatedApp() {
   // A proposal from one board must never inherit another board's destination columns.
   const chatScope = pathname.match(/^\/(boards|workspaces)\/[^/]+/i)?.[0]
     ?? new URLSearchParams(search).get('workspace') ?? '';
-  const inWorkspace = /^\/(account|workspaces|boards|my-tasks)(?:\/|$)/i.test(pathname);
+  const inWorkspace = /^\/(account|workspaces|boards|my-tasks|notifications)(?:\/|$)/i.test(pathname);
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--df-canvas)]">
@@ -123,6 +125,7 @@ function AuthenticatedApp() {
         <Route path="/boards/:boardId/automation" element={<RequireAuth><BoardAutomationPage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/repositories" element={<RequireAuth><RepositoryConnectionsPage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/webhooks" element={<RequireAuth><WorkspaceWebhookSettingsPage /></RequireAuth>} />
+        <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="/my-tasks" element={<RequireAuth><MyTasksPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>

@@ -23,7 +23,9 @@ import {
 } from '../api/workspaceWebhookApi';
 import { fieldErrors, hasProblemCode, retryAfterSeconds } from '../api/problemDetail';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, linkClass } from '../components/auth/FormControls';
+import { FormAlert, linkClass, primaryButtonClass, secondaryButtonClass } from '../components/auth/FormControls';
+import { LinkIcon, PlusIcon } from '../components/common/Icons';
+import { Panel } from '../components/common/Panel';
 import { Badge, LoadingSpinner, RoleBadge, type BadgeTone } from '../components/common/UiPrimitives';
 import { useCountdown } from '../hooks/useCountdown';
 
@@ -419,6 +421,7 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
   const [accessDenied, setAccessDenied] = useState(false);
   useWorkspaceDenied(accessDenied);
   const [reloadKey, setReloadKey] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
   const [create, setCreate] = useState<CreateDraft>(EMPTY_CREATE);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -515,6 +518,7 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
   const submitCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (createInFlight.current || wait.active || atCapacity) return;
+    setFormOpen(true);
     setFormError(null);
     setFormFields({});
     if (create.label.trim().length === 0) {
@@ -723,6 +727,8 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
     }
   };
 
+  // Without a destination the form is the only thing to do here. It stays open after a submit so its messages are seen.
+  const showForm = formOpen || destinations.length === 0;
   const errorCount = useMemo(() => Object.keys(formFields).length, [formFields]);
 
   return (
@@ -783,15 +789,26 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
         )}
 
         {!loading && !loadError && canManage && (
-          <section
-            aria-label={t('webhooks.addTitle')}
-            className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 shadow-sm sm:p-5"
+          <Panel
+            id="webhook-add-heading"
+            icon={<LinkIcon />}
+            title={t('webhooks.addTitle')}
+            description={t('webhooks.warning')}
+            aside={destinations.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showForm}
+                aria-controls="webhook-form"
+                onClick={() => setFormOpen(!showForm)}
+                className={clsx(showForm ? secondaryButtonClass : primaryButtonClass, 'max-sm:w-full')}
+              >
+                {!showForm && <PlusIcon className="size-4" />}
+                {showForm ? t('repository.hideForm') : t('webhooks.new')}
+              </button>
+            )}
           >
-            <h2 className="text-sm font-bold text-[var(--df-ink)]">{t('webhooks.addTitle')}</h2>
-            <p className="mt-1 text-xs text-[var(--df-ink-muted)]">
-              {t('webhooks.warning')}
-            </p>
-            <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submitCreate(event)}>
+            <div id="webhook-form" hidden={!showForm}>
+            <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submitCreate(event)}>
               <label className="grid gap-1 text-xs font-semibold text-[var(--df-ink)]">
                 {t('webhooks.label')}
                 <input
@@ -856,7 +873,7 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
                 <button
                   type="submit"
                   disabled={creating || wait.active || atCapacity}
-                  className="min-h-10 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+                  className={primaryButtonClass}
                 >
                   {creating ? t('webhooks.adding') : t('webhooks.add')}
                 </button>
@@ -880,7 +897,8 @@ function WorkspaceWebhooks({ workspaceId }: { workspaceId: string }) {
             {formError && (
               <FormAlert tone="error" className="mt-3">{formError}</FormAlert>
             )}
-          </section>
+            </div>
+          </Panel>
         )}
 
         {!loading && !loadError && (
