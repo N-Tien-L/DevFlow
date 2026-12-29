@@ -23,3 +23,14 @@
 - [x] 3.4 Move the board pickers to the sidebar
 - [x] 3.5 Verify as in 1.6
 - [ ] 3.6 Refresh the affected Product Registry records after the merges
+
+## 4. Board screens like the prototype (owner, 29 December 2026)
+
+- [x] 4.1 Kanban: opens first, card, columns, tools and drag
+- [x] 4.2 Task detail: reading view, configuration panel, acceptance criteria, Git and CI
+- [x] 4.3 Task list: full table, columns, paging and bulk actions; the preview is removed
+- [x] 4.4 Timeline: zoom, jump, today, date panel and tasks without a due date
+- [x] 4.5 Calendar: due tasks, week, upcoming deadlines and tasks without a due date
+- [x] 4.6 Sidebar groups and entries, return to the last workspace
+- [x] 4.7 Compare each screen with the prototype at 1440 px and list the differences
+- [x] 4.8 Verify as in 1.6

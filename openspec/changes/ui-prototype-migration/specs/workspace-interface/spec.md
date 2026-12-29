@@ -99,16 +99,56 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **WHEN** a person presses Ctrl+Enter in a comment while an input method is still composing
 - **THEN** the comment is not sent and the text stays
 
-#### Scenario: Choosing a calendar day
+#### Scenario: Board opens in Kanban
+- **WHEN** a person opens `/boards` or a board address without a view
+- **THEN** the Kanban view is shown
+- **AND** an address that names the list, timeline or calendar opens that view
 
-- **WHEN** a person chooses a day in the month calendar with the pointer or the arrow keys
-- **THEN** the panel beside the month lists every loaded task whose dates include that day
-- **AND** the upcoming deadlines stay within the loaded period
+#### Scenario: Returning to the last workspace
+- **WHEN** a person opens `/boards` without a workspace after using one
+- **THEN** a board of that workspace opens, if they still belong to it
 
-#### Scenario: Full task table
+#### Scenario: Four columns on a laptop
+- **WHEN** a board with four columns is shown at a width of 1440 px
+- **THEN** all four are visible without horizontal scrolling, and adding a column takes no column's width
 
-- **WHEN** a person turns off the preview of the task list on a wide screen
-- **THEN** the table shows its status and other columns, and choosing a task title opens the detail
+#### Scenario: Dragging a card by its body
+- **WHEN** a person drags a card by its body or its move button, by touch or with the keyboard
+- **THEN** the card moves and no text is selected
+- **AND** a click without movement opens the task
+
+#### Scenario: Card signals
+- **WHEN** a task has points, a checklist, a pull request or a CI result
+- **THEN** its card shows a small mark whose full words are in the tooltip and the accessible name
+- **AND** a task without them shows no empty mark
+
+#### Scenario: Task detail opens for reading
+- **WHEN** a person opens a task
+- **THEN** title, labels, properties and description are shown as text, each with an edit button if they may edit
+- **AND** the acceptance criteria stand under the description and can be ticked there
+- **AND** the discussion stands beside pull requests, CI runs and commits
+
+#### Scenario: Selecting tasks across pages
+- **WHEN** a person selects tasks on several pages of the list and starts a bulk action
+- **THEN** a dialog names the action and the tasks, and only confirming it changes exactly those tasks
+
+#### Scenario: Task list layout
+- **WHEN** a person sorts by a column header, hides a column or changes the page size
+- **THEN** the table changes, and the columns and the page size are kept for the next visit in the same browser
+
+#### Scenario: Editing dates below the timeline
+- **WHEN** a person chooses a task in the timeline
+- **THEN** a panel below the chart edits its dates and saves them with the version that was read
+- **AND** choosing another task with an unsaved change asks first
+
+#### Scenario: Tasks without a due date
+- **WHEN** the timeline or the calendar is open and the board has tasks without a due date
+- **THEN** a section lists them and a person who may edit can give each a due date
+
+#### Scenario: Calendar days
+- **WHEN** the month calendar is shown
+- **THEN** each day shows the tasks due that day, and a day with more tasks than fit offers the rest
+- **AND** the upcoming deadlines name the period they cover
 
 #### Scenario: Failed task save
 - **WHEN** a save from a scrolled task dialog fails or meets a newer version
@@ -135,4 +175,9 @@ The product SHALL NOT show prototype features that have no backend, or demo cont
 
 #### Scenario: Signed-in navigation
 - **WHEN** a signed-in user opens the sidebar
-- **THEN** it has no overview dashboard, review queue, failure ownership or demo entry
+- **THEN** it has no overview dashboard, AI triage page, review queue, failure ownership or demo entry
+
+#### Scenario: Sidebar entries of a board
+- **WHEN** a board is open
+- **THEN** the sidebar groups My tasks, Kanban, task list and sprint planning as work, timeline, calendar and reports as planning, and automation, notifications and settings as operations
+- **AND** exactly one entry is marked as the current page
