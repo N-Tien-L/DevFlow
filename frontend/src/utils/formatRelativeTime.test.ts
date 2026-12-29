@@ -11,10 +11,17 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime('not-a-date', base)).toBe('');
   });
 
-  it('returns "Vừa xong" for timestamps less than 45 seconds ago or future clock drift', () => {
+  it('returns "Vừa xong" for timestamps less than a minute ago or future clock drift', () => {
     // 10 seconds ago
     const t1 = new Date(base.getTime() - 10_000).toISOString();
     expect(formatRelativeTime(t1, base)).toBe('Vừa xong');
+
+    // The last second before a full minute, which used to read "0 phút trước"
+    const t59 = new Date(base.getTime() - 59_000).toISOString();
+    expect(formatRelativeTime(t59, base)).toBe('Vừa xong');
+    expect(formatRelativeTime(t59, base, 'en')).toBe('Just now');
+    const t60 = new Date(base.getTime() - 60_000).toISOString();
+    expect(formatRelativeTime(t60, base)).toBe('1 phút trước');
 
     // 5 seconds into the future (skew)
     const tFuture = new Date(base.getTime() + 5_000).toISOString();
