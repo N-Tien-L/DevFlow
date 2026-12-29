@@ -19,6 +19,8 @@ interface CiResolutionCardProps {
   /** False for an archived card or board: the texts stay readable. */
   canEdit: boolean;
   failedCi: FailedCiState;
+  /** Whether leaving now would lose a text that differs from the stored one. */
+  onDirtyChange?(dirty: boolean): void;
 }
 
 /**
@@ -36,7 +38,7 @@ export function CiResolutionCard({ failedCi, ...props }: CiResolutionCardProps) 
   return <FailureResolution key={JSON.stringify([sessionGeneration, user?.id, props.workspaceId, shown])} {...props} failureId={shown} onWriting={setWriting} />;
 }
 
-function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting }: Omit<CiResolutionCardProps, 'failedCi'> & {
+function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting, onDirtyChange }: Omit<CiResolutionCardProps, 'failedCi'> & {
   failureId: string;
   onWriting(writing: boolean): void;
 }) {
@@ -48,6 +50,8 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
   /** What is being written; null while the form is closed or untouched. */
   const [text, setText] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
 
   const read = useCallback(() => {
     controllerRef.current?.abort();
@@ -82,6 +86,12 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
   const unsaved = text !== null && text.trim() !== '';
   const hidden = state === 'hidden' && !unsaved;
   useEffect(() => { onWriting(unsaved && !hidden); }, [hidden, onWriting, unsaved]);
+  const dirty = unsaved && text.trim() !== own?.summary;
+  useEffect(() => {
+    if (!dirty) return;
+    onDirtyChange?.(true);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   if (hidden || (!data && state === 'loading')) return null;
 
@@ -91,6 +101,16 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
   const mayWrite = canEdit && state !== 'hidden' && Boolean(data?.grouped) &&
     (!own || (own.status === 'PENDING' && (mine || canApprove)));
   const length = [...(text ?? '').trim()].length;
+
+  // The button that was pressed goes away, so the focus moves to what takes its place.
+  const startEdit = (stored: string) => {
+    setText(stored);
+    requestAnimationFrame(() => fieldRef.current?.focus());
+  };
+  const cancelEdit = () => {
+    setText(null);
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
 
   const save = () => void run(async () => {
     const summary = (text ?? '').trim();
@@ -145,7 +165,7 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
             {canApprove || (canEdit && mine && own.status === 'PENDING') ? (
               <>
                 {mayWrite && text === null && (
-                  <button type="button" className="df-tool" disabled={busy} onClick={() => setText(own.summary)}>{t('ciAnalysis.solvedEdit')}</button>
+                  <button ref={editRef} type="button" className="df-tool" disabled={busy} onClick={() => startEdit(own.summary)}>{t('ciAnalysis.solvedEdit')}</button>
                 )}
                 {canApprove && own.status === 'PENDING' && (
                   <button type="button" className="df-tool df-tool-primary" disabled={busy || text !== null} onClick={() => approve(own)}>{t('ciAnalysis.solvedApprove')}</button>
@@ -166,7 +186,7 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
           // Not a form of its own: the task dialog is one, and forms must not be nested.
           <div className="space-y-2">
             <label className="block text-xs font-medium" htmlFor={`${titleId}-text`}>{t('ciAnalysis.solvedField')}</label>
-            <textarea id={`${titleId}-text`} rows={4} value={text ?? ''} readOnly={busy} aria-describedby={`${titleId}-hint`}
+            <textarea ref={fieldRef} id={`${titleId}-text`} rows={4} value={text ?? ''} readOnly={busy} aria-describedby={`${titleId}-hint`}
               className="df-field block w-full resize-y py-2" onChange={(event) => setText(event.target.value)} />
             <div id={`${titleId}-hint`} className="space-y-0.5 text-xs text-[var(--df-ink-muted)]">
               <p>{t('ciAnalysis.solvedPrivacy')} {t('ciAnalysis.solvedOwnHint')}</p>
@@ -176,7 +196,7 @@ function FailureResolution({ workspaceId, taskId, canEdit, failureId, onWriting 
               <button type="button" className="df-tool df-tool-primary" disabled={busy || length < MIN_LENGTH || length > MAX_LENGTH} onClick={save}>
                 {busy && <LoadingSpinner className="size-3.5" />}{t('ciAnalysis.solvedSave')}
               </button>
-              {own && <button type="button" className="df-tool" disabled={busy} onClick={() => setText(null)}>{t('common.cancel')}</button>}
+              {own && <button type="button" className="df-tool" disabled={busy} onClick={cancelEdit}>{t('common.cancel')}</button>}
             </div>
           </div>
         )}

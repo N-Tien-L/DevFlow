@@ -212,6 +212,32 @@ describe('CiResolutionCard', () => {
     expect(text()).toContain('A better description.');
   });
 
+  it('moves the focus into the field on editing and back to the button on cancelling', async () => {
+    serve(() => answer({ own: entry() }));
+    await mount(card());
+    const frame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); }));
+    act(() => button('Sửa').focus());
+    await click('Sửa');
+    await frame();
+    expect(document.activeElement).toBe(field());
+    act(() => button('Hủy').focus());
+    await click('Hủy');
+    await frame();
+    expect(document.activeElement).toBe(button('Sửa'));
+  });
+
+  it('reports a text as changed only while it differs from the stored one', async () => {
+    const onDirtyChange = vi.fn();
+    serve(() => answer({ own: entry() }), (_method, _path, body) => entry({ ...(body as object), version: 1 }));
+    await mount(<CiResolutionCard workspaceId={WS} taskId={TASK} canEdit failedCi={failed(FAILURE)} onDirtyChange={onDirtyChange} />);
+    await click('Sửa');
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    type(`${TEXT} And the cache.`);
+    expect(onDirtyChange.mock.calls).toEqual([[true]]);
+    await click('Lưu cách sửa');
+    expect(onDirtyChange.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('keeps the written text on a conflict and saves it against the version read then', async () => {
     let own = entry({ version: 1 });
     serve(() => answer({ canApprove: true, own }), (_method, _path, body) => (

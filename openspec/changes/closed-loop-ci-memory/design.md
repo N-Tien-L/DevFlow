@@ -237,7 +237,8 @@ entry with person and time. Texts go to `i18n/areas/ciAnalysis.*` in both langua
   a group shows one line that says why no text can be saved.
 - The run list holds the latest attempt of each run, newest commit first. A run that passed on a second attempt is no longer a
   failure there, so no text can be saved for it. That is intended: running again is not a fix.
-- An archived card or board shows texts without actions. Leaving the card drops an unsaved text, as the page does today.
+- An archived card or board shows texts without actions. The task dialog and the page "Phân tích AI"
+  ask before they drop a changed text (close, another task, Back, a link, reload), as for a comment draft.
 - The card says "same failure group", never "same cause", and shows the date, because an old fix may no longer apply.
 - When confirmer and approver are the same person, the card says so.
 - Slice 2 adds "Đã dùng", "Đã sửa rồi dùng" and "Không đúng" below the suggested fix in `TaskAiFixSection.tsx`. The checklist reports by

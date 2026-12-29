@@ -381,6 +381,9 @@ export function TaskDetailModal({
   const [watchersReloadKey, setWatchersReloadKey] = useState(0);
   const [watcherBusy, setWatcherBusy] = useState(false);
   const [customFieldsDirty, setCustomFieldsDirty] = useState(false);
+  const [ciFixDirty, setCiFixDirty] = useState(false);
+  /** Counts the times a written CI fix was given up, to start its card anew. */
+  const [ciFixDiscards, setCiFixDiscards] = useState(0);
   const [watcherError, setWatcherError] = useState<string | null>(null);
   const watcherWait = useCountdown();
   const watcherControllerRef = useRef<AbortController | null>(null);
@@ -404,7 +407,7 @@ export function TaskDetailModal({
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
   const commentDirty = Boolean(commentDraft.trim());
-  const hasUnsaved = dirty || commentDirty || customFieldsDirty || checklistDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
+  const hasUnsaved = dirty || commentDirty || customFieldsDirty || checklistDirty || ciFixDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
   const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
   const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
   // The save button sits below a scrolled task, so bring the answer to a failed save into view.
@@ -780,6 +783,7 @@ export function TaskDetailModal({
     setDraft(task ? draftFrom(task) : null);
     setCommentDraft('');
     setCommentEdit(null);
+    if (ciFixDirty) setCiFixDiscards((count) => count + 1);
     const target = !leave ? undefined
       : 'taskId' in leave ? leave.taskId
         : 'step' in leave ? (leave.step === 'next' ? nextTaskId : previousTaskId) : undefined;
@@ -2090,11 +2094,12 @@ export function TaskDetailModal({
 
                   {/* It saves on its own, so saving the task does not touch a text that is being written. */}
                   <CiResolutionCard
-                    key={task.id}
+                    key={`${task.id}:${ciFixDiscards}`}
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     canEdit={!isArchived}
                     failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
+                    onDirtyChange={setCiFixDirty}
                   />
                 </div>
               </div>
