@@ -1,0 +1,36 @@
+main{--c:#ffbb6b}
+td:first-child{font:inherit;width:29%}
+section:nth-of-type(2) td:first-child,section:nth-of-type(4) td:first-child{width:50%;color:inherit}
+td small{margin-top:5px}
+.canvas{gap:34px}
+.canvas button{overflow-wrap:anywhere}
+.legend span:first-child,.lead{--tone:#be9bff}
+.legend span:nth-child(2),.work{--tone:#72bcff}
+.legend span:nth-child(3),.human{--tone:#ffba76}
+.legend span:nth-child(4),.test{--tone:#62e5bf}
+.legend span:nth-child(5){--tone:#ff9987}
+#ticket{max-width:860px}
+#ticket button{width:min(460px,70%)}
+#ticket .decision{margin-bottom:16px}
+#trees .row{width:88%;gap:10%}
+#trees .row button{width:44%}
+.checks{display:grid;grid-template-columns:4fr 5fr;align-items:center;gap:32px}
+#checks{width:100%}
+caption{text-align:left;font-weight:600;margin-bottom:14px}
+.checks td:first-child{width:68%;color:inherit}
+.checks td:last-child{color:#ffac9e}
+.checks tr:nth-child(-n+3) td:last-child{color:#62e5bf}
+@media(max-width:760px){
+.row button{width:68%}
+#ticket button{width:66%}
+#trees .row{flex-direction:row;width:100%;gap:8px;align-items:stretch}
+#trees .row button{width:49%}
+.checks{display:block}
+.legend{gap:10px}
+table{table-layout:fixed}th,td{overflow-wrap:anywhere}
+.checks th:first-child{width:65%}
+}
+@media(max-width:760px){
+ #team .hit,#tools .hit{stroke-width:12}
+ #team g:nth-of-type(3) .hit,#tools g:nth-of-type(3) .hit{stroke-width:20}
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản lý công việc và phân công thành viên · DevFlow</title>
+<link rel="stylesheet" href="framework.css">
+<link rel="stylesheet" href="ownership.css">
+<main data-card="2" style="--theme:#67b8ff">
+<header><a href="./">← &nbsp; Quay lại</a><span>DevFlow</span></header>
+<h1>Quản lý công việc và phân công thành viên</h1>
+<section>
+<h2><b>2.1</b> Phân công theo tính năng (Vertical Slice Ownership)</h2>
+<p>Tiên và Xuân chia việc theo miền nghiệp vụ. Người phụ trách theo sát tính năng từ lúc xác định yêu cầu đến khi bàn giao, kể cả khi công việc trải qua nhiều tầng của hệ thống.</p>
+<table>
+<thead><tr><th>Phạm vi</th><th>Tiên <small>N-Tien-L</small></th><th>Xuân <small>lvXuankg</small></th></tr></thead>
+<tbody>
+<tr><td>Quản lý dự án và phạm vi</td><td>Chủ trì</td><td>Phối hợp</td></tr>
+<tr><td>Xác thực và bảo mật</td><td>Phụ trách</td><td>Hỗ trợ</td></tr>
+<tr><td>AI, MCP và thông báo</td><td>Phụ trách</td><td>Phối hợp</td></tr>
+<tr><td>Bảng Kanban và đồng bộ thời gian thực</td><td>Phối hợp</td><td>Phụ trách</td></tr>
+<tr><td>Tích hợp Git và CI</td><td>Phối hợp</td><td>Phụ trách</td></tr>
+<tr><td>Môi trường Docker local</td><td>Phối hợp</td><td>Phụ trách</td></tr>
+<tr><td>Hạ tầng cloud và triển khai</td><td>Phụ trách</td><td>Phối hợp</td></tr>
+<tr><td>Ứng dụng mobile và chuyển đổi sang 5 dịch vụ</td><td colspan="2">Cùng thực hiện</td></tr>
+</tbody></table>
+<h3>Vòng đời một tính năng</h3>
+<div id="cycle" class="sequence"></div>
+</section>
+<section style="--c:#6de1cd">
+<h2><b>2.2</b> Kiến trúc hỗ trợ phân công như thế nào?</h2>
+<p>Mỗi module tách phần giao tiếp công khai khỏi phần xử lý nội bộ. Hai thành viên thống nhất dữ liệu cần trao đổi, sau đó có thể phát triển phần mình phụ trách độc lập.</p>
+<div class="structure">
+<div class="modules">
+<h3>Tiên</h3>
+<div>Auth</div><div>AI</div><div>Notification</div>
+</div>
+<div class="modules">
+<h3>Xuân</h3>
+<div>Board</div><div>GitCI</div>
+</div>
+</div>
+<h3>Hai cách phối hợp giữa các module</h3>
+<div class="routes">
+<div><strong>Truy vấn dữ liệu</strong><div id="read" class="sequence"></div></div>
+<div><strong>Thông báo thay đổi</strong><div id="event" class="sequence"></div></div>
+</div>
+<p>Phần <code>*-api</code> quy định dữ liệu và thao tác đọc mà module khác được phép dùng. Phần <code>*-impl</code> chứa logic nghiệp vụ, controller và repository. Các module không được truy cập trực tiếp vào <code>*-impl</code> của nhau.</p>
+</section>
+<section style="--c:#c2a1ff">
+<h2><b>2.3</b> Theo dõi công việc trên Trello</h2>
+<p>Mỗi thẻ ghi công việc, người phụ trách và tiêu chí nghiệm thu. Vị trí của thẻ cho biết công việc đang ở bước nào.</p>
+<h3>Trạng thái ngày 29/12/2026</h3>
+<div id="trello" class="sequence"></div>
+<div class="total"><strong>97/107 thẻ hoàn thành</strong><span>90,7%</span></div>
+<div class="bar"></div>
+<p>Thống kê đã loại một thẻ mẫu. Mỗi thẻ có khối lượng khác nhau, nên tỷ lệ này chỉ phản ánh số đầu việc đã đóng.</p>
+</section>
+</main>
+<aside id="tip" role="tooltip" hidden></aside>
+<script src="hover.js"></script>
+<script src="ownership.js"></script>
+</html>

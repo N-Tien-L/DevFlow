@@ -1,0 +1,58 @@
+main{--c:#c2a1ff;max-width:1080px}
+section{padding:clamp(16px,2.5vw,32px);background:#101a2a}
+h2{padding:0;margin:0 0 14px}
+p{color:#bdcde1;line-height:1.65;max-width:98ch}
+p strong{display:inline;color:#edf4ff}
+code,td:first-child{color:var(--c);overflow-wrap:anywhere}
+table{border-collapse:collapse;font-size:15px;width:100%;margin-top:20px}
+th,td{padding:10px 16px;border:1px solid #2b3c53;text-align:left;line-height:1.45}
+td:first-child{width:26%;font:500 15px monospace}
+th{background:#1b2b42}
+td{color:#d0dded}
+.key{display:flex;gap:20px;font-size:14px;color:#b4c7de;flex-wrap:wrap;align-items:center}
+.key:not(.legend) span:last-child{margin-left:auto}
+.legend{justify-content:center;margin-top:18px}
+.legend span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tone);margin-right:7px}
+.legend span:first-child,.trello{--tone:#72bcff}
+.legend span:nth-child(2),.local{--tone:#be9bff}
+.legend span:nth-child(3),.github{--tone:#ffba76}
+.legend span:nth-child(4),.finish{--tone:#62e5bf}
+.canvas{background:radial-gradient(#aabddd23 .85px,transparent 1px) 0 0/16px 16px;position:relative;margin:18px auto 0;display:grid;gap:38px;padding:14px 0;justify-items:center}
+.history{height:312px;padding:0;margin:12px 0}
+.history text{font:600 14px monospace;text-anchor:start}
+.history .dot{pointer-events:auto;fill:currentColor;filter:none;stroke:#101a2a;stroke-width:2}
+.history g:hover .dot,.history g:focus-visible .dot{stroke:white}
+g .track{stroke:currentColor;opacity:.86}
+g .hit{stroke-width:22}
+g:hover .track,g:focus-visible .track{filter:drop-shadow(0 0 4px currentColor)}
+svg .ring{fill:#101a2a;stroke:currentColor;stroke-width:2}
+svg .moving{fill:currentColor;filter:drop-shadow(0 0 4px currentColor)}
+svg .annotation{font-weight:600;fill:currentColor;stroke:#101a2a;stroke-width:6px;paint-order:stroke}
+.row{display:flex;gap:14px;width:100%;justify-content:center}
+.canvas button{--color:var(--tone,var(--c));min-height:0;display:block;width:min(100%,310px);padding:12px 8px;text-align:center;border:1px solid color-mix(in srgb,var(--color) 60%,#1b2b42);background:color-mix(in srgb,var(--color) 9%,#101a2a);border-radius:11px;font-weight:560;grid-area:auto;color:#edf4ff}
+.canvas button:focus-visible,.canvas button:hover{border-color:var(--color);box-shadow:0 0 20px color-mix(in srgb,var(--color) 23%,transparent)}
+.canvas button small{margin-top:4px;color:#b7cbe2}
+.canvas .decision{border-radius:40px;border-style:dashed;color:#ffce9c}
+#workflow{max-width:860px}
+#workflow .row{width:65%;gap:36px}
+#workflow .row button{width:46%}
+#workflow .decision{margin-bottom:20px}
+#spec,#trace{gap:54px}
+#spec{margin-bottom:14px}
+@media(max-width:760px){
+p{font-size:15px}
+table{font-size:14px}th,td{padding:9px}td:first-child{font-size:13px;width:34%}
+.key{font-size:12px;gap:10px}
+.history text{font-size:12px}
+.canvas button{font-size:14px}
+#workflow button{width:64%}
+#workflow .row{width:76%;gap:8px}
+#workflow .row button{width:50%}
+.row{flex-direction:column;align-items:center}
+#workflow .row{flex-direction:row;align-items:stretch}
+#spec .row button,#trace .row button{width:68%}
+#spec,#trace{gap:36px}
+svg .annotation{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.history .dot,.history .ring{display:block}}
+svg .annotation{text-anchor:middle}

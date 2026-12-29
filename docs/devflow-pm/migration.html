@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Case study T-085 · Chuyển sang năm dịch vụ · DevFlow</title>
+<link rel="stylesheet" href="framework.css">
+<link rel="stylesheet" href="contribute.css">
+<link rel="stylesheet" href="delivery.css">
+<main data-card="7" style="--theme:#6dd8f9">
+<header><a href="./">← &nbsp; Quay lại</a><span>DevFlow</span></header>
+<h1>Case study T-085 · Chuyển sang năm dịch vụ</h1>
+<p>T-085 đưa năm miền nghiệp vụ của DevFlow từ một ứng dụng nguyên khối sang năm dịch vụ có thể chạy độc lập. Nhóm giữ bản nguyên khối để đối chiếu hành vi trong quá trình chuyển đổi.</p>
+<section>
+<h2><b>7.1</b> Từ Modular Monolith sang Microservices</h2>
+<div class="twins">
+<div><h3>Kiến trúc ban đầu</h3><p>Một ứng dụng, một cơ sở dữ liệu</p><div class="canvas" id="mono"></div></div>
+<div><h3>Kiến trúc đích của T-085</h3><p>Năm dịch vụ, năm cơ sở dữ liệu</p><div class="canvas" id="split"></div></div>
+</div>
+<h3>Phân chia dữ liệu trên bản năm dịch vụ</h3>
+<div id="services" class="canvas"></div>
+<p>Mỗi dịch vụ quản lý dữ liệu của mình. Gateway định tuyến các yêu cầu từ web và mobile. Các dịch vụ đọc thông tin cần thiết từ nhau qua API nội bộ.</p>
+</section>
+<section>
+<h2><b>7.2</b> Cách các thành phần giao tiếp</h2>
+<p>Cả hai kiến trúc đều dùng hai cơ chế. Truy vấn đồng bộ giúp bên gọi nhận kết quả để xử lý tiếp. Sự kiện thông báo một thay đổi cho các bên quan tâm.</p>
+<h3>Truy vấn đồng bộ trên bản tách dịch vụ</h3>
+<div class="strip" id="sync"></div>
+<h3>Phát và nhận sự kiện trên bản tách dịch vụ</h3>
+<div class="strip" id="async"></div>
+<table><thead><tr><th>Cơ chế</th><th>Modular Monolith</th><th>Năm dịch vụ</th></tr></thead><tbody>
+<tr><td>Hỏi và đáp</td><td>Gọi phương thức qua Java interface trong cùng tiến trình.</td><td>Gửi yêu cầu HTTP đến dịch vụ sở hữu dữ liệu.</td></tr>
+<tr><td>Phát sự kiện</td><td>Spring Event Bus chuyển sự kiện đến listener trong ứng dụng.</td><td>RabbitMQ chuyển thông điệp giữa các dịch vụ.</td></tr>
+<tr><td>Dữ liệu</td><td>Chung database, mỗi module sở hữu các bảng riêng.</td><td>Mỗi dịch vụ có một database PostgreSQL riêng.</td></tr>
+</tbody></table>
+<p>Việc tách sẵn <code>*-api</code> và <code>*-impl</code> giúp nhóm dùng lại logic nghiệp vụ. Khi giao tiếp qua mạng, nhóm cần xử lý thêm tình huống hết thời gian chờ, gián đoạn kết nối và nhận sự kiện trùng.</p>
+</section>
+</main>
+<aside id="tip" role="tooltip" hidden></aside>
+<script src="hover.js"></script>
+<script src="diagram.js"></script>
+<script src="delivery.js"></script>
+<script src="migration.js"></script>
+</html>

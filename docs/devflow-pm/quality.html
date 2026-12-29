@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cơ chế đảm bảo chất lượng · DevFlow</title>
+<link rel="stylesheet" href="framework.css">
+<link rel="stylesheet" href="contribute.css">
+<link rel="stylesheet" href="delivery.css">
+<main data-card="6" style="--theme:#68deaa">
+<header><a href="./">← &nbsp; Quay lại</a><span>DevFlow</span></header>
+<h1>Cơ chế đảm bảo chất lượng</h1>
+<p>Nhóm xác định thế nào là hoàn thành trước khi viết code, kiểm tra từng thay đổi và thử lại các luồng quan trọng trên bản tích hợp.</p>
+<section>
+<h2><b>6.1</b> Tiêu chí hoàn thành một tính năng</h2>
+<p>Tiêu chí nghiệm thu mô tả điều người dùng cần làm được. Definition of Done (DoD) quy định các yêu cầu chất lượng chung mà nhóm cần kiểm tra trước khi đóng thẻ.</p>
+<div class="strip" id="accept"></div>
+<table><thead><tr><th>Nhóm tiêu chí</th><th>Điều cần xác nhận</th></tr></thead><tbody>
+<tr><td>Nghiệp vụ</td><td>Luồng chính, tình huống lỗi và quyền thao tác khớp với đặc tả.</td></tr>
+<tr><td>Bảo mật và dữ liệu</td><td>Máy chủ kiểm tra đầu vào, quyền truy cập và ràng buộc dữ liệu. Phản hồi lỗi không làm lộ thông tin nội bộ.</td></tr>
+<tr><td>Kiến trúc</td><td>Các module giao tiếp qua hợp đồng công khai hoặc sự kiện, không truy cập phần triển khai nội bộ của nhau.</td></tr>
+<tr><td>Kiểm thử và tài liệu</td><td>Kiểm thử liên quan đã chạy trên phiên bản cần bàn giao. Tài liệu và OpenSpec phản ánh hành vi mới.</td></tr>
+</tbody></table>
+</section>
+<section>
+<h2><b>6.2</b> Kiểm tra trên máy phát triển</h2>
+<p>Thành viên chạy kiểm thử hẹp trong lúc sửa code. Khi các phần đã ghép lại, nhóm kiểm tra toàn bộ phạm vi bị ảnh hưởng để phát hiện lỗi hồi quy.</p>
+<div class="canvas" id="localTests"></div>
+<table><thead><tr><th>Công cụ</th><th>Kiểm tra gì?</th></tr></thead><tbody>
+<tr><td><code>./gradlew check</code></td><td>Kiểm tra bản dựng backend và các bộ kiểm thử đã cấu hình.</td></tr>
+<tr><td><code>verifyModuleBoundaries</code></td><td>Phát hiện phụ thuộc giữa các module vi phạm quy tắc kiến trúc.</td></tr>
+<tr><td><code>npm run lint</code><br><code>npm test</code><br><code>npm run build</code></td><td>Kiểm tra quy ước mã nguồn, hành vi giao diện và khả năng tạo bản dựng frontend.</td></tr>
+<tr><td><code>openspec validate</code></td><td>Kiểm tra cấu trúc đặc tả. Hành vi thực tế vẫn cần được kiểm thử.</td></tr>
+</tbody></table>
+</section>
+<section>
+<h2><b>6.3</b> Kiểm tra tự động và rà soát trên GitHub</h2>
+<p>GitHub Actions chạy các kiểm tra được cấu hình cho phiên bản code. Người review đánh giá thêm tính đúng đắn của giải pháp, rủi ro và những trường hợp kiểm thử còn thiếu.</p>
+<div class="canvas" id="reviewFlow"></div>
+<p>Đây là quy trình nhóm đặt ra. Trạng thái CI thành công và phê duyệt của thành viên là hai bằng chứng riêng. Xem <a href="workflow.html">lịch sử tích hợp</a> và <a href="https://github.com/N-Tien-L/DevFlow/blob/66a13459/.github/workflows/ci.yml" target="_blank" rel="noopener">cấu hình CI ↗</a>.</p>
+</section>
+<section>
+<h2><b>6.4</b> Kiểm thử trước khi bàn giao</h2>
+<p>Sau khi tích hợp, nhóm kiểm tra phiên bản sẽ dùng để demo trong môi trường chạy thật. Mỗi loại kiểm thử trả lời một câu hỏi khác nhau.</p>
+<div class="strip" id="release"></div>
+<table><thead><tr><th>Loại kiểm tra</th><th>Câu hỏi cần trả lời</th></tr></thead><tbody>
+<tr><td>Smoke test</td><td>Hệ thống có khởi động và thực hiện được các thao tác thiết yếu không?</td></tr>
+<tr><td>End-to-end (E2E)</td><td>Khi người dùng thao tác trên web hoặc mobile, dữ liệu và kết quả cuối cùng có đúng qua các thành phần không?</td></tr>
+<tr><td>Hồi quy</td><td>Sau khi sửa lỗi hoặc thay đổi kiến trúc, chức năng đã có còn hoạt động như trước không?</td></tr>
+</tbody></table>
+<p>Biên bản bàn giao cần ghi phiên bản, môi trường, kết quả kiểm tra, lỗi còn mở và phần chưa thử.</p>
+</section>
+</main>
+<aside id="tip" role="tooltip" hidden></aside>
+<script src="hover.js"></script>
+<script src="diagram.js"></script>
+<script src="delivery.js"></script>
+<script src="quality.js"></script>
+</html>

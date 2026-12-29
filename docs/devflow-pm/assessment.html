@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đánh giá mức độ trưởng thành của quy trình · DevFlow</title>
+<link rel="stylesheet" href="framework.css">
+<link rel="stylesheet" href="contribute.css">
+<link rel="stylesheet" href="delivery.css">
+<main data-card="8" style="--theme:#d4acff">
+<header><a href="./">← &nbsp; Quay lại</a><span>DevFlow</span></header>
+<h1>Đánh giá mức độ trưởng thành của quy trình</h1>
+<p>Nhóm đánh giá quy trình bằng ba câu hỏi. Có truy vết được yêu cầu không? Dữ liệu tiến độ có phản ánh đúng công việc không? Có đủ bằng chứng để bàn giao không?</p>
+<section>
+<h2><b>8.1</b> Những việc nhóm đã làm được</h2>
+<p>Nhóm có thể lần từ thẻ công việc đến yêu cầu, thay đổi mã nguồn và kết quả kiểm tra. Mỗi công cụ lưu một phần bằng chứng.</p>
+<div class="strip" id="trace"></div>
+<table><thead><tr><th>Thực hành</th><th>Giá trị đối với việc quản lý dự án</th></tr></thead><tbody>
+<tr><td>Quản lý phạm vi</td><td>Hiến chương, WBS và MoSCoW giúp nhóm ghi nhận thay đổi và xác định việc ưu tiên cho kỳ bàn giao.</td></tr>
+<tr><td>Phân công theo tính năng</td><td>Mỗi miền nghiệp vụ có người phụ trách. Hợp đồng API và sự kiện giúp hai thành viên làm việc song song.</td></tr>
+<tr><td>Quản lý thay đổi</td><td>OpenSpec lưu lý do, thiết kế và các tình huống cần kiểm chứng. Mã ticket liên kết tài liệu với PR.</td></tr>
+<tr><td>Đảm bảo chất lượng</td><td>Kiểm thử tự động và kiểm tra kiến trúc giúp phát hiện lỗi trước khi bàn giao.</td></tr>
+<tr><td>Điều phối AI</td><td>Trong quy trình local của Tiên, mỗi phần việc có phạm vi và giới hạn quyền. Con người giữ quyền quyết định.</td></tr>
+</tbody></table>
+</section>
+<section>
+<h2><b>8.2</b> Đọc đúng các chỉ số tiến độ</h2>
+<p>Cùng một thời điểm, Trello cho biết trạng thái công việc, GitHub cho biết phần đã tích hợp, còn kiểm thử cho biết hành vi nào đã được xác minh.</p>
+<div class="numbers"><div><strong>97/107</strong><p>Thẻ đã đóng trên Trello</p></div><div><strong>199/204</strong><p>PR đã gộp trên GitHub</p></div><div><strong>5/199</strong><p>PR đã gộp có phê duyệt chéo chính thức</p></div></div>
+<p>Số liệu của cả nhóm ngày 29/12/2026. Thống kê Trello loại một thẻ mẫu. Chỉ số phê duyệt chỉ tính bản ghi trên GitHub.</p>
+<table><thead><tr><th>Điều quan sát được</th><th>Giới hạn khi đánh giá</th></tr></thead><tbody>
+<tr><td>90,7% số thẻ đã đóng</td><td>Các thẻ khác nhau về quy mô. T-085 vẫn ở Backlog dù nhiều PR đã tích hợp. Cần xem thêm phần việc còn lại trong đặc tả.</td></tr>
+<tr><td>PR đã gộp</td><td>Việc gộp code chưa chứng minh mọi luồng trên web và mobile đã chạy thành công.</td></tr>
+<tr><td>Review trên GitHub</td><td>Có 7 PR ghi nhận review, trong đó 5 PR có đồng đội phê duyệt. Kiểm tra tại local và trao đổi ngoài GitHub cần bằng chứng riêng.</td></tr>
+<tr><td>Phiên bản bàn giao</td><td>Các PR đều nhắm vào develop. Để biết phiên bản đã trình diễn, cần đối chiếu mã commit, bản dựng và biên bản kiểm thử.</td></tr>
+</tbody></table>
+</section>
+<section>
+<h2><b>8.3</b> Những cải tiến đề xuất cho kỳ tiếp theo</h2>
+<p>Ba đề xuất dưới đây giúp nhóm nhận ra việc còn thiếu trước buổi rà soát và xác định chính xác phiên bản đủ điều kiện bàn giao.</p>
+<div class="canvas" id="improve"></div>
+<table><thead><tr><th>Đề xuất</th><th>Cách kiểm tra hiệu quả</th></tr></thead><tbody>
+<tr><td>Chia nhỏ ticket lớn</td><td>Mỗi đầu ra có người phụ trách, liên kết PR và trạng thái nghiệm thu. Kiểm tra số mục đã tích hợp nhưng còn thiếu kết quả thử.</td></tr>
+<tr><td>Ghi nhận review chéo</td><td>Đối chiếu các PR có thay đổi quan trọng với người duyệt, phiên bản đã xem và phản hồi đã xử lý.</td></tr>
+<tr><td>Chốt bản demo</td><td>Ghi lại mã commit, môi trường, kết quả smoke test và phương án quay lui. Xác nhận nhóm có thể dựng lại đúng phiên bản đó.</td></tr>
+</tbody></table>
+</section>
+<section style="--c:#6de1cd">
+<h2><b>8.4</b> Bài học quản lý dự án</h2>
+<p>Với nhóm hai người, việc có ích nhất trong buổi rà soát là đối chiếu cam kết với phần mềm đang chạy. Khi phát hiện chênh lệch, nhóm cần ghi rõ việc còn thiếu và ai sẽ xử lý.</p>
+<div class="strip" id="learn"></div>
+<p>Nhóm dùng kết quả đối chiếu để điều chỉnh phạm vi và ưu tiên cho sprint tiếp theo.</p>
+</section>
+</main>
+<aside id="tip" role="tooltip" hidden></aside>
+<script src="hover.js"></script>
+<script src="diagram.js"></script>
+<script src="delivery.js"></script>
+<script src="assessment.js"></script>
+</html>

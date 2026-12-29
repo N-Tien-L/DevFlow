@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phát triển local với AI agents · DevFlow</title>
+<link rel="stylesheet" href="framework.css">
+<link rel="stylesheet" href="contribute.css">
+<link rel="stylesheet" href="agents.css">
+<main data-card="5" style="--theme:#ffbb6b">
+<header><a href="./">← &nbsp; Quay lại</a><span>DevFlow</span></header>
+<h1>Phát triển local với AI agents</h1>
+<p>Đây là cách Tiên tổ chức công việc trên máy cá nhân. Tiên quyết định phạm vi, AI hỗ trợ thực hiện và Tiên kiểm tra kết quả trước khi bàn giao.</p>
+<section>
+<h2><b>5.1</b> Ai điều phối và ai quyết định?</h2>
+<p>Với công việc nhỏ, một agent có thể xử lý trực tiếp. Khi công việc có nhiều phần độc lập, Tiên có thể duyệt phương án phân công cho nhiều agent.</p>
+<div class="canvas" id="team"></div>
+<table><thead><tr><th>Vai trò</th><th>Trách nhiệm</th></tr></thead><tbody>
+<tr><td>Tiên</td><td>Chốt yêu cầu, quyết định phương án và nghiệm thu kết quả.</td></tr>
+<tr><td>Agent điều phối</td><td>Đọc ticket, chia việc, theo dõi phụ thuộc và tích hợp thay đổi.</td></tr>
+<tr><td>Agent backend</td><td>Viết logic nghiệp vụ và kiểm thử phía máy chủ.</td></tr>
+<tr><td>Agent frontend</td><td>Xây dựng giao diện và kiểm tra thao tác người dùng.</td></tr>
+<tr><td>Agent QA</td><td>Kiểm tra các tình huống nghiệm thu và mô tả cách tái hiện lỗi.</td></tr>
+<tr><td>Reviewer độc lập</td><td>Đọc đặc tả, đối chiếu mã nguồn và kiểm chứng các rủi ro.</td></tr>
+</tbody></table>
+</section>
+<section style="--c:#7fc5ff">
+<h2><b>5.2</b> AI lấy thông tin về dự án từ đâu?</h2>
+<p>Agent đọc quy ước chung để hiểu hệ thống, sau đó đối chiếu với ticket và đặc tả đang thực hiện. Cấu hình trên máy Tiên cho biết agent được phép làm gì và công việc đã tiến tới đâu.</p>
+<div class="canvas" id="context"></div>
+<table><thead><tr><th>Dùng chung trong repo</th><th>Riêng trên máy Tiên</th></tr></thead><tbody>
+<tr><td><code>AGENTS.md</code> và <code>.agents/rules/</code><small>Quy ước Git, code và ranh giới module</small></td><td>Quyền thực thi<small>Thao tác được phép và quyết định cần xin duyệt</small></td></tr>
+<tr><td><code>.agents/skills/</code><small>Hướng dẫn phát triển, kiểm thử và quản lý thẻ</small></td><td>Cấu hình phân công<small>Chọn agent, model và giới hạn cho từng việc</small></td></tr>
+<tr><td><code>docs/</code> và <code>openspec/</code><small>Kiến trúc, yêu cầu và tiêu chí kiểm chứng</small></td><td>Nhật ký thực hiện<small>Quyết định, kết quả kiểm tra và việc còn lại</small></td></tr>
+</tbody></table>
+</section>
+<section style="--c:#bfa1ff">
+<h2><b>5.3</b> Vòng đời một ticket có AI hỗ trợ</h2>
+<p>Tiên duyệt hai quyết định riêng. Trước hết, nhóm sẽ thay đổi hành vi nào? Nếu cần nhiều agent, mỗi agent sẽ được làm phần nào?</p>
+<div class="key legend"><span>Điều phối</span><span>Thực hiện</span><span>Tiên quyết định</span><span>Kiểm chứng</span><span>Sửa lỗi</span></div>
+<div id="ticket" class="canvas"></div>
+<p>Với việc nhỏ, agent điều phối tự thực hiện và bỏ qua bước 6B. Nếu cần thay đổi yêu cầu đã duyệt, agent cập nhật OpenSpec và trình lại phương án cho Tiên.</p>
+</section>
+<section style="--c:#6de1cd">
+<h2><b>5.4</b> Phát triển song song với Git Worktree</h2>
+<p>Git Worktree cho phép mở nhiều nhánh của cùng một kho Git trong các thư mục riêng. Nhờ đó, hai ticket có thể được triển khai song song mà không phải chuyển nhánh trong thư mục chính.</p>
+<div id="trees" class="canvas"></div>
+<p>Worktree tách các file đang sửa. Các tiến trình trên cùng máy vẫn có thể tranh chấp cổng mạng, tài nguyên kiểm thử hoặc cùng chọn một số migration.</p>
+<table><thead><tr><th>Có thể làm song song</th><th>Cần điều phối thứ tự</th></tr></thead><tbody>
+<tr><td>Ticket độc lập, file không chồng lấn</td><td>Thay đổi cùng file hoặc cùng hợp đồng API</td></tr>
+<tr><td>Backend và frontend đã thống nhất dữ liệu</td><td>DTO, sự kiện chung và migration cơ sở dữ liệu</td></tr>
+<tr><td>Unit test riêng và rà soát tài liệu</td><td>Kiểm thử Gradle toàn dự án và Docker Compose dùng chung cổng</td></tr>
+</tbody></table>
+</section>
+<section style="--c:#ffba76">
+<h2><b>5.5</b> Kiểm soát chất lượng và quyền hạn</h2>
+<p>Agent phải cung cấp các file đã sửa, kết quả kiểm thử và phần chưa xác minh. Tiên dựa vào các bằng chứng đó để quyết định có chấp nhận thay đổi hay không.</p>
+<div class="checks">
+<div class="canvas" id="checks"></div>
+<table><caption>Quyền mặc định của agent được giao việc</caption><thead><tr><th>Hành động</th><th>Quyền</th></tr></thead><tbody>
+<tr><td>Đọc tài liệu liên quan</td><td>Cho phép</td></tr>
+<tr><td>Sửa file được giao</td><td>Cho phép</td></tr>
+<tr><td>Chạy test được giao</td><td>Cho phép</td></tr>
+<tr><td>Tự thay đổi kiến trúc</td><td>Không</td></tr>
+<tr><td>Tự tạo thêm agent</td><td>Không</td></tr>
+<tr><td>Tự commit, push hoặc merge</td><td>Không</td></tr>
+<tr><td>Tự cập nhật Trello</td><td>Không</td></tr>
+</tbody></table>
+</div>
+<p>Đây là quy tắc phân công công việc. Agent điều phối kiểm tra lại thay đổi thực tế và báo cho Tiên khi có vấn đề vượt phạm vi.</p>
+</section>
+<section style="--c:#76c1ff">
+<h2><b>5.6</b> Các công cụ trong môi trường local</h2>
+<p>Tiên kết hợp công cụ viết code, điều phối công việc và tra cứu thông tin. Mỗi ticket chỉ sử dụng những công cụ phù hợp với nhiệm vụ.</p>
+<div class="canvas" id="tools"></div>
+<table><thead><tr><th>Nhóm công cụ</th><th>Cách sử dụng</th></tr></thead><tbody>
+<tr><td>Codex, OpenCode</td><td>Đọc mã nguồn, thực hiện thay đổi và rà soát theo phạm vi được giao.</td></tr>
+<tr><td>Claude Code</td><td>Cấu hình local có quy trình điều phối dành cho Claude Code. Git ghi nhận Claude là đồng tác giả một số commit, nhưng thông tin này không xác định được công cụ đã chạy.</td></tr>
+<tr><td>Orca, Git Worktree</td><td>Quản lý phiên làm việc và tách thư mục theo nhánh của từng ticket.</td></tr>
+<tr><td>Context7</td><td>Tra cứu tài liệu thư viện khi cần đối chiếu cách dùng.</td></tr>
+<tr><td>Context Mode, RTK</td><td>Lọc kết quả tìm kiếm, log và đầu ra lệnh để agent đọc đúng phần cần thiết.</td></tr>
+</tbody></table>
+</section>
+</main>
+<aside id="tip" role="tooltip" hidden></aside>
+<script src="hover.js"></script>
+<script src="diagram.js"></script>
+<script src="agents.js"></script>
+</html>

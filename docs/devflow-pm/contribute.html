@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quy trình đóng góp code trên GitHub · DevFlow</title>
+<link rel="stylesheet" href="framework.css">
+<link rel="stylesheet" href="contribute.css">
+<main data-card="3" style="--theme:#bc99ff">
+<header><a href="./">← &nbsp; Quay lại</a><span>DevFlow</span></header>
+<h1>Quy trình đóng góp code trên GitHub</h1>
+<section>
+<h2><b>3.1</b> Chiến lược quản lý nhánh</h2>
+<p>Nhóm dùng <strong>Feature Branch Workflow</strong> với <code>develop</code> là nhánh tích hợp. Mỗi thành viên tách nhánh riêng từ <code>origin/develop</code>, sau đó mở pull request (PR) để gộp thay đổi về <code>develop</code>.</p>
+<div class="canvas history" id="git"></div>
+<div class="key"><span>● &nbsp; Commit</span><span>◎ &nbsp; Điểm gộp PR</span><span>Thời gian →</span></div>
+<table><thead><tr><th>Nhánh</th><th>Vai trò trong DevFlow</th></tr></thead><tbody>
+<tr><td>main</td><td>Nhánh mặc định của kho mã nguồn, giữ phiên bản nền ban đầu.</td></tr>
+<tr><td>develop</td><td>Tích hợp các thay đổi của cả nhóm.</td></tr>
+<tr><td>feature/*</td><td>Phát triển tính năng mới trên nhánh riêng.</td></tr>
+<tr><td>fix/*</td><td>Sửa lỗi và kiểm tra hồi quy.</td></tr>
+<tr><td>chore/*</td><td>Bảo trì dự án và lưu trữ thay đổi OpenSpec.</td></tr>
+<tr><td>docs/*</td><td>Cập nhật tài liệu, thiết kế và kế hoạch.</td></tr>
+<tr><td>ci/*</td><td>Điều chỉnh quy trình kiểm tra tự động.</td></tr>
+<tr><td>test/*</td><td>Bổ sung hoặc cập nhật kiểm thử.</td></tr>
+</tbody></table>
+</section>
+<section style="--c:#78beff">
+<h2><b>3.2</b> Từ lúc nhận ticket đến khi bàn giao</h2>
+<p>Thành viên nhận việc trên Trello, phát triển trên máy cá nhân và gửi thay đổi lên GitHub. Nếu kiểm tra thất bại hoặc cần sửa theo phản hồi, thành viên cập nhật chính nhánh đó để tiếp tục PR.</p>
+<div class="key legend"><span>Trello</span><span>Local</span><span>GitHub</span><span>Hoàn thành</span></div>
+<div id="workflow" class="canvas"></div>
+</section>
+<section style="--c:#70dfc6">
+<h2><b>3.3</b> Quản lý thay đổi bằng OpenSpec</h2>
+<p>Với ticket làm thay đổi hành vi hệ thống, nhóm thống nhất yêu cầu, thiết kế và tiêu chí kiểm thử trước khi viết code. Bốn tài liệu dưới đây cùng mô tả một thay đổi.</p>
+<div class="canvas" id="spec"></div>
+<p>Sau khi PR được gộp, nhóm lưu trữ thay đổi và cập nhật đặc tả hiện hành trong <code>openspec/specs/</code>.</p>
+</section>
+<section>
+<h2><b>3.4</b> Quy ước Git và khả năng truy vết</h2>
+<p>Mã ticket giúp nhóm lần từ yêu cầu trên Trello đến phần code đã tích hợp. Khi tên commit không chứa mã ticket, có thể tìm lại qua nhánh và PR liên quan.</p>
+<table><thead><tr><th>Thành phần</th><th>Quy ước</th></tr></thead><tbody>
+<tr><td>Ticket</td><td><code>T-XXX</code></td></tr>
+<tr><td>Nhánh tính năng</td><td><code>feature/T-XXX-description</code></td></tr>
+<tr><td>Commit</td><td><code>type(scope): description</code></td></tr>
+<tr><td>Pull request</td><td><code>[T-XXX] Summary</code></td></tr>
+<tr><td>Nhánh đích</td><td><code>develop</code></td></tr>
+<tr><td>OpenSpec</td><td><code>t-xxx-description</code></td></tr>
+</tbody></table>
+<div class="canvas" id="trace"></div>
+</section>
+</main>
+<aside id="tip" role="tooltip" hidden></aside>
+<script src="hover.js"></script>
+<script src="diagram.js"></script>
+<script src="contribute.js"></script>
+</html>
