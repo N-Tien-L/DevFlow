@@ -10,6 +10,7 @@ import { currentSprint } from '../board/sprintSchedule';
 import { AlertCircleIcon, ArchiveIcon, CalendarIcon, GanttChartIcon, RefreshIcon } from '../components/common/Icons';
 import { Badge, EmptyStatePanel, LoadingSpinner } from '../components/common/UiPrimitives';
 import { useBoardShell } from '../components/layout/useBoardShell';
+import { LeaveDraftGuard } from '../components/sprint/LeaveDraftGuard';
 import { SprintPicker, SprintScheduleCard } from '../components/sprint/SprintScheduleCard';
 import { SprintTaskDialog, type DialogVersions } from '../components/sprint/SprintTaskDialog';
 import { useBoardSync } from '../hooks/useBoardSync';
@@ -282,6 +283,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
           </span>
         </nav>
       </header>
+      <LeaveDraftGuard draft={draft} />
       {!online && notice(t('sprint.offline'))}
       {Boolean(board.error) && !denied && notice(board.data ? t('sprint.stale') : t('sprint.boardFailed'), retry(reloadBoard, board.loading))}
       {moveError && notice(moveError)}

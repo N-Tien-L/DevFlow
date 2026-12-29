@@ -222,7 +222,11 @@ export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, can
             <li key={task.id} data-schedule={task.id} className="border-b border-[var(--df-border)] last:border-0">
               <div className="grid grid-cols-1 text-left text-sm hover:bg-[var(--df-tint)]/40 @min-[38rem]:grid-cols-[35%_1fr]">
                 <div className="grid min-w-0 gap-1 px-4 py-2 pointer-coarse:gap-0 pointer-coarse:py-0">
-                  <button type="button" aria-haspopup="dialog" onClick={(event) => onOpenTask(task.id, event.currentTarget)}
+                  <button type="button" aria-haspopup="dialog" onClick={(event) => {
+                    // The dialog guards its own changes, and the router asks only one guard.
+                    if (draft) setRefusals((count) => count + 1);
+                    else onOpenTask(task.id, event.currentTarget);
+                  }}
                     className="min-h-6 min-w-0 rounded-sm text-left font-semibold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
                     {task.title}
                   </button>

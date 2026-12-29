@@ -35,6 +35,12 @@ The application SHALL show the tasks of one sprint by day at `/boards/:boardId/s
 - **THEN** the typed dates stay and the page explains what happened
 - **AND** after a conflict it shows the current dates and saves only when the user asks again
 
+#### Scenario: Leaving with unsaved dates
+
+- **WHEN** typed dates are not saved and a link inside the app, Back or Forward would leave the page
+- **THEN** the page asks first, and keeping the edit leaves the page, the typed dates and the address as they were
+- **AND** a task cannot be opened over typed dates; the form says they must be finished first
+
 #### Scenario: Read-only and failed states
 
 - **WHEN** the board is archived or the browser is offline

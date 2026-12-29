@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { createMemoryRouter, Link, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import { I18nProvider } from '../i18n/I18nProvider';
@@ -104,13 +104,22 @@ describe('BoardSprintPage', () => {
     return null;
   }
   const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  let router: ReturnType<typeof createMemoryRouter>;
+  // The data router of the app, because only that one can hold back Back and Forward.
   async function render(path = '/boards/b-1/sprint', locale: 'vi' | 'en' = 'vi') {
+    router = createMemoryRouter([{
+      path: '*',
+      element: (
+        <>
+          <Where />
+          <Link to="/my-tasks">my tasks</Link>
+          <Routes><Route path="/boards/:boardId/sprint" element={<BoardSprintPage />} /><Route path="*" element={<p>elsewhere</p>} /></Routes>
+        </>
+      ),
+    }], { initialEntries: ['/before', path, '/after'], initialIndex: 1 });
     await act(async () => root.render(
       <I18nProvider initialLocale={locale}>
-        <MemoryRouter initialEntries={[path]}>
-          <Where />
-          <Routes><Route path="/boards/:boardId/sprint" element={<BoardSprintPage />} /><Route path="*" element={<p>elsewhere</p>} /></Routes>
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </I18nProvider>,
     ));
     await flush();
@@ -369,6 +378,71 @@ describe('BoardSprintPage', () => {
     expect(leave()).toBe(false);
     await type(inputs()[1], '2027-01-02T18:00');
     expect(leave()).toBe(true);
+  });
+
+  describe('leaving inside the app', () => {
+    const question = () => container.querySelector('[role="alertdialog"]');
+    const myTasks = () => Array.from(container.querySelectorAll('a')).find((link) => link.textContent === 'my tasks')!;
+    const ways: [string, string, () => Promise<void>][] = [
+      ['a link', '/my-tasks', () => click(myTasks())],
+      ['Back', '/before', async () => { await act(async () => { await router.navigate(-1); }); await flush(); }],
+      ['Forward', '/after', async () => { await act(async () => { await router.navigate(1); }); await flush(); }],
+    ];
+    beforeEach(() => {
+      HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+      HTMLDialogElement.prototype.close = function close() { this.open = false; };
+    });
+
+    it.each(ways)('asks before %s drops typed dates', async (_way, target, leave) => {
+      await render();
+      await openEditor('t-1');
+      await type(inputs()[1], '2027-01-02T18:00');
+      await leave();
+      expect(url).toBe('/boards/b-1/sprint');
+      expect(question()?.textContent).toContain('Bỏ nội dung chưa lưu?');
+      await click(button('Tiếp tục sửa'));
+      expect(question()).toBeNull();
+      expect(url).toBe('/boards/b-1/sprint');
+      expect(inputs()[1].value).toBe('2027-01-02T18:00');
+
+      await leave();
+      await click(button('Bỏ thay đổi'));
+      expect(url).toBe(target);
+    });
+
+    it.each(ways)('lets %s go without typed dates', async (_way, target, leave) => {
+      await render();
+      await openEditor('t-1');
+      await leave();
+      expect(question()).toBeNull();
+      expect(url).toBe(target);
+    });
+
+    it('goes on by itself when a save finishes under the question', async () => {
+      let answer: (value: unknown) => void = () => undefined;
+      handlers['PATCH /tasks/t-1/schedule'] = () => new Promise((resolve) => { answer = resolve; });
+      await render();
+      await openEditor('t-1');
+      await type(inputs()[1], '2027-01-02T18:00');
+      await submit();
+      await click(myTasks());
+      expect(question()).not.toBeNull();
+      await act(async () => { answer({ ...TASKS[0], version: 5 }); });
+      await flush();
+      expect(url).toBe('/my-tasks');
+    });
+
+    it('does not open a task over typed dates, whose guard would replace this one', async () => {
+      await render();
+      await openEditor('t-1');
+      await type(inputs()[1], '2027-01-02T18:00');
+      await click(row('t-1').querySelector('button[aria-haspopup="dialog"]')!);
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(container.querySelector('form [role="alert"]')?.textContent).toBeTruthy();
+      await click(button('Hủy'));
+      await click(row('t-1').querySelector('button[aria-haspopup="dialog"]')!);
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    });
   });
 
   it.each([[false, '2027-01-04T12:00'], [true, '2027-01-02T18:00']])('follows a new deadline of the row while the form is open (typed: %s)', async (typed, value) => {

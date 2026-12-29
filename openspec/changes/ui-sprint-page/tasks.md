@@ -5,6 +5,7 @@
 - [x] 1.3 Edit dates with the version check, and open the task over the page
 - [x] 1.4 Cover loading, empty, failed, no permission, archived and offline states
 - [x] 1.5 Add the route, the sidebar entry, the breadcrumb and the link in the calendar
+- [x] 1.6 Ask before a link, Back or Forward drops typed dates
 
 ## 2. Verification
 
