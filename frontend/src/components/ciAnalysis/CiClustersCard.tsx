@@ -6,13 +6,15 @@ import { mapWithConcurrency } from '../../board/boardSyncCoordinator';
 import type { CiTask } from '../../hooks/useBoardCiTasks';
 import { useI18n } from '../../i18n/I18nProvider';
 import { ApiError } from '../../types/board';
-import type { TaskGitActivityResponse, TaskGitCiRunItem } from '../../types/gitci';
+import type { TaskGitActivityResponse } from '../../types/gitci';
 import { CiFailureClustersPanel } from '../board/CiFailureClustersPanel';
 import { LayersIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 
 /** The most tasks whose failed runs are read for one repository; each costs one request. */
 const FAILED_TASK_LIMIT = 10;
+/** How many repositories without a known id are looked for at a time; each costs one request. */
+const REPOSITORY_BATCH = 10;
 const ACTIVITY_CONCURRENCY = 3;
 
 interface Repository {
@@ -27,34 +29,75 @@ interface CiClustersCardProps {
   boardId: string;
   /** Only an owner or admin may list the connections; null while the role is unknown. */
   canManage: boolean | null;
+  roleFailed: boolean;
+  onRetryRole(): void;
   rows: readonly CiTask[];
   /** The rows are complete for the tasks read so far. */
   rowsReady: boolean;
   readOnly: boolean;
   repositoryId: string | null;
   onSelect(repositoryId: string): void;
+  hrefOf(taskId: string): string;
 }
 
-export function CiClustersCard({ workspaceId, boardId, canManage, rows, rowsReady, readOnly, repositoryId, onSelect }: CiClustersCardProps) {
+/**
+ * The histories of tasks, each read once. Reads of one mount share a signal, so a new choice neither cancels nor
+ * repeats a request that is under way.
+ */
+function useTaskHistories(workspaceId: string) {
+  const { request } = useAuth();
+  const [histories, setHistories] = useState<ReadonlyMap<string, TaskGitActivityResponse | null>>(() => new Map());
+  const store = useRef({ controller: new AbortController(), read: new Map<string, TaskGitActivityResponse | null>(), pending: new Map<string, Promise<void>>() });
+
+  useEffect(() => {
+    const current = store.current;
+    current.controller = new AbortController();
+    current.pending.clear();
+    return () => current.controller.abort();
+  }, []);
+
+  /** Reads what is missing of these tasks and publishes all of it in one update. A null stands for a failed read. */
+  const load = useCallback(async (taskIds: string[], wanted: () => boolean = () => true) => {
+    const { controller: { signal }, read, pending } = store.current;
+    await mapWithConcurrency(taskIds, ACTIVITY_CONCURRENCY, async (taskId) => {
+      if (signal.aborted || !wanted() || read.has(taskId)) return;
+      let started = pending.get(taskId);
+      if (!started) {
+        started = fetchTaskGitActivity(request, workspaceId, taskId, signal, 1).catch(() => null).then((activity) => {
+          if (signal.aborted) return;
+          pending.delete(taskId);
+          read.set(taskId, activity);
+        });
+        pending.set(taskId, started);
+      }
+      await started;
+    });
+    if (!signal.aborted) setHistories(new Map(read));
+    return !signal.aborted;
+  }, [request, workspaceId]);
+
+  const forgetFailures = useCallback(() => {
+    const { read } = store.current;
+    for (const [taskId, activity] of read) if (!activity) read.delete(taskId);
+    setHistories(new Map(read));
+  }, []);
+
+  return { histories, load, forgetFailures };
+}
+
+export function CiClustersCard({
+  workspaceId, boardId, canManage, roleFailed, onRetryRole, rows, rowsReady, readOnly, repositoryId, onSelect, hrefOf,
+}: CiClustersCardProps) {
   const { t } = useI18n();
   const { request } = useAuth();
+  const { histories, load, forgetFailures } = useTaskHistories(workspaceId);
   const [connections, setConnections] = useState<Connections>({ state: 'loading' });
-  /** Repositories named by a run but not listed: the id stands in the activity of a task. Null when it could not be read. */
-  const [found, setFound] = useState<Readonly<Record<string, string | null>>>({});
-  const [failures, setFailures] = useState<{ key: string; runs: TaskGitCiRunItem[]; unread: number } | null>(null);
+  /** Names of repositories that were looked for in a history, found or not. */
+  const [tried, setTried] = useState<ReadonlySet<string>>(() => new Set());
+  const [budget, setBudget] = useState(REPOSITORY_BATCH);
   const [attempt, setAttempt] = useState(0);
-  const activities = useRef(new Map<string, TaskGitActivityResponse>());
-
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
-
-  const readActivity = useCallback(async (taskId: string, signal: AbortSignal) => {
-    const known = activities.current.get(taskId);
-    if (known) return known;
-    const activity = await fetchTaskGitActivity(request, workspaceId, taskId, signal, 1);
-    if (activity) activities.current.set(taskId, activity);
-    return activity;
-  }, [request, workspaceId]);
+  const searching = useRef<symbol | null>(null);
+  useEffect(() => () => { searching.current = null; }, []);
 
   useEffect(() => {
     if (canManage === null) return undefined;
@@ -80,65 +123,72 @@ export function CiClustersCard({ workspaceId, boardId, canManage, rows, rowsRead
     return () => controller.abort();
   }, [attempt, boardId, canManage, request, workspaceId]);
 
-  const listed = connections.state === 'ready' ? connections.repositories : [];
-  const listedKey = connections.state === 'loading' ? null : listed.map((item) => item.name.toLowerCase()).join('\n');
-  const rowNames = useMemo(() => [...new Set(rows.map((row) => row.ci.repositoryName))].sort(), [rows]);
-  const missing = listedKey === null || !rowsReady ? [] : rowNames.filter((name) => !listedKey.split('\n').includes(name.toLowerCase()));
-  const wanted = missing.filter((name) => found[name] === undefined).join('\n');
+  // A run names its repository, only a history gives the id. A history can also hold repositories of older runs.
+  const repositories = useMemo(() => {
+    const known = new Map<string, Repository>();
+    if (connections.state === 'ready') for (const item of connections.repositories) known.set(item.id, item);
+    for (const activity of histories.values()) {
+      for (const run of activity?.ciRuns ?? []) {
+        if (run.repositoryId && !known.has(run.repositoryId)) known.set(run.repositoryId, { id: run.repositoryId, name: run.repositoryName });
+      }
+    }
+    return [...known.values()];
+  }, [connections, histories]);
+  const rowNames = useMemo(() => [...new Set(rows.map((row) => row.ci.repositoryName))], [rows]);
+  const knownNames = new Set(repositories.map((item) => item.name.toLowerCase()));
+  const searchable = connections.state !== 'loading' && rowsReady;
+  const missing = searchable ? rowNames.filter((name) => !knownNames.has(name.toLowerCase())) : [];
+  const unsearched = missing.filter((name) => !tried.has(name));
+  const next = unsearched.slice(0, Math.max(0, budget - tried.size));
+  const nextKey = next.join('\n');
 
   useEffect(() => {
-    if (!wanted) return undefined;
-    const controller = new AbortController();
-    void mapWithConcurrency(wanted.split('\n'), ACTIVITY_CONCURRENCY, async (name) => {
-      const candidates = rowsRef.current.filter((row) => row.ci.repositoryName === name);
-      const row = candidates.find((candidate) => candidate.ci.status === 'FAILED') ?? candidates[0];
-      let id: string | null = null;
-      try {
-        const activity = row ? await readActivity(row.task.id, controller.signal) : null;
-        id = activity?.ciRuns.find((run) => run.repositoryName === name && run.repositoryId)?.repositoryId ?? null;
-      } catch {
-        // The card names the repository as not readable and offers a retry.
-      }
-      if (!controller.signal.aborted) setFound((current) => ({ ...current, [name]: id }));
+    // One batch at a time, never restarted: rows that arrive meanwhile wait for the next one.
+    if (!nextKey || searching.current) return;
+    const search = Symbol('search');
+    searching.current = search;
+    const names = nextKey.split('\n');
+    const taskIds = names.flatMap((name) => {
+      const candidates = rows.filter((row) => row.ci.repositoryName === name);
+      return (candidates.find((row) => row.ci.status === 'FAILED') ?? candidates[0])?.task.id ?? [];
     });
-    return () => controller.abort();
-  }, [readActivity, wanted]);
+    void load(taskIds).then((finished) => {
+      if (searching.current === search) searching.current = null;
+      if (finished) setTried((current) => new Set([...current, ...names]));
+    });
+  }, [load, nextKey, rows, tried]);
 
-  const repositories: Repository[] = [...listed, ...missing.flatMap((name) => (found[name] ? [{ id: found[name], name }] : []))];
-  const unreadable = missing.filter((name) => found[name] === null);
-  const resolving = connections.state === 'loading' || !rowsReady || wanted !== '';
+  const unreadable = missing.filter((name) => tried.has(name));
+  const resolving = !searchable || next.length > 0;
   const selected = repositories.find((item) => item.id === repositoryId) ?? repositories[0];
+  const selectedId = selected?.id;
 
   const failedTasks = selected && rowsReady && !readOnly
     ? rows.filter((row) => row.ci.status === 'FAILED' && row.ci.repositoryName.toLowerCase() === selected.name.toLowerCase())
     : [];
   const failedKey = failedTasks.slice(0, FAILED_TASK_LIMIT).map((row) => row.task.id).join('\n');
-  const selectedId = selected?.id;
 
   useEffect(() => {
-    if (!failedKey || !selectedId) return undefined;
-    const controller = new AbortController();
-    const runs: TaskGitCiRunItem[] = [];
-    let unread = 0;
-    void mapWithConcurrency(failedKey.split('\n'), ACTIVITY_CONCURRENCY, async (taskId) => {
-      try {
-        const activity = await readActivity(taskId, controller.signal);
-        if (activity) runs.push(...activity.ciRuns.filter((run) => run.repositoryId === selectedId));
-        else unread += 1;
-      } catch {
-        unread += 1;
-      }
-    }).then(() => {
-      if (controller.signal.aborted) return;
-      runs.sort((left, right) => (right.finishedAt ?? '').localeCompare(left.finishedAt ?? ''));
-      setFailures({ key: selectedId + failedKey, runs, unread });
-    });
-    return () => controller.abort();
-  }, [attempt, failedKey, readActivity, selectedId]);
+    if (!failedKey) return undefined;
+    let wanted = true;
+    void load(failedKey.split('\n'), () => wanted);
+    return () => { wanted = false; };
+  }, [attempt, failedKey, load]);
 
-  const shownFailures = failures && failures.key === `${selectedId}${failedKey}` ? failures : null;
+  const runs = useMemo(() => [...histories.values()]
+    .flatMap((activity) => activity?.ciRuns.filter((run) => run.repositoryId === selectedId) ?? [])
+    .sort((left, right) => (right.finishedAt ?? '').localeCompare(left.finishedAt ?? '')), [histories, selectedId]);
+  const unread = failedTasks.slice(0, FAILED_TASK_LIMIT).filter((row) => histories.get(row.task.id) === null).length;
+  const read = [...histories.values()].filter(Boolean).length;
+  const cut = rows.flatMap((row) => {
+    const activity = histories.get(row.task.id);
+    return activity && activity.ciRuns.length < activity.totalCiRuns
+      ? [{ id: row.task.id, label: `${row.task.taskKey} (${activity.ciRuns.length}/${activity.totalCiRuns})` }] : [];
+  });
+
   const retry = () => {
-    setFound((current) => Object.fromEntries(Object.entries(current).filter(([, id]) => id !== null)));
+    forgetFailures();
+    setTried((current) => new Set([...current].filter((name) => !unreadable.includes(name))));
     setAttempt((value) => value + 1);
   };
   const retryButton = <button type="button" className="df-tool" onClick={retry}>{t('common.retry')}</button>;
@@ -158,6 +208,12 @@ export function CiClustersCard({ workspaceId, boardId, canManage, rows, rowsRead
         )}
       </div>
 
+      {roleFailed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-[var(--destructive)]">
+          <p className="min-w-0">{t('ciAnalysis.roleFailed')}</p>
+          <button type="button" className="df-tool" onClick={onRetryRole}>{t('common.retry')}</button>
+        </div>
+      )}
       {connections.state === 'error' && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-[var(--destructive)]">{t('ciAnalysis.repositoriesFailed')}{retryButton}</div>
       )}
@@ -170,18 +226,34 @@ export function CiClustersCard({ workspaceId, boardId, canManage, rows, rowsRead
       {selected && (
         <div className="space-y-3 text-xs">
           <CiFailureClustersPanel key={`${selected.id}:${attempt}`} id="ci-clusters-panel" embedded workspaceId={workspaceId}
-            repositoryId={selected.id} repositoryName={selected.name} runs={shownFailures?.runs ?? []} runsTitle={t('ciAnalysis.failedRuns')} />
+            repositoryId={selected.id} repositoryName={selected.name} runs={readOnly ? [] : runs} runsTitle={t('ciAnalysis.failedRuns')} />
           {failedTasks.length > FAILED_TASK_LIMIT && (
             <p className="text-[var(--df-ink-muted)]">{t('ciAnalysis.failedRunsPart', { read: FAILED_TASK_LIMIT, total: failedTasks.length })}</p>
           )}
-          {shownFailures !== null && shownFailures.unread > 0 && (
+          {unread > 0 && (
             <div role="alert" className="flex flex-wrap items-center gap-3 text-[var(--destructive)]">
-              {t('ciAnalysis.failedRunsError', { count: shownFailures.unread })}{retryButton}
+              {t('ciAnalysis.failedRunsError', { count: unread })}{retryButton}
             </div>
           )}
         </div>
       )}
-      {connections.state === 'hidden' && selected && <p className="text-xs text-[var(--df-ink-muted)]">{t('ciAnalysis.repositoriesFromTasks')}</p>}
+      {unsearched.length > next.length && (
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--df-ink-muted)]">
+          <p className="min-w-0">{t('ciAnalysis.repositoriesSearched', { read: rowNames.length - unsearched.length, total: rowNames.length })}</p>
+          <button type="button" className="df-tool" disabled={resolving} onClick={() => setBudget((value) => value + REPOSITORY_BATCH)}>{t('ciAnalysis.searchMore')}</button>
+        </div>
+      )}
+      {selected && read > 0 && (
+        <div className="space-y-1 text-xs text-[var(--df-ink-muted)]">
+          <p>{t('ciAnalysis.scope', { count: read })}</p>
+          {cut.length > 0 && (
+            <p className="flex flex-wrap gap-x-2 gap-y-1">
+              {t('ciAnalysis.historyCut')}
+              {cut.map((item) => <Link key={item.id} to={hrefOf(item.id)} className="font-medium text-[var(--df-brand)] hover:underline">{item.label}</Link>)}
+            </p>
+          )}
+        </div>
+      )}
 
       {!selected && resolving && (
         <p role="status" className="flex items-center gap-2 text-[var(--df-ink-muted)]"><LoadingSpinner className="size-4 text-[var(--df-brand)]" />{t('ciAnalysis.loadingRepositories')}</p>

@@ -187,6 +187,16 @@ describe('BoardOverviewPage', () => {
     expect(bar.querySelector('a')?.getAttribute('href')).toBe(`/boards/${BOARD}?task=${uuid(2)}`);
   });
 
+  it('names the failed run by its own repository and commit, apart from the pull request of the task', async () => {
+    const primaryPr = { prNumber: 77, title: 'Fix', status: 'OPEN', url: null, sourceBranch: 'fix/b', updatedAt: '2026-12-16T08:00:00Z', repositoryName: 'acme/other' };
+    replies.git = { workspaceId: WS, items: [{ ...gitSummary(1, 'FAILED', '2026-12-16T08:00:00Z'), prCount: 1, primaryPr }] };
+    await render();
+    const lines = Array.from(card('CI thất bại').querySelectorAll('p')).map((line) => line.textContent ?? '');
+    expect(lines.find((line) => line.includes('acme/app'))).toMatch(/^Run #1 · acme\/app · aaaaaaa/);
+    expect(lines.find((line) => line.includes('acme/app'))).not.toContain('77');
+    expect(lines).toContain('PR của công việc: acme/other#77');
+  });
+
   it('leads to the CI analysis of the one task or to its list, and explains a different count there', async () => {
     const analyse = () => Array.from(container.querySelectorAll('main a')).find((link) => link.textContent === 'Phân tích bằng AI')?.getAttribute('href');
     replies.git = { workspaceId: WS, items: [gitSummary(1, 'FAILED', '2026-12-16T08:00:00Z'), gitSummary(3, 'TIMED_OUT', '2026-12-16T09:00:00Z')] };
