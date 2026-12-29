@@ -4,6 +4,7 @@ import {
   BarChartIcon, BellIcon, CalendarIcon, CheckSquareIcon, GanttChartIcon, GitBranchIcon, HistoryIcon, KanbanIcon,
   LayersIcon, LayoutGridIcon, LinkIcon, ListIcon, SettingsIcon, UsersIcon, ZapIcon,
 } from '../common/Icons';
+import { DashboardIcon } from '../overview/OverviewIcons';
 
 interface SidebarLinksProps {
   boardId?: string;
@@ -36,7 +37,7 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
   };
   const boardView = (name: 'kanban' | 'list' | 'timeline' | 'calendar', icon: typeof KanbanIcon): Entry => (
     { label: `subnav.${name}`, icon, to: viewHref(name), active: openView === name });
-  const boardPage = (name: 'backlog' | 'reports' | 'automation', icon: typeof KanbanIcon): Entry[] => (
+  const boardPage = (name: 'overview' | 'backlog' | 'reports' | 'automation', icon: typeof KanbanIcon): Entry[] => (
     boardId ? [{ label: `subnav.${name}`, icon, to: `/boards/${boardId}/${name}`, active: onBoard && section === name }] : []);
   const workspacePage = (name: string, label: MessageKey, icon: typeof KanbanIcon): Entry => (
     { label, icon, to: `/workspaces/${workspaceId}/${name}`, active: area === 'workspaces' && section === name });
@@ -57,6 +58,7 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
     {
       label: 'shell.groupWork',
       entries: [
+        ...boardPage('overview', DashboardIcon),
         // With a workspace the menu above holds this link.
         ...(workspaceId ? [] : [{ label: 'topbar.workspace', icon: LayoutGridIcon, to: '/workspaces', active: pathname === '/workspaces' } satisfies Entry]),
         { label: 'shell.myTasks', icon: CheckSquareIcon, to: '/my-tasks', active: area === 'my-tasks' },

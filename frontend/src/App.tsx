@@ -31,6 +31,8 @@ const BoardAutomationPage = lazy(() => import('./pages/BoardAutomationPage'));
 
 const BoardPage = lazy(() => import('./pages/BoardPage'));
 
+const BoardOverviewPage = lazy(() => import('./pages/BoardOverviewPage'));
+
 const BoardReportsPage = lazy(() => import('./pages/BoardReportsPage'));
 
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
@@ -120,6 +122,7 @@ function AuthenticatedApp() {
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
+        <Route path="/boards/:boardId/overview" element={<RequireAuth><BoardOverviewPage /></RequireAuth>} />
         <Route path="/boards/:boardId/backlog" element={<RequireAuth><BacklogSprintPage /></RequireAuth>} />
         <Route path="/boards/:boardId/reports" element={<RequireAuth><BoardReportsPage /></RequireAuth>} />
         <Route path="/boards/:boardId/automation" element={<RequireAuth><BoardAutomationPage /></RequireAuth>} />
