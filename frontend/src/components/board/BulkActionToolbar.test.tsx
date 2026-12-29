@@ -113,4 +113,13 @@ describe('BulkActionToolbar', () => {
     renderWith([col1], [member1]);
     expect(q('[data-testid="bulk-move-apply"]').disabled).toBe(true);
   });
+
+  it('asks for a new preview after the previewed tasks are gone', () => {
+    renderWith([col1, col2], [member1], ['T-001']);
+    act(() => q('[data-testid="bulk-preview"]').click());
+    expect(container?.querySelector('dialog')).not.toBeNull();
+    renderWith([col1, col2], [member1], []);
+    renderWith([col1, col2], [member1], ['T-002']);
+    expect(container?.querySelector('dialog')).toBeNull();
+  });
 });
