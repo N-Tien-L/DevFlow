@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
 import { LeaveGuard } from '../board/LeaveGuard';
 import { AlertTriangleIcon } from '../common/Icons';
@@ -10,10 +10,10 @@ function LeaveQuestion({ onStay, onLeave }: { onStay(): void; onLeave(): void })
   const { t } = useI18n();
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
-    // Closing gives the focus back to where it was.
+    // Closing gives the focus back to where it was, but only while the dialog is still in the page.
     return () => dialog?.close();
   }, []);
   return (
