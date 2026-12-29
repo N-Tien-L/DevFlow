@@ -122,14 +122,14 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
       if (controller.signal.aborted) return;
       setWorkspaces(list);
       const requested = new URLSearchParams(location.search).get('workspace');
-      const preferred = [requested, readWorkspacePreference()]
+      const preferred = [requested, readWorkspacePreference(user?.id)]
         .find((candidate): candidate is string => Boolean(candidate) && list.some((workspace) => workspace.id === candidate));
       setWorkspaceId(preferred ?? list[0]?.id ?? '');
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setWorkspaceError(searchErrorMessage(reason));
     });
     return () => controller.abort();
-  }, [location.search, open, request, retryToken, workspaces]);
+  }, [location.search, open, request, retryToken, user?.id, workspaces]);
 
   useEffect(() => {
     if (!open) return;
@@ -172,7 +172,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
 
   const selectWorkspace = (nextWorkspaceId: string) => {
     setWorkspaceId(nextWorkspaceId);
-    writeWorkspacePreference(nextWorkspaceId);
+    writeWorkspacePreference(user?.id, nextWorkspaceId);
     setPage(0);
     setResult(null);
     setError(null);

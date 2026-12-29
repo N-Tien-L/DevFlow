@@ -27,6 +27,8 @@ import {
   setTaskArchived,
 } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
+import { restoreMovedTasks } from '../board/restoreMovedTasks';
+import { orderAround } from '../board/taskOrder';
 import { readWorkspacePreference, writeWorkspacePreference } from '../board/workspacePreference';
 import { pickEntryBoard } from '../board/workspaceDefaultBoard';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
@@ -301,6 +303,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskOrder, setTaskOrder] = useState<string[]>([]);
+  const listOrderRef = useRef<string[]>([]);
+  /** The task that the address named and that is open because of it. */
+  const linkedTaskRef = useRef<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<BoardConnectionStatus>('idle');
   const [taskDetailRefreshVersion, setTaskDetailRefreshVersion] = useState(0);
   const [archiveDrawerBoardId, setArchiveDrawerBoardId] = useState<string | null>(null);
@@ -510,7 +515,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       retainWorkspacePullRequests(new Set(result.map((workspace) => workspace.id)));
       setWorkspaces(result);
       // Links without a workspace, such as those of the sidebar on the notifications page, lead back to the last one.
-      const lastWorkspaceId = readWorkspacePreference();
+      const lastWorkspaceId = readWorkspacePreference(user?.id);
       const preferred = result.find((workspace) => workspace.id === requestedWorkspaceId)
         ?? result.find((workspace) => workspace.id === lastWorkspaceId) ?? result[0];
       if (!boardId && preferred) setWorkspaceId(preferred.id);
@@ -520,7 +525,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (active) setLoadingWorkspaces(false);
     });
     return () => { active = false; };
-  }, [boardId, request, requestedWorkspaceId, sessionGeneration, t]);
+  }, [boardId, request, requestedWorkspaceId, sessionGeneration, t, user?.id]);
 
   useEffect(() => {
     if (!workspaceId) {
@@ -538,8 +543,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   }, [request, workspaceId]);
 
   useEffect(() => {
-    if (workspaceId) writeWorkspacePreference(workspaceId);
-  }, [workspaceId]);
+    writeWorkspacePreference(user?.id, workspaceId);
+  }, [user?.id, workspaceId]);
 
   const deepLinkBoardReady = board?.id === boardId;
   const deepLinkBoardArchived = board?.archived ?? false;
@@ -553,6 +558,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     const warn = (message: string) => {
       if (!active) return;
       setLinkWarning({ boardId, message });
+      linkedTaskRef.current = null;
       clearTaskParam();
     };
     void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
@@ -569,6 +575,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         warn(t('boardPage.theBoardIsArchivedSo2'));
         return;
       }
+      linkedTaskRef.current = detail.id;
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
@@ -1386,6 +1393,20 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     restoreModalReturnFocus();
   }, [clearTaskParam, restoreModalReturnFocus]);
 
+  // The Back button takes the task out of the address, so the task that came from there closes.
+  useEffect(() => {
+    const linked = linkedTaskRef.current;
+    if (taskParam || !linked) return;
+    linkedTaskRef.current = null;
+    if (selectedTaskIdRef.current === linked) closeTaskModal();
+  }, [closeTaskModal, taskParam]);
+
+  const followListOrder = useCallback((order: string[]) => {
+    listOrderRef.current = order;
+    // An empty order means that the task was not opened from the list, so there is nothing to step through.
+    setTaskOrder((current) => current.length === 0 ? current : orderAround(current, order, selectedTaskIdRef.current));
+  }, []);
+
   const openCreateBoardModal = useCallback(() => {
     rememberModalTrigger();
     setCreateBoardOpen(true);
@@ -2012,28 +2033,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           });
           setNotice(t('boardPage.bulkMoveUndone'));
         } else {
-          const groupedByColumn = new Map<string, string[]>();
-          for (const item of ordered) {
-            affected.add(item.fromColumnId);
-            const list = groupedByColumn.get(item.fromColumnId);
-            if (list) list.push(item.taskId);
-            else groupedByColumn.set(item.fromColumnId, [item.taskId]);
-          }
-          let totalCount = 0;
-          let succeededCount = 0;
-          let failedCount = 0;
-          for (const [sourceColumnId, groupTaskIds] of groupedByColumn) {
-            if (controller.signal.aborted) return;
-            const res = await executeBoardBulkAction(
-              request,
-              targetBoardId,
-              { action: 'MOVE', taskIds: groupTaskIds, destinationColumnId: sourceColumnId },
-              controller.signal,
-            );
-            totalCount += res.totalCount;
-            succeededCount += res.succeededCount;
-            failedCount += res.failedCount;
-          }
+          for (const item of ordered) affected.add(item.fromColumnId);
+          const { totalCount, succeededCount, failedCount, ordered: inOrder } =
+            await restoreMovedTasks(request, targetBoardId, ordered, controller.signal);
           if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
           scheduleBoardSync({
             ...emptyBoardSyncScopes(),
@@ -2044,6 +2046,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               boardId: targetBoardId,
               message: t('boardPage.onlyTasksCouldBeUndone', { succeededCount, totalCount }),
             });
+          } else if (!inOrder) {
+            setActionWarning({ boardId: targetBoardId, message: t('boardPage.moveUndoneOutOfOrder') });
           } else {
             setNotice(t('boardPage.bulkMoveUndone'));
           }
@@ -2974,6 +2978,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 onToggleTaskSelection={handleToggleTaskSelection}
                 onToggleSelectAllVisible={handleToggleSelectAllVisible}
                 onOpenTask={openTaskModal}
+                onOrderChange={followListOrder}
                 onClearFilters={clearFilters}
                 onRetryColumn={(columnId) => void loadColumn(columnId, generationRef.current)}
                 onLoadMoreColumn={(columnId) => void loadColumn(columnId, generationRef.current, false)}
@@ -3120,6 +3125,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   onSelectTask={(nextTaskId) => {
                     setSelectedTaskDeleted(false);
                     setSelectedTaskId(nextTaskId);
+                    setTaskOrder((current) => current.length === 0 ? current : orderAround(current, listOrderRef.current, nextTaskId));
+                    clearTaskParam();
                   }}
                   onLinksChanged={handleLinksChanged}
                   onChecklistProgressChange={handleChecklistProgressChange}
