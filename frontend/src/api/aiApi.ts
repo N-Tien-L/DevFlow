@@ -4,6 +4,7 @@ import {
   parseBoardDraftProposal,
   parseSuggestedFix,
   parseTaskSummaryProposal,
+  type AiAnswerOutcome,
   type AiChecklistProposal,
   type BoardDraftProposal,
   type SuggestedFix,
@@ -80,6 +81,19 @@ export async function requestAiChecklist(
   const proposal = parseAiChecklistProposal(raw, taskId);
   if (!proposal) throw malformed(t('apiAi.badChecklist'));
   return proposal;
+}
+
+/** `PUT /api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome` — what a person did with an answer. No AI quota. */
+export async function reportAiAnswerOutcome(
+  request: ApiRequest,
+  workspaceId: string,
+  answerId: string,
+  outcome: AiAnswerOutcome,
+): Promise<void> {
+  await request<void>(
+    `/api/v1/ai/workspaces/${encodeURIComponent(workspaceId)}/answers/${encodeURIComponent(answerId)}/outcome`,
+    { method: 'PUT', body: JSON.stringify({ outcome }) },
+  );
 }
 
 /** `POST /api/v1/ai/tasks/{taskId}/summary` — structured, editable summary of a task's thread and optional Git/CI context. */

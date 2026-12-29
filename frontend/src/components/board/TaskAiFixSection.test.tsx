@@ -361,6 +361,179 @@ describe('TaskAiFixSection', () => {
     });
   });
 
+  describe('what became of an answer', () => {
+    const outcomePath = (id: string) => `/api/v1/ai/workspaces/ws-1/answers/${id}/outcome`;
+    const items = ['Kiểm tra log build', 'Bổ sung unit test'];
+
+    /** Routes one task and records the reports. */
+    function route(options: {
+      fix?: Record<string, unknown>;
+      answerId?: string;
+      report?: () => Promise<unknown>;
+      create?: (title: string) => Promise<unknown>;
+    } = {}) {
+      const reports: { path: string; outcome: string }[] = [];
+      const request = mockAuth(async (path, init) => {
+        if (path.endsWith('/outcome')) {
+          expect(init?.method).toBe('PUT');
+          reports.push({ path, outcome: JSON.parse(String(init?.body)).outcome as string });
+          return options.report?.();
+        }
+        if (path.endsWith('/checklist')) {
+          return { workspaceId: 'ws-1', taskId: 'task-1', items, ...(options.answerId ? { answerId: options.answerId } : {}) };
+        }
+        if (path.endsWith('/checklist-items')) {
+          return options.create?.(JSON.parse(String(init?.body)).title as string) ?? { id: 'item' };
+        }
+        return fixPayload(options.fix);
+      });
+      return { reports, request };
+    }
+
+    async function click(label: string) {
+      await act(async () => button(label)!.click());
+      await settle();
+    }
+
+    const pressed = () => Array.from(container!.querySelectorAll('[aria-pressed="true"]'), (item) => item.textContent);
+
+    it('offers no choice without an answerId', async () => {
+      const { reports } = route();
+      await mount();
+      await settle();
+      expect(container!.textContent).toContain('Thiếu import');
+      expect(container!.querySelector('[data-testid="ai-fix-outcome"]')).toBeNull();
+
+      await click('Tạo checklist AI');
+      await click('Xác nhận tạo checklist');
+      expect(container!.textContent).toContain('Đã tạo 2 mục');
+      expect(reports).toEqual([]);
+    });
+
+    it('sends each choice once and keeps it when the task is reopened', async () => {
+      const { reports, request } = route({ fix: { answerId: 'a-1' } });
+      await mount();
+      await settle();
+      expect(pressed()).toEqual([]);
+      expect(reports).toEqual([]);
+
+      await click('Đã dùng');
+      await click('Đã dùng');
+      expect(reports).toEqual([{ path: outcomePath('a-1'), outcome: 'ACCEPTED' }]);
+      expect(pressed()).toEqual(['Đã dùng']);
+      await click('Đã sửa rồi dùng');
+      await click('Không đúng');
+      expect(reports.map((report) => report.outcome)).toEqual(['ACCEPTED', 'CHANGED', 'REJECTED']);
+
+      await act(async () => root?.render(<div />));
+      const calls = request.mock.calls.length;
+      await mount();
+      await settle();
+      expect(pressed()).toEqual(['Không đúng']);
+      expect(request.mock.calls).toHaveLength(calls);
+    });
+
+    it('keeps the suggestion and offers a retry when a choice cannot be saved', async () => {
+      let up = false;
+      const { reports } = route({
+        fix: { answerId: 'a-1' },
+        report: async () => {
+          if (!up) throw new ApiError('down', 503, { status: 503, code: 'AI_OUTCOME_UNAVAILABLE' });
+        },
+      });
+      await mount();
+      await settle();
+      await click('Đã dùng');
+      expect(container!.textContent).toContain('Chưa ghi nhận được lựa chọn');
+      expect(container!.textContent).toContain('Thiếu import');
+      expect(pressed()).toEqual([]);
+
+      up = true;
+      await click('Thử lại');
+      expect(pressed()).toEqual(['Đã dùng']);
+      expect(container!.textContent).not.toContain('Chưa ghi nhận được lựa chọn');
+      expect(reports).toHaveLength(2);
+    });
+
+    it('offers no retry for an answer that cannot be reported on any more', async () => {
+      route({
+        fix: { answerId: 'a-1' },
+        report: async () => { throw new ApiError('gone', 404, { status: 404, code: 'AI_ANSWER_NOT_FOUND' }); },
+      });
+      await mount();
+      await settle();
+      await click('Đã dùng');
+      expect(container!.textContent).toContain('Không còn ghi nhận được lựa chọn');
+      expect(button('Thử lại')).toBeUndefined();
+    });
+
+    it('reports a checklist that was added as proposed', async () => {
+      const { reports } = route({ answerId: 'c-1' });
+      await mount();
+      await settle();
+      await click('Tạo checklist AI');
+      expect(reports).toEqual([]);
+      await click('Xác nhận tạo checklist');
+      expect(reports).toEqual([{ path: outcomePath('c-1'), outcome: 'ACCEPTED' }]);
+    });
+
+    it('reports an edited checklist and one with an item left out as changed', async () => {
+      const { reports } = route({ answerId: 'c-1' });
+      await mount();
+      await settle();
+      await click('Tạo checklist AI');
+      await act(async () => setNativeValue(
+        container!.querySelector<HTMLInputElement>('input[aria-label="Nội dung mục 1"]')!, 'Mục đã sửa'));
+      await click('Xác nhận tạo checklist');
+
+      await click('Tạo checklist AI');
+      await act(async () => container!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+      await click('Xác nhận tạo checklist');
+      expect(reports.map((report) => report.outcome)).toEqual(['CHANGED', 'CHANGED']);
+    });
+
+    it('reports a partly refused checklist as changed until the rest is stored too', async () => {
+      let refuse = true;
+      const { reports } = route({
+        answerId: 'c-1',
+        create: async (title) => {
+          if (refuse && title === items[1]) throw new ApiError('no', 503, { status: 503, code: 'DATABASE_BUSY' });
+          return { id: title };
+        },
+      });
+      await mount();
+      await settle();
+      await click('Tạo checklist AI');
+      await click('Xác nhận tạo checklist');
+      expect(reports.map((report) => report.outcome)).toEqual(['CHANGED']);
+      refuse = false;
+      await click('Xác nhận tạo checklist');
+      expect(reports.map((report) => report.outcome)).toEqual(['CHANGED', 'ACCEPTED']);
+    });
+
+    it('reports nothing when Board stores no item, and hides a failed checklist report', async () => {
+      let refuse = true;
+      const { reports } = route({
+        answerId: 'c-1',
+        report: async () => { throw new ApiError('down', 503, { status: 503 }); },
+        create: async () => {
+          if (refuse) throw new ApiError('no', 503, { status: 503, code: 'DATABASE_BUSY' });
+          return { id: 'item' };
+        },
+      });
+      await mount();
+      await settle();
+      await click('Tạo checklist AI');
+      await click('Xác nhận tạo checklist');
+      expect(reports).toEqual([]);
+      refuse = false;
+      await click('Xác nhận tạo checklist');
+      expect(reports).toHaveLength(1);
+      expect(container!.textContent).toContain('Đã tạo 2 mục');
+      expect(container!.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
   it('aborts the in-flight request when the section unmounts', async () => {
     const consoleError = vi.spyOn(console, 'error');
     let seenSignal: AbortSignal | undefined;

@@ -16,13 +16,18 @@ export interface SuggestedFix {
   diff: string | null;
   confidence: SuggestedFixConfidence;
   caveats: string[];
+  /** Present only when the server can take a report of what became of this answer. */
+  answerId?: string;
 }
+
+export type AiAnswerOutcome = 'ACCEPTED' | 'CHANGED' | 'REJECTED';
 
 /** Mirrors the backend `AiChecklistProposal` record: a reviewable proposal, never persisted by AI. */
 export interface AiChecklistProposal {
   workspaceId: string;
   taskId: string;
   items: string[];
+  answerId?: string;
 }
 
 export const SUGGESTED_FIX_MAX_STEPS = 8;
@@ -310,6 +315,11 @@ export function parseBoardDraftProposal(raw: unknown, expectedWorkspaceId?: stri
   };
 }
 
+/** An unusable ID only costs the report, never the answer. */
+function answerIdOf(raw: Record<string, unknown>): { answerId?: string } {
+  return typeof raw.answerId === 'string' && raw.answerId.length > 0 ? { answerId: raw.answerId } : {};
+}
+
 /** Validates a suggested-fix response; returns null when the body is malformed, so callers never see half-typed data. */
 export function parseSuggestedFix(raw: unknown, expectedTaskId?: string): SuggestedFix | null {
   if (!isRecord(raw)) return null;
@@ -339,6 +349,7 @@ export function parseSuggestedFix(raw: unknown, expectedTaskId?: string): Sugges
     diff: typeof raw.diff === 'string' ? raw.diff : null,
     confidence: raw.confidence,
     caveats: raw.caveats,
+    ...answerIdOf(raw),
   };
 }
 
@@ -353,5 +364,5 @@ export function parseAiChecklistProposal(raw: unknown, expectedTaskId?: string):
     return null;
   }
   if (expectedTaskId && raw.taskId !== expectedTaskId) return null;
-  return { workspaceId: raw.workspaceId, taskId: raw.taskId, items: raw.items };
+  return { workspaceId: raw.workspaceId, taskId: raw.taskId, items: raw.items, ...answerIdOf(raw) };
 }

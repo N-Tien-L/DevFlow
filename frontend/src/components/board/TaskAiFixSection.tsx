@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { requestAiChecklist, requestSuggestedFix } from '../../api/aiApi';
+import { reportAiAnswerOutcome, requestAiChecklist, requestSuggestedFix } from '../../api/aiApi';
 import { createTaskChecklistItem } from '../../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
-import type { AiChecklistProposal, SuggestedFix, SuggestedFixConfidence } from '../../types/ai';
+import type { AiAnswerOutcome, AiChecklistProposal, SuggestedFix, SuggestedFixConfidence } from '../../types/ai';
 import { AI_CHECKLIST_MAX_ITEMS } from '../../types/ai';
 import { ApiError } from '../../types/board';
 import {
@@ -27,7 +27,17 @@ import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
 /** Successful fixes for this page session: the server charges the AI quota for every request. */
 const suggestedFixCache = new Map<string, SuggestedFix>();
 
+/** What the person chose for a cached fix, by its answer ID, so that a reopened task still shows it. */
+const chosenOutcomes = new Map<string, AiAnswerOutcome>();
+
+const OUTCOME_CHOICES: { value: AiAnswerOutcome; label: MessageKey }[] = [
+  { value: 'ACCEPTED', label: 'taskAiFix.outcomeAccepted' },
+  { value: 'CHANGED', label: 'taskAiFix.outcomeChanged' },
+  { value: 'REJECTED', label: 'taskAiFix.outcomeRejected' },
+];
+
 export function clearSuggestedFixCache() {
+  chosenOutcomes.clear();
   suggestedFixCache.clear();
 }
 
@@ -177,6 +187,8 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
   const [confirming, setConfirming] = useState(false);
   const [confirmResult, setConfirmResult] = useState<{ created: number; failures: { text: string; message: string }[] } | null>(null);
 
+  /** Items of the current proposal that Board stored exactly as proposed, over all confirmations. */
+  const storedAsProposedRef = useRef(0);
   const sequenceRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
   const aliveRef = useRef(true);
@@ -239,6 +251,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     try {
       const data = await requestAiChecklist(request, taskId);
       if (!aliveRef.current) return;
+      storedAsProposedRef.current = 0;
       setProposal(data);
       setProposalItems(data.items.map((text, index) => ({ id: index + 1, text, selected: true })));
     } catch (reason) {
@@ -264,6 +277,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
       try {
         await createTaskChecklistItem(request, taskId, item.text);
         created += 1;
+        if (item.text.trim() === proposal?.items[item.id - 1]?.trim()) storedAsProposedRef.current += 1;
         if (!aliveRef.current) return;
         // Drop each created item immediately, so a later failure leaves only what still needs action.
         setProposalItems((current) => current.filter((candidate) => candidate !== item));
@@ -277,7 +291,12 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     setConfirming(false);
     // Refresh the real checklist as soon as anything was written, even when later items failed.
     if (created > 0) onChecklistChanged?.();
-  }, [onChecklistChanged, proposalItems, request, taskId, t]);
+    if (created > 0 && proposal?.answerId) {
+      const complete = storedAsProposedRef.current === proposal.items.length;
+      // The items are stored whatever happens to the report, so a failed one needs no notice.
+      reportAiAnswerOutcome(request, workspaceId, proposal.answerId, complete ? 'ACCEPTED' : 'CHANGED').catch(() => {});
+    }
+  }, [onChecklistChanged, proposal, proposalItems, request, taskId, t, workspaceId]);
 
   const copyMcpCommand = useCallback(async () => {
     const result = await copyText(buildMcpCommand(workspaceId, taskId));
@@ -381,6 +400,9 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         )}
 
         {!loading && fix && <RemediationBody fix={fix} />}
+        {!loading && fix?.answerId && (
+          <OutcomeChoice key={fix.answerId} workspaceId={workspaceId} answerId={fix.answerId} />
+        )}
 
         {idle && failedCi.status === 'unavailable' && (
           <div className="rounded-xl border border-slate-200 bg-white/80 p-2.5 text-xs text-slate-600">
@@ -598,6 +620,78 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
         )}
       </div>
     </section>
+  );
+}
+
+/** The person says what became of the suggestion. It is their report, not a proof that the fix worked. */
+function OutcomeChoice({ workspaceId, answerId }: { workspaceId: string; answerId: string }) {
+  const { t } = useI18n();
+  const { request } = useAuth();
+  const [chosen, setChosen] = useState(() => chosenOutcomes.get(answerId) ?? null);
+  const [saving, setSaving] = useState<AiAnswerOutcome | null>(null);
+  const [failed, setFailed] = useState<{ outcome: AiAnswerOutcome; message: string; retryable: boolean } | null>(null);
+
+  const report = async (outcome: AiAnswerOutcome) => {
+    if (saving || outcome === chosen) return;
+    setSaving(outcome);
+    setFailed(null);
+    try {
+      await reportAiAnswerOutcome(request, workspaceId, answerId, outcome);
+      chosenOutcomes.set(answerId, outcome);
+      setChosen(outcome);
+    } catch (reason) {
+      const code = problemCode(reason);
+      const closed = code === 'AI_ANSWER_NOT_FOUND' || code === 'WORKSPACE_ACCESS_DENIED';
+      setFailed({
+        outcome,
+        retryable: !closed,
+        message: closed ? t('taskAiFix.outcomeClosed')
+          : code === 'AI_RATE_LIMITED' ? t('taskAiFix.outcomeTooMany', { wait: retryAfterSeconds(reason) ?? 10 })
+            : t('taskAiFix.outcomeFailed'),
+      });
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5 pt-1" data-testid="ai-fix-outcome">
+      <p id={`ai-outcome-${answerId}`} className="text-xs text-[var(--df-ink-muted)]">{t('taskAiFix.outcomeQuestion')}</p>
+      <div role="group" aria-labelledby={`ai-outcome-${answerId}`} className="flex flex-wrap gap-1.5">
+        {OUTCOME_CHOICES.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={chosen === value}
+            // Not `disabled`: that would drop the keyboard focus while the choice is being saved.
+            aria-disabled={saving !== null}
+            onClick={() => void report(value)}
+            className={clsx('df-tool', chosen === value && 'bg-[var(--df-tint)]! text-[var(--df-on-tint)]!')}
+          >
+            {saving === value ? <LoadingSpinner className="size-3.5" />
+              : chosen === value && <CheckCircleIcon className="size-3.5" />}
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      <p role="status" className="text-xs text-[var(--df-ink-muted)] empty:hidden">
+        {chosen && !saving && !failed ? t('taskAiFix.outcomeSaved') : ''}
+      </p>
+      {failed && (
+        <p role="alert" className="text-xs text-[var(--destructive)]">
+          {failed.message}{' '}
+          {failed.retryable && (
+            <button
+              type="button"
+              onClick={() => void report(failed.outcome)}
+              className="font-semibold underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)]"
+            >
+              {t('common.retry')}
+            </button>
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 
