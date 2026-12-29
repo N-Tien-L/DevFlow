@@ -229,6 +229,8 @@ entry with person and time. Texts go to `i18n/areas/ciAnalysis.*` in both langua
   places already receive this state, so no run is read twice.
 - Nothing appears while the first read runs, with the flag off, without a failed run or without a `failureId`. A failure without
   a group shows one line that says why no text can be saved.
+- The run list holds the latest attempt of each run, newest commit first. A run that passed on a second attempt is no longer a
+  failure there, so no text can be saved for it. That is intended: running again is not a fix.
 - An archived card or board shows texts without actions. Leaving the card drops an unsaved text, as the page does today.
 - The card says "same failure group", never "same cause", and shows the date, because an old fix may no longer apply.
 - When confirmer and approver are the same person, the card says so.
