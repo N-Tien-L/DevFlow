@@ -213,6 +213,7 @@ describe('BoardOverviewPage', () => {
     await render();
     expect(card('Sprint 14').textContent).toContain('25%');
     expect(card('Việc của tôi').textContent).toContain('Không tải được công việc của board.');
+    expect(container.textContent).toContain('chưa biết có việc nào lỗi CI');
   });
 
   it('switches to the view of a team lead, which survives a reload', async () => {

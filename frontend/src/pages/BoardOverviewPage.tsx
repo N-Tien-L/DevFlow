@@ -95,8 +95,10 @@ function Overview({ boardId }: { boardId: string }) {
   const events = (
     <ActivityCard boardId={boardId} items={activity.data?.items ?? null} members={members.data} state={cardState('overview.errActivity', activity)} />
   );
-  const ci = git.error && !git.loading
-    ? <LoadError card="CI" message={t('overview.errCi')} error={null} onRetry={git.reload} />
+  // Without the tasks there is nothing to ask the CI status for, and no bar would read as "nothing failed".
+  const ciUnknown = tasks ? Boolean(git.error) && !git.loading : Boolean(boardState.error) && !boardState.loading;
+  const ci = ciUnknown
+    ? <LoadError card="CI" message={t('overview.errCi')} error={null} onRetry={tasks ? git.reload : boardState.onRetry} />
     : tasks && <CiFailureBar boardId={boardId} tasks={tasks} summaries={git.summaries} />;
   const list = (
     <div ref={work} tabIndex={-1} className="min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]">
