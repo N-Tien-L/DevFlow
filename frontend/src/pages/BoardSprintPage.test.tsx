@@ -279,6 +279,48 @@ describe('BoardSprintPage', () => {
     expect(container.querySelector('form')).toBeNull();
   });
 
+  it('says so when the dates changed between the list and the editor', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    handlers['GET /tasks/t-1'] = () => new Promise((resolve) => { answer = resolve; });
+    handlers['PATCH /tasks/t-1/schedule'] = (_path: string, init: RequestInit) => ({ ...TASKS[0], ...JSON.parse(String(init.body)) });
+    await render();
+    await openEditor('t-1');
+    await type(inputs()[1], '2027-01-02T18:00');
+    await submit();
+    expect(calls.some(({ init }) => init.method === 'PATCH')).toBe(false);
+    answer({ ...TASKS[0], version: 9, dueDate: at(1, 4, 12, 2027) });
+    await flush();
+    expect(inputs()[1].value).toBe('2027-01-02T18:00');
+    expect(container.querySelector('form [role="alert"]')?.textContent).toContain('Người khác vừa sửa');
+    await submit();
+    expect(calls.find(({ init }) => init.method === 'PATCH')?.init.headers).toEqual({ 'If-Match': '"task-t-1-v9"' });
+  });
+
+  it('refuses a half-typed date instead of deleting the date', async () => {
+    await render();
+    await openEditor('t-1');
+    await type(inputs()[1], '');
+    Object.defineProperty(inputs()[1], 'validity', { value: { badInput: true } });
+    await submit();
+    expect(container.querySelector('form [role="alert"]')?.textContent).toBe('Hạn hoàn thành không hợp lệ.');
+    expect(calls.some(({ init }) => init.method === 'PATCH')).toBe(false);
+  });
+
+  it('ignores a late answer for a task whose editor was closed', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    handlers['GET /tasks/t-1'] = () => new Promise((resolve) => { answer = resolve; });
+    handlers['GET /tasks/t-3'] = { ...TASKS[2], version: 1 };
+    await render();
+    await openEditor('t-1');
+    await openEditor('t-3');
+    await type(inputs()[0], '2027-01-03T08:00');
+    answer({ ...TASKS[0], version: 9, startDate: at(1, 9, 12, 2027) });
+    await flush();
+    expect(container.querySelector('form')?.closest('[data-schedule]')).toBe(row('t-3'));
+    expect(inputs().map((input) => input.value)).toEqual(['2027-01-03T08:00', '']);
+    expect(container.querySelector('form [role="alert"]')).toBeNull();
+  });
+
   it('keeps the typed dates when saving fails, and does not leave them for another task or sprint', async () => {
     handlers['PATCH /tasks/t-1/schedule'] = fail(problem(500, 'X'));
     await render();

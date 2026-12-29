@@ -28,6 +28,10 @@ interface Dates {
   dueDate: string | null;
 }
 
+function sameInstant(left: string | null, right: string | null) {
+  return left === right || (left !== null && right !== null && Date.parse(left) === Date.parse(right));
+}
+
 /** The dates of one task. The sprint has no task version, so the form reads the task before it can save. */
 export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, onStale, onSaved, onCancel }: SprintDatesFormProps) {
   const t = useStableT();
@@ -43,6 +47,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
   const wait = useCountdown();
   const startWait = wait.start;
   const startRef = useRef<HTMLInputElement>(null);
+  const dueRef = useRef<HTMLInputElement>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const savingRef = useRef(false);
   const savedRef = useRef(saved);
@@ -56,16 +61,25 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
-  /** Takes the version and the dates of the server. A field that the user changed stays as typed. */
-  const adopt = useCallback((detail: TaskDetail) => {
+  /**
+   * Takes the version and the dates of the server. A field that the user changed stays as typed.
+   * Says so when the dates are not those that the user saw, or a save would hide the change of someone else.
+   */
+  const adopt = useCallback((detail: TaskDetail, conflict: boolean) => {
     const next = { startDate: detail.startDate ?? null, dueDate: detail.dueDate };
     const before = savedRef.current;
+    if (conflict || !sameInstant(before.startDate, next.startDate) || !sameInstant(before.dueDate, next.dueDate)) {
+      const dates = [next.startDate, next.dueDate].map((value) => (
+        value ? new Date(value).toLocaleString(t('board.numberLocale'), { dateStyle: 'short', timeStyle: 'short' }) : '—')).join(' – ');
+      setError(t('sprint.conflict', { dates }));
+      staleRef.current();
+    }
     savedRef.current = next;
     setStart((typed) => (typed === toDateTimeLocalInput(before.startDate) ? toDateTimeLocalInput(next.startDate) : typed));
     setDue((typed) => (typed === toDateTimeLocalInput(before.dueDate) ? toDateTimeLocalInput(next.dueDate) : typed));
     setSaved(next);
     setVersion(detail.version);
-  }, []);
+  }, [t]);
 
   const noteFailure = useCallback((reason: unknown, fallback: string) => {
     if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
@@ -75,19 +89,16 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
     setError(boardCrudErrorMessage(reason, fallback, t));
   }, [startWait, t]);
 
-  const read = useCallback(async (controller: AbortController) => {
+  const read = useCallback(async (controller: AbortController, conflict = false) => {
     setReadFailed(false);
     try {
       const detail = await getTaskDetail(requestRef.current, task.id, controller.signal);
-      if (controller.signal.aborted) return null;
-      adopt(detail);
-      return detail;
+      if (!controller.signal.aborted) adopt(detail, conflict);
     } catch (reason) {
       if (!controller.signal.aborted) {
         setReadFailed(true);
         noteFailure(reason, t('sprint.readFailed'));
       }
-      return null;
     }
   }, [adopt, noteFailure, t, task.id]);
 
@@ -116,6 +127,9 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
     event.preventDefault();
     if (version === null || !dirty || !canEdit || savingRef.current || wait.active) return;
     setError(null);
+    // A half-typed date reads as empty, which would delete the date of the task.
+    if (startRef.current?.validity.badInput) return setError(t('boardTimeline.theStartDateIsNot'));
+    if (dueRef.current?.validity.badInput) return setError(t('boardTimeline.theDueDateIsNot'));
     const startDate = instantFromInput(start, saved.startDate);
     const dueDate = instantFromInput(due, saved.dueDate);
     if (startDate === undefined) return setError(t('boardTimeline.theStartTimeDoesNot'));
@@ -136,14 +150,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
       if (reason instanceof ApiError && reason.status === 412) {
         // Until the new version is read, another save could only fail again.
         setVersion(null);
-        const detail = await read(controller);
-        if (detail) {
-          const locale = t('board.numberLocale');
-          const dates = [detail.startDate, detail.dueDate]
-            .map((value) => (value ? new Date(value).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : '—')).join(' – ');
-          setError(t('sprint.conflict', { dates }));
-          onStale();
-        }
+        await read(controller, true);
       }
     } finally {
       savingRef.current = false;
@@ -162,7 +169,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
           </button>
         )}
       </span>
-      <input id={`${id}-${key}`} ref={key === 'start' ? startRef : undefined} type="datetime-local" value={value}
+      <input id={`${id}-${key}`} ref={key === 'start' ? startRef : dueRef} type="datetime-local" value={value}
         disabled={saving || !canEdit} aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => { set(event.target.value); setError(null); }}
         className="df-field h-8 w-full bg-[var(--df-surface)] disabled:opacity-50 pointer-coarse:min-h-11" />
@@ -170,7 +177,7 @@ export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, 
   );
 
   return (
-    <form aria-label={t('sprint.editDatesOf', { name })} onSubmit={(event) => void submit(event)}
+    <form noValidate aria-label={t('sprint.editDatesOf', { name })} onSubmit={(event) => void submit(event)}
       onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onCancel(); }}
       className="flex flex-wrap items-end gap-2 border-t border-[var(--df-border)] bg-[var(--df-surface-subtle)]/40 px-4 py-2 text-xs">
       {field('start', start, setStart)}
