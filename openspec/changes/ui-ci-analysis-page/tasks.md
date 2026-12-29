@@ -12,5 +12,5 @@
 ## 3. Verification
 
 - [x] 3.1 Tests of each requirement
-- [ ] 3.2 Full tests, lint, type check and both builds
-- [ ] 3.3 Live check against the split stack beside the prototype
+- [x] 3.2 Full tests, lint, type check and both builds
+- [x] 3.3 Live check against the split stack beside the prototype
