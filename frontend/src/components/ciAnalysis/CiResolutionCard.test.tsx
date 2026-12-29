@@ -388,6 +388,16 @@ describe('CiWaitingResolutionsCard', () => {
     expect(text()).toContain('Có người vừa thay đổi');
   });
 
+  it('drops a text that was withdrawn before the approval', async () => {
+    let gone = false;
+    list(() => ({ enabled: true, hasMore: false, items: gone ? [] : [entry()] }), () => problem(404, 'CI_FAILURE_NOT_FOUND'));
+    await mount(waiting());
+    gone = true;
+    await click('Duyệt');
+    expect(text()).toContain('Không còn tìm thấy lỗi hoặc cách sửa này.');
+    expect(text()).not.toContain(TEXT);
+  });
+
   it('offers a retry after an error and no change on an archived board', async () => {
     let up = false;
     list(() => (up ? { enabled: true, hasMore: false, items: [entry()] } : problem(503)));

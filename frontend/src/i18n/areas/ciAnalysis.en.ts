@@ -101,7 +101,7 @@ export const ciAnalysisEn: Record<keyof typeof ciAnalysisVi, string> = {
   'ciAnalysis.solvedDiscard': 'Discard this text',
   'ciAnalysis.solvedNoRight': 'You are not allowed to do this.',
   'ciAnalysis.solvedInvalid': 'This text cannot be saved. Describe the fix in 10 to 1,000 characters, not counting removed secrets.',
-  'ciAnalysis.solvedGone': 'This failure was not found any more.',
+  'ciAnalysis.solvedGone': 'This failure or its fix was not found any more.',
   'ciAnalysis.solvedWriteFailed': 'The change could not be saved. Try again.',
   'ciAnalysis.solvedWaiting': 'Fixes waiting for approval',
   'ciAnalysis.solvedWaitingHint': 'Of the whole workspace, oldest first.',

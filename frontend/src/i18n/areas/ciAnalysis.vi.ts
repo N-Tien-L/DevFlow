@@ -99,7 +99,7 @@ export const ciAnalysisVi = {
   'ciAnalysis.solvedDiscard': 'Bỏ nội dung này',
   'ciAnalysis.solvedNoRight': 'Bạn không có quyền làm việc này.',
   'ciAnalysis.solvedInvalid': 'Nội dung này không lưu được. Hãy mô tả cách sửa bằng 10 đến 1.000 ký tự, không tính phần bí mật bị loại bỏ.',
-  'ciAnalysis.solvedGone': 'Không còn tìm thấy lỗi này.',
+  'ciAnalysis.solvedGone': 'Không còn tìm thấy lỗi hoặc cách sửa này.',
   'ciAnalysis.solvedWriteFailed': 'Không lưu được thay đổi. Hãy thử lại.',
   'ciAnalysis.solvedWaiting': 'Cách sửa chờ duyệt',
   'ciAnalysis.solvedWaitingHint': 'Của cả workspace, cũ nhất trước.',

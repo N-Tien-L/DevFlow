@@ -39,9 +39,9 @@ Backend:
 
 Web UI:
 
-- [ ] 1.10 Vitest: flag off, no failure, no group, similar text with its source, former member, confirm, conflict keeps the text, approve only with the right, withdraw, archived, GitCI error with retry, markup shown as characters
-- [ ] 1.11 API functions with checked answers, `failureId` in `FailedCiState`, `CiResolutionCard`, mounted in `CiTaskDetail` and `TaskDetailModal`, texts in Vietnamese and English
-- [ ] 1.12 Screenshots of the page and the dialog, light and dark, desktop and phone, beside "Lịch sử CI và bản sửa" of the prototype, for the owner
+- [x] 1.10 Vitest: flag off, no failure, no group, similar text with its source, former member, confirm, conflict keeps the text, approve only with the right, withdraw, archived, GitCI error with retry, markup shown as characters
+- [x] 1.11 API functions with checked answers, `failureId` in `FailedCiState`, `CiResolutionCard`, mounted in `CiTaskDetail` and `TaskDetailModal`, texts in Vietnamese and English
+- [x] 1.12 Screenshots of the page and the dialog, light and dark, desktop and phone, beside "Lịch sử CI và bản sửa" of the prototype, for the owner
 
 Finish:
 
