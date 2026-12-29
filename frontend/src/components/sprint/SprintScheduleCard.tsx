@@ -42,6 +42,9 @@ interface SprintScheduleCardProps {
   canEdit: boolean;
   /** Archived board or a board that did not load: the action is not offered at all. */
   readOnly: boolean;
+  /** The open form holds dates that are not saved. It then stays, whatever happens to the task, the sprint or the board. */
+  draft: boolean;
+  onDraftChange(draft: boolean): void;
   onChooseSprint(id: string): void;
   onOpenTask(taskId: string, trigger: HTMLElement): void;
   onStale(): void;
@@ -49,17 +52,15 @@ interface SprintScheduleCardProps {
 }
 
 /** One sprint by day: a row per task with a bar from its start to its deadline. */
-export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, canEdit, readOnly, onChooseSprint, onOpenTask, onStale, onSaved }: SprintScheduleCardProps) {
+export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, canEdit, readOnly, draft, onDraftChange, onChooseSprint, onOpenTask, onStale, onSaved }: SprintScheduleCardProps) {
   const { t, locale } = useI18n();
   const numberLocale = t('board.numberLocale');
   const [filter, setFilter] = useState<'all' | ColumnStatusCategory>('all');
   const [span, setSpan] = useState<SpanDays>(15);
   const [movedStart, setMovedStart] = useState<Date | null>(null);
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; task: BacklogTaskItem; index: number } | null>(null);
   const [refusals, setRefusals] = useState(0);
   const [saved, setSaved] = useState<string | null>(null);
-  const dirtyRef = useRef(false);
-  const setDirty = useCallback((dirty: boolean) => { dirtyRef.current = dirty; }, []);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const rangeStart = movedStart ?? defaultRangeStart(sprint, today, span);
@@ -100,6 +101,11 @@ export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, can
   // A task that is being edited stays, or the typed dates would go with it.
   const visible = sprint.tasks.filter((task) => filter === 'all' || task.statusCategory === filter || task.id === editing?.id);
   const editingGone = editing !== null && !sprint.tasks.some((task) => task.id === editing.id);
+  if (editing && editingGone && draft) {
+    // Another sprint may have the task now; otherwise the row shows what was known when the form opened.
+    const elsewhere = sprints.flatMap((item) => item.tasks).find((task) => task.id === editing.id);
+    visible.splice(editing.index, 0, elsewhere ?? editing.task);
+  }
 
   const start = parseSprintDay(sprint.startDate);
   const end = parseSprintDay(sprint.endDate);
@@ -121,17 +127,17 @@ export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, can
     button?.focus();
   };
   const edit = (task: BacklogTaskItem, name: string) => {
-    if (dirtyRef.current) {
+    if (draft) {
       setRefusals((count) => count + 1);
       return;
     }
     setSaved(null);
     setRefusals(0);
     if (editing?.id === task.id) leaveEditor();
-    else setEditing({ id: task.id, name });
+    else setEditing({ id: task.id, name, task, index: visible.indexOf(task) });
   };
   const chooseSprint = (id: string) => {
-    if (dirtyRef.current) setRefusals((count) => count + 1);
+    if (draft) setRefusals((count) => count + 1);
     else onChooseSprint(id);
   };
 
@@ -184,7 +190,7 @@ export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, can
       )}
 
       <p role="status" className={clsx('mx-4 text-xs', saved || editingGone ? 'mb-2 rounded border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3 py-1.5' : 'sr-only')}>
-        {editingGone ? t('sprint.gone') : saved ? t('sprint.saved', { name: saved }) : ''}
+        {editingGone ? t(draft ? 'sprint.goneKept' : 'sprint.gone') : saved ? t('sprint.saved', { name: saved }) : ''}
       </p>
 
       {/* The rows say the dates in text; the drawing is for the eye only. */}
@@ -216,7 +222,11 @@ export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, can
             <li key={task.id} data-schedule={task.id} className="border-b border-[var(--df-border)] last:border-0">
               <div className="grid grid-cols-1 text-left text-sm hover:bg-[var(--df-tint)]/40 @min-[38rem]:grid-cols-[35%_1fr]">
                 <div className="grid min-w-0 gap-1 px-4 py-2 pointer-coarse:gap-0 pointer-coarse:py-0">
-                  <button type="button" aria-haspopup="dialog" onClick={(event) => onOpenTask(task.id, event.currentTarget)}
+                  <button type="button" aria-haspopup="dialog" onClick={(event) => {
+                    // The dialog guards its own changes, and the router asks only one guard.
+                    if (draft) setRefusals((count) => count + 1);
+                    else onOpenTask(task.id, event.currentTarget);
+                  }}
                     className="min-h-6 min-w-0 rounded-sm text-left font-semibold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
                     {task.title}
                   </button>
@@ -249,8 +259,8 @@ export function SprintScheduleCard({ sprint, sprints, today, refreshVersion, can
                   )}
                 </span>
               </div>
-              {editing?.id === task.id && !readOnly && (
-                <SprintDatesForm taskId={task.id} startDate={start} dueDate={task.dueDate} name={name} canEdit={canEdit} refusals={refusals} onDirtyChange={setDirty} onStale={onStale} onCancel={leaveEditor}
+              {editing?.id === task.id && (!readOnly || draft) && (
+                <SprintDatesForm taskId={task.id} startDate={start} dueDate={task.dueDate} name={name} canEdit={canEdit} refusals={refusals} onDirtyChange={onDraftChange} onStale={onStale} onCancel={leaveEditor}
                   onSaved={(updated) => {
                     leaveEditor();
                     setSaved(name);

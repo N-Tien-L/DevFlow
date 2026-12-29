@@ -61,7 +61,18 @@ export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownD
   const requestRef = useRef(request);
   requestRef.current = request;
 
-  const dirty = start !== toDateTimeLocalInput(saved.startDate) || due !== toDateTimeLocalInput(saved.dueDate);
+  // A half-typed date has no value yet, but it is typed all the same.
+  const [halfTyped, setHalfTyped] = useState(false);
+  const checkHalfTyped = () => setHalfTyped(Boolean(startRef.current?.validity.badInput || dueRef.current?.validity.badInput));
+  const dirty = halfTyped || start !== toDateTimeLocalInput(saved.startDate) || due !== toDateTimeLocalInput(saved.dueDate);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
@@ -78,12 +89,12 @@ export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownD
     if (conflict || (startSeen && !sameInstant(before.startDate, next.startDate)) || !sameInstant(before.dueDate, next.dueDate)) {
       const dates = [next.startDate, next.dueDate].map((value) => (
         value ? new Date(value).toLocaleString(t('board.numberLocale'), { dateStyle: 'short', timeStyle: 'short' }) : '—')).join(' – ');
-      setError(t('sprint.conflict', { dates }));
+      setError(t(conflict || dirtyRef.current ? 'sprint.conflict' : 'sprint.changed', { dates }));
       staleRef.current();
     }
     savedRef.current = next;
-    setStart((typed) => (typed === toDateTimeLocalInput(before.startDate) ? toDateTimeLocalInput(next.startDate) : typed));
-    setDue((typed) => (typed === toDateTimeLocalInput(before.dueDate) ? toDateTimeLocalInput(next.dueDate) : typed));
+    setStart((typed) => (typed === toDateTimeLocalInput(before.startDate) && !startRef.current?.validity.badInput ? toDateTimeLocalInput(next.startDate) : typed));
+    setDue((typed) => (typed === toDateTimeLocalInput(before.dueDate) && !dueRef.current?.validity.badInput ? toDateTimeLocalInput(next.dueDate) : typed));
     setSaved(next);
     setVersion(detail.version);
   }, [t]);
@@ -117,6 +128,22 @@ export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownD
     return () => controllerRef.current?.abort();
   }, [read]);
 
+  // The row got other dates while the form was open: read the task again, so that the form neither shows
+  // nor saves over dates that are gone. Each change of the row counts once, or an older row would ask forever.
+  const rowRef = useRef({ start: shownStart, due: shownDue });
+  useEffect(() => {
+    if (version === null || saving) return;
+    const row = rowRef.current;
+    if (row.start === shownStart && row.due === shownDue) return;
+    rowRef.current = { start: shownStart, due: shownDue };
+    const current = savedRef.current;
+    if ((shownStart === undefined || sameInstant(current.startDate, shownStart)) && sameInstant(current.dueDate, shownDue)) return;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    void read(controller);
+  }, [read, saving, shownDue, shownStart, version]);
+
   useEffect(() => {
     if (refusals === 0) return;
     setError(t('sprint.finishFirst'));
@@ -144,6 +171,7 @@ export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownD
     const rangeError = validateScheduleRange(startDate, dueDate, t);
     if (rangeError) return setError(rangeError);
 
+    controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     savingRef.current = true;
@@ -185,6 +213,7 @@ export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownD
 
   return (
     <form noValidate aria-label={t('sprint.editDatesOf', { name })} onSubmit={(event) => void submit(event)}
+      onKeyUp={checkHalfTyped} onChange={checkHalfTyped}
       onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onCancel(); }}
       className="flex flex-wrap items-end gap-2 border-t border-[var(--df-border)] bg-[var(--df-surface-subtle)]/40 px-4 py-2 text-xs">
       {field('start', start, setStart)}
@@ -194,10 +223,11 @@ export function SprintDatesForm({ taskId, startDate: shownStart, dueDate: shownD
         {wait.active ? t('sprint.retryIn', { remaining: wait.remaining }) : t(saving ? 'sprint.saving' : 'sprint.save')}
       </button>
       {readFailed && (
-        <button type="button" disabled={wait.active} onClick={retryRead} className="df-tool">{t('common.retry')}</button>
+        <button type="button" disabled={wait.active || saving} onClick={retryRead} className="df-tool">{t('common.retry')}</button>
       )}
       <button type="button" disabled={saving} onClick={onCancel} className="df-tool border-transparent! bg-transparent!">{t('sprint.cancel')}</button>
       {version === null && !readFailed && !error && <span role="status" className="self-center text-[var(--df-ink-muted)]">{t('sprint.reading')}</span>}
+      {!canEdit && dirty && <p role="status" className="w-full">{t('sprint.keptLocked')}</p>}
       {error && <p id={`${id}-error`} role="alert" className="w-full text-[var(--destructive)]">{error}</p>}
     </form>
   );

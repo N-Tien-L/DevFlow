@@ -52,6 +52,8 @@ export const overviewVi = {
   'overview.ciMany': '{count} việc có CI thất bại',
   'overview.ciLatest': 'Mới nhất: {title}',
   'overview.ciSuperseded': 'Không tính {count} việc có CI thất bại ở commit cũ. Tab “Thất bại” của Phân tích AI vẫn liệt kê các việc này.',
+  'overview.ciRun': 'Run #{run}',
+  'overview.ciTaskPr': 'PR của công việc: {pr}',
   'overview.ciAnalyse': 'Phân tích bằng AI',
   'overview.openTask': 'Mở {key}: {title}',
 };

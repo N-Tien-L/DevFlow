@@ -16,6 +16,8 @@ export interface DialogVersions {
   checklist: number;
   attachments: number;
   links: number;
+  git: number;
+  labels: number;
 }
 
 interface SprintTaskDialogProps {
@@ -96,6 +98,8 @@ export function SprintTaskDialog({ board, sprints, taskId, order, canEdit, remot
         checklistRefreshVersion={versions.checklist}
         attachmentsRefreshVersion={versions.attachments}
         linksRefreshVersion={versions.links}
+        gitActivityRefreshVersion={versions.git}
+        labelCatalogRefreshVersion={versions.labels}
         remoteDeleted={remoteDeleted}
         workspaceRole={role}
         columns={columns}

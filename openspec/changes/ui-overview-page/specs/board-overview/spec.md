@@ -49,6 +49,10 @@ The page SHALL show a red bar only while the Git summary of a task of the board 
 - **WHEN** the bar is shown and another task has a failed run of an earlier commit only
 - **THEN** the bar leaves that task out of its count and says that the list of failed runs includes it
 
+#### Scenario: Name of the failed run
+- **WHEN** the bar shows one failed run
+- **THEN** it names the run by its number, its own repository and its commit, and the pull request of the task apart from it
+
 #### Scenario: Unknown CI status
 - **WHEN** the Git summaries cannot be loaded
 - **THEN** the page says that the CI status is unknown and offers a retry

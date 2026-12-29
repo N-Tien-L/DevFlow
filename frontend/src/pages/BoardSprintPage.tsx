@@ -10,6 +10,7 @@ import { currentSprint } from '../board/sprintSchedule';
 import { AlertCircleIcon, ArchiveIcon, CalendarIcon, GanttChartIcon, RefreshIcon } from '../components/common/Icons';
 import { Badge, EmptyStatePanel, LoadingSpinner } from '../components/common/UiPrimitives';
 import { useBoardShell } from '../components/layout/useBoardShell';
+import { LeaveDraftGuard } from '../components/sprint/LeaveDraftGuard';
 import { SprintPicker, SprintScheduleCard } from '../components/sprint/SprintScheduleCard';
 import { SprintTaskDialog, type DialogVersions } from '../components/sprint/SprintTaskDialog';
 import { useBoardSync } from '../hooks/useBoardSync';
@@ -17,6 +18,7 @@ import { useCountdown } from '../hooks/useCountdown';
 import { isDenied, useLoaded } from '../hooks/useLoaded';
 import { useI18n } from '../i18n/I18nProvider';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
+import { invalidateTaskPullRequests, removeTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type SprintResponse, type TaskDetail } from '../types/board';
 
 /** Changes arrive in bursts. One reload answers all of them, at most every two seconds. */
@@ -104,15 +106,29 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
   const refreshSprints = useCallback(() => scheduleReload(false), [scheduleReload]);
 
   const [openTask, setOpenTask] = useState<{ id: string; order: string[]; deleted: boolean } | null>(null);
-  const [versions, setVersions] = useState<DialogVersions>({ detail: 0, comments: 0, checklist: 0, attachments: 0, links: 0 });
+  const [versions, setVersions] = useState<DialogVersions>({ detail: 0, comments: 0, checklist: 0, attachments: 0, links: 0, git: 0, labels: 0 });
   const [moveError, setMoveError] = useState<string | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  /** A row holds dates that are typed but not saved. */
+  const [draft, setDraft] = useState(false);
+  const shownRef = useRef<SprintResponse | null>(null);
   const openTaskId = openTask?.id ?? null;
 
   const onMessage = useCallback((message: BoardMutationMessage) => {
     if (message.type === 'BOARD_DELETED') {
-      navigate('/boards', { replace: true });
+      // With a draft the page stays: the reload finds the board gone and says so above the typed dates.
+      if (draft) refreshAll();
+      else navigate('/boards', { replace: true });
       return;
+    }
+    const { taskId } = message.data;
+    const workspaceId = board.data?.workspaceId;
+    const git = (message.type === 'CARD_UPDATED' && message.data.changedFields.includes('gitActivity'))
+      || (message.type === 'CARD_MOVED' && message.actorId === null);
+    if (workspaceId && message.type === 'CARD_DELETED' && taskId) removeTaskPullRequests(workspaceId, taskId);
+    if (workspaceId && git) {
+      const affected = taskId ? [taskId] : [...(sprintList.data ?? []).flatMap((item) => item.tasks.map((task) => task.id)), ...(openTaskId ? [openTaskId] : [])];
+      for (const id of new Set(affected)) invalidateTaskPullRequests(workspaceId, id);
     }
     if (openTaskId) {
       if (message.type === 'CARD_DELETED' && message.data.taskId === openTaskId) {
@@ -126,11 +142,13 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
         checklist: current.checklist + Number(Boolean(scopes.refreshChecklist)),
         attachments: current.attachments + Number(Boolean(scopes.refreshAttachments)),
         links: current.links + Number(links),
+        git: current.git + Number(git && (!taskId || taskId === openTaskId)),
+        labels: current.labels + Number(message.type === 'LABEL_CATALOG_CHANGED' || message.data.refresh.includes('LABEL_CATALOG')),
       }));
     }
     if (message.type === 'BOARD_UPDATED' || message.type.startsWith('COLUMN_')) refreshAll();
     else if (/^(SPRINT_UPDATED|BACKLOG_UPDATED|BOARD_BULK_MUTATED|CARD_(UPDATED|DELETED|MOVED|ARCHIVED|RESTORED))$/.test(message.type)) refreshSprints();
-  }, [navigate, openTaskId, refreshAll, refreshSprints]);
+  }, [board.data?.workspaceId, draft, navigate, openTaskId, refreshAll, refreshSprints, sprintList.data]);
 
   const onConnected = useCallback((reconnected: boolean) => {
     if (!reconnected) return;
@@ -138,6 +156,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
     refreshAll();
     setVersions((current) => ({
       detail: current.detail + 1, comments: current.comments + 1, checklist: current.checklist + 1, attachments: current.attachments + 1, links: current.links + 1,
+      git: current.git + 1, labels: current.labels + 1,
     }));
   }, [refreshAll]);
 
@@ -153,7 +172,11 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
 
   const sprints = useMemo(() => sprintList.data ?? [], [sprintList.data]);
   const requested = searchParams.get('sprint');
-  const sprint = sprints.find((item) => item.id === requested) ?? currentSprint(sprints);
+  const find = (id: string | null | undefined) => sprints.find((item) => item.id === id);
+  // Someone else may start, complete or delete a sprint. The one on screen stays, and with a draft even when it is gone.
+  const shown = shownRef.current;
+  const sprint = draft && shown ? find(shown.id) ?? shown : find(requested) ?? find(shown?.id) ?? currentSprint(sprints);
+  useEffect(() => { shownRef.current = sprint; }, [sprint]);
   const chooseSprint = (id: string) => setSearchParams((current) => {
     const next = new URLSearchParams(current);
     next.set('sprint', id);
@@ -178,8 +201,9 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
   };
 
   const archived = board.data?.archived ?? false;
-  const canEdit = Boolean(board.data) && !archived && online;
+  const canEdit = Boolean(board.data) && !archived && online && !isDenied(sprintList.error);
   const denied = isDenied(sprintList.error) || isDenied(board.error);
+  const keepsDraft = draft && sprint !== null;
   const planLink = (
     <Link to={`/boards/${boardId}/backlog`} className="df-tool df-tool-primary min-h-9! px-4!">{t('sprint.plan')}</Link>
   );
@@ -196,18 +220,18 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
   );
 
   let content: ReactNode;
-  if (denied) {
+  if (denied && !keepsDraft) {
     content = (
       <EmptyStatePanel icon={<AlertCircleIcon className="size-6" />} title={t('sprint.noAccess')} description={t('sprint.noAccessHint')}
         actions={<Link to="/boards" className="df-tool df-tool-primary min-h-9! px-4!">{t('sprint.toBoards')}</Link>} />
     );
-  } else if (!sprintList.data && sprintList.error) {
+  } else if (!sprintList.data && sprintList.error && !keepsDraft) {
     content = (
       <EmptyStatePanel icon={<AlertCircleIcon className="size-6" />} title={t('sprint.loadFailed')}
         description={<span role="alert">{boardCrudErrorMessage(sprintList.error, t('sprint.loadFailedHint'), t)}</span>}
         actions={retry(reloadSprints, sprintList.loading)} />
     );
-  } else if (!sprintList.data) {
+  } else if (!sprintList.data && !keepsDraft) {
     content = (
       <div role="status" aria-label={t('sprint.loading')} className="space-y-px overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
         <div className="h-20 animate-pulse bg-[var(--df-surface-subtle)]/60 motion-reduce:animate-none" />
@@ -225,8 +249,9 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
   } else {
     content = (
       <>
-        {Boolean(sprintList.error) && notice(t('sprint.stale'), retry(reloadSprints, sprintList.loading))}
-        <SprintScheduleCard key={sprint.id} sprint={sprint} sprints={sprints} today={today} refreshVersion={refreshVersion} canEdit={canEdit} readOnly={!board.data || archived}
+        {denied ? notice(t('sprint.noAccessHint'), retry(refreshAll, sprintList.loading || board.loading))
+          : Boolean(sprintList.error) && notice(t('sprint.stale'), retry(reloadSprints, sprintList.loading))}
+        <SprintScheduleCard key={sprint.id} sprint={sprint} sprints={sprints} today={today} refreshVersion={refreshVersion} canEdit={canEdit} readOnly={!board.data || archived} draft={draft} onDraftChange={setDraft}
           onChooseSprint={chooseSprint} onStale={refreshAll} onSaved={onSaved}
           onOpenTask={(id, trigger) => {
             // The dialog needs the workspace of the board. Without it the board page opens the task and reports its own errors.
@@ -258,6 +283,7 @@ function BoardSprintContent({ boardId }: { boardId: string }) {
           </span>
         </nav>
       </header>
+      <LeaveDraftGuard draft={draft} />
       {!online && notice(t('sprint.offline'))}
       {Boolean(board.error) && !denied && notice(board.data ? t('sprint.stale') : t('sprint.boardFailed'), retry(reloadBoard, board.loading))}
       {moveError && notice(moveError)}
