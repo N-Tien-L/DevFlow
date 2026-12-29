@@ -28,14 +28,19 @@ def check(old, current):
         raise ValueError("Duplicate or missing migration version across databases")
 
 
+def published(ref):
+    paths = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', ref, 'backend'], text=True)
+    return {p: subprocess.check_output(['git', 'show', f'{ref}:{p}'])
+            for p in paths.splitlines() if '/src/main/resources/db/migration/' in p}
+
+
 if __name__ == '__main__':
     base = os.getenv('BASE') or 'origin/develop'
     if not base.strip('0'):
         base = 'HEAD'
     pattern = 'backend/*/src/main/resources/db/migration/**/*'
-    paths = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', base, 'backend'], text=True)
-    old = {p: subprocess.check_output(['git', 'show', f'{base}:{p}'])
-           for p in paths.splitlines() if '/src/main/resources/db/migration/' in p}
+    # main has no migration before the first release. They are published on develop then.
+    old = published(base) or published('origin/develop')
     if not old:
         raise ValueError('No published comparison migrations')
     current = {str(p): p.read_bytes() for p in Path().glob(pattern) if p.is_file()}
