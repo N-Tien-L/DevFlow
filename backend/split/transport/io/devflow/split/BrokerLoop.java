@@ -47,6 +47,7 @@ final class BrokerLoop {
             if (store.hasPendingQuarantine(owner, event.eventId())) {
                 return ConsumerDeliveryOutcome.QUARANTINED;
             }
+            if (store.isErased(event.workspaceId())) return ConsumerDeliveryOutcome.STALE_SUPPRESSED;
             Instant now = Instant.now();
             ConsumerDeliveryOutcome outcome;
             try {

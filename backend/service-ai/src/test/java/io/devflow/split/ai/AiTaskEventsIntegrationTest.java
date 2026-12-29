@@ -65,7 +65,7 @@ class AiTaskEventsIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE ai_task_completions, ai_deadline_risk_flags, split_removed_tasks,"
+        jdbc.execute("TRUNCATE ai_task_completions, ai_deadline_risk_flags, split_removed_tasks, split_erased_workspaces,"
                 + " split_transport_outbox, split_transport_sequences, split_transport_quarantine, split_transport_receipts,"
                 + " split_transport_cursors, split_transport_parked, split_transport_replay_audit CASCADE");
         consumer = consumer();
@@ -314,6 +314,39 @@ class AiTaskEventsIntegrationTest {
         assertEquals(List.of(), completions(task));
         assertEquals(0, count("ai_deadline_risk_flags"));
         assertEquals(1, count("split_removed_tasks"));
+    }
+
+    /** The scan read the task from Board before the workspace was deleted. */
+    @Test
+    void aScanThatOverlapsAnErasureLeavesNoFlag() throws Exception {
+        for (boolean scanFirst : new boolean[] {true, false}) {
+            clean();
+            UUID task = UUID.randomUUID();
+            committed(move(task, 1, "IN_REVIEW", "DONE", BASE));
+            try (var gate = data.getConnection(); var statement = gate.createStatement();
+                    var threads = Executors.newFixedThreadPool(2)) {
+                gate.setAutoCommit(false);
+                statement.execute("LOCK TABLE ai_deadline_risk_flags IN SHARE MODE");
+                var first = threads.submit(() -> scanFirst ? scan(task) : erase());
+                awaitWaiting("relation");
+                var second = threads.submit(() -> scanFirst ? erase() : scan(task));
+                awaitWaiting("advisory");
+                gate.commit();
+                assertEquals(scanFirst, first.get(10, TimeUnit.SECONDS));
+                assertFalse(second.get(10, TimeUnit.SECONDS));
+            }
+            for (String table : List.of("ai_deadline_risk_flags", "ai_task_completions", "split_transport_outbox",
+                    "split_transport_deliveries", "split_transport_receipts", "split_transport_cursors")) {
+                assertEquals(0, count(table), table + ", scan first: " + scanFirst);
+            }
+            assertEquals(ConsumerDeliveryOutcome.STALE_SUPPRESSED,
+                    consumer.consume(move(task, 2, "IN_REVIEW", "DONE", BASE), BASE));
+        }
+    }
+
+    private static boolean erase() throws Exception {
+        AiWorkspaceErasure.erase(data, WORKSPACE);
+        return false;
     }
 
     private static void awaitWaiting(String lock) throws Exception {

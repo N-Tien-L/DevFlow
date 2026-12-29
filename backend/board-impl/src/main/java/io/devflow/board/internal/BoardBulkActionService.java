@@ -183,7 +183,7 @@ public class BoardBulkActionService {
 
             List<BulkTaskItemResult> results = new ArrayList<>(distinctTaskIds.size());
             Set<UUID> affectedColumnIds = new LinkedHashSet<>();
-            Set<UUID> columnsWithGaps = new LinkedHashSet<>();
+            Set<UUID> columnsToNumber = new LinkedHashSet<>();
             Set<String> changedFields = new LinkedHashSet<>();
             int succeededCount = 0;
             int failedCount = 0;
@@ -213,16 +213,13 @@ public class BoardBulkActionService {
                         }
                         UUID sourceColumnId = task.getColumn().getId();
                         try {
-                            TaskMoveExecutor.MoveResult moveResult = moveExecutor.moveWithoutRealtime(
-                                    task, board, destinationColumn, null,
-                                    TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null);
-                            if (moveResult.changed()) {
-                                columnsWithGaps.add(sourceColumnId);
-                                affectedColumnIds.addAll(moveResult.affectedColumnIds());
-                                changedFields.add("columnId");
-                                changedFields.add("position");
-                                anyChanged = true;
-                            }
+                            affectedColumnIds.addAll(moveExecutor.appendWithoutRealtime(task, board, destinationColumn,
+                                    TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null));
+                            columnsToNumber.add(sourceColumnId);
+                            columnsToNumber.add(destinationColumn.getId());
+                            changedFields.add("columnId");
+                            changedFields.add("position");
+                            anyChanged = true;
                             results.add(BulkTaskItemResult.succeeded(taskId));
                             succeededCount++;
                         } catch (BoardApiException itemFailure) {
@@ -294,14 +291,12 @@ public class BoardBulkActionService {
                             continue;
                         }
                         UUID columnId = task.getColumn().getId();
-                        List<TaskEntity> active =
-                                taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
                         boolean unlinkedFromCompletedSprint = false;
                         if (targetArchived) {
                             task.archive(clock.instant().truncatedTo(ChronoUnit.MICROS), actorId);
-                            active.remove(task);
                         } else {
-                            if (active.size() >= maxTasksPerColumn) {
+                            var tail = taskRepository.findActiveTail(columnId);
+                            if (tail.getTasks() >= maxTasksPerColumn) {
                                 results.add(BulkTaskItemResult.failed(
                                         taskId, "TASK_LIMIT_REACHED", "The destination column is full."));
                                 failedCount++;
@@ -322,9 +317,9 @@ public class BoardBulkActionService {
                             } else if (restoredBacklogRank != null) {
                                 task.setBacklogRank(restoredBacklogRank);
                             }
-                            active.add(task);
+                            task.setPosition(tail.getLastPosition() + 1);
                         }
-                        normalizePositions(active);
+                        columnsToNumber.add(columnId);
                         taskRepository.flush();
                         affectedColumnIds.add(columnId);
                         affectedColumnIds.addAll(linkReader.activeDependentColumnIds(taskId));
@@ -346,7 +341,8 @@ public class BoardBulkActionService {
                 }
             }
 
-            for (UUID columnId : columnsWithGaps) {
+            // Once for each column at the end: for every card it costs up to the size of the column in updates.
+            for (UUID columnId : columnsToNumber) {
                 normalizePositions(taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId));
             }
 

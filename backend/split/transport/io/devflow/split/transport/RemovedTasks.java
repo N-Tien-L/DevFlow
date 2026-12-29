@@ -62,8 +62,9 @@ public final class RemovedTasks {
 
     /**
      * For every writer of a row that names a task, before it writes such a row: keeps the tasks until the transaction
-     * ends and returns those that are gone. First the fence of the workspace, shared, which waits for a running
-     * cleanup. Then the tasks in key order, because two writers that name the same tasks also share other rows.
+     * ends and returns those that are gone. These are all of them once the workspace is erased. First the fence of the
+     * workspace, shared, which waits for a running cleanup. Then the tasks in key order, because two writers that name
+     * the same tasks also share other rows.
      * The transaction must be READ COMMITTED: the last statement has to see what the cleanup committed.
      */
     public static Set<UUID> lock(Connection conn, UUID workspace, Collection<UUID> taskIds) throws SQLException {
@@ -79,6 +80,10 @@ public final class RemovedTasks {
                 """)) {
             lock.setArray(1, ids);
             lock.execute();
+        }
+        if (ErasedWorkspaces.contains(conn, workspace)) {
+            removed.addAll(taskIds);
+            return removed;
         }
         try (var find = conn.prepareStatement("SELECT task_id FROM split_removed_tasks WHERE task_id = ANY(?)")) {
             find.setArray(1, ids);

@@ -141,7 +141,10 @@ services:
       context: backend
       dockerfile: Dockerfile.split
       args: {MODULE: service-auth}
-    mem_limit: 512m
+    # The one of Dockerfile.split with 35 instead of 50 percent for the heap: Auth needs about 295 MiB beside it.
+    entrypoint: [java, -Djava.security.properties=/opt/devflow/split-dns.security, -XX:+ExitOnOutOfMemoryError,
+                 -XX:MaxRAMPercentage=35, -XX:ActiveProcessorCount=2, -jar, /opt/devflow/boot.jar]
+    mem_limit: 576m
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"

@@ -140,7 +140,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
   - [x] 14.7.5 W5.5: MCP over SSE (2 paths outside Appendix D). Closed to everybody until `MCP_APPROVED_USERS` names accounts.
   - [x] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
-- [ ] 14.8 W6, planned in design section 9 as W6.1 to W6.6 and still deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
+- [x] 14.8 W6, planned in design section 9 as W6.1 to W6.6 and still deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
   - [x] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
     - [x] 14.8.1.1 W6.1: Write failing split tests for column deletion in `BoardSplitHttpIntegrationTest`: success with positions, audit, one hint and no outbox row; active and archived cards; archived board; missing session, outsider and missing column; Auth down; decision expired behind the board lock.
     - [x] 14.8.1.2 W6.1: Add a PostgreSQL test that runs a Git move and the column deletion concurrently in both orders.
@@ -155,15 +155,15 @@ Each wave starts with failing gateway tests for its routes and ends with the App
     - [x] 14.8.1.11 W6.3: Measure a board with 2,000 cards and attachments. Record the time and give the route a longer budget only if it needs one.
     - [x] 14.8.1.12 W6.3: Open the board route and show the UI action. Test the workspace and repository pages when their board is gone.
     - [x] 14.8.1.13 W6.3: Check two browsers and the cleanup in GitCI, AI and the bucket on the demo stack, then update the limitations.
-  - [ ] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
-    - [ ] 14.8.2.1 W6.5: Write failing tests for the private erase call of each participant: caller, signature, repeat, other workspaces untouched, and a row count of zero over every table with a workspace. Then add the calls.
-    - [ ] 14.8.2.2 W6.5: Add the tombstones of AI and Notification with migrations, and remove the pending deliveries in GitCI. Test late events and that the relay goes on.
-    - [ ] 14.8.2.3 W6.5: Add the erasure job, the worker with lease, retry and second pass, its metrics and the receipt. Test an Auth kill at each step, each participant stopped, and a write that races with the deletion.
-    - [ ] 14.8.2.4 W6.5: Return 202 on the split, open the route and show the UI action with a text about the cleanup. The monolith keeps 204.
-    - [ ] 14.8.2.5 W6.5: On the demo stack delete a full workspace while GitCI is stopped, restart it and count the rows in five databases and the files. Update the limitations.
-    - [ ] 14.8.2.6 W6.6: Write failing tests for the private user cleanup of Board and Notification: caller, repeat, other users untouched, and a check of the Notification deletes against every user column of the schema. Then add both.
-    - [ ] 14.8.2.7 W6.6: Turn the events of `AccountDeletionService` into jobs. Test two sole-owned workspaces, refusal without a job, each participant stopped, a comment in flight, old sessions, tokens and sockets, and a new registration with the same address.
-    - [ ] 14.8.2.8 W6.6: Open the route, return 202 on the split and show the UI action. Check it on the demo stack and record the Git author and risk flag limitations.
+  - [x] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
+    - [x] 14.8.2.1 W6.5: Write failing tests for the private erase call of each participant: caller, signature, repeat, other workspaces untouched, and a row count of zero over every table with a workspace. Then add the calls.
+    - [x] 14.8.2.2 W6.5: Add the tombstones of AI and Notification with migrations, and remove the pending deliveries in GitCI. Test late events and that the relay goes on.
+    - [x] 14.8.2.3 W6.5: Add the erasure job, the worker with lease, retry and second pass, its metrics and the receipt. Test an Auth kill at each step, each participant stopped, and a write that races with the deletion.
+    - [x] 14.8.2.4 W6.5: Return 202 on the split, open the route and show the UI action with a text about the cleanup. The monolith keeps 204.
+    - [x] 14.8.2.5 W6.5: On the demo stack delete a full workspace while GitCI is stopped, restart it and count the rows in five databases and the files. Update the limitations.
+    - [x] 14.8.2.6 W6.6: Write failing tests for the private user cleanup of Board and Notification: caller, repeat, other users untouched, and a check of the Notification deletes against every user column of the schema. Then add both.
+    - [x] 14.8.2.7 W6.6: Turn the events of `AccountDeletionService` into jobs. Test two sole-owned workspaces, refusal without a job, each participant stopped, a comment in flight, old sessions, tokens and sockets, and a new registration with the same address.
+    - [x] 14.8.2.8 W6.6: Open the route, return 202 on the split and show the UI action. Check it on the demo stack and record the Git author and risk flag limitations.
   - [x] 14.8.3 W6.4: Combined audit log.
     - [x] 14.8.3.1 Write failing tests for the private `audit-slice` read: caller, arguments, keyset, limit and projected fields. Then add it to `ScopedReads` and Board.
     - [x] 14.8.3.2 Separate the Board read from the Auth transaction and keep the monolith tests green. Test equal timestamps, paging, lost access, a stopped, slow or badly signed Board, and that no Auth connection is held while Board answers.

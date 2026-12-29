@@ -152,7 +152,8 @@ export function problemMessage(problem: ProblemDetail, fallback = t('apiProblem.
 export async function readJsonResponse<T>(response: Response, uncertain = false): Promise<T> {
   const contentType = response.headers.get('content-type') ?? '';
   let body: unknown;
-  if (response.status !== 204) {
+  // A 202 without a type has no body: the split stack accepts a deletion that way.
+  if (response.status !== 204 && !(response.status === 202 && !contentType)) {
     if (!contentType.includes('json')) {
       if (!response.ok) {
         const problem = parseProblemDetail(undefined, response.status, response.headers);

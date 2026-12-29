@@ -181,7 +181,7 @@ describe('WorkspaceSettingsPage', () => {
     expect(container?.textContent).not.toContain('Chủ sở hữu');
   });
 
-  it.each([['', true], ['true', false]])('offers the audit log, and deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
+  it.each([['', false], ['true', true]])('offers the audit log and deletion, and names the later cleanup of the split stack (%s)', async (split, later) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     mockAuthRequest(async (path) => {
       if (path === '/api/v1/auth/workspaces') return [{ id: WS_1, role: 'OWNER' }];
@@ -194,8 +194,9 @@ describe('WorkspaceSettingsPage', () => {
     mountContainer();
     await renderAt(`/workspaces/${WS_1}/settings`);
     expect(container?.textContent).toContain('Chủ sở hữu');
-    expect(container?.textContent?.includes('Xoá workspace vĩnh viễn')).toBe(offered);
-    expect(container?.textContent?.includes('quản lý vùng nguy hiểm')).toBe(offered);
+    expect(container?.textContent).toContain('Xoá workspace vĩnh viễn');
+    expect(container?.textContent).toContain('quản lý vùng nguy hiểm');
+    expect(container?.textContent?.includes('Dữ liệu ở các dịch vụ khác sẽ được xoá sau đó vài phút')).toBe(later);
     expect(container?.querySelector('a[href$="/audit-logs"]')).not.toBeNull();
   });
 

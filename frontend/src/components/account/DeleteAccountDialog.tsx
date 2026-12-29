@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthProvider';
 import { accountDeletionFailure, type AccountDeletionFailure } from '../../auth/accountDeletion';
 import { authErrorMessage } from '../../auth/authErrorMessage';
 import { redirectToProvider } from '../../auth/oauthUrl';
+import { isSplitStack } from '../../config/features';
 import { useCountdown } from '../../hooks/useCountdown';
 import type { SignInMethodsResponse } from '../../types/auth';
 import { ApiError } from '../../types/board';
@@ -30,6 +31,7 @@ const CONSEQUENCES = [
   'deleteAccount.effectTasks',
   'deleteAccount.effectNotifications',
 ] as const;
+const CLEANUP_LATER = 'deleteAccount.effectLater';
 
 function failureMessage(failure: Exclude<ShownFailure, { kind: 'ownership' }>, t: I18nContextValue['t']) {
   switch (failure.kind) {
@@ -196,7 +198,7 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit} noValidate>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
             <ul className="space-y-2 text-sm leading-6 text-slate-700 dark:text-slate-300">
-              {CONSEQUENCES.map((item) => (
+              {[...CONSEQUENCES, ...(isSplitStack() ? [CLEANUP_LATER] as const : [])].map((item) => (
                 <li key={item} className="flex gap-2.5">
                   <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-rose-400" aria-hidden="true" />
                   <span>{t(item)}</span>

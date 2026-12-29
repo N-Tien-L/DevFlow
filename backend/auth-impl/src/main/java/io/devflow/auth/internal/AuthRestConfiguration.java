@@ -5,6 +5,7 @@ import io.devflow.auth.internal.antiabuse.EmailDomainValidator;
 import io.devflow.auth.internal.antiabuse.JndiMxLookup;
 import io.devflow.auth.internal.antiabuse.TurnstileProperties;
 import io.devflow.auth.internal.antiabuse.TurnstileService;
+import io.devflow.auth.internal.entity.AccountDeletionAuditEntity;
 import io.devflow.auth.internal.entity.MfaFactorEntity;
 import io.devflow.auth.internal.entity.OAuthFlowEntity;
 import io.devflow.auth.internal.entity.OAuthMobileCompletionEntity;
@@ -14,6 +15,7 @@ import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.UserIdentityEntity;
 import io.devflow.auth.internal.entity.VerificationTokenEntity;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
+import io.devflow.auth.internal.entity.WorkspaceErasureReceiptEntity;
 import io.devflow.auth.internal.entity.WorkspaceInvitationEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.entity.WorkspaceSecurityAuditEventEntity;
@@ -35,6 +37,7 @@ import io.devflow.auth.internal.passwordreset.PasswordResetEmailSender;
 import io.devflow.auth.internal.passwordreset.PasswordResetProperties;
 import io.devflow.auth.internal.pat.PersonalAccessTokenCodec;
 import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
+import io.devflow.auth.internal.repository.AccountDeletionAuditRepository;
 import io.devflow.auth.internal.repository.MfaFactorRepository;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
 import io.devflow.auth.internal.repository.OAuthMobileCompletionRepository;
@@ -43,6 +46,7 @@ import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
+import io.devflow.auth.internal.repository.WorkspaceErasureReceiptRepository;
 import io.devflow.auth.internal.repository.WorkspaceInvitationRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
@@ -69,6 +73,9 @@ import io.devflow.auth.internal.workspace.WorkspaceAccessService;
 import io.devflow.auth.internal.workspace.WorkspaceAuditController;
 import io.devflow.auth.internal.workspace.WorkspaceAuditService;
 import io.devflow.auth.internal.workspace.WorkspaceAuditWriter;
+import io.devflow.auth.internal.workspace.WorkspaceDeletionController;
+import io.devflow.auth.internal.workspace.WorkspaceDeletionService;
+import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
 import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.auth.internal.workspace.WorkspaceProperties;
 import io.devflow.auth.internal.workspace.WorkspaceSettingsController;
@@ -130,6 +137,8 @@ import org.springframework.web.client.RestClient;
         WorkspaceSettingsController.class, WorkspaceSettingsService.class, WorkspaceAccessService.class,
         WorkspaceLifecycleLock.class, WorkspaceAuditWriter.class,
         WorkspaceAuditController.class, WorkspaceAuditService.class,
+        WorkspaceDeletionController.class, WorkspaceDeletionService.class, WorkspaceErasureReceiptCleanupJob.class,
+        AccountDeletionController.class, AccountDeletionService.class,
         InvitationEmailSender.class, InvitationEmailListener.class,
         PersonalAccessTokenController.class, PersonalAccessTokenService.class, PersonalAccessTokenCodec.class})
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, AopAutoConfiguration.class,
@@ -144,7 +153,8 @@ import org.springframework.web.client.RestClient;
                 WorkspaceMemberRepository.class, RefreshTokenRepository.class, VerificationTokenRepository.class,
                 OAuthFlowRepository.class, OAuthMobileCompletionRepository.class, MfaFactorRepository.class,
                 PersonalAccessTokenRepository.class,
-                WorkspaceInvitationRepository.class, WorkspaceSecurityAuditEventRepository.class
+                WorkspaceInvitationRepository.class, WorkspaceSecurityAuditEventRepository.class,
+                WorkspaceErasureReceiptRepository.class, AccountDeletionAuditRepository.class
         }))
 @EnableTransactionManagement(proxyTargetClass = true)
 @EnableScheduling
@@ -202,7 +212,8 @@ public class AuthRestConfiguration {
                 UserEntity.class, UserIdentityEntity.class, WorkspaceEntity.class, WorkspaceMemberEntity.class,
                 RefreshTokenEntity.class, PersonalAccessTokenEntity.class, VerificationTokenEntity.class,
                 OAuthFlowEntity.class, OAuthMobileCompletionEntity.class, MfaFactorEntity.class,
-                WorkspaceInvitationEntity.class, WorkspaceSecurityAuditEventEntity.class
+                WorkspaceInvitationEntity.class, WorkspaceSecurityAuditEventEntity.class,
+                WorkspaceErasureReceiptEntity.class, AccountDeletionAuditEntity.class
         }).map(Class::getName).toArray(String[]::new));
     }
 

@@ -82,7 +82,7 @@ class FrozenRoutePolicyAcceptanceTest {
     }
 
     @Test
-    void givenOverlappingWorkspacePaths_whenEvaluating_thenSeparatesAuthBoardAndClosedNotificationOwners() {
+    void givenOverlappingWorkspacePaths_whenEvaluating_thenSeparatesAuthBoardAndNotificationOwners() {
         // Given
         RestrictedRoutePolicy policy = loadPolicy();
         String wsId = UUID.randomUUID().toString();
@@ -96,7 +96,7 @@ class FrozenRoutePolicyAcceptanceTest {
                 RouteMatchRequest.gatewayRest("GET", "/api/v1/workspaces/" + wsId + "/tasks/search"));
         RouteDecision chatWebhooks = policy.evaluate(
                 RouteMatchRequest.gatewayRest("GET", "/api/v1/workspaces/" + wsId + "/webhooks"));
-        RouteDecision closedWorkspaceDelete = policy.evaluate(
+        RouteDecision workspaceDelete = policy.evaluate(
                 RouteMatchRequest.gatewayRest("DELETE", "/api/v1/workspaces/" + wsId));
 
         // Then
@@ -112,9 +112,8 @@ class FrozenRoutePolicyAcceptanceTest {
         assertTrue(chatWebhooks.allowed());
         assertEquals(ServiceOwner.NOTIFICATION, chatWebhooks.matchedEntry().owner());
 
-        assertFalse(closedWorkspaceDelete.allowed());
-        assertEquals(ServiceOwner.AUTH, closedWorkspaceDelete.matchedEntry().owner());
-        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedWorkspaceDelete.reason());
+        assertTrue(workspaceDelete.allowed());
+        assertEquals(ServiceOwner.AUTH, workspaceDelete.matchedEntry().owner());
     }
 
     @Test
@@ -124,7 +123,7 @@ class FrozenRoutePolicyAcceptanceTest {
         String id = UUID.randomUUID().toString();
 
         // When
-        RouteDecision closedAccountDeletion = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/auth/me"));
+        RouteDecision closedHealth = policy.evaluate(RouteMatchRequest.gatewayRest("GET", "/api/v1/auth/health"));
         RouteDecision closedWebhook = policy.evaluate(RouteMatchRequest.gatewayRest("POST", "/api/v1/gitci/webhooks/git"));
         RouteDecision optionalAiSummary = new DefaultRestrictedRoutePolicy(OptionalSummaryCatalog.ENTRIES, Set.of())
                 .evaluate(RouteMatchRequest.gatewayRest("POST", "/api/v1/ai/tasks/" + id + "/summary"));
@@ -132,13 +131,13 @@ class FrozenRoutePolicyAcceptanceTest {
         RouteDecision wrongMethod = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/me"));
 
         // Then
-        for (RouteDecision d : List.of(closedAccountDeletion, closedWebhook, optionalAiSummary, unknownPath, wrongMethod)) {
+        for (RouteDecision d : List.of(closedHealth, closedWebhook, optionalAiSummary, unknownPath, wrongMethod)) {
             assertFalse(d.allowed());
             assertFalse(d.allowSpaFallback());
             assertTrue(d.httpStatus() == 403 || d.httpStatus() == 404);
             assertNotNull(d.problemCode());
         }
-        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedAccountDeletion.reason());
+        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedHealth.reason());
         assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedWebhook.reason());
         assertEquals(RouteDecisionReason.DENIED_OPTIONAL_CLOSED, optionalAiSummary.reason());
         assertEquals(RouteDecisionReason.DENIED_UNCLASSIFIED_ROUTE, unknownPath.reason());
@@ -191,7 +190,7 @@ class FrozenRoutePolicyAcceptanceTest {
         RouteDecision directWrongOwner = policy.evaluate(RouteMatchRequest.directToOwner(
                 ServiceOwner.AUTH, "GET", "/api/v1/tasks/me", Map.of()));
         RouteDecision directClosedOnOwner = policy.evaluate(RouteMatchRequest.directToOwner(
-                ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me", Map.of()));
+                ServiceOwner.AUTH, "GET", "/api/v1/auth/health", Map.of()));
 
         // Then
         assertFalse(forgedGatewayHeader.allowed());

@@ -16,7 +16,6 @@ import { Avatar } from '../components/common/UiPrimitives';
 import { useGitHubProvider } from '../hooks/useGitHubProvider';
 import { useSignInMethods } from '../hooks/useSignInMethods';
 import { PersonalAccessTokenSection } from '../components/account/PersonalAccessTokenSection';
-import { isFeatureAvailable } from '../config/features';
 import { translate } from '../i18n/translate';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -136,22 +135,20 @@ export default function AccountPage() {
           <PersonalAccessTokenSection />
           <NotificationSettingsSection />
 
-          {isFeatureAvailable('accountDeletion') && (
-            <Panel id="account-delete-heading" tone="danger" icon={<TrashIcon />} title={t('account.deleteTitle')} description={t('account.deleteBody')}>
-              <button
-                ref={deleteTriggerRef}
-                type="button"
-                onClick={() => setDeleteOpen(true)}
-                className={dangerButtonClass}
-              >
-                {t('account.deleteAction')}
-              </button>
-            </Panel>
-          )}
+          <Panel id="account-delete-heading" tone="danger" icon={<TrashIcon />} title={t('account.deleteTitle')} description={t('account.deleteBody')}>
+            <button
+              ref={deleteTriggerRef}
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              className={dangerButtonClass}
+            >
+              {t('account.deleteAction')}
+            </button>
+          </Panel>
         </div>
       </div>
 
-      {deleteOpen && isFeatureAvailable('accountDeletion') && (
+      {deleteOpen && (
         <DeleteAccountDialog
           onClose={closeDeleteDialog}
           methods={signInMethods.status === 'ready' ? signInMethods.methods : null}

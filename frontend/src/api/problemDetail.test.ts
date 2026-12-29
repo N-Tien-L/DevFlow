@@ -121,6 +121,14 @@ describe('readJsonResponse', () => {
     await expect(readJsonResponse(new Response(null, { status: 204 }))).resolves.toBeUndefined();
   });
 
+  it('reads an accepted deletion of the split stack, which has no body', async () => {
+    await expect(readJsonResponse(new Response(null, { status: 202 }))).resolves.toBeUndefined();
+    const summary = new Response('{"status":"PENDING"}', { status: 202, headers: { 'Content-Type': 'application/json' } });
+    await expect(readJsonResponse(summary)).resolves.toEqual({ status: 'PENDING' });
+    await expect(readJsonResponse(new Response('<p>', { status: 202, headers: { 'Content-Type': 'text/html' } }))).rejects.toBeInstanceOf(ApiError);
+    await expect(readJsonResponse(new Response(null, { status: 200 }))).rejects.toBeInstanceOf(ApiError);
+  });
+
   it.each([
     [403, 'EMAIL_NOT_VERIFIED'],
     [400, 'BOT_CHALLENGE_FAILED'],

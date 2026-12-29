@@ -23,7 +23,8 @@ class AccountDeletionController {
     }
 
     /**
-     * Permanently deletes the caller's account after re-checking the password (T-009). Answers 204; 403 for a
+     * Permanently deletes the caller's account after re-checking the password (T-009). Answers 204, or 202 while
+     * other services still erase their part; 403 for a
      * wrong password, 409 while the caller still owns workspaces with other members.
      */
     @DeleteMapping("/me")
@@ -31,7 +32,7 @@ class AccountDeletionController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody DeleteAccountRequest request,
             HttpServletRequest servletRequest) {
-        accountDeletionService.deleteAccount(principal.getId(), request, servletRequest.getRemoteAddr());
-        return ResponseEntity.noContent().build();
+        boolean erased = accountDeletionService.deleteAccount(principal.getId(), request, servletRequest.getRemoteAddr());
+        return erased ? ResponseEntity.noContent().build() : ResponseEntity.accepted().build();
     }
 }

@@ -230,7 +230,7 @@ public class AccountCleanupProcessor {
                 AccountCleanupJobEntity job = claimed.get();
                 kind[0] = job.getKind();
                 userWriteLock.lockExclusive(job.getLockUserId());
-                String result = cleanup(job);
+                String result = cleanup(job.getKind(), job.getSubjectId());
                 jobRepository.delete(job);
                 return result;
             });
@@ -245,9 +245,8 @@ public class AccountCleanupProcessor {
         updatePending();
     }
 
-    private String cleanup(AccountCleanupJobEntity job) {
-        UUID subject = job.getSubjectId();
-        return switch (job.getKind()) {
+    private String cleanup(AccountCleanupKind kind, UUID subject) {
+        return switch (kind) {
             case USER -> {
                 List<UUID> affectedTaskIds = taskAssigneeRepository.findTaskIdsByUserId(subject);
                 taskAssigneeRepository.deleteByUserId(subject);
@@ -322,6 +321,35 @@ public class AccountCleanupProcessor {
         return auditRepository.anonymiseActorOrdered(userId, DeletedUser.ID);
     }
 
+    /** The user cleanup for a caller that keeps its own record of the work, as the split services do. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseUserSynchronously(UUID userId) {
+        userWriteLock.lockExclusive(userId);
+        log.info("Synchronous Board account cleanup done for {}", cleanup(AccountCleanupKind.USER, userId));
+    }
+
+    /** Queues some of the files of a deleted workspace. Returns zero when none is left for {@link #eraseBoardSynchronously}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int eraseFilesSynchronously(UUID workspaceId, int limit) {
+        workspaceAttachmentLock.lock(workspaceId);
+        return attachmentDeletionWorker.enqueueBatchForWorkspaceAndDeleteMetadata(workspaceId, limit);
+    }
+
+    /**
+     * Deletes one board of a deleted workspace, so that a large workspace does not need one long transaction. Finish
+     * with {@link #eraseWorkspaceSynchronously}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseBoardSynchronously(UUID workspaceId, UUID boardId) {
+        workspaceAttachmentLock.lock(workspaceId);
+        // Every Board write locks its board before anything in it.
+        jdbc.queryForList("SELECT id FROM boards WHERE id = ? AND workspace_id = ? FOR UPDATE", boardId, workspaceId);
+        // The files are found through rows that go with the board.
+        attachmentDeletionWorker.enqueueForWorkspaceAndDeleteMetadata(workspaceId);
+        deleteBoardRows(List.of(boardId));
+        jdbc.update("DELETE FROM boards WHERE id = ? AND workspace_id = ?", boardId, workspaceId);
+    }
+
     private String eraseWorkspaceInCurrentTransaction(UUID workspaceId, boolean deletePendingWorkspaceJobs) {
         workspaceAttachmentLock.lock(workspaceId);
         List<UUID> boardIds = boardRepository.findAllByWorkspaceIdOrderByIdAscForUpdate(workspaceId)
@@ -333,24 +361,28 @@ public class AccountCleanupProcessor {
             jobRepository.deleteByKindAndSubjectId(AccountCleanupKind.WORKSPACE, workspaceId);
         }
         if (!boardIds.isEmpty()) {
-            filterPresetRepository.deleteByBoardIdIn(boardIds);
-            taskLinkRepository.deleteByBoardIdIn(boardIds);
-            commentReactionRepository.deleteByBoardIdIn(boardIds);
-            recurringTaskRunRepository.deleteByBoardIdIn(boardIds);
-            recurringTaskRepository.deleteByBoardIdIn(boardIds);
-            automationExecutionRepository.deleteByBoardIdIn(boardIds);
-            automationRuleRepository.deleteByBoardIdIn(boardIds);
-            taskTemplateRepository.deleteByBoardIdIn(boardIds);
-            customFieldValueRepository.deleteByBoardIdIn(boardIds);
-            customFieldRepository.deleteByBoardIdIn(boardIds);
-            transitionRepository.deleteByBoardIdIn(boardIds);
-            sprintRepository.deleteByBoardIdIn(boardIds);
+            deleteBoardRows(boardIds);
         }
         draftSaveReceiptRepository.deleteByWorkspaceId(workspaceId);
         deleteTaskKeyCounter(workspaceId);
         int boards = boardRepository.deleteByWorkspaceId(workspaceId);
         return "workspace " + workspaceId + ": " + boards + " boards, " + attachments
                 + " attachment outbox entries queued and " + audits + " audit rows deleted";
+    }
+
+    private void deleteBoardRows(List<UUID> boardIds) {
+        filterPresetRepository.deleteByBoardIdIn(boardIds);
+        taskLinkRepository.deleteByBoardIdIn(boardIds);
+        commentReactionRepository.deleteByBoardIdIn(boardIds);
+        recurringTaskRunRepository.deleteByBoardIdIn(boardIds);
+        recurringTaskRepository.deleteByBoardIdIn(boardIds);
+        automationExecutionRepository.deleteByBoardIdIn(boardIds);
+        automationRuleRepository.deleteByBoardIdIn(boardIds);
+        taskTemplateRepository.deleteByBoardIdIn(boardIds);
+        customFieldValueRepository.deleteByBoardIdIn(boardIds);
+        customFieldRepository.deleteByBoardIdIn(boardIds);
+        transitionRepository.deleteByBoardIdIn(boardIds);
+        sprintRepository.deleteByBoardIdIn(boardIds);
     }
 
     private void deleteTaskKeyCounter(UUID workspaceId) {

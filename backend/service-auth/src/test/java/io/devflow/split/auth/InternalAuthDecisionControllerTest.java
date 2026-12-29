@@ -74,11 +74,11 @@ class InternalAuthDecisionControllerTest {
     }
 
     @Test
-    void workspaceDeletionIsClosedAtBothGatewayAndAuthOwner() {
+    void aClosedRouteIsRefusedAtBothGatewayAndAuthOwner() {
         var policy = new DefaultRestrictedRoutePolicy();
-        String path = "/api/v1/workspaces/" + UUID.randomUUID();
-        RouteDecision gateway = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", path, null, Map.of()));
-        RouteDecision owner = policy.evaluate(RouteMatchRequest.directToOwner(ServiceOwner.AUTH, "DELETE", path, Map.of()));
+        String path = "/api/v1/auth/health";
+        RouteDecision gateway = policy.evaluate(RouteMatchRequest.gatewayRest("GET", path, null, Map.of()));
+        RouteDecision owner = policy.evaluate(RouteMatchRequest.directToOwner(ServiceOwner.AUTH, "GET", path, Map.of()));
 
         assertThat(gateway.allowed()).isFalse();
         assertThat(gateway.httpStatus()).isEqualTo(404);
