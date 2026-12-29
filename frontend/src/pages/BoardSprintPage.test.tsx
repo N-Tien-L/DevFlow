@@ -19,11 +19,12 @@ vi.mock('../hooks/useBoardSync', () => ({
   },
 }));
 vi.mock('../components/board/TaskDetailModal', () => ({
-  TaskDetailModal: ({ taskId, canEdit, boardTasks, columns, onMoveTask, onClose }: {
+  TaskDetailModal: ({ taskId, canEdit, boardTasks, columns, gitActivityRefreshVersion, labelCatalogRefreshVersion, onMoveTask, onClose }: {
+    gitActivityRefreshVersion?: number; labelCatalogRefreshVersion?: number;
     taskId: string; canEdit: boolean; boardTasks: { id: string }[]; columns: { id: string }[];
     onMoveTask(id: string, column: string): Promise<void>; onClose(): void;
   }) => (
-    <div role="dialog" data-can-edit={canEdit} data-tasks={boardTasks.map((task) => task.id).join()}>
+    <div role="dialog" data-git={gitActivityRefreshVersion} data-labels={labelCatalogRefreshVersion} data-can-edit={canEdit} data-tasks={boardTasks.map((task) => task.id).join()}>
       {taskId}
       <button type="button" onClick={() => void onMoveTask(taskId, columns[1].id)}>move</button>
       <button type="button" onClick={onClose}>close</button>
@@ -86,6 +87,9 @@ const request = ((path: string, init: RequestInit = {}) => {
     return Promise.reject(reason);
   }
 }) as ReturnType<typeof authModule.useAuth>['request'];
+const change = (type: string, data = {}) => ({
+  type, actorId: 'u-2', data: { taskId: 't-1', affectedColumnIds: [], changedFields: [], refresh: [], ...data },
+}) as unknown as BoardMutationMessage;
 const fail = (reason: unknown) => () => { throw reason; };
 const count = (key: string) => calls.filter(({ path, init }) => `${init.method ?? 'GET'} ${path.replace('/api/v1', '')}` === key).length;
 
@@ -279,7 +283,7 @@ describe('BoardSprintPage', () => {
     await submit();
     // The start was typed and stays; the deadline was not and follows the server.
     expect(inputs().map((input) => input.value)).toEqual(['2026-12-30T08:00', '2027-01-04T12:00']);
-    expect(container.querySelector('form [role="alert"]')?.textContent).toContain('Người khác vừa sửa');
+    expect(container.querySelector('form [role="alert"]')?.textContent).toContain('Ngày bạn nhập vẫn được giữ; bấm Lưu');
     await submit();
     expect(headers).toEqual([{ 'If-Match': '"task-t-1-v4"' }, { 'If-Match': '"task-t-1-v7"' }]);
     expect(container.querySelector('form')).toBeNull();
@@ -297,18 +301,110 @@ describe('BoardSprintPage', () => {
     answer({ ...TASKS[0], version: 9, dueDate: at(1, 4, 12, 2027) });
     await flush();
     expect(inputs()[1].value).toBe('2027-01-02T18:00');
-    expect(container.querySelector('form [role="alert"]')?.textContent).toContain('Người khác vừa sửa');
+    expect(container.querySelector('form [role="alert"]')?.textContent).toContain('Ngày bạn nhập vẫn được giữ; bấm Lưu');
     await submit();
     expect(calls.find(({ init }) => init.method === 'PATCH')?.init.headers).toEqual({ 'If-Match': '"task-t-1-v9"' });
   });
 
-  it('refuses a half-typed date instead of deleting the date', async () => {
+  const COMPLETED_NOW = { ...ACTIVE, status: 'COMPLETED' as const, tasks: [] };
+  it.each<[string, () => void, string]>([
+    ['the sprint is completed and its task goes to the backlog', () => { handlers['GET /boards/b-1/sprints'] = [PLANNED, COMPLETED_NOW]; }, 'không còn trong sprint này'],
+    ['another sprint starts', () => { handlers['GET /boards/b-1/sprints'] = [{ ...PLANNED, status: 'ACTIVE' }, { ...ACTIVE, status: 'PLANNED' }]; }, 'Sprint s-1'],
+    ['the sprint is deleted', () => { handlers['GET /boards/b-1/sprints'] = [PLANNED]; }, 'Sprint s-1'],
+    ['the last sprint is deleted', () => { handlers['GET /boards/b-1/sprints'] = []; }, 'Sprint s-1'],
+    ['the task moves to another sprint', () => { handlers['GET /boards/b-1/sprints'] = [{ ...ACTIVE, tasks: ACTIVE.tasks.slice(1) }, { ...PLANNED, tasks: ACTIVE.tasks.slice(0, 1) }]; }, 'không còn trong sprint này'],
+    ['the reload fails', () => { handlers['GET /boards/b-1/sprints'] = fail(problem(500, 'X')); }, 'Dữ liệu bên dưới có thể đã cũ'],
+    ['access is lost', () => { handlers['GET /boards/b-1/sprints'] = fail(problem(403, 'X')); }, 'Hiện chưa lưu được'],
+    ['the board is archived', () => { handlers['GET /boards/b-1'] = { ...BOARD, archived: true }; }, 'Hiện chưa lưu được'],
+  ])('keeps typed dates when %s', async (_name, happen, message) => {
     await render();
     await openEditor('t-1');
-    await type(inputs()[1], '');
-    Object.defineProperty(inputs()[1], 'validity', { value: { badInput: true } });
+    await type(inputs()[1], '2027-01-02T18:00');
+    const field = inputs()[1];
+    happen();
+    act(() => { sync.onMessage?.(change('BOARD_UPDATED')); });
+    await flush(3_000);
+    expect(count('GET /boards/b-1/sprints')).toBeGreaterThan(1);
+    // The same field, not a new one with the same text.
+    expect(inputs()[1]).toBe(field);
+    expect(field.value).toBe('2027-01-02T18:00');
+    expect(text()).toContain(message);
+    await click(button('Hủy'));
+    expect(container.querySelector('form')).toBeNull();
+  });
+
+  it('saves typed dates after the task left the sprint', async () => {
+    const patch = vi.fn<Handler>((_path, init) => ({ ...TASKS[0], version: 5, ...JSON.parse(String(init.body)) }));
+    handlers['PATCH /tasks/t-1/schedule'] = patch;
+    await render();
+    await openEditor('t-1');
+    await type(inputs()[1], '2027-01-02T18:00');
+    handlers['GET /boards/b-1/sprints'] = [PLANNED, COMPLETED_NOW];
+    act(() => { sync.onMessage?.(change('SPRINT_UPDATED')); });
+    await flush(3_000);
     await submit();
-    expect(container.querySelector('form [role="alert"]')?.textContent).toBe('Hạn hoàn thành không hợp lệ.');
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('Đã cập nhật ngày của T-1.');
+    expect(row('t-1')).toBeNull();
+  });
+
+  it('keeps typed dates when the board is deleted, and leaves at once without any', async () => {
+    await render();
+    await openEditor('t-1');
+    await type(inputs()[1], '2027-01-02T18:00');
+    handlers['GET /boards/b-1'] = fail(problem(404, 'X'));
+    handlers['GET /boards/b-1/sprints'] = fail(problem(404, 'X'));
+    act(() => { sync.onMessage?.(change('BOARD_DELETED')); });
+    await flush(3_000);
+    expect(url).toBe('/boards/b-1/sprint');
+    expect(inputs()[1].value).toBe('2027-01-02T18:00');
+    await click(button('Hủy'));
+    expect(text()).toContain('Không mở được sprint này');
+  });
+
+  it('asks before the browser leaves with typed dates', async () => {
+    await render();
+    await openEditor('t-1');
+    const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    expect(leave()).toBe(false);
+    await type(inputs()[1], '2027-01-02T18:00');
+    expect(leave()).toBe(true);
+  });
+
+  it.each([[false, '2027-01-04T12:00'], [true, '2027-01-02T18:00']])('follows a new deadline of the row while the form is open (typed: %s)', async (typed, value) => {
+    await render();
+    await openEditor('t-1');
+    if (typed) await type(inputs()[1], '2027-01-02T18:00');
+    const dueDate = at(1, 4, 12, 2027);
+    handlers['GET /tasks/t-1'] = { ...TASKS[0], version: 6, dueDate };
+    handlers['GET /boards/b-1/sprints'] = [{ ...ACTIVE, tasks: ACTIVE.tasks.map((task) => (task.id === 't-1' ? { ...task, dueDate } : task)) }];
+    act(() => { sync.onMessage?.(change('CARD_UPDATED')); });
+    await flush(6_000);
+    expect(inputs()[1].value).toBe(value);
+    expect(container.querySelector('form [role="alert"]')?.textContent).toContain(typed ? 'bấm Lưu để ghi đè' : 'vừa được thay đổi');
+    expect(count('GET /tasks/t-1')).toBe(2);
+  });
+
+  it('passes Git and label changes on to the open task', async () => {
+    await render();
+    await click(button('Title t-1'));
+    await flush();
+    const dialog = () => container.querySelector<HTMLElement>('[role="dialog"]')!.dataset;
+    expect([dialog().git, dialog().labels]).toEqual(['0', '0']);
+    act(() => { sync.onMessage?.(change('CARD_UPDATED', { changedFields: ['gitActivity'] })); });
+    expect([dialog().git, dialog().labels]).toEqual(['1', '0']);
+    act(() => { sync.onMessage?.(change('CARD_UPDATED', { taskId: 't-2', changedFields: ['gitActivity'] })); });
+    act(() => { sync.onMessage?.(change('LABEL_CATALOG_CHANGED', { taskId: null })); });
+    expect([dialog().git, dialog().labels]).toEqual(['1', '1']);
+  });
+
+  it.each([[0, 'Ngày bắt đầu không hợp lệ.'], [1, 'Hạn hoàn thành không hợp lệ.']])('refuses a half-typed date instead of deleting the date (%i)', async (index, message) => {
+    await render();
+    await openEditor('t-1');
+    await type(inputs()[index], '');
+    Object.defineProperty(inputs()[index], 'validity', { value: { badInput: true } });
+    await submit();
+    expect(container.querySelector('form [role="alert"]')?.textContent).toBe(message);
     expect(calls.some(({ init }) => init.method === 'PATCH')).toBe(false);
   });
 
@@ -451,7 +547,6 @@ describe('BoardSprintPage', () => {
 
   it('answers a burst of changes with one reload and keeps the rows while it runs', async () => {
     await render();
-    const change = (type: string) => ({ type, data: { taskId: 't-1', affectedColumnIds: [], changedFields: [], refresh: [] } }) as unknown as BoardMutationMessage;
     act(() => { for (let i = 0; i < 20; i += 1) sync.onMessage?.(change('CARD_UPDATED')); });
     delete handlers['GET /boards/b-1/sprints'];
     await flush(5_000);
