@@ -32,7 +32,7 @@ function makeTask(id: string, key: string, title: string, dayIso: string): Board
     storyPoints: 2,
     assigneeId: USER_1,
     startDate: `${dayIso}T08:00:00Z`,
-    dueDate: `${dayIso}T17:00:00Z`,
+    dueDate: `${dayIso}T09:30:00Z`,
     position: 0,
     version: 1,
     updatedAt: '2026-12-13T08:00:00Z',
@@ -146,9 +146,8 @@ describe('BoardCalendarView', () => {
     const grid = container?.querySelector('[data-testid="calendar-grid"]');
     expect(grid).not.toBeNull();
     // Monday-first VN header order.
-    expect(grid?.textContent).toContain('T2T3T4T5T6T7CN');
+    expect(grid?.textContent).toContain('Thứ 2Thứ 3Thứ 4Thứ 5Thứ 6Thứ 7CN');
     expect(container?.querySelector('[data-testid="calendar-period-heading"]')?.textContent).toContain('Tháng 12, 2026');
-    expect(container?.querySelector('[data-testid="calendar-unscheduled-notice"]')?.textContent).toContain('3 công việc chưa có lịch');
     expect(container?.querySelector('[data-testid="calendar-wip-warning"]')?.textContent).toContain('Cần làm (4/2)');
 
     // A day shows its number of tasks; choosing it lists all of them.
@@ -156,7 +155,7 @@ describe('BoardCalendarView', () => {
     expect(day?.textContent).toBe('104');
     expect(day?.getAttribute('aria-label')).toContain('4 công việc');
     const panel = () => container?.querySelector('[data-testid="calendar-selected-day"]');
-    expect(panel()?.textContent).toContain('Không có công việc trong ngày này.');
+    expect(panel()?.textContent).toContain('Không có việc đến hạn.');
     await act(async () => day?.click());
     expect(day?.getAttribute('aria-pressed')).toBe('true');
     const listed = panel()?.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-task-chip"]');
@@ -307,6 +306,62 @@ describe('BoardCalendarView', () => {
     expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).toBeNull();
   });
 
+  it('counts a task only on the day it is due, and goes to a month and a year', async () => {
+    mockAuth(async () => ({ ...sampleSchedule, tasks: [{ ...makeTask('t-1', 'T-001', 'Long', '2026-12-10'), dueDate: '2026-12-15T09:00:00Z' }] }));
+    await renderView({ now: new Date(2026, 11, 31, 10), initialAnchorDate: new Date(2026, 11, 31) });
+    expect(container?.querySelector('[data-testid="calendar-day-2026-12-10"]')?.textContent).toBe('10');
+    expect(container?.querySelector('[data-testid="calendar-day-2026-12-15"]')?.textContent).toBe('151');
+
+    const pick = (id: string, value: string) => act(async () => {
+      const select = container!.querySelector<HTMLSelectElement>(`[data-testid="${id}"]`)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    // From the 31st to a shorter month: the last day of it, not a day of the month after.
+    await pick('calendar-month', '1');
+    await pick('calendar-year', '2027');
+    await settle();
+    expect(container?.querySelector('[data-testid="calendar-period-heading"]')?.textContent).toContain('Tháng 2, 2027');
+    expect(container?.querySelector('[data-testid="calendar-day-2027-02-28"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('sets the due date of a task without one, for the whole day and with the current version', async () => {
+    const undated = {
+      id: 'undated-1', taskKey: 'T-020', columnId: COL_TODO, title: 'Chưa có hạn', priority: 'LOW' as const, assigneeId: null,
+      startDate: '2026-12-20T09:00:00Z', dueDate: null, position: 3, statusCategory: 'TODO' as const, updatedAt: '2026-12-13T08:00:00Z', labels: [],
+    };
+    const patches: RequestInit[] = [];
+    let conflict = true;
+    mockAuth(async (path, init) => {
+      if (init?.method === 'PATCH') {
+        patches.push(init);
+        if (conflict) throw new ApiError('Precondition Failed', 412, { status: 412, code: 'TASK_CHANGED' });
+        return { ...undated, version: 8 };
+      }
+      return path === '/api/v1/tasks/undated-1' ? { ...undated, version: 7 } : sampleSchedule;
+    });
+    const onScheduleUpdated = vi.fn();
+    await renderView({ undatedTasks: [undated], canEdit: true, onScheduleUpdated });
+    // The task starts after the chosen day, so the field offers the start.
+    const field = container!.querySelector<HTMLInputElement>('[data-testid="undated-tasks"] input')!;
+    expect(field.value).toBe('2026-12-20');
+    const save = container!.querySelector<HTMLButtonElement>('[data-testid="undated-save-due-undated-1"]')!;
+    await act(async () => save.click());
+    await settle();
+    expect(container?.querySelector('p[role="alert"]')?.textContent).toContain('đã được người khác cập nhật');
+    expect(onScheduleUpdated).not.toHaveBeenCalled();
+
+    conflict = false;
+    await act(async () => save.click());
+    await settle();
+    expect((patches[1].headers as Record<string, string>)['If-Match']).toBe('"task-undated-1-v7"');
+    expect(JSON.parse(String(patches[1].body))).toEqual({ dueDate: new Date('2026-12-20T23:59').toISOString() });
+    expect(onScheduleUpdated).toHaveBeenCalledTimes(1);
+
+    await renderView({ undatedTasks: [undated], canEdit: false });
+    expect(container!.querySelector('[data-testid="undated-tasks"] input')).toBeNull();
+  });
+
   it('offers the next open deadlines of the loaded period', async () => {
     const later = (id: string, title: string, day: string, patch = {}) => ({ ...makeTask(id, id.toUpperCase(), title, day), dueDate: `${day}T09:00:00Z`, ...patch });
     mockAuth(async () => ({
@@ -315,13 +370,12 @@ describe('BoardCalendarView', () => {
         later('a', 'Past', '2026-12-10'), later('b', 'Closed', '2026-12-14', { statusCategory: 'DONE' }),
         later('c', 'Next', '2026-12-15'), later('d', 'Next too', '2026-12-15'), later('e', 'Third', '2026-12-20'),
         // Spans the period, but its deadline lies after it, where other deadlines were not loaded.
-        later('f', 'Beyond', '2027-02-07', { startDate: '2026-12-21T09:00:00Z' }),
+        later('f', 'Beyond', '2027-06-07', { startDate: '2026-12-21T09:00:00Z' }),
       ],
     }));
     await renderView();
     const rows = Array.from(container?.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-upcoming"] button') ?? []);
     expect(rows.map((row) => row.textContent)).toEqual(['15/12Next+1', '20/12Third']);
-    expect(container?.querySelector('[data-testid="calendar-upcoming"]')?.textContent).toContain('đã tải');
     await act(async () => rows[0].click());
     expect(document.activeElement?.getAttribute('data-testid')).toBe('calendar-day-2026-12-15');
   });

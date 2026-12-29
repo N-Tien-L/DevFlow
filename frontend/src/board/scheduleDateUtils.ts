@@ -4,8 +4,6 @@ import { type Translate } from '../utils/translate';
 
 export type CalendarMode = 'month' | 'week';
 
-export const VN_WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
-
 export function formatIsoDate(date: Date): string {
   const year = String(date.getFullYear()).padStart(4, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');

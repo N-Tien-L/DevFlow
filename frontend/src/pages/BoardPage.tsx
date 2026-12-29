@@ -58,6 +58,8 @@ import {
   AlertCircleIcon,
   AlertTriangleIcon,
   ArchiveIcon,
+  CalendarIcon,
+  GanttChartIcon,
   GitBranchIcon,
   InfoIcon,
   KanbanIcon,
@@ -2620,7 +2622,17 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                     <h1 className="text-2xl font-bold">{t(VIEW_TITLE[viewMode])}</h1>
                     {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />{t('common.archivedReadOnly')}</Badge>}
                   </div>
-                  {viewMode !== 'list' && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{searchField}{filterButton}</div>}
+                  {viewMode === 'timeline' && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{searchField}{filterButton}</div>}
+                  {viewMode === 'calendar' && (
+                    <nav aria-label={t('boardViews.calendar')} className="flex gap-1 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-1 text-sm font-medium">
+                      <span aria-current="page" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5">
+                        <CalendarIcon className="size-4" />{t('boardViews.month')}
+                      </span>
+                      <Link to={`/boards/${board.id}/backlog`} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 hover:bg-[var(--df-surface)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+                        <GanttChartIcon className="size-4" />{t('boardViews.sprint')}
+                      </Link>
+                    </nav>
+                  )}
                 </div>
               </header>
             )}
@@ -3032,6 +3044,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 boardId={board.id}
                 filters={filterState}
                 membersById={membersById}
+                canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
+                undatedTasks={undatedTasks}
+                tasksIncomplete={!allTasksComplete}
+                tools={<>{searchField}{filterButton}</>}
+                onScheduleUpdated={handleTaskSaved}
                 refreshVersion={scheduleRefreshVersion}
                 now={filterNow}
                 onOpenTask={openTaskModal}

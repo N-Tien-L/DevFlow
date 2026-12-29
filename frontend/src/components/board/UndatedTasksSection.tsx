@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatIsoDate } from '../../board/scheduleDateUtils';
 import type { TaskListItem } from '../../types/board';
 import { useI18n } from '../../i18n/I18nProvider';
 
@@ -14,12 +15,21 @@ interface UndatedTasksSectionProps {
   onOpenTask(taskId: string, trigger?: HTMLElement | null): void;
   /** Missing when the dates cannot be changed. */
   onSetDue?(task: TaskListItem, trigger: HTMLButtonElement): void;
+  /** Puts a day field in the row instead. The day is an ISO date. */
+  onSaveDue?(task: TaskListItem, day: string): void;
+  /** The day that the field offers, unless the task starts later. */
+  proposedDay?: string;
 }
 
 /** The tasks that no chart or calendar can show, because nobody set a due date. */
-export function UndatedTasksSection({ tasks, filtersActive, incomplete, busy = false, onOpenTask, onSetDue }: UndatedTasksSectionProps) {
+export function UndatedTasksSection({ tasks, filtersActive, incomplete, busy = false, onOpenTask, onSetDue, onSaveDue, proposedDay = '' }: UndatedTasksSectionProps) {
   const { t } = useI18n();
   const [showAll, setShowAll] = useState(false);
+  const [days, setDays] = useState<Record<string, string>>({});
+  const offeredDay = (task: TaskListItem) => {
+    const start = task.startDate ? formatIsoDate(new Date(task.startDate)) : '';
+    return days[task.id] ?? (start > proposedDay ? start : proposedDay);
+  };
   const formatDate = (iso: string) => new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium' }).format(new Date(iso));
 
   return (
@@ -39,6 +49,17 @@ export function UndatedTasksSection({ tasks, filtersActive, incomplete, busy = f
               </button>
               <span className="flex items-center gap-2 text-xs text-[var(--df-ink-secondary)]">
                 {task.startDate && t('undatedTasks.starts', { date: formatDate(task.startDate) })}
+                {onSaveDue && (
+                  <>
+                    <input type="date" value={offeredDay(task)} disabled={busy} aria-label={t('undatedTasks.setDueFor', { value: task.taskKey })}
+                      onChange={(event) => setDays((current) => ({ ...current, [task.id]: event.target.value }))}
+                      className="df-field min-h-8 text-xs! text-[var(--df-ink)] pointer-coarse:min-h-11" />
+                    <button type="button" className="df-tool" disabled={busy || !offeredDay(task)} data-testid={`undated-save-due-${task.id}`}
+                      aria-label={t('undatedTasks.saveDueFor', { value: task.taskKey })} onClick={() => onSaveDue(task, offeredDay(task))}>
+                      {t('undatedTasks.setDue')}
+                    </button>
+                  </>
+                )}
                 {onSetDue && (
                   <button type="button" className="df-tool" disabled={busy} data-testid={`undated-set-due-${task.id}`}
                     aria-label={t('undatedTasks.setDueFor', { value: task.taskKey })} onClick={(event) => onSetDue(task, event.currentTarget)}>
