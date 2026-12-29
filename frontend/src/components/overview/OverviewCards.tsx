@@ -372,8 +372,10 @@ export function CiFailureBar({ boardId, tasks, summaries }: {
   const id = useId();
   const { failed, superseded } = failedCi(tasks, summaries);
   if (failed.length === 0) return null;
-  const [{ task, ci, prNumber }] = failed;
-  const details = [ci.repositoryName, prNumber && `PR #${prNumber}`, formatRelativeTime(ci.finishedAt, undefined, locale)].filter(Boolean);
+  const [{ task, ci, pr }] = failed;
+  const details = [
+    t('overview.ciRun', { run: ci.runId }), ci.repositoryName, ci.commitSha.slice(0, 7), formatRelativeTime(ci.finishedAt, undefined, locale),
+  ].filter(Boolean);
   return (
     <section
       aria-labelledby={id}
@@ -388,6 +390,7 @@ export function CiFailureBar({ boardId, tasks, summaries }: {
           {failed.length === 1 ? task.title : t('overview.ciLatest', { title: task.title })}
         </p>
         <p className={clsx(LABEL, 'mt-1 wrap-anywhere')}>{details.join(' · ')}</p>
+        {pr && <p className={clsx(LABEL, 'mt-1 wrap-anywhere')}>{t('overview.ciTaskPr', { pr: `${pr.repositoryName}#${pr.prNumber}` })}</p>}
         {superseded > 0 && <p className={clsx(LABEL, 'mt-1')}>{t('overview.ciSuperseded', { count: superseded })}</p>}
       </div>
       <div className="flex flex-wrap gap-2">

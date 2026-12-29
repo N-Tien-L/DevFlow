@@ -1,7 +1,7 @@
 import { addLocalDays, startOfLocalDay } from '../../board/boardFilters';
 import type { Locale } from '../../i18n/I18nProvider';
 import type { BacklogTaskItem, ColumnStatusCategory, SprintResponse } from '../../types/board';
-import type { TaskGitCiSummary, TaskGitSummary } from '../../types/gitci';
+import type { TaskGitCiSummary, TaskGitPrSummary, TaskGitSummary } from '../../types/gitci';
 
 export const STATUSES: ColumnStatusCategory[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 
@@ -71,17 +71,17 @@ export function assignments(tasks: BacklogTaskItem[]): Assignment[] {
 }
 
 /**
- * Tasks whose newest commit failed CI, latest first. The board shows a result of an earlier commit in grey, not in red,
+ * Tasks whose newest commit failed CI, latest first. The pull request is the one of the task: nothing ties it to the run. The board shows a result of an earlier commit in grey, not in red,
  * but the tab "failed" of the CI analysis lists it too, so those are counted apart.
  */
 export function failedCi(tasks: BacklogTaskItem[], summaries: ReadonlyMap<string, TaskGitSummary>) {
   let superseded = 0;
-  const failed: { task: BacklogTaskItem; ci: TaskGitCiSummary; prNumber: number | null }[] = [];
+  const failed: { task: BacklogTaskItem; ci: TaskGitCiSummary; pr: TaskGitPrSummary | null }[] = [];
   for (const task of tasks) {
     const summary = summaries.get(task.id);
     if (summary?.ci?.status !== 'FAILED') continue;
     if (summary.ci.staleForLatestCommit) superseded += 1;
-    else failed.push({ task, ci: summary.ci, prNumber: summary.primaryPr?.prNumber ?? null });
+    else failed.push({ task, ci: summary.ci, pr: summary.primaryPr });
   }
   const time = (value: string | null) => (value ? Date.parse(value) : 0);
   failed.sort((a, b) => time(b.ci.finishedAt) - time(a.ci.finishedAt));
