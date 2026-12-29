@@ -28,6 +28,8 @@ interface TaskGitActivitySectionProps {
   refreshVersion?: number;
   /** Reports whether the loaded activity holds a failed run, so other panels need not read it again. */
   onFailedCi?(state: FailedCiState): void;
+  /** Shows the failure groups without sending a run to them. */
+  readOnly?: boolean;
 }
 
 /** `runKey` identifies the linked failed runs; null when there is none. */
@@ -67,6 +69,7 @@ function ScopedTaskGitActivity({
   taskId,
   refreshVersion = 0,
   onFailedCi,
+  readOnly = false,
 }: TaskGitActivitySectionProps) {
   const t = useStableT();
   const { request } = useAuth();
@@ -238,7 +241,7 @@ function ScopedTaskGitActivity({
                     workspaceId={workspaceId}
                     repositoryId={repositoryId}
                     repositoryName={name}
-                    runs={activity.ciRuns}
+                    runs={readOnly ? [] : activity.ciRuns}
                   />
                 )}
               </div>
