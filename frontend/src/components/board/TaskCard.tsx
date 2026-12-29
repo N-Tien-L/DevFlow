@@ -131,6 +131,8 @@ export function TaskCard({
         )}
         <button
           ref={handleRef}
+          aria-describedby="board-drag-hint"
+          aria-roledescription={t('boardPage.draggable')}
           type="button"
           disabled={disabled}
           className={clsx(

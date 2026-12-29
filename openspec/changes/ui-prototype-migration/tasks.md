@@ -37,3 +37,4 @@
 - [x] 4.9 Dragging a card: landing block, place by the middle of the card, no movement after the drop
 - [x] 4.10 Review round 1: drafts, dates, history, undo order, 390 px layout
 - [x] 4.11 Account menu without the entries of the sidebar; new workspace page without the preview
+- [x] 4.12 Review round 2: one finger per drag, spoken keyboard steps, lasting reason of a refused move
