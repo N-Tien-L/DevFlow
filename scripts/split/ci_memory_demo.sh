@@ -56,15 +56,20 @@ sign_in_as_owner() {
     local email
     email=$(sql "SELECT email FROM public.users WHERE email LIKE 'owner+%@fixture.devflow.local'")
     [[ -n "$email" ]] || fail 'There are no demo users. Run first: scripts/split/demo.sh seed'
-    # The bot check of the demo accepts Cloudflare's published test answer.
-    python3 -c '
+    # The bot check of the demo accepts Cloudflare's published test answer, but it needs the internet.
+    local access='' reason='' try
+    for try in 1 2 3 4 5 6; do
+        python3 -c '
 import json, sys
 print(json.dumps({"email": sys.argv[1], "password": open(sys.argv[2]).read().strip(),
                   "turnstileToken": "XXXX.DUMMY.TOKEN.XXXX"}))' "$email" "$secrets/logins/owner" |
-        edge -X POST -H 'Content-Type: application/json' --data-binary @- "$origin/api/v1/auth/login" > "$work/login"
-    local access
-    access=$(value accessToken < "$work/login")
-    [[ -n "$access" ]] || fail "The demo owner cannot sign in: $(value code < "$work/login")"
+            edge -X POST -H 'Content-Type: application/json' --data-binary @- "$origin/api/v1/auth/login" > "$work/login"
+        access=$(value accessToken < "$work/login")
+        reason=$(value code < "$work/login")
+        [[ -z "$access" && "$reason" == BOT_PROTECTION_UNAVAILABLE && $try != 6 ]] || break
+        sleep 5
+    done
+    [[ -n "$access" ]] || fail "The demo owner cannot sign in: $reason"
     echo "Authorization: Bearer $access" > "$work/session"
     rm "$work/login"
 }

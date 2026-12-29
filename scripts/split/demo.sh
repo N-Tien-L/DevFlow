@@ -26,6 +26,10 @@ target=devflow-demo
 # A second stack beside the demo needs its own project, state folder, ports and DEVFLOW_APPS_PREFIX.
 export COMPOSE_PROJECT_NAME=${DEVFLOW_DEMO_PROJECT:-devflow-demo} SPLIT_SECRETS=$state/secrets
 export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
+if [[ -n "${DEVFLOW_APPS_PREFIX:-}" ]]; then
+    # The gateway trusts the web container only, and its address follows the prefix.
+    export DEVFLOW_APPS_PREFIX DEVFLOW_SPLIT_TRUSTED_PROXIES="${DEVFLOW_APPS_PREFIX//./\\.}\\.10"
+fi
 # Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
 export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
 # Who may use MCP: user IDs separated by commas, or * for every active account. Empty means nobody.
