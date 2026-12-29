@@ -576,3 +576,93 @@ export function parseGitHubRepositoryCheck(raw: unknown): GitHubRepositoryCheck 
     checkedAt: raw.checkedAt,
   };
 }
+
+export interface CiResolutionSource {
+  repositoryName: string;
+  runId: string;
+  runAttempt: number;
+  commitSha: string;
+  url: string | null;
+  occurredAt: string;
+  taskId: string | null;
+}
+
+/** How a person says that a failed run was solved. The person fields are null after the account is deleted. */
+export interface CiResolution {
+  failureId: string;
+  summary: string;
+  status: 'PENDING' | 'APPROVED';
+  version: number;
+  confirmedBy: string | null;
+  confirmedAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  source: CiResolutionSource;
+}
+
+export interface CiFailureResolution {
+  grouped: boolean;
+  canApprove: boolean;
+  own: CiResolution | null;
+  similar: CiResolution[];
+}
+
+export interface CiWaitingResolutions {
+  items: CiResolution[];
+  hasMore: boolean;
+}
+
+/** What the server answers while an operator has not turned the feature on. */
+export const CI_RESOLUTIONS_OFF = 'off';
+
+const nullableId = (value: unknown): value is string | null | undefined => value == null || isGitCiId(value);
+
+export function parseCiResolution(raw: unknown): CiResolution | null {
+  if (!isRecord(raw) || !isRecord(raw.source)) return null;
+  const { failureId, summary, status, version, confirmedBy, confirmedAt, approvedBy, approvedAt, source } = raw;
+  const { repositoryName, runId, runAttempt, commitSha, url, occurredAt, taskId } = source;
+  if (
+    !isGitCiId(failureId) || typeof summary !== 'string' || summary.trim() === '' ||
+    (status !== 'PENDING' && status !== 'APPROVED') || !isNonNegativeInt(version) ||
+    !nullableId(confirmedBy) || !isUtcInstant(confirmedAt) || !nullableId(approvedBy) ||
+    (status === 'APPROVED' ? !isUtcInstant(approvedAt) : approvedAt != null) ||
+    typeof repositoryName !== 'string' || typeof runId !== 'string' || !isPositiveInt(runAttempt) ||
+    typeof commitSha !== 'string' || !isUtcInstant(occurredAt) || !nullableId(taskId)
+  ) {
+    return null;
+  }
+  return {
+    failureId, summary, status, version, confirmedAt,
+    confirmedBy: confirmedBy ?? null,
+    approvedBy: approvedBy ?? null,
+    approvedAt: isUtcInstant(approvedAt) ? approvedAt : null,
+    source: { repositoryName, runId, runAttempt, commitSha, occurredAt, url: isSafeGitHubUrl(url) ? url : null, taskId: taskId ?? null },
+  };
+}
+
+function parseCiResolutionList(raw: unknown, status: CiResolution['status']): CiResolution[] | null {
+  if (!Array.isArray(raw)) return null;
+  const items = raw.map(parseCiResolution).filter((item) => item?.status === status);
+  return items.length === raw.length ? items as CiResolution[] : null;
+}
+
+export function parseCiFailureResolution(raw: unknown, failureId: string): CiFailureResolution | typeof CI_RESOLUTIONS_OFF | null {
+  if (!isRecord(raw)) return null;
+  if (raw.enabled === false) return CI_RESOLUTIONS_OFF;
+  const similar = parseCiResolutionList(raw.similar, 'APPROVED');
+  const own = raw.own == null ? null : parseCiResolution(raw.own);
+  if (
+    raw.enabled !== true || typeof raw.grouped !== 'boolean' || typeof raw.canApprove !== 'boolean' || !similar ||
+    (raw.own != null && own?.failureId.toLowerCase() !== failureId.toLowerCase())
+  ) {
+    return null;
+  }
+  return { grouped: raw.grouped, canApprove: raw.canApprove, own, similar };
+}
+
+export function parseCiWaitingResolutions(raw: unknown): CiWaitingResolutions | typeof CI_RESOLUTIONS_OFF | null {
+  if (!isRecord(raw)) return null;
+  if (raw.enabled === false) return CI_RESOLUTIONS_OFF;
+  const items = parseCiResolutionList(raw.items, 'PENDING');
+  return raw.enabled === true && items && typeof raw.hasMore === 'boolean' ? { items, hasMore: raw.hasMore } : null;
+}
