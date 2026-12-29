@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.internal.llm.AiFeature;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.testsupport.SharedPostgresDatabase;
@@ -60,6 +62,7 @@ class AnswerOutcomeApiIntegrationTest extends SharedPostgresDatabase {
     @Autowired private JwtTokenProvider tokens;
     @Autowired private RateLimiterService rateLimits;
     @Autowired private MeterRegistry meters;
+    @Autowired private AnswerOutcomes outcomes;
 
     private UUID member;
     private UUID outsider;
@@ -119,6 +122,18 @@ class AnswerOutcomeApiIntegrationTest extends SharedPostgresDatabase {
             jdbc.execute("ALTER TABLE ai_answer_outcomes_away RENAME TO ai_answer_outcomes");
         }
         assertThat(count("lost")).isEqualTo(lost + 1);
+    }
+
+    /** The answer may come back from the provider after the workspace is gone. */
+    @Test
+    void anAnswerForADeletedWorkspaceLeavesNoRow() {
+        assertThat(outcomes.shown(AiFeature.AI_CHECKLIST, foreignWorkspace, "stub")).isNotNull();
+        jdbc.update("DELETE FROM ai_answer_outcomes");
+        assertThat(jdbc.update("DELETE FROM workspaces WHERE id = ?", foreignWorkspace)).isOne();
+
+        assertThat(outcomes.shown(AiFeature.AI_CHECKLIST, foreignWorkspace, "stub")).isNull();
+
+        assertThat(rows()).isZero();
     }
 
     @Test

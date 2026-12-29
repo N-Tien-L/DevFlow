@@ -49,7 +49,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.web.embedded.tomcat.ConnectorStartFailedException;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.ApplicationContextException;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -412,8 +414,19 @@ class AiChatSplitIntegrationTest {
         assertThat(frames.getLast().path("metadata").path("code").asText()).isEqualTo(code);
     }
 
+    /** AI must know the relay port before the gateway opens it, so another process can take it in between. */
     private Stack stack(String providerKey, String... options) throws IOException {
-        int relayPort = freePort();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return stack(freePort(), providerKey, options);
+            } catch (ApplicationContextException failure) {
+                if (attempt == 3 || !(failure.getCause() instanceof ConnectorStartFailedException)) throw failure;
+                contexts.removeLast().close();
+            }
+        }
+    }
+
+    private Stack stack(int relayPort, String providerKey, String... options) {
         String secret = "--devflow.split.internal-secret-file=" + temp.resolve("split.key");
         var aiArgs = new ArrayList<>(List.of("--devflow.split.auth-url=" + url(auth), secret,
                 "--devflow.split.board-reads-url=" + url(board),
