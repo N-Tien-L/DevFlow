@@ -56,9 +56,10 @@ sign_in_as_owner() {
     local email
     email=$(sql "SELECT email FROM public.users WHERE email LIKE 'owner+%@fixture.devflow.local'")
     [[ -n "$email" ]] || fail 'There are no demo users. Run first: scripts/split/demo.sh seed'
-    # The bot check of the demo accepts Cloudflare's published test answer, but it needs the internet.
+    # The bot check of the demo accepts Cloudflare's published test answer, but it needs the internet. Auth allows five
+    # sign-ins per minute and counts the failed ones, and the browser of the demo needs some of them.
     local access='' reason='' try
-    for try in 1 2 3 4 5 6; do
+    for try in 1 2 3; do
         python3 -c '
 import json, sys
 print(json.dumps({"email": sys.argv[1], "password": open(sys.argv[2]).read().strip(),
@@ -66,10 +67,14 @@ print(json.dumps({"email": sys.argv[1], "password": open(sys.argv[2]).read().str
             edge -X POST -H 'Content-Type: application/json' --data-binary @- "$origin/api/v1/auth/login" > "$work/login"
         access=$(value accessToken < "$work/login")
         reason=$(value code < "$work/login")
-        [[ -z "$access" && "$reason" == BOT_PROTECTION_UNAVAILABLE && $try != 6 ]] || break
+        [[ -z "$access" && "$reason" == BOT_PROTECTION_UNAVAILABLE && $try != 3 ]] || break
         sleep 5
     done
-    [[ -n "$access" ]] || fail "The demo owner cannot sign in: $reason"
+    case "$reason" in
+        RATE_LIMIT_EXCEEDED) fail 'Too many sign-ins in a short time. Wait a minute, then repeat this command.' ;;
+        BOT_PROTECTION_UNAVAILABLE) fail 'The bot check of the sign-in did not answer. It needs the internet. Wait a minute, then repeat this command.' ;;
+    esac
+    [[ -n "$access" ]] || fail "The demo owner cannot sign in: ${reason:-no answer}"
     echo "Authorization: Bearer $access" > "$work/session"
     rm "$work/login"
 }
