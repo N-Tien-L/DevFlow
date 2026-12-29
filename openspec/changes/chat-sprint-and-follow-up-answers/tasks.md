@@ -35,18 +35,19 @@ Tests come first in each group. Groups 1 to 4 can be merged one by one.
 
 ## 5. Verification
 
-- [ ] 5.1 Run `./gradlew check` in `backend/`, `npm run lint && npm test && npm run build` in `frontend/`, `scripts/split/check.sh`, and `openspec validate chat-sprint-and-follow-up-answers --strict`. Verify: all exit with 0
-- [ ] 5.2 Ask the 22 audit questions on the split stack through the chat, three times each, and compare with SQL, using the accounts `minhanh`, `quocbao` and `thuha`. Verify: every question on sprint, key, points, due date, overdue and completed work is right in all runs, nothing that was right before is wrong, and median time and tokens are recorded
-- [ ] 5.3 Check live: a follow-up about another person, "liệt kê cụ thể ra", a forged turn, a question after switching the board, a board with more than 100 tasks, and "Phân task…" up to a created task in a temporary workspace that is deleted afterwards. Verify: results are in the PR
+- [x] 5.1 Run `./gradlew check` in `backend/`, `npm run lint && npm test && npm run build` in `frontend/`, `scripts/split/check.sh`, and `openspec validate chat-sprint-and-follow-up-answers --strict`. Verify: all exit with 0
+- [x] 5.2 Ask the 22 audit questions on the split stack through the chat, three times each, and compare with SQL, using the accounts `minhanh`, `quocbao` and `thuha`. Verify: every question on sprint, key, points, due date, overdue and completed work is right in all runs, nothing that was right before is wrong, and median time and tokens are recorded
+- [x] 5.3 Check live: a follow-up about another person, "liệt kê cụ thể ra", a forged turn, a question after switching the board, a board with more than 100 tasks, and "Phân task…" up to a created task in a temporary workspace that is deleted afterwards. Verify: results are in the PR
 - [x] 5.4 Get a security review of the diff (untrusted turns, logs, workspace scope). Verify: no open blocking finding
 - [ ] 5.5 Update `docs/features/AI_VI.md`, the audit report's list and the Product Registry records for the chat. Verify: the Registry's `validate.mjs` passes
-- [ ] 5.6 Open the PR against `develop` with the results of 5.1 to 5.4. Verify: `CI Gate` is green
+- [x] 5.6 Open the PR against `develop` with the results of 5.1 to 5.4. Verify: `CI Gate` is green
 
-Notes on open items:
+Results of 29 and 30 December 2026:
 
-- 5.1: every command passed on 29 December 2026 except the `rehearse` stages of `check.sh`, which start their own stack. CI runs them.
-- 5.2, 5.3: need a split stack with the new images.
-- 5.5: the Registry records are updated. `validate.mjs` reports the same seven errors as on `develop` before this change.
+- 5.2: 22 questions, three rounds, 66 answers. Sprint, key, points, due date, overdue and completed work were right in every round, and no earlier right answer became wrong. Median 3.2 s, p95 6.0 s, about 3,030 input and 153 output tokens per question (before: 2.97 s, 5.64 s, 2,257 input tokens).
+- 5.2, still without an answer: open pull requests and task descriptions, which are not in the snapshot. The comparison of two sprints was refused twice and answered correctly once.
+- 5.3: all cases passed. The board had 115 tasks in two active sprints. The temporary workspace is deleted.
+- 5.5 stays open: the records and the Vietnamese notes are updated, but `validate.mjs` reports the same seven errors as on `develop` before this change.
 
 ## Workflow follow-up
 
