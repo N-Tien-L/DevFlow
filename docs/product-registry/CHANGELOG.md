@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2026-12-29: Chat answers with sprints and previous turns
+
+- Updated CAP-AI-001 for the change [chat-sprint-and-follow-up-answers](../../openspec/changes/chat-sprint-and-follow-up-answers/proposal.md): time zone of the reader, task keys, sprints, points, completion dates and up to three previous turns. The prototype does not show previous turns. The baseline was not refreshed.
+
 ## 2026-12-29: How a CI failure was solved
 
 - Added CAP-GITCI-005 for the change [closed-loop-ci-memory](../../openspec/changes/closed-loop-ci-memory/proposal.md): a member writes down how a failure was solved, an owner or admin approves it, and similar failures show it. It is off by default. The baseline was not refreshed.

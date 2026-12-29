@@ -163,12 +163,12 @@ class ProjectQueryProviderIntegrationTest {
         assertThat(summary.has("partialSnapshotWarning")).isFalse();
         // Asker is pinned first, then busiest people.
         assertThat(summary.path("assignees").toString()).isEqualTo(
-                "[{\"name\":\"Alice Nguyen\",\"asker\":true,\"notDone\":1,\"done\":1,\"overdue\":1},"
-                        + "{\"name\":\"Bob Tran\",\"asker\":false,\"notDone\":2,\"done\":0,\"overdue\":0}]");
+                "[{\"name\":\"Alice Nguyen\",\"asker\":true,\"notDone\":1,\"done\":1,\"overdue\":1,\"pointsNotDone\":0},"
+                        + "{\"name\":\"Bob Tran\",\"asker\":false,\"notDone\":2,\"done\":0,\"overdue\":0,\"pointsNotDone\":0}]");
         // Unfinished tasks first, in board order; long >= 10-word injection title is datamarked.
         assertThat(data.path("tasks").get(0).path("title").asText()).isEqualTo("Design login page");
         assertThat(data.path("tasks").get(1).toString()).isEqualTo("{\"id\":\"T2\",\"title\":\"Implement payment module\","
-                + "\"status\":\"IN_REVIEW\",\"assignee\":\"Bob Tran\",\"due\":\"2026-10-28\",\"overdue\":false}");
+                + "\"status\":\"IN_REVIEW\",\"assignee\":\"Bob Tran\",\"due\":\"2026-10-28\"}");
         assertThat(data.path("tasks").get(2).path("assignee").isNull()).isTrue();
         assertThat(data.path("tasks").get(3).path("title").asText()).contains("^");
         assertThat(data.path("tasks").get(4).path("title").asText()).isEqualTo("Set up CI pipeline");

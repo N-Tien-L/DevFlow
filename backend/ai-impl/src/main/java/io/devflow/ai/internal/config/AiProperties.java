@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -56,6 +57,10 @@ public class AiProperties {
 
     /** When true, startup fails if the selected provider cannot be used (deterministic included). */
     private boolean requireProvider;
+
+    /** Zone of the dates in answers to callers that name none, such as the MCP tools. */
+    @NotNull
+    private ZoneId defaultTimeZone = ZoneId.of("UTC");
 
     @Valid
     private final Chat chat = new Chat();
@@ -111,6 +116,14 @@ public class AiProperties {
 
     public void setProvider(Provider provider) {
         this.provider = provider;
+    }
+
+    public ZoneId getDefaultTimeZone() {
+        return defaultTimeZone;
+    }
+
+    public void setDefaultTimeZone(ZoneId defaultTimeZone) {
+        this.defaultTimeZone = defaultTimeZone;
     }
 
     public boolean isRequireProvider() {
@@ -1205,6 +1218,9 @@ public class AiProperties {
         @Max(500_000)
         private int maxPromptChars = 16_000;
 
+        /** Whether a question may use the turns before it. Off, the turns that a client sends are ignored. */
+        private boolean historyEnabled = true;
+
         /** Artificial delay in milliseconds between emitted chunks; set to 0 in tests for fast execution. */
         @Min(0)
         @Max(1000)
@@ -1258,6 +1274,14 @@ public class AiProperties {
 
         public void setMaxPromptChars(int maxPromptChars) {
             this.maxPromptChars = maxPromptChars;
+        }
+
+        public boolean isHistoryEnabled() {
+            return historyEnabled;
+        }
+
+        public void setHistoryEnabled(boolean historyEnabled) {
+            this.historyEnabled = historyEnabled;
         }
 
         public long getStreamDelayMs() {

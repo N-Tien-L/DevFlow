@@ -67,7 +67,7 @@ class AiMcpConfiguration {
                 new ProjectQueryService(gateway, limiter, membership, reads, reads, properties, metrics, sanitizer, clock),
                 new CiSummaryLookupService(attempts, AiOwnerConfiguration.storedCiSummaries(data, "provider_run_id=?"),
                         membership),
-                new MyTasksService(membership, reads, reads),
+                new MyTasksService(membership, reads, reads, properties),
                 new TaskCiSummaryResolver(new AiOwnerGitReads(reads), attempts, membership), null, null, null, null);
         return new DevflowMcpTools(tools, actors, new AiMcpCalls(meters, reads, properties));
     }

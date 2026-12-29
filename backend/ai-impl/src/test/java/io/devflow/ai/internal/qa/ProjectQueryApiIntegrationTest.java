@@ -272,6 +272,21 @@ class ProjectQueryApiIntegrationTest {
     }
 
     @Test
+    void acceptsATimeZoneAndRefusesAnUnknownOneWithoutUsingUpARequest() throws Exception {
+        double calls = allQaRequests();
+        for (int i = 0; i < 6; i++) {
+            ask(project.projectId, "How many tasks are left?", i % 2 == 0 ? "Mars/Olympus" : "x".repeat(65))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_TIME_ZONE"));
+        }
+        assertThat(allQaRequests()).isEqualTo(calls);
+
+        ask(project.projectId, "How many tasks are left?", "Asia/Ho_Chi_Minh")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value(COUNT_ANSWER));
+    }
+
+    @Test
     void requiresAuthentication() throws Exception {
         TestActors.signOut();
 
@@ -300,9 +315,16 @@ class ProjectQueryApiIntegrationTest {
     }
 
     private ResultActions ask(UUID projectId, String question) throws Exception {
+        return ask(projectId, question, null);
+    }
+
+    private ResultActions ask(UUID projectId, String question, String timeZone) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("projectId", projectId);
         body.put("question", question);
+        if (timeZone != null) {
+            body.put("timeZone", timeZone);
+        }
         return mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(body)));
     }

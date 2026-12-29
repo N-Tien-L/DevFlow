@@ -348,12 +348,16 @@ devflow:
   ai:
     provider: ${AI_PROVIDER:deterministic}
     require-provider: ${AI_REQUIRE_PROVIDER:false}
+    # Zone of the dates in answers to callers that send none (older clients, MCP tools), e.g. Asia/Ho_Chi_Minh.
+    default-time-zone: ${AI_DEFAULT_TIME_ZONE:UTC}
     chat:
       model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}
       temperature: 0.2
       structured-output-enabled: ${AI_STRUCTURED_OUTPUT_ENABLED:true}
       max-prompt-chars: 16000
+      # Whether a question may use the turns before it. The browser sends them and the server never stores them.
+      history-enabled: ${AI_CHAT_HISTORY_ENABLED:true}
       # STOMP chat (T-034): pacing between streamed chunks, and how many answers may run at once.
       stream-delay-ms: 20
       max-streams-per-user: 2

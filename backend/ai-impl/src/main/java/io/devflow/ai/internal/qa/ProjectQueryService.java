@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.qa;
 
+import io.devflow.ai.api.ChatTurn;
 import io.devflow.ai.api.ProjectQueryAnswer;
 import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.config.AiProperties;
@@ -24,8 +25,7 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskSummary;
 import java.text.Normalizer;
 import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -96,7 +96,12 @@ public class ProjectQueryService {
     }
 
     public ProjectQueryAnswer answer(UUID userId, UUID projectId, String rawQuestion) {
-        return executeAnswer(userId, projectId, rawQuestion, true);
+        return answer(userId, projectId, rawQuestion, null);
+    }
+
+    /** @param timeZone IANA zone of the reader, or {@code null} for the configured default */
+    public ProjectQueryAnswer answer(UUID userId, UUID projectId, String rawQuestion, String timeZone) {
+        return executeAnswer(userId, projectId, rawQuestion, timeZone, List.of(), true);
     }
 
     /**
@@ -104,11 +109,23 @@ public class ProjectQueryService {
      * {@link WorkspaceMembershipChecker#requireMember} on this turn. Still enforces 401, 400, and 429.
      */
     public ProjectQueryAnswer answerVerifiedMember(UUID userId, UUID projectId, String rawQuestion) {
-        return executeAnswer(userId, projectId, rawQuestion, false);
+        return answerVerifiedMember(userId, projectId, rawQuestion, null, null);
     }
 
-    private ProjectQueryAnswer executeAnswer(UUID userId, UUID projectId, String rawQuestion,
-            boolean verifyMembership) {
+    /**
+     * Same, for a chat question with the zone of its reader and the turns before it.
+     *
+     * @param history untrusted turns, oldest first, or {@code null}; used only to work out what the question refers to
+     */
+    public ProjectQueryAnswer answerVerifiedMember(UUID userId, UUID projectId, String rawQuestion, String timeZone,
+            List<ChatTurn> history) {
+        List<ChatTurn> turns = properties.getChat().isHistoryEnabled() ? PreviousTurns.newest(history) : List.of();
+        metrics.recordChatHistory(turns.size());
+        return executeAnswer(userId, projectId, rawQuestion, timeZone, turns, false);
+    }
+
+    private ProjectQueryAnswer executeAnswer(UUID userId, UUID projectId, String rawQuestion, String timeZone,
+            List<ChatTurn> turns, boolean verifyMembership) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -127,6 +144,7 @@ public class ProjectQueryService {
         if (protectedQuestion.isBlank()) {
             throw AiApiException.badRequest("AI_QUESTION_REQUIRED", "Question is required.");
         }
+        ZoneId zone = ReaderTime.zone(timeZone, properties.getDefaultTimeZone());
         rateLimiter.check(userId, AiFeature.PROJECT_QA.tag());
         if (verifyMembership) {
             membership.requireMember(userId, projectId);
@@ -138,21 +156,26 @@ public class ProjectQueryService {
         int formatOverhead = gateway.usesNativeStructuredOutput(GroundedQaResponse.class)
                 ? 0
                 : AiChatGateway.structuredFormatOverheadChars(GroundedQaResponse.class);
-        int dataBudget = Math.max(0, maxPromptChars - ProjectQueryPrompts.SYSTEM.length()
-                - ProjectQueryPrompts.framingLength() - protectedQuestion.length() - formatOverhead);
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        String conversation = PreviousTurns.render(turns);
+        String system = ProjectQueryPrompts.system(false, conversation);
+        int attempts = Math.max(1, qa.getMaxOutputAttempts());
+        int dataBudget = Math.max(0, maxPromptChars - system.length()
+                - ProjectQueryPrompts.framingLength(conversation) - protectedQuestion.length() - formatOverhead
+                - (attempts > 1 ? ProjectQueryPrompts.repairReserve(conversation) : 0));
+        // A short follow-up names nothing to rank by, so the question before it counts as well.
+        String rankingQuestion = turns.isEmpty() ? question
+                : turns.get(turns.size() - 1).question() + "\n" + question;
         ProjectSnapshotBuilder.Built data = snapshotBuilder.build(
-                tasks, this::displayName, userId, today, dataBudget, question);
+                tasks, this::displayName, userId, new ReaderTime(clock.instant(), zone), dataBudget, rankingQuestion);
 
         LanguageDetector.Language language = LanguageDetector.detect(
                 PromptDefense.stripInvisibleAndControl(question));
         boolean strict = qa.getAbstentionMode() != AiProperties.Qa.AbstentionMode.BALANCED;
         Set<String> ctxTokens = ProjectQueryValidator.tokenizeContent(data.json());
         int tasksNotListed = Math.max(0, data.totalTasks() - data.tasksListed());
-        int attempts = Math.max(1, qa.getMaxOutputAttempts());
 
-        String nextSystem = ProjectQueryPrompts.SYSTEM;
-        String nextUser = ProjectQueryPrompts.user(data.json(), protectedQuestion);
+        String nextSystem = system;
+        String nextUser = ProjectQueryPrompts.user(data.json(), protectedQuestion, conversation);
 
         for (int attempt = 1; attempt <= attempts; attempt++) {
             final boolean firstAttempt = attempt == 1;
@@ -188,8 +211,8 @@ public class ProjectQueryService {
                     metrics.recordQaAbstention(abstentionReason != null ? abstentionReason : "unanswerable");
                     finalAnswer = ProjectQueryPrompts.noInformation(language);
                 } else if (strict && firstAttempt && !DeterministicChatModel.MODEL.equals(completion.model())) {
-                    if (!verifyWithConditionalNli(userId, projectId, question, protectedQuestion, normalized,
-                            data, qa, maxPromptChars)) {
+                    if (!verifyWithConditionalNli(userId, projectId, question, protectedQuestion,
+                            conversation, normalized, data, qa, maxPromptChars)) {
                         abstained = true;
                         finalAnswer = ProjectQueryPrompts.noInformation(language);
                     }
@@ -220,10 +243,10 @@ public class ProjectQueryService {
                     List<String> diagnostics = buildDiagnostics(capturedErrors.get(), failure);
                     String rawDraft = failure != null ? failure.rawText() : "";
                     String redactedDraft = logSanitizer.sanitize(PromptDefense.stripInvisibleAndControl(rawDraft));
-                    String repairSystem = ProjectQueryPrompts.system(true);
+                    String repairSystem = ProjectQueryPrompts.system(true, conversation);
                     int repairUserBudget = Math.max(0, maxPromptChars - repairSystem.length() - formatOverhead);
                     String candidateUser = ProjectQueryPrompts.repairUser(data.json(), protectedQuestion,
-                            redactedDraft, diagnostics, data.validIds(), repairUserBudget);
+                            conversation, redactedDraft, diagnostics, data.validIds(), repairUserBudget);
                     long totalChars = (long) repairSystem.length() + candidateUser.length() + formatOverhead;
                     if (totalChars > maxPromptChars) {
                         log.warn("Project answer repair prompt exceeds budget; skipping retry userId={} projectId={} "
@@ -246,7 +269,8 @@ public class ProjectQueryService {
      * more; fails open otherwise.
      */
     private boolean verifyWithConditionalNli(UUID userId, UUID projectId, String question, String protectedQuestion,
-            GroundedQaResponse normalized, ProjectSnapshotBuilder.Built data, AiProperties.Qa qa, int maxPromptChars) {
+            String conversation, GroundedQaResponse normalized, ProjectSnapshotBuilder.Built data, AiProperties.Qa qa,
+            int maxPromptChars) {
         String trigger = ProjectQueryValidator.detectNliTrigger(
                 question, normalized, data.citedEntrySummaries(), data.json());
         if (trigger == null) {
@@ -263,9 +287,9 @@ public class ProjectQueryService {
         }
         String citedBlob = buildCitedBlob(normalized.citedTaskIds(), data.citedEntrySummaries(),
                 normalized.evidence_quote());
-        String nliSystem = ProjectQueryPrompts.NLI_SYSTEM;
+        String nliSystem = ProjectQueryPrompts.nliSystem(conversation);
         String nliUser = ProjectQueryPrompts.nliUser(
-                protectedQuestion, normalized.final_answer(), normalized.evidence_quote(), citedBlob);
+                protectedQuestion, conversation, normalized.final_answer(), normalized.evidence_quote(), citedBlob);
         int nliOverhead = gateway.usesNativeStructuredOutput(NliVerificationResponse.class)
                 ? 0
                 : AiChatGateway.structuredFormatOverheadChars(NliVerificationResponse.class);

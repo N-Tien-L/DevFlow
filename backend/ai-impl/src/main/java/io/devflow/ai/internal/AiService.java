@@ -82,8 +82,8 @@ public class AiService implements AiServiceApi {
     }
 
     @Override
-    public ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question) {
-        return projectQueryService.answer(userId, projectId, question);
+    public ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question, String timeZone) {
+        return projectQueryService.answer(userId, projectId, question, timeZone);
     }
 
     @Override

@@ -544,6 +544,22 @@ class WebPolicyTests(unittest.TestCase):
                 config['services']['ai']['environment']['AI_RISK_SCAN_CRON'] = value
                 self.assertEqual(reviewed, verify(config, '--web').returncode == 0)
 
+    def test_chat_has_only_a_default_time_zone_and_a_history_switch(self):
+        environment = self.config['services']['ai']['environment']
+        self.assertEqual(('UTC', 'true'), (environment['AI_DEFAULT_TIME_ZONE'], environment['AI_CHAT_HISTORY_ENABLED']))
+        for service, key, value in (('ai', 'AI_DEFAULT_TIME_ZONE', 'postgres://user:synthetic@host'),
+                                    ('ai', 'AI_DEFAULT_TIME_ZONE', ''), ('ai', 'AI_DEFAULT_TIME_ZONE', 'secret'),
+                                    ('board', 'AI_DEFAULT_TIME_ZONE', 'UTC'), ('ai', 'AI_CHAT_HISTORY_ENABLED', 'yes'),
+                                    ('gateway', 'AI_CHAT_HISTORY_ENABLED', 'true')):
+            with self.subTest(service=service, key=key, value=value):
+                self.reject(f'Unreviewed setting: {service} {key}',
+                            lambda config: config['services'][service]['environment'].update({key: value}))
+        for key, value in (('AI_DEFAULT_TIME_ZONE', 'Asia/Ho_Chi_Minh'), ('AI_CHAT_HISTORY_ENABLED', 'false')):
+            with self.subTest(allowed=value):
+                config = copy.deepcopy(self.config)
+                config['services']['ai']['environment'][key] = value
+                self.assertEqual(verify(config, '--web').returncode, 0)
+
     def test_committed_overlay_passes_only_in_web_mode(self):
         run = verify(self.config, '--web')
         self.assertEqual(run.returncode, 0, run.stderr)

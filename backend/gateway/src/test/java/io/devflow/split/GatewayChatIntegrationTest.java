@@ -129,7 +129,7 @@ class GatewayChatIntegrationTest {
         assertThat(call.signed()).isTrue();
         assertThat(call.budget()).isBetween(Duration.ofSeconds(110), Duration.ofSeconds(121));
         assertThat(ACTORS).containsEntry(call.authorization(), user);
-        // Nothing but the four known fields goes on.
+        // Nothing but the known fields goes on.
         assertThat(call.question()).isEqualTo(JSON.valueToTree(Map.of("conversationId", conversation,
                 "workspaceId", workspace, "message", "How many tasks are left?")));
 
@@ -179,6 +179,30 @@ class GatewayChatIntegrationTest {
         // The private call has no public path, not even with a valid signature.
         String path = PRIVATE_PATH + UUID.randomUUID();
         assertThat(post(gateway.getWebServer().getPort(), path, "gateway", new byte[] {'{', '}'})).isEqualTo(404);
+    }
+
+    @Test
+    void theZoneAndThePreviousTurnsGoOnButNoFrameAboveTheLimit() throws Exception {
+        var probe = chatting(user);
+        var body = JSON.createObjectNode().put("conversationId", conversation.toString())
+                .put("workspaceId", workspace.toString()).put("message", "Thế còn của Quốc Bảo?")
+                .put("timeZone", "Asia/Ho_Chi_Minh");
+        var history = body.putArray("history");
+        for (int i = 0; i < 3; i++) {
+            history.addObject().put("question", "ệ".repeat(300)).put("answer", "ệ".repeat(400));
+        }
+
+        probe.send("/app/chat", JSON.writeValueAsString(body));
+
+        var call = CALLS.poll(5, TimeUnit.SECONDS);
+        assertThat(call).isNotNull();
+        assertThat(call.question()).isEqualTo(body);
+
+        history.addObject().put("question", "ệ".repeat(300)).put("answer", "ệ".repeat(400));
+        probe.send("/app/chat", JSON.writeValueAsString(body));
+        assertThat(probe.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+        assertThat(CALLS.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        call.finish().countDown();
     }
 
     @Test

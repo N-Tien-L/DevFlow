@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.exception.AiApiException;
@@ -13,7 +14,9 @@ import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
+import io.devflow.board.api.TaskPlanning;
 import io.devflow.board.api.TaskPriority;
+import io.devflow.board.api.TaskSprint;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
@@ -271,13 +274,22 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         if (!current(decision, session)) throw AiApiException.membershipCheckUnavailable();
     }
 
+    // Fields this service does not know yet are ignored here, so that Board can be released first the next time.
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record BoardTask(UUID id, String title, String status, LocalDate dueDate, List<UUID> assigneeIds,
-            TaskPriority priority, boolean blocked) {
+            TaskPriority priority, boolean blocked, String key, Integer storyPoints, Instant dueAt,
+            Instant completedAt, BoardSprint sprint) {
         TaskSummary summary(UUID workspaceId) {
-            return new TaskSummary(id, workspaceId, title, status, null, dueDate, assigneeIds, priority, blocked);
+            return new TaskSummary(id, workspaceId, title, status, null, dueDate, assigneeIds, priority, blocked,
+                    new TaskPlanning(key, storyPoints, dueAt, completedAt, sprint == null ? null
+                            : new TaskSprint(sprint.id, sprint.name, sprint.status, sprint.startDate, sprint.endDate)));
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record BoardSprint(UUID id, String name, String status, LocalDate startDate, LocalDate endDate) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record BoardTasks(int total, List<BoardTask> tasks) {}
 
     private record BoardThread(UUID boardId, String title, String description, String status, boolean active,
