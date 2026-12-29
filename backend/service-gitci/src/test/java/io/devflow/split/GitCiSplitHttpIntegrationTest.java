@@ -111,6 +111,7 @@ class GitCiSplitHttpIntegrationTest {
     private static final String CLUSTERS = "/api/v1/gitci/failures/clusters";
     private static final String CLUSTER = "/api/v1/gitci/failures/cluster";
     private static final String FAILED_EVENTS = WORKSPACE_API + "/outbox/failed";
+    private static final String WAITING = WORKSPACE_API + "/failure-resolutions";
     private static final String HOOK = "/api/v1/gitci/webhook/github";
     private static final GitCiScopedReadGateway BOARD_SERVICE = mock(GitCiScopedReadGateway.class);
 
@@ -158,7 +159,7 @@ class GitCiSplitHttpIntegrationTest {
         ownerArgs = List.of(authUrl, key, "--devflow.split.gitci-key-file=" + repositoryKey,
                 "--devflow.split.board-reads-url=http://127.0.0.1:" + boardReads.getAddress().getPort());
         gatewayArgs = List.of(authUrl, key);
-        owner = startOwner("--GITCI_PUBLIC_BASE_URL=" + CALLBACK_ORIGIN);
+        owner = startOwner("--GITCI_PUBLIC_BASE_URL=" + CALLBACK_ORIGIN, "--devflow.gitci.resolutions.enabled=true");
         gateway = startGateway(owner);
     }
 
@@ -863,6 +864,109 @@ class GitCiSplitHttpIntegrationTest {
         String body = cluster(FOREIGN_WORKSPACE, repo.id(), failure);
         for (int sent = 0; sent < 20; sent++) call(gateway, "POST", CLUSTER, busy, body, 404, null);
         call(gateway, "POST", CLUSTER, busy, body, 429, null);
+    }
+
+    @Test
+    void aTextAboutASolvedFailureIsApprovedAndShownAtTheNextFailureOfItsGroup() throws Exception {
+        var repo = connected("acme/solved", 9191);
+        UUID first = readyFailure(repo.id(), "8201", stackTrace("2026-12-28T12:00:01Z", 41));
+        UUID next = readyFailure(repo.id(), "8202", stackTrace("2026-12-28T12:05:09Z", 57));
+        call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(null), 409, "CI_FAILURE_NOT_GROUPED");
+        var recovery = new SplitCiFailureClusterRecoveryService(runtime);
+        while (recovery.recoverOne(Instant.now().plusSeconds(5)) != null) { }
+
+        var written = JSON.readTree(call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(null), 200, null).body());
+        assertThat(written.path("status").asText()).isEqualTo("PENDING");
+        assertThat(written.path("summary").asText()).isEqualTo("Set Java 21 in the workflow. [redacted]");
+        assertThat(written.path("confirmedBy").asText()).isEqualTo(MEMBER.toString());
+        assertThat(JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body())
+                .path("similar")).isEmpty();
+        var waiting = call(gateway, "GET", WAITING, OWNER_USER, null, 200, null);
+        assertThat(waiting.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(JSON.readTree(waiting.body()).path("items").findValuesAsText("failureId")).contains(first.toString());
+        call(gateway, "GET", WAITING, MEMBER, null, 403, "WORKSPACE_ADMIN_REQUIRED");
+
+        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", MEMBER, "{\"version\":0}", 403,
+                "WORKSPACE_ADMIN_REQUIRED");
+        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", ADMIN, "{\"version\":0}", 200, null);
+        call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(1), 409, "CI_RESOLUTION_APPROVED");
+        var shown = JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body());
+        assertThat(shown.path("grouped").asBoolean()).isTrue();
+        assertThat(shown.path("canApprove").asBoolean()).isFalse();
+        assertThat(shown.path("similar")).hasSize(1);
+        var source = shown.path("similar").get(0).path("source");
+        assertThat(source.path("repositoryName").asText()).isEqualTo("acme/solved");
+        assertThat(source.path("url").asText()).isEqualTo("https://github.com/acme/solved/actions/runs/8201/attempts/1");
+
+        call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=0", ADMIN, null, 409, "CI_RESOLUTION_CHANGED");
+        for (int repeat = 0; repeat < 2; repeat++) {
+            call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=1", ADMIN, null, 204, null);
+        }
+        assertThat(JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body())
+                .path("similar")).isEmpty();
+    }
+
+    @Test
+    void aTextIsNeitherShownNorWrittenOutsideItsWorkspaceOrWithoutADecisionOfAuth() throws Exception {
+        var repo = connected("acme/solved-closed", 9192);
+        UUID failure = readyFailure(repo.id(), "8301", stackTrace("2026-12-28T13:00:01Z", 41));
+        var recovery = new SplitCiFailureClusterRecoveryService(runtime);
+        while (recovery.recoverOne(Instant.now().plusSeconds(5)) != null) { }
+        String path = resolution(WORKSPACE, failure);
+        for (String hidden : List.of(path, resolution(WORKSPACE, UUID.randomUUID()))) {
+            call(gateway, "GET", hidden, FOREIGN_USER, null, 404, "WORKSPACE_NOT_FOUND");
+            call(gateway, "PUT", hidden, FOREIGN_USER, solved(null), 404, "WORKSPACE_NOT_FOUND");
+        }
+        // An owner of another workspace, who names the failure in their own one.
+        String own = resolution(FOREIGN_WORKSPACE, failure);
+        call(gateway, "GET", own, FOREIGN_USER, null, 404, "CI_FAILURE_NOT_FOUND");
+        call(gateway, "PUT", own, FOREIGN_USER, solved(null), 404, "CI_FAILURE_NOT_FOUND");
+        call(gateway, "POST", own + "/approval", FOREIGN_USER, "{\"version\":0}", 404, "CI_FAILURE_NOT_FOUND");
+        call(gateway, "DELETE", own + "?version=0", FOREIGN_USER, null, 404, "CI_FAILURE_NOT_FOUND");
+        var anonymous = HttpRequest.newBuilder(URI.create(base(gateway) + path)).build();
+        assertThat(HTTP.send(anonymous, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        try {
+            AUTH_FAILED.set(true);
+            call(gateway, "GET", path, MEMBER, null, 503, null);
+            call(gateway, "PUT", path, MEMBER, solved(null), 503, null);
+            call(gateway, "GET", WAITING, OWNER_USER, null, 503, null);
+        } finally {
+            AUTH_FAILED.set(false);
+        }
+        assertThat(texts(failure)).isZero();
+
+        call(gateway, "PUT", path, MEMBER, solved(null), 200, null);
+        UUID colleague = UUID.randomUUID();
+        call(gateway, "PUT", path, colleague, solved(0), 403, "CI_RESOLUTION_NOT_YOURS");
+        call(gateway, "PUT", path, ADMIN, solved(7), 409, "CI_RESOLUTION_CHANGED");
+        assertThat(jdbc.queryForObject("SELECT confirmed_by || '|' || version FROM ci_failure_resolutions WHERE failure_id=?",
+                String.class, failure)).isEqualTo(MEMBER + "|0");
+    }
+
+    @Test
+    void withoutTheSettingNoTextIsShownOrStored() throws Exception {
+        try (var closed = startOwner(); var edge = startGateway(closed)) {
+            String path = resolution(WORKSPACE, UUID.randomUUID());
+            assertThat(JSON.readTree(call(edge, "GET", path, OWNER_USER, null, 200, null).body())).isEqualTo(JSON.readTree(
+                    "{\"enabled\":false,\"grouped\":false,\"canApprove\":false,\"own\":null,\"similar\":[]}"));
+            assertThat(JSON.readTree(call(edge, "GET", WAITING, OWNER_USER, null, 200, null).body())).isEqualTo(
+                    JSON.readTree("{\"enabled\":false,\"items\":[],\"hasMore\":false}"));
+            call(edge, "PUT", path, OWNER_USER, solved(null), 404, "CI_RESOLUTIONS_DISABLED");
+            call(edge, "POST", path + "/approval", OWNER_USER, "{\"version\":0}", 404, "CI_RESOLUTIONS_DISABLED");
+            call(edge, "DELETE", path + "?version=0", OWNER_USER, null, 404, "CI_RESOLUTIONS_DISABLED");
+        }
+    }
+
+    private static String resolution(UUID workspace, UUID failure) {
+        return API + workspace + "/failures/" + failure + "/resolution";
+    }
+
+    private static String solved(Integer version) {
+        return "{\"summary\":\"Set Java 21 in the workflow. password=canary-value\",\"version\":" + version + "}";
+    }
+
+    private static int texts(UUID failure) {
+        return jdbc.queryForObject("SELECT count(*) FROM ci_failure_resolutions WHERE failure_id=?", Integer.class, failure);
     }
 
     @Test

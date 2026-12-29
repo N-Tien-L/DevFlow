@@ -117,16 +117,40 @@ class DeployPolicyTests(unittest.TestCase):
 
     def test_compose_passes_each_deploy_setting_to_one_service(self):
         settings = {'DEVFLOW_SPLIT_TRUSTED_PROXIES': r'172\.20\.0\.5', 'GITCI_PUBLIC_BASE_URL': 'https://app.example.com',
-                    'MCP_APPROVED_USERS': '*'}
+                    'MCP_APPROVED_USERS': '*', 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED': 'true'}
         rendered = subprocess.run(
             ['docker', 'compose', '-f', 'compose.split.yml', 'config', '--format', 'json'], cwd=ROOT,
             env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **settings},
             text=True, capture_output=True, check=True)
         services = json.loads(rendered.stdout)['services']
         for key, service in (('DEVFLOW_SPLIT_TRUSTED_PROXIES', 'gateway'), ('GITCI_PUBLIC_BASE_URL', 'gitci'),
-                             ('MCP_APPROVED_USERS', 'auth')):
+                             ('MCP_APPROVED_USERS', 'auth'), ('DEVFLOW_GITCI_RESOLUTIONS_ENABLED', 'gitci')):
             self.assertEqual({name: s['environment'][key] for name, s in services.items()
                               if key in (s.get('environment') or {})}, {service: settings[key]})
+
+    def test_the_memory_of_solved_failures_is_off_and_belongs_to_gitci(self):
+        key = 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED'
+        self.assertEqual({'gitci': 'false'}, {name: s['environment'][key] for name, s in self.config['services'].items()
+                                              if key in (s.get('environment') or {})})
+        for service, value, reviewed in (('gitci', 'true', True), ('gitci', '', False), ('gitci', 'yes', False),
+                                         ('gitci', 'TRUE', False), ('ai', 'true', False), ('gateway', 'false', False)):
+            with self.subTest(service=service, value=value):
+                config = copy.deepcopy(self.config)
+                config['services'][service].setdefault('environment', {})[key] = value
+                run = verify(config)
+                self.assertEqual(reviewed, run.returncode == 0, run.stderr)
+                if not reviewed:
+                    self.assertIn(f'Unreviewed setting: {service} {key}', run.stderr)
+
+    def test_the_log_overlay_mounts_one_folder_read_only(self):
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', '-f', 'compose.split.local-logs.yml', '--profile',
+             'provision', 'config', '--format', 'json'], cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy'},
+            text=True, capture_output=True, check=True)
+        config = json.loads(rendered.stdout)
+        mounts = [(m['source'], m['target'], m.get('read_only')) for m in config['services']['gitci']['volumes']]
+        self.assertEqual([(f'{SECRETS}/logs', '/run/ci-logs', True)], mounts)
+        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
 
     def test_mcp_lets_nobody_in_until_the_owner_names_accounts(self):
         first, second = '0b8f3c1e-52aa-4f0e-9d0e-2f1f2a6f1c11', 'b1e9b6a2-7f0c-4a63-8a55-0d9b1f0f7e22'

@@ -24,18 +24,18 @@ Each slice has its own branch from `integration/T-085-night2`, or from `develop`
 
 Tests first:
 
-- [ ] 1.1 `CiFailureResolutionIntegrationTest` in `app` (PostgreSQL): confirm, correct, repeat, conflict, approve, withdraw, group lookup with the limit of three, waiting texts hidden, two workspaces with the same hash, roles, flag off, 429
-- [ ] 1.2 Unit test of the cleaning: GitHub token, password assignment, private key, email, signed URL, control characters, a text of nothing but secrets
-- [ ] 1.3 `GitCiSplitHttpIntegrationTest`: success, no session, outsider, foreign workspace, role, version conflict, Auth unavailable, with no row left behind
-- [ ] 1.4 `GitCiErasureTest`: the workspace removes texts, the account removes both user IDs, a late write goes with the second pass. `ErasureJobsTest` and the Auth HTTP test: GitCI takes part in the erasure of accounts. This is a change of specified behaviour, so name it in the PR
-- [ ] 1.5 Monolith: account deletion clears the IDs on PostgreSQL and still passes on H2. Task deletion twice leaves the text without a task
+- [x] 1.1 `CiFailureResolutionIntegrationTest` in `app` (PostgreSQL): confirm, correct, repeat, conflict, approve, withdraw, group lookup with the limit of three, waiting texts hidden, two workspaces with the same hash, roles, flag off, 429
+- [x] 1.2 Unit test of the cleaning: GitHub token, password assignment, private key, email, signed URL, control characters, a text of nothing but secrets
+- [x] 1.3 `GitCiSplitHttpIntegrationTest`: success, no session, outsider, foreign workspace, role, version conflict, Auth unavailable, with no row left behind
+- [x] 1.4 `GitCiErasureTest`: the workspace removes texts, the account removes both user IDs, a late write goes with the second pass. `ErasureJobsTest` and the Auth HTTP test: GitCI takes part in the erasure of accounts. This is a change of specified behaviour, so name it in the PR
+- [x] 1.5 Monolith: account deletion clears the IDs on PostgreSQL and still passes on H2. Task deletion twice leaves the text without a task
 
 Backend:
 
-- [ ] 1.6 Two migrations with the next free numbers (`app`, `service-gitci`), after a new check of all open branches
-- [ ] 1.7 Store, service and controller in `gitci-impl` in the order of design 3.1. Records in `gitci-api`. Share the redaction of `CiLogSanitizer`
-- [ ] 1.8 `GitCiRestConfiguration`: import and read deadline. Flag in `compose.split.yml`, `verify_stack.py` and `test_stack.py`
-- [ ] 1.9 Account erasure: listener in the monolith, `USER` in `GitCiRuntime.erasers`, `gitci` in `USER_PARTICIPANTS`
+- [x] 1.6 Two migrations with the next free numbers (`app`, `service-gitci`), after a new check of all open branches
+- [x] 1.7 Store, service and controller in `gitci-impl` in the order of design 3.1. Records in `gitci-api`. Share the redaction of `CiLogSanitizer`
+- [x] 1.8 `GitCiRestConfiguration`: import and read deadline. Flag in `compose.split.yml`, `verify_stack.py` and `test_stack.py`
+- [x] 1.9 Account erasure: listener in the monolith, `USER` in `GitCiRuntime.erasers`, `gitci` in `USER_PARTICIPANTS`
 
 Web UI:
 
@@ -45,7 +45,7 @@ Web UI:
 
 Finish:
 
-- [ ] 1.13 Route matrix with four rows, `SPLIT_STACK_LIMITATIONS.md` (data kept after an account is deleted, GitCI before Auth), database document, Product Registry record
+- [x] 1.13 Route matrix with four rows, `SPLIT_STACK_LIMITATIONS.md` (data kept after an account is deleted, GitCI before Auth), database document, Product Registry record
 - [ ] 1.14 Demo scenario of section 4
 
 ## 2. Slice 2: what became of an AI answer
@@ -68,13 +68,13 @@ Implementation:
 ## 3. Slice 3: list of waiting texts (drop first)
 
 - [ ] 3.1 Tests: order, limit of 50 and `hasMore`, member gets 403, other workspace, flag off. Vitest: only owners and admins ask, approve and withdraw from the list
-- [ ] 3.2 `GET /failure-resolutions` in the controller of slice 1, with the read deadline
+- [x] 3.2 `GET /failure-resolutions` in the controller of slice 1, with the read deadline
 - [ ] 3.3 Card "Cách sửa chờ duyệt" on the list of `BoardCiAnalysisPage`, reusing the entry of `CiResolutionCard`. Route matrix with one row
 
 ## 4. Demo without GitHub and without an AI key
 
-- [ ] 4.1 Add `compose.split.local-logs.yml`, which mounts `$SPLIT_SECRETS/logs` read-only at `/run/ci-logs`, and turn it on in `demo.sh` with `DEVFLOW_CI_MEMORY=true`, together with both flags. `verify_stack.py` already allows this mount
-- [ ] 4.2 Add `scripts/split/ci_memory_demo.sh` with the commands `first` and `second`, based on `gitci_smoke.sh`. It works on the demo stack only, uses the demo accounts, keeps the webhook secret in `$SPLIT_SECRETS` with mode 0600 and prints no secret
+- [x] 4.1 Add `compose.split.local-logs.yml`, which mounts `$SPLIT_SECRETS/logs` read-only at `/run/ci-logs`, and turn it on in `demo.sh` with `DEVFLOW_CI_MEMORY=true`, together with both flags. `verify_stack.py` already allows this mount
+- [x] 4.2 Add `scripts/split/ci_memory_demo.sh` with the commands `first` and `second`, based on `gitci_smoke.sh`. It works on the demo stack only, uses the demo accounts, keeps the webhook secret in `$SPLIT_SECRETS` with mode 0600 and prints no secret
 
 | Step | Who | What | Expected |
 |---|---|---|---|
