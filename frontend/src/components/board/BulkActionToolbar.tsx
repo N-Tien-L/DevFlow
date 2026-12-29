@@ -71,6 +71,11 @@ export function BulkActionToolbar({
     return () => { if (trigger?.isConnected) trigger.focus(); };
   }, [open]);
 
+  // A preview belongs to the tasks and the target that it was opened for.
+  useEffect(() => {
+    if (selectedCount === 0) setPreviewing(false);
+  }, [selectedCount]);
+
   if (selectedCount === 0 && !feedback) {
     return null;
   }

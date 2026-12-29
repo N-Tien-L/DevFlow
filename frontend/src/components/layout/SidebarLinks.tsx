@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import {
-  BarChartIcon, BellIcon, CalendarIcon, CheckSquareIcon, GanttChartIcon, GitBranchIcon, GitPullRequestIcon, HistoryIcon, KanbanIcon,
+  BarChartIcon, BellIcon, CalendarIcon, GanttChartIcon, GitBranchIcon, GitPullRequestIcon, HistoryIcon, KanbanIcon,
   LayersIcon, LayoutGridIcon, LinkIcon, ListIcon, SettingsIcon, TimerIcon, UsersIcon, ZapIcon,
 } from '../common/Icons';
 import { DashboardIcon } from '../overview/OverviewIcons';
@@ -17,6 +17,14 @@ interface Entry {
   icon: typeof KanbanIcon;
   to: string;
   active: boolean;
+}
+
+/** The pages of a workspace that the sidebar lists. The account menu offers the others. */
+export function workspacePagesInSidebar(boardId: string | undefined, workspaceId: string | null, canManageWorkspace: boolean): string[] {
+  if (!workspaceId) return [];
+  // A board keeps to one entry, as the prototype does. Without a board the pages behind it are listed.
+  if (boardId) return [canManageWorkspace ? 'settings' : 'members'];
+  return ['members', 'repositories', ...(canManageWorkspace ? ['webhooks', 'audit-logs', 'settings'] : [])];
 }
 
 /** The groups of the prototype, with the pages that exist. */
@@ -42,17 +50,14 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
   const workspacePage = (name: string, label: MessageKey, icon: typeof KanbanIcon): Entry => (
     { label, icon, to: `/workspaces/${workspaceId}/${name}`, active: area === 'workspaces' && section === name });
 
-  // A board keeps to one entry, as the prototype does. Without a board the pages behind it are listed.
-  const settings: Entry = { label: 'shell.settings', icon: SettingsIcon, to: `/workspaces/${workspaceId}/${canManageWorkspace ? 'settings' : 'members'}`, active: false };
-  const workspacePages: Entry[] = !workspaceId || boardId ? [] : [
+  const listed = workspacePagesInSidebar(boardId, workspaceId, canManageWorkspace);
+  const workspacePages: Entry[] = boardId ? [] : [
     workspacePage('members', 'shell.members', UsersIcon),
     workspacePage('repositories', 'shell.repositories', GitBranchIcon),
-    ...(canManageWorkspace ? [
-      workspacePage('webhooks', 'shell.webhooks', LinkIcon),
-      workspacePage('audit-logs', 'workspaceSettings.navAudit', HistoryIcon),
-      workspacePage('settings', 'workspaceSettings.navSettings', SettingsIcon),
-    ] : []),
-  ];
+    workspacePage('webhooks', 'shell.webhooks', LinkIcon),
+    workspacePage('audit-logs', 'workspaceSettings.navAudit', HistoryIcon),
+    workspacePage('settings', 'workspaceSettings.navSettings', SettingsIcon),
+  ].filter((entry) => listed.some((name) => entry.to.endsWith(`/${name}`)));
 
   const groups: { label: MessageKey; entries: Entry[] }[] = [
     {
@@ -61,7 +66,7 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
         ...boardPage('overview', DashboardIcon),
         // With a workspace the menu above holds this link.
         ...(workspaceId ? [] : [{ label: 'topbar.workspace', icon: LayoutGridIcon, to: '/workspaces', active: pathname === '/workspaces' } satisfies Entry]),
-        { label: 'shell.myTasks', icon: CheckSquareIcon, to: '/my-tasks', active: area === 'my-tasks' },
+        { label: 'shell.myTasks', icon: ListIcon, to: '/my-tasks', active: area === 'my-tasks' },
         boardView('kanban', KanbanIcon),
         boardView('list', ListIcon),
         ...boardPage('backlog', LayersIcon),
@@ -74,7 +79,7 @@ export function SidebarLinks({ boardId, workspaceId, canManageWorkspace }: Sideb
         ...boardPage('automation', ZapIcon),
         ...boardPage('ci-analysis', GitPullRequestIcon),
         { label: 'notification.title', icon: BellIcon, to: '/notifications', active: area === 'notifications' },
-        ...(workspaceId && boardId ? [settings] : []),
+        ...(boardId ? listed.map((name) => workspacePage(name, 'shell.settings', SettingsIcon)) : []),
       ],
     },
     { label: 'shell.settings', entries: workspacePages },

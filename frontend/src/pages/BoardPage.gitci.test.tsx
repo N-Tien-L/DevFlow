@@ -12,7 +12,7 @@ import { clearTaskPullRequests, getTaskPullRequestKey, loadPullRequestPage, useT
 import { ApiError } from '../types/board';
 import BoardPage from './BoardPage';
 
-const drag = vi.hoisted(() => ({ current: null as Partial<Record<'onDragStart' | 'onDragOver' | 'onDragEnd', (event: never, manager: never) => void>> | null }));
+const drag = vi.hoisted(() => ({ current: null as Partial<Record<'onDragStart' | 'onDragEnd', (event: never, manager: never) => void>> | null }));
 
 /** Only used by tests that restore the real useBoardSync. */
 const stomp = vi.hoisted(() => ({ clients: [] as import('@stomp/stompjs').StompConfig[] }));
@@ -32,7 +32,7 @@ vi.mock('@dnd-kit/react', () => ({
     drag.current = handlers;
     return <div>{children}</div>;
   },
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -484,9 +484,13 @@ describe('BoardPage Git & CI integration', () => {
     const stop = vi.fn();
 
     /** Drags the first card over the end of its column, then lets go at a point with these elements under it. */
-    async function release(under: (board: HTMLElement) => Element[], options: { kind?: 'task' | 'column'; init?: MouseEventInit } = {}) {
+    async function release(under: (board: HTMLElement) => Element[], options: { kind?: 'task' | 'column'; refuse?: ApiError } = {}) {
       setupAuthMock({ secondColumn: SECOND });
-      const move = vi.spyOn(boardApi, 'moveTask').mockResolvedValue(undefined as never);
+      const move = vi.spyOn(boardApi, 'moveTask');
+      let answer = () => undefined as void;
+      move.mockReturnValue(new Promise<never>((resolve, reject) => {
+        answer = () => options.refuse ? reject(options.refuse) : resolve(undefined as never);
+      }));
       await renderBoard();
       await settle();
       await act(async () => { capturedOnStatus?.('connected'); capturedOnConnected?.(false); });
@@ -499,26 +503,31 @@ describe('BoardPage Git & CI integration', () => {
       const before = titles();
       const operation = {
         source: { data: options.kind === 'column' ? { kind: 'column', columnId: COL_ID } : { kind: 'task', taskId: TASK_1, columnId: COL_ID } },
-        // The library keeps the last position and target that it has processed.
-        position: { current: { x: 400, y: 300 } },
-        target: { data: { kind: 'column', columnId: COL_ID } },
       };
-      const event = new MouseEvent('pointerup', { bubbles: true, clientX: 420, clientY: 310, ...options.init });
+      const event = new MouseEvent('pointerup', { bubbles: true, clientX: 420, clientY: 310 });
       const end = (canceled: boolean) => drag.current!.onDragEnd!({ canceled, operation, nativeEvent: event } as never, {} as never);
       let ended = false;
       stop.mockReset().mockImplementation(({ canceled }: { canceled: boolean }) => { ended = true; end(canceled); });
       await act(async () => drag.current!.onDragStart!({ operation } as never, { actions: { stop } } as never));
-      await act(async () => drag.current!.onDragOver!({ operation, preventDefault: vi.fn() } as never, {} as never));
-      if (options.kind !== 'column') expect(titles()).toEqual([...before].reverse());
+      document.elementsFromPoint = () => [board.querySelector('section')!, board];
+      await act(async () => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 400, clientY: 300 })); });
+      const block = board.querySelector('[data-drop-slot]');
+      if (options.kind !== 'column') expect(block?.parentElement?.lastElementChild).toBe(block);
       document.elementsFromPoint = vi.fn(() => under(board));
       await act(async () => {
         document.body.dispatchEvent(event);
         if (!ended) end(false);
       });
       expect(document.elementsFromPoint).toHaveBeenCalledWith(event.clientX, event.clientY);
+      expect(board.querySelector('[data-drop-slot]')).toBeNull();
+      const beforeAnswer = titles();
+      // Read out, but without the bar that would push the board down while the card is being saved.
+      expect(container!.querySelector('[role="status"][aria-live="polite"].border')).toBeNull();
+      if (move.mock.calls.length) expect(container!.querySelector('[aria-live="assertive"]')?.textContent).toBe('Đang lưu vị trí…');
+      await act(async () => answer());
       await settle();
       Reflect.deleteProperty(document, 'elementsFromPoint');
-      return { move, titles, before };
+      return { move, titles, before, beforeAnswer };
     }
     const layer = (className: string) => Object.assign(document.createElement('div'), { className });
 
@@ -546,9 +555,42 @@ describe('BoardPage Git & CI integration', () => {
       expect(move).toHaveBeenCalledWith(expect.anything(), TASK_1, SECOND, 0);
     });
 
-    it('keeps the processed target when the card is released in its column', async () => {
-      const { move } = await release((board) => [board.querySelector('section')!, board]);
+    it('shows the card at its new place before the server has answered', async () => {
+      const { move, before, beforeAnswer } = await release((board) => [board.querySelector('section')!, board]);
       expect(move).toHaveBeenCalledWith(expect.anything(), TASK_1, COL_ID, 1);
+      expect(beforeAnswer).toEqual([...before].reverse());
+    });
+
+    it('puts the card back when the server refuses the move', async () => {
+      const { titles, before, beforeAnswer } = await release((board) => [board.querySelector('section')!, board], {
+        refuse: new ApiError('WIP limit reached', 409),
+      });
+      expect(beforeAnswer).toEqual([...before].reverse());
+      expect(titles()).toEqual(before);
+    });
+
+    it('drops nothing when the board changed during the drag', async () => {
+      setupAuthMock({ secondColumn: SECOND });
+      const move = vi.spyOn(boardApi, 'moveTask').mockResolvedValue(undefined as never);
+      await renderBoard();
+      await settle();
+      await act(async () => { capturedOnStatus?.('connected'); capturedOnConnected?.(false); });
+      const locked = () => container!.querySelector<HTMLButtonElement>('article button[aria-label^="Kéo"]')?.disabled ?? true;
+      for (let tries = 0; tries < 60 && locked(); tries += 1) await settle();
+      const board = container!.querySelector<HTMLElement>('[aria-label="Kanban board"]')!;
+      const operation = { source: { data: { kind: 'task', taskId: TASK_1, columnId: COL_ID } } };
+      document.elementsFromPoint = () => [board.querySelectorAll('section')[1], board];
+      await act(async () => drag.current!.onDragStart!({ operation } as never, { actions: { stop } } as never));
+      await act(async () => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 400, clientY: 300 })); });
+      const lane = () => board.querySelector('[data-drop-slot]')?.closest<HTMLElement>('[data-column-id]')?.dataset.columnId;
+      expect(lane()).toBe(SECOND);
+      await act(async () => { capturedOnConnected?.(true); });
+      await act(async () => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 401, clientY: 300 })); });
+      expect(lane()).toBe(COL_ID);
+      await act(async () => drag.current!.onDragEnd!({ canceled: false, operation } as never, {} as never));
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+      expect(move).not.toHaveBeenCalled();
+      expect(board.querySelector('[data-drop-slot]')).toBeNull();
     });
   });
 

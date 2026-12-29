@@ -59,6 +59,8 @@ interface BoardListViewProps {
   onClearSelection?: () => void;
   /** `taskOrder` holds the tasks of all pages in the order of the table. */
   onOpenTask: (taskId: string, trigger: HTMLElement | null, taskOrder: string[]) => void;
+  /** Called with the current rows whenever sorting, filters or other people change them. */
+  onOrderChange?: (taskOrder: string[]) => void;
   onClearFilters: () => void;
   onRetryColumn: (columnId: string) => void;
   onLoadMoreColumn: (columnId: string) => void;
@@ -150,6 +152,7 @@ export function BoardListView({
   onToggleSelectAllVisible,
   onClearSelection,
   onOpenTask,
+  onOrderChange,
   onClearFilters,
   onRetryColumn,
   onLoadMoreColumn,
@@ -275,6 +278,8 @@ export function BoardListView({
     });
     return copy;
   }, [rows, sortBy, sortDirection]);
+
+  useEffect(() => onOrderChange?.(sortedRows.map((row) => row.task.id)), [onOrderChange, sortedRows]);
 
   const pageCount = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const page = Math.min(wantedPage, pageCount - 1);

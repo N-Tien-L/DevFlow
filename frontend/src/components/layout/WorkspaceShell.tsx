@@ -20,7 +20,7 @@ import { AccountMenu } from './AccountMenu';
 import { BoardMenu } from './BoardMenu';
 import { Breadcrumbs } from './Breadcrumbs';
 import { isPlainLeftClick } from './plainClick';
-import { SidebarLinks } from './SidebarLinks';
+import { SidebarLinks, workspacePagesInSidebar } from './SidebarLinks';
 import { openBoardOf, ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import './workspace.css';
@@ -127,7 +127,7 @@ function Navigation({
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const { workspaceId } = useParams();
+  const { workspaceId, boardId } = useParams();
   const { pathname, search } = useLocation();
   const { user, sessionGeneration, request, signOut } = useAuth();
   useNotificationSync();
@@ -316,7 +316,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         >
           <MenuIcon className="size-5" />
         </button>
-        <Link to="/workspaces" className="df-wordmark"><BrandMark size="sm" /><span className="max-[359px]:sr-only">DevFlow</span></Link>
+        <Link to="/workspaces" className="df-wordmark">DevFlow</Link>
         <div className="df-crumbs" ref={setCrumbs}>
           <Breadcrumbs
             workspace={pageAccount?.activeWorkspace ?? currentWorkspace}
@@ -329,6 +329,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <AccountMenu
             user={user}
             onSignOut={signOut}
+            sidebarPages={workspacePagesInSidebar(boardId, navigation.activeWorkspaceId, isManagerRole(navigation.activeWorkspace?.role))}
             {...(pageAccount ?? { workspaceId: activeWorkspaceId ?? '', activeWorkspace: currentWorkspace })}
           />
         </div>

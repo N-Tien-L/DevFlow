@@ -26,6 +26,12 @@ Signed-in pages SHALL share one sidebar and one sticky header that provides the 
 - **WHEN** the viewport is narrower than 1024 px
 - **THEN** the sidebar is replaced by a drawer that closes on Escape and returns focus to its button
 - **AND** the page has no horizontal overflow at 320 px
+- **AND** the assistant and the AI board draft buttons stand with their names below the page instead of covering it
+
+#### Scenario: Account menu beside the sidebar
+- **WHEN** the account menu opens at 1024 px or wider
+- **THEN** it does not repeat workspace pages that the sidebar lists
+- **AND** below 1024 px, and wherever the sidebar does not list such a page, the menu keeps it
 
 #### Scenario: Menu by keyboard
 - **WHEN** a user opens the account or workspace menu by keyboard
@@ -107,6 +113,7 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 #### Scenario: Returning to the last workspace
 - **WHEN** a person opens `/boards` without a workspace after using one
 - **THEN** a board of that workspace opens, if they still belong to it
+- **AND** another account in the same browser does not inherit that workspace
 
 #### Scenario: Four columns on a laptop
 - **WHEN** a board with four columns is shown at a width of 1440 px
@@ -116,6 +123,14 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **WHEN** a person drags a card by its body or its move button, by touch or with the keyboard
 - **THEN** the card moves and no text is selected
 - **AND** a click without movement opens the task
+
+#### Scenario: The landing place is visible
+- **WHEN** a person lifts a card and moves it over the board
+- **THEN** a block as high as the card marks the place where the card lands, from the moment it is lifted, and the column below it is outlined
+- **AND** the middle of the dragged card decides the place
+- **AND** a finger in the narrow margin beside the board still counts as over the board
+- **AND** after the drop the card stands exactly there at once, and nothing else on the board moves while the server answers
+- **AND** the block returns to the card's own place when the card cannot land or the board changed in the meantime
 
 #### Scenario: Card signals
 - **WHEN** a task has points, a checklist, a pull request or a CI result
@@ -127,10 +142,27 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **THEN** title, labels, properties and description are shown as text, each with an edit button if they may edit
 - **AND** the acceptance criteria stand under the description and can be ticked there
 - **AND** the discussion stands beside pull requests, CI runs and commits
+- **AND** an unfinished task whose deadline has passed is marked as overdue in words
+
+#### Scenario: Saving one part of a task
+- **WHEN** a person has unfinished edits in the title, the description and the properties and saves one of them, by its button or with Enter in its field
+- **THEN** only that part is sent, also after a version conflict was merged
+- **AND** the other edits stay in their editors as unsaved
+
+#### Scenario: Leaving a task with unsaved text
+- **WHEN** a person has unsaved text in a task, including a checklist item that is not added yet, and closes it, steps to another task, follows a link or uses Back or Forward
+- **THEN** the product asks first, and "keep editing" leaves the address and the text as they were
+- **AND** without unsaved text, Back closes a task that was opened by its address
 
 #### Scenario: Selecting tasks across pages
 - **WHEN** a person selects tasks on several pages of the list and starts a bulk action
 - **THEN** a dialog names the action and the tasks, and only confirming it changes exactly those tasks
+- **AND** when the selected tasks disappear, the next selection needs a new preview
+
+#### Scenario: Undoing a bulk move
+- **WHEN** a person undoes a bulk move of any size
+- **THEN** the tasks return to their columns and to the order they had there
+- **AND** if the order cannot be restored, a message says so
 
 #### Scenario: Task list layout
 - **WHEN** a person sorts by a column header, hides a column or changes the page size
@@ -140,6 +172,7 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **WHEN** a person opens a task from the list
 - **THEN** the detail offers the previous and the next task in the order of the table
 - **AND** an unsaved draft is not left without asking
+- **AND** the order follows the table while the detail is open, so a task that was deleted or filtered out is not offered
 
 #### Scenario: Filters and progress over the board
 - **WHEN** a person opens the filters or the progress of a board
@@ -149,6 +182,11 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **WHEN** a person chooses a task in the timeline
 - **THEN** a panel below the chart edits its dates and saves them with the version that was read
 - **AND** choosing another task with an unsaved change asks first
+
+#### Scenario: Somebody else changes the same date
+- **WHEN** a date is changed on the server while a person edits the same date in the timeline or sets a due date in the calendar
+- **THEN** the other value is not overwritten silently: the timeline shows it and asks which one to keep, the calendar saves nothing and names it
+- **AND** a date that is only partly typed is refused and never clears the saved date
 
 #### Scenario: Tasks without a due date
 - **WHEN** the timeline or the calendar is open and the board has tasks without a due date

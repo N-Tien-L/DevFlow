@@ -11,7 +11,7 @@ import { dateLocale } from '../utils/translate';
 import { ChatInput } from './chat/ChatInput';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
-import { MessageSquareIcon, RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
+import { RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
 import { Badge, type BadgeTone } from './common/UiPrimitives';
 
 /** No frame for this long while waiting for an answer: give up and offer a retry (LLM worst case is ~60 s). */
@@ -236,15 +236,14 @@ export default function ChatPanel() {
         aria-controls="devflow-ai-chat-panel"
         aria-label={isOpen ? t('shell.closeAssistant') : t('shell.openAssistant')}
         className={clsx(
-          'df-chat-trigger df-tool df-tool-primary fixed! bottom-3 right-3 z-40 size-11 justify-center p-0! shadow-md sm:h-7 sm:w-18',
+          'df-chat-trigger df-tool df-tool-primary shadow-md',
           isOpen && 'invisible',
         )}
       >
-        <MessageSquareIcon className="size-4 sm:hidden" />
         {streaming && (
           <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-amber-400 ring-2 ring-slate-900" aria-hidden="true" />
         )}
-        <span className="hidden sm:inline">{t('shell.assistant')}</span>
+        <span>{t('shell.assistant')}</span>
       </button>
 
       <div

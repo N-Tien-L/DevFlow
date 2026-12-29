@@ -46,6 +46,7 @@ import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskConfigPanel } from './TaskConfigPanel';
+import { LeaveGuard } from './LeaveGuard';
 import { TaskMetaSummary } from './TaskMetaSummary';
 import { TaskGitActivitySection, type FailedCiState } from './TaskGitActivitySection';
 import { TaskAiFixSection } from './TaskAiFixSection';
@@ -58,6 +59,10 @@ import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
 import { taskPanelClass } from './taskPanel';
 
+type LeaveBlocker = Parameters<Parameters<typeof LeaveGuard>[0]['onBlocked']>[0];
+/** What the person was about to do when unsaved changes made the dialog ask: open a task, step, or leave the address. */
+type PendingLeave = { taskId: string } | { step: 'previous' | 'next' } | { blocker: LeaveBlocker };
+
 type Draft = {
   title: string;
   description: string;
@@ -65,6 +70,14 @@ type Draft = {
   assigneeIds: string[];
   startLocal: string;
   dueLocal: string;
+};
+
+/** The parts of a task that have their own save button. */
+type SaveScope = 'title' | 'description' | 'properties';
+const SCOPE_FIELDS: Record<SaveScope, Array<keyof Draft>> = {
+  title: ['title'],
+  description: ['description'],
+  properties: ['priority', 'assigneeIds', 'startLocal', 'dueLocal'],
 };
 
 const WORK_TABS = ['files', 'history'] as const;
@@ -100,6 +113,20 @@ function sameDraft(left: Draft, right: Draft) {
     && sameAssigneeIdList(left.assigneeIds, right.assigneeIds)
     && left.startLocal === right.startLocal
     && left.dueLocal === right.dueLocal;
+}
+
+function sameField(left: Draft, right: Draft, field: keyof Draft) {
+  return field === 'assigneeIds' ? sameAssigneeIdList(left.assigneeIds, right.assigneeIds) : left[field] === right[field];
+}
+
+/** Takes these fields of the draft and leaves the others as they are on the server. */
+function takeFields(base: Draft, draft: Draft, fields: Array<keyof Draft>): Draft {
+  return { ...base, ...Object.fromEntries(fields.map((field) => [field, draft[field]])) };
+}
+
+/** Moves a draft to a newer version of the task: what was edited stays, the rest is as saved. */
+function rebaseDraft(draft: Draft, oldBase: Draft, nextBase: Draft): Draft {
+  return takeFields(nextBase, draft, (Object.keys(draft) as Array<keyof Draft>).filter((field) => !sameField(draft, oldBase, field)));
 }
 
 function errorText(reason: unknown, t: Translate) {
@@ -307,7 +334,8 @@ export function TaskDetailModal({
   const estimationWait = useCountdown();
   const [preview, setPreview] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [pendingSelectTaskId, setPendingSelectTaskId] = useState<string | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+  const [checklistDirty, setChecklistDirty] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [memberPage, setMemberPage] = useState(0);
@@ -375,7 +403,7 @@ export function TaskDetailModal({
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
   const commentDirty = Boolean(commentDraft.trim());
-  const hasUnsaved = dirty || commentDirty || customFieldsDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
+  const hasUnsaved = dirty || commentDirty || customFieldsDirty || checklistDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
   const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
   const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
   // The save button sits below a scrolled task, so bring the answer to a failed save into view.
@@ -386,6 +414,7 @@ export function TaskDetailModal({
   }, [failedSaves]);
 
   const isArchived = !canEdit || remoteDeleted || remoteUnavailable || Boolean(remoteTask?.archived ?? task?.archived);
+  const scopeDirty = (scope: SaveScope) => Boolean(task && draft && SCOPE_FIELDS[scope].some((field) => !sameField(draft, draftFrom(task), field)));
   const saveBlocked = isArchived || !dirty || saving || patchingEstimation || deleting || archiving || moving;
   const moderator = workspaceRole === 'ADMIN' || workspaceRole === 'OWNER';
   const timezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
@@ -444,7 +473,7 @@ export function TaskDetailModal({
     setDeleting(false);
     setConfirmClose(false);
     confirmCloseReturnFocusRef.current = null;
-    setPendingSelectTaskId(null);
+    setPendingLeave(null);
     setEditingTitle(false);
     setEditingDescription(false);
     setConfigOpen(false);
@@ -683,7 +712,8 @@ export function TaskDetailModal({
     const target = confirmCloseReturnFocusRef.current;
     confirmCloseReturnFocusRef.current = null;
     setConfirmClose(false);
-    setPendingSelectTaskId(null);
+    if (pendingLeave && 'blocker' in pendingLeave) pendingLeave.blocker.reset();
+    setPendingLeave(null);
     requestAnimationFrame(() => {
       const dialog = dialogRef.current;
       if (!dialog?.open) return;
@@ -693,7 +723,7 @@ export function TaskDetailModal({
       }
       closeButtonRef.current?.focus();
     });
-  }, []);
+  }, [pendingLeave]);
 
   const requestClose = useCallback(() => {
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
@@ -707,7 +737,7 @@ export function TaskDetailModal({
     }
     if (hasUnsaved) {
       confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPendingSelectTaskId(null);
+      setPendingLeave(null);
       setConfirmClose(true);
       return;
     }
@@ -720,17 +750,58 @@ export function TaskDetailModal({
   const previousTaskId = orderIndex > 0 ? taskOrder![orderIndex - 1] : undefined;
   const nextTaskId = orderIndex >= 0 ? taskOrder![orderIndex + 1] : undefined;
 
-  const requestSelectTask = useCallback((nextTaskId: string) => {
-    if (!onSelectTask || nextTaskId === taskId) return;
+  /** A neighbour is looked up again when the person has decided, because the list can change in the meantime. */
+  const requestSelectTask = useCallback((target: string, step?: 'previous' | 'next') => {
+    if (!onSelectTask || target === taskId) return;
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
     if (hasUnsaved) {
       confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPendingSelectTaskId(nextTaskId);
+      setPendingLeave(step ? { step } : { taskId: target });
       setConfirmClose(true);
       return;
     }
-    onSelectTask(nextTaskId);
+    onSelectTask(target);
   }, [archiving, commentActionBusy, deleting, hasUnsaved, onSelectTask, patchingEstimation, saving, sendingComment, taskId]);
+
+  const busy = saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy;
+  const holdNavigation = useCallback((blocker: LeaveBlocker) => {
+    // The answer of the server is on its way, and it decides whether anything is left to lose.
+    if (busy) { blocker.reset(); return; }
+    confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPendingLeave({ blocker });
+    setConfirmClose(true);
+  }, [busy]);
+
+  const discardAndLeave = () => {
+    const leave = pendingLeave;
+    setConfirmClose(false);
+    setPendingLeave(null);
+    setDraft(task ? draftFrom(task) : null);
+    setCommentDraft('');
+    setCommentEdit(null);
+    const target = !leave ? undefined
+      : 'taskId' in leave ? leave.taskId
+        : 'step' in leave ? (leave.step === 'next' ? nextTaskId : previousTaskId) : undefined;
+    if (target && onSelectTask) {
+      confirmCloseReturnFocusRef.current = null;
+      onSelectTask(target);
+      return;
+    }
+    if (leave && 'step' in leave) {
+      // The list became shorter while the question was open.
+      dismissConfirmClose();
+      setNotice(t('taskDetail.noFurtherTask'));
+      return;
+    }
+    if (leave && 'blocker' in leave) {
+      confirmCloseReturnFocusRef.current = null;
+      leave.blocker.proceed();
+      return;
+    }
+    closeDialog();
+    restoreOpenerFocus();
+    onClose();
+  };
 
   const handlePatchEstimation = async (patch: { issueType?: TaskIssueType; storyPoints?: number | null }) => {
     if (
@@ -840,22 +911,25 @@ export function TaskDetailModal({
     finally { if (sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
   };
 
-  const saveTask = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!task || !draft || !dirty || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
+  /** Saves one part of the task. What is unfinished in the other parts stays in the editor and is not sent. */
+  const saveTask = async (scope?: SaveScope) => {
+    if (!task || !draft || !dirty || (scope && !scopeDirty(scope)) || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
     const refuse = (message: string) => {
       setError(message);
       setFailedSaves((count) => count + 1);
     };
-    const title = draft.title.trim();
-    if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
+    const sent = scope ? takeFields(draftFrom(task), draft, SCOPE_FIELDS[scope]) : draft;
+    const title = sent.title.trim();
+    if (!title || [...title].length > 255 || [...sent.description].length > 10_000) {
       refuse(t('taskDetail.theTitleMustBe1'));
       return;
     }
     // A half-typed date reads as empty, and saving that would clear the date.
     const halfTyped = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.validity.badInput;
-    if (halfTyped('task-start-input')) { refuse(t('boardTimeline.theStartDateIsNot')); return; }
-    if (halfTyped('task-due-input')) { refuse(t('boardTimeline.theDueDateIsNot')); return; }
+    if (scope !== 'title' && scope !== 'description') {
+      if (halfTyped('task-start-input')) { refuse(t('boardTimeline.theStartDateIsNot')); return; }
+      if (halfTyped('task-due-input')) { refuse(t('boardTimeline.theDueDateIsNot')); return; }
+    }
     const originalStart = toLocalInput(task.startDate ?? null);
     let startDate: string | null;
     if (draft.startLocal === originalStart) startDate = task.startDate ?? null;
@@ -883,14 +957,22 @@ export function TaskDetailModal({
       refuse(rangeProblem);
       return;
     }
+    const adoptSaved = (saved: TaskDetail) => {
+      const next = draftFrom(saved);
+      setTask(saved);
+      setDraft((current) => scope && current
+        ? takeFields(rebaseDraft(current, draftFrom(task), next), next, SCOPE_FIELDS[scope]) : next);
+      closeEditors(scope);
+      onSaved(saved);
+    };
     savingRef.current = true;
     setSaving(true); setError(null); setNotice(null); setRemoteTask(null);
     try {
       const result = await updateTaskDetail(request, task, {
-        title, description: draft.description || null, priority: draft.priority,
-        assigneeId: draft.assigneeIds[0] ?? null, assigneeIds: draft.assigneeIds, startDate, dueDate,
+        title, description: sent.description || null, priority: sent.priority,
+        assigneeId: sent.assigneeIds[0] ?? null, assigneeIds: sent.assigneeIds, startDate, dueDate,
       });
-      setTask(result); setDraft(draftFrom(result)); setNotice(t('taskDetail.changesSaved')); closeEditors(); onSaved(result);
+      adoptSaved(result); setNotice(t('taskDetail.changesSaved'));
     } catch (reason) {
       const message = errorText(reason, t);
       setError(message);
@@ -898,8 +980,8 @@ export function TaskDetailModal({
       if (reason instanceof ApiError && (reason.status === 412 || uncertain)) {
         try {
           const latest = await getTaskDetail(request, task.id);
-          if (uncertain && sameSavedValues(latest, draft)) {
-            setTask(latest); setDraft(draftFrom(latest)); setNotice(t('taskDetail.theChangeWasConfirmedAs')); closeEditors(); onSaved(latest);
+          if (uncertain && sameSavedValues(latest, sent)) {
+            adoptSaved(latest); setNotice(t('taskDetail.theChangeWasConfirmedAs'));
           } else {
             setRemoteTask(latest);
             if (uncertain) setError(t('taskDetail.theServerHasAResponse'));
@@ -957,7 +1039,7 @@ export function TaskDetailModal({
   const cancelTitle = () => {
     setDraft((current) => current && task ? { ...current, title: task.title } : current);
     setEditingTitle(false);
-    editTitleRef.current?.focus();
+    requestAnimationFrame(() => editTitleRef.current?.focus());
   };
 
   const cancelDescription = () => {
@@ -966,11 +1048,13 @@ export function TaskDetailModal({
     requestAnimationFrame(() => editDescriptionRef.current?.focus());
   };
 
-  /** Everything typed is on the server, so the task goes back to reading. */
-  const closeEditors = () => {
-    setEditingTitle(false);
-    setEditingDescription(false);
-    if (!customFieldsDirty) setConfigOpen(false);
+  /** What was typed is on the server, so this part goes back to reading. */
+  const closeEditors = (scope?: SaveScope) => {
+    if (!scope || scope === 'title') setEditingTitle(false);
+    if (!scope || scope === 'description') setEditingDescription(false);
+    if ((!scope || scope === 'properties') && !customFieldsDirty) setConfigOpen(false);
+    const opener = scope === 'title' ? editTitleRef : scope === 'description' ? editDescriptionRef : null;
+    if (opener) requestAnimationFrame(() => opener.current?.focus());
   };
 
   const moveToColumn = async (columnId: string) => {
@@ -981,18 +1065,7 @@ export function TaskDetailModal({
 
   const mergeRemote = () => {
     if (!task || !draft || !remoteTask) return;
-    const oldBase = draftFrom(task);
-    const nextBase = draftFrom(remoteTask);
-    const merged: Draft = {
-      title: draft.title !== oldBase.title ? draft.title : nextBase.title,
-      description: draft.description !== oldBase.description ? draft.description : nextBase.description,
-      priority: draft.priority !== oldBase.priority ? draft.priority : nextBase.priority,
-      assigneeIds: !sameAssigneeIdList(draft.assigneeIds, oldBase.assigneeIds)
-        ? draft.assigneeIds
-        : nextBase.assigneeIds,
-      startLocal: draft.startLocal !== oldBase.startLocal ? draft.startLocal : nextBase.startLocal,
-      dueLocal: draft.dueLocal !== oldBase.dueLocal ? draft.dueLocal : nextBase.dueLocal,
-    };
+    const merged = rebaseDraft(draft, draftFrom(task), draftFrom(remoteTask));
     setTask(remoteTask); setDraft(merged); setRemoteTask(null);
     setError(null);
     setNotice(t('taskDetail.loadedTheLatestVersionAnd'));
@@ -1373,7 +1446,7 @@ export function TaskDetailModal({
   );
   const usable = task?.id === taskId && !!user && !remoteDeleted && !remoteUnavailable;
   const columnName = columns.find((column) => column.id === task?.columnId)?.name;
-  const propertiesDirty = Boolean(task && draft && !sameDraft({ ...draft, title: task.title, description: task.description ?? '' }, draftFrom(task)));
+  const propertiesDirty = scopeDirty('properties');
 
   return (
     <dialog
@@ -1385,6 +1458,13 @@ export function TaskDetailModal({
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
       className="devflow-dialog m-auto max-h-[94dvh] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-canvas)] p-0 text-[var(--df-ink)] shadow-xl sm:w-[min(960px,calc(100vw-32px))]"
     >
+      <LeaveGuard onBlocked={holdNavigation} blocks={({ currentLocation, nextLocation, historyAction }) => {
+        // The page itself replaces the address when a link is used up or the session ends.
+        if (!hasUnsaved || historyAction === 'REPLACE') return false;
+        if (currentLocation.pathname !== nextLocation.pathname) return true;
+        const linked = new URLSearchParams(nextLocation.search).get('task');
+        return linked ? linked !== taskId : new URLSearchParams(currentLocation.search).get('task') === taskId;
+      }} />
       <div inert={confirmClose} className="flex max-h-[94dvh] flex-col">
         <header inert={configOpen} className="flex shrink-0 items-center justify-between gap-2 py-2 pl-3 pr-2 sm:pl-5 sm:pr-3">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-[var(--df-ink-secondary)]">
@@ -1406,7 +1486,7 @@ export function TaskDetailModal({
           <div className="flex shrink-0 items-center">
             {([['taskDetail.previousTask', previousTaskId, ChevronLeftIcon], ['taskDetail.nextTask', nextTaskId, ChevronRightIcon]] as const).map(([label, id, Icon]) => (
               (previousTaskId || nextTaskId) && (
-                <button key={label} type="button" disabled={!id} onClick={() => id && requestSelectTask(id)} aria-label={t(label)} title={t(label)}
+                <button key={label} type="button" disabled={!id} onClick={() => id && requestSelectTask(id, id === nextTaskId ? 'next' : 'previous')} aria-label={t(label)} title={t(label)}
                   className="grid size-9 place-items-center rounded-lg text-[var(--df-ink)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-40 pointer-coarse:size-11">
                   <Icon className="size-4" />
                 </button>
@@ -1454,7 +1534,20 @@ export function TaskDetailModal({
 
         {!loading && task && draft && (
           // The browser cannot point at a field in a closed part of the form, so saveTask checks every value itself.
-          <form noValidate onSubmit={(event) => void saveTask(event)} className="flex min-h-0 flex-1 flex-col">
+          <form noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              const submitter = (event.nativeEvent as SubmitEvent).submitter;
+              void saveTask(submitter instanceof HTMLButtonElement && submitter.value ? submitter.value as SaveScope : undefined);
+            }}
+            onKeyDown={(event) => {
+              // Enter would press the first save button of the form, whichever field the person is in.
+              if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
+              event.preventDefault();
+              const scope = event.target.closest<HTMLElement>('[data-save-scope]')?.dataset.saveScope;
+              if (scope) void saveTask(scope as SaveScope);
+            }}
+            className="flex min-h-0 flex-1 flex-col">
             <div inert={configOpen} className="devflow-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3 sm:px-5 sm:pb-5">
               {!configOpen && alerts}
 
@@ -1473,9 +1566,9 @@ export function TaskDetailModal({
                   <h2 id="task-detail-title" className="min-w-0 wrap-anywhere text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
                     {task.title}
                   </h2>
-                  {(!isArchived || editingTitle) && (
-                    <button ref={editTitleRef} type="button" data-testid="task-edit-title" className="df-tool" aria-expanded={editingTitle}
-                      disabled={isArchived || saving} onClick={() => editingTitle ? cancelTitle() : setEditingTitle(true)}>
+                  {!isArchived && !editingTitle && (
+                    <button ref={editTitleRef} type="button" data-testid="task-edit-title" className="df-tool"
+                      disabled={saving} onClick={() => setEditingTitle(true)}>
                       <EditPencilIcon className="size-3.5" />
                       <span>{t('taskDetail.editTitle')}</span>
                     </button>
@@ -1483,7 +1576,7 @@ export function TaskDetailModal({
                   {usable && <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" tool />}
                 </div>
                 {editingTitle && (
-                  <div className="grid gap-2">
+                  <div className="grid gap-2" data-save-scope="title">
                     <label className="grid gap-1 text-sm font-semibold">
                       {t('ai.boardDraft.taskTitlePlaceholder')}
                       <input
@@ -1500,7 +1593,7 @@ export function TaskDetailModal({
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="tabular-nums text-xs text-[var(--df-ink-secondary)]">{[...draft.title.trim()].length}/255</span>
-                      <button type="submit" className="df-tool df-tool-primary" disabled={saveBlocked}>
+                      <button type="submit" value="title" className="df-tool df-tool-primary" disabled={saveBlocked || !scopeDirty('title')}>
                         {saving && <LoadingSpinner className="size-3.5" />}
                         {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveTitle')}
                       </button>
@@ -1586,7 +1679,7 @@ export function TaskDetailModal({
                       </span>
                       <span className="flex gap-1.5">
                         <button type="button" className="df-tool" disabled={saving} onClick={cancelDescription}>{t('common.cancel')}</button>
-                        <button type="submit" className="df-tool df-tool-primary" disabled={saveBlocked}>
+                        <button type="submit" value="description" className="df-tool df-tool-primary" disabled={saveBlocked || !scopeDirty('description')}>
                           {saving && <LoadingSpinner className="size-3.5" />}
                           {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveDescription')}
                         </button>
@@ -1600,6 +1693,7 @@ export function TaskDetailModal({
                   canEdit={!isArchived && !saving}
                   refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
                   onProgressChange={handleChecklistProgressChange}
+                  onDirtyChange={setChecklistDirty}
                 />
               </section>
 
@@ -2006,7 +2100,7 @@ export function TaskDetailModal({
                 <span className="flex gap-2">
                   <button type="button" className="df-tool" onClick={() => setConfigOpen(true)}>{t('taskDetail.openConfiguration')}</button>
                   {propertiesDirty && (
-                    <button type="submit" className="df-tool df-tool-primary" disabled={saveBlocked}>
+                    <button type="submit" value="properties" className="df-tool df-tool-primary" disabled={saveBlocked}>
                       {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveProperties')}
                     </button>
                   )}
@@ -2016,7 +2110,7 @@ export function TaskDetailModal({
 
             <TaskConfigPanel open={configOpen} taskKey={task.taskKey} onClose={() => { if (!saving) setConfigOpen(false); }}>
               {configOpen && alerts}
-              <section className={`space-y-3 ${taskPanelClass}`}>
+              <section data-save-scope="properties" className={`space-y-3 ${taskPanelClass}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className={CONFIG_HEADING}>{t('taskDetail.properties')}</h3>
                   <div className="flex flex-wrap gap-1.5">
@@ -2206,7 +2300,7 @@ export function TaskDetailModal({
                     </div>
 
                 {!isArchived && (
-                  <button type="submit" className="df-tool df-tool-primary w-full justify-center" disabled={saveBlocked || !propertiesDirty}>
+                  <button type="submit" className="df-tool df-tool-primary w-full justify-center" value="properties" disabled={saveBlocked || !propertiesDirty}>
                     {saving && <LoadingSpinner className="size-3.5" />}
                     {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveProperties')}
                   </button>
@@ -2330,22 +2424,7 @@ export function TaskDetailModal({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const nextTaskId = pendingSelectTaskId;
-                  confirmCloseReturnFocusRef.current = null;
-                  setConfirmClose(false);
-                  setPendingSelectTaskId(null);
-                  setDraft(task ? draftFrom(task) : null);
-                  setCommentDraft('');
-                  setCommentEdit(null);
-                  if (nextTaskId && onSelectTask) {
-                    onSelectTask(nextTaskId);
-                    return;
-                  }
-                  closeDialog();
-                  restoreOpenerFocus();
-                  onClose();
-                }}
+                onClick={discardAndLeave}
                 className="inline-flex min-h-10 items-center rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
                 {t('taskDetail.discardChanges')}

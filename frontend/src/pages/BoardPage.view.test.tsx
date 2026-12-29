@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import * as boardSyncModule from '../hooks/useBoardSync';
@@ -10,7 +10,7 @@ import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -60,6 +60,7 @@ describe('BoardPage address and header', () => {
     vi.restoreAllMocks();
   });
 
+  let detail: object | null = null;
   let otherWorkspaces: object[] = [];
   function setupAuthMock() {
     const request = vi.fn(async (path: string) => {
@@ -108,6 +109,8 @@ describe('BoardPage address and header', () => {
       if (path.startsWith(`/api/v1/boards/${BOARD_ID}/tasks/archived`)) {
         return { items: [], page: 0, size: 20, totalElements: 7, totalPages: 1, restoreAllowed: true };
       }
+      if (detail && path === `/api/v1/tasks/${TASK_1}`) return detail;
+      if (path.endsWith('/checklist-items') || path.endsWith('/watchers')) return [];
       if (path.includes('/task-summaries')) {
         return { workspaceId: WS_ID, items: [] };
       }
@@ -155,6 +158,55 @@ describe('BoardPage address and header', () => {
   const selected = () => container?.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
   const button = (text: string) => Array.from(container!.querySelectorAll('button')).find((item) => item.textContent?.trim() === text);
 
+  const DETAIL = {
+    id: TASK_1, boardId: BOARD_ID, workspaceId: WS_ID, columnId: COL_ID, columnName: 'To do', taskKey: 'T-101', title: 'API task',
+    description: null, priority: 'HIGH', assigneeId: null, dueDate: null, position: 0, statusCategory: 'TODO', labels: [],
+    createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', version: 0, archived: false,
+  };
+  const task = () => document.querySelector('dialog[aria-labelledby="task-detail-title"]');
+  // The dialog is a chunk of its own, and the first use loads it.
+  const opened = async () => { for (let turn = 0; turn < 60 && !task(); turn += 1) await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50))); };
+
+  it('closes a task from a link on Back, and opens it again on Forward', async () => {
+    detail = DETAIL;
+    setupAuthMock();
+    const router = createMemoryRouter([{ path: '/boards/:boardId', element: <BoardPage /> }], { initialEntries: [`/boards/${BOARD_ID}`] });
+    await act(async () => root?.render(<RouterProvider router={router} />));
+    await settle();
+    const go = async (to: string | number) => {
+      await act(async () => { await (typeof to === 'number' ? router.navigate(to) : router.navigate(to)); });
+      await settle();
+      await settle();
+    };
+    await go(`/boards/${BOARD_ID}?task=${TASK_1}`);
+    await opened();
+    expect(task()).not.toBeNull();
+    await go(-1);
+    expect(task()).toBeNull();
+    await go(1);
+    await opened();
+    expect(task()).not.toBeNull();
+    detail = null;
+  });
+
+  it('steps through the list as it is now, not as it was when the task opened', async () => {
+    detail = DETAIL;
+    await open(`/boards/${BOARD_ID}?view=list`);
+    await act(async () => button('API task')!.click());
+    await opened();
+    const next = () => task()!.querySelector<HTMLButtonElement>('button[aria-label="Công việc sau"]');
+    expect(next()?.disabled).toBe(false);
+    // T-102 leaves the list, here because of the search.
+    const search = container!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'API');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
+    expect(next()?.disabled ?? true).toBe(true);
+    detail = null;
+  });
+
   it('opens the filters and the progress in a dialog over the board', async () => {
     await open(`/boards/${BOARD_ID}`);
     const dialog = (name: string) => Array.from(document.querySelectorAll('dialog')).find((node) => node.querySelector('h2')?.textContent === name)!;
@@ -170,11 +222,23 @@ describe('BoardPage address and header', () => {
 
   it('leads back to the workspace that was open last when the link names none', async () => {
     otherWorkspaces = [{ id: '99999999-9999-4999-8999-999999999999', name: 'Other', slug: 'other', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
-    window.localStorage.setItem('devflow.workspace.v1', WS_ID);
+    window.localStorage.setItem('devflow.workspace.v1:user-1', WS_ID);
     await open('/boards?view=timeline');
     otherWorkspaces = [];
     window.localStorage.clear();
     expect(address).toBe(`/boards/${BOARD_ID}?view=timeline`);
+  });
+
+  it('does not lead to the last workspace of another account in the same browser', async () => {
+    const other = '99999999-9999-4999-8999-999999999999';
+    otherWorkspaces = [{ id: other, name: 'Other', slug: 'other', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+    window.localStorage.setItem('devflow.workspace.v1:user-1', WS_ID);
+    window.localStorage.setItem('devflow.workspace.v1:user-2', other);
+    window.localStorage.setItem('devflow.workspace.v1', other);
+    await open('/boards');
+    otherWorkspaces = [];
+    window.localStorage.clear();
+    expect(address).toBe(`/boards/${BOARD_ID}`);
   });
 
   it('opens Kanban first, and the view that a link names', async () => {

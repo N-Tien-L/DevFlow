@@ -6,13 +6,8 @@ import type { BoardColumn, TaskListItem } from '../../types/board';
 import type { CiStatus, PullRequestStatus, TaskGitSummary } from '../../types/gitci';
 import { TaskCard, type TaskCardProps } from './TaskCard';
 
-vi.mock('@dnd-kit/react/sortable', () => ({
-  useSortable: () => ({
-    ref: () => undefined,
-    handleRef: () => undefined,
-    isDragging: false,
-    isDropTarget: false,
-  }),
+vi.mock('@dnd-kit/react', () => ({
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -126,7 +121,6 @@ describe('TaskCard & TaskGitBadges', () => {
           columns={[baseColumn, otherColumn]}
           gitSummary={gitSummary}
           isAssignedToMe={false}
-          index={0}
           disabled={Boolean(options?.disabled)}
           onMoveTask={vi.fn()}
           onOpenTask={onOpenTask}
@@ -306,7 +300,6 @@ describe('TaskCard & TaskGitBadges', () => {
           column={baseColumn}
           columns={[baseColumn, otherColumn]}
           isAssignedToMe={false}
-          index={0}
           disabled={false}
           onMoveTask={vi.fn()}
           onOpenTask={vi.fn()}
@@ -327,7 +320,6 @@ describe('TaskCard & TaskGitBadges', () => {
           column={baseColumn}
           columns={[baseColumn, otherColumn]}
           isAssignedToMe={false}
-          index={0}
           disabled={false}
           onMoveTask={vi.fn()}
           onOpenTask={vi.fn()}
@@ -352,6 +344,12 @@ describe('TaskCard & TaskGitBadges', () => {
       expect(signal?.getAttribute('title')).toBe(words);
       expect(signal?.textContent).toBe(words);
     }
+    renderCard(undefined, { taskOverrides: { storyPoints: 1 } });
+    const points = container!.querySelector('[data-testid="task-story-points-badge"]')!;
+    // The short "pts" is only seen; the words are the name of the sign.
+    expect([points.getAttribute('role'), points.getAttribute('aria-label'), points.getAttribute('title')])
+      .toEqual(['img', 'Story Points: 1', 'Story Points: 1']);
+    renderCard(makeSummary(), { taskOverrides: { priority: 'URGENT', blockedByCount: 2, labels: [{ id: 'l1', name: 'board', color: '#111111' }, { id: 'l2', name: 'ui', color: '#222222' }] } });
     // The first row has the ID and the label before the handle; the second label is counted and still read out.
     const first = container!.querySelector('article')!.firstElementChild!;
     expect(first.textContent).toContain('T-026');
@@ -364,7 +362,7 @@ describe('TaskCard & TaskGitBadges', () => {
   it('moves the card with one choice in the list, and an arrow key opens the list instead of moving', () => {
     const onMoveTask = vi.fn();
     act(() => root?.render(
-      <TaskCard task={baseTask} column={baseColumn} columns={[baseColumn, otherColumn]} isAssignedToMe={false} index={0} disabled={false} onMoveTask={onMoveTask} onOpenTask={vi.fn()} />,
+      <TaskCard task={baseTask} column={baseColumn} columns={[baseColumn, otherColumn]} isAssignedToMe={false} disabled={false} onMoveTask={onMoveTask} onOpenTask={vi.fn()} />,
     ));
     const select = container!.querySelector<HTMLSelectElement>('select[aria-label="Chuyển cột cho T-026"]')!;
     expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['In Progress', 'Done']);
