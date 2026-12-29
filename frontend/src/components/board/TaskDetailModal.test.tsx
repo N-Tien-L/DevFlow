@@ -1390,6 +1390,29 @@ describe('TaskDetailModal', () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
+  it('steps through the tasks of the list and asks before it drops a draft', async () => {
+    mockTaskDetailAuth();
+    const onSelectTask = vi.fn();
+    const render = (taskOrder?: string[]) => act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} onSelectTask={onSelectTask} taskOrder={taskOrder} />);
+    });
+    const step = (label: string) => container!.querySelector<HTMLButtonElement>(`header button[aria-label="${label}"]`);
+    await render();
+    await settle();
+    expect(step('Công việc sau')).toBeNull();
+
+    await render(['task-1', 'task-2']);
+    expect(step('Công việc trước')!.disabled).toBe(true);
+    await act(async () => step('Công việc sau')!.click());
+    expect(onSelectTask).toHaveBeenCalledExactlyOnceWith('task-2');
+
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="task-edit-title"]')!.click());
+    await act(async () => setNativeValue(container!.querySelector<HTMLInputElement>('#task-title-input')!, 'Bản nháp'));
+    await act(async () => step('Công việc sau')!.click());
+    expect(onSelectTask).toHaveBeenCalledTimes(1);
+    expect(container!.querySelector('#discard-title')).not.toBeNull();
+  });
+
   it('shows the acceptance criteria under the description, outside the tabs', async () => {
     mockTaskDetailAuth();
     await act(async () => {

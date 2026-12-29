@@ -825,6 +825,8 @@ export const boardVi = {
   'taskDetail.noStartDate': 'Chưa có ngày bắt đầu',
   'taskDetail.noDueDate': 'Chưa có hạn',
   'taskDetail.blockedCount': 'Bị chặn ({count})',
+  'taskDetail.previousTask': 'Công việc trước',
+  'taskDetail.nextTask': 'Công việc sau',
   'taskDetail.tabFiles': 'Tệp',
   'taskDetail.tabHistory': 'Lịch sử',
   'taskDetail.reviewsAndChecks': 'Review và check của Pull Request',

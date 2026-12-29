@@ -203,7 +203,7 @@ describe('BoardListView', () => {
     const titleButton = Array.from(container?.querySelectorAll('button') ?? [])
       .find((btn) => btn.textContent === 'Alpha task') as HTMLButtonElement;
     act(() => titleButton.click());
-    expect(onOpen).toHaveBeenCalledWith('t-2', titleButton);
+    expect(onOpen).toHaveBeenCalledWith('t-2', titleButton, expect.arrayContaining(['t-1', 't-2', 't-3']));
   });
 
   it('displays incomplete hydration banner with retry and load-more controls instead of claiming empty matches', () => {

@@ -827,6 +827,8 @@ export const boardEn: Record<keyof typeof boardVi, string> = {
   'taskDetail.noStartDate': 'No start date',
   'taskDetail.noDueDate': 'No due date',
   'taskDetail.blockedCount': 'Blocked ({count})',
+  'taskDetail.previousTask': 'Previous task',
+  'taskDetail.nextTask': 'Next task',
   'taskDetail.tabFiles': 'Files',
   'taskDetail.tabHistory': 'History',
   'taskDetail.reviewsAndChecks': 'Pull Request reviews and checks',

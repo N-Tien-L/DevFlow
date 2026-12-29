@@ -294,6 +294,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [activeDragName, setActiveDragName] = useState('');
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [taskOrder, setTaskOrder] = useState<string[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<BoardConnectionStatus>('idle');
   const [taskDetailRefreshVersion, setTaskDetailRefreshVersion] = useState(0);
   const [archiveDrawerBoardId, setArchiveDrawerBoardId] = useState<string | null>(null);
@@ -1417,8 +1418,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     });
   }, []);
 
-  const openTaskModal = useCallback((taskId: string, trigger?: HTMLElement | null) => {
+  const openTaskModal = useCallback((taskId: string, trigger?: HTMLElement | null, order: string[] = []) => {
     rememberModalTrigger(trigger);
+    setTaskOrder(order);
     setSelectedTaskDeleted(false);
     setSelectedTaskId(taskId);
   }, [rememberModalTrigger]);
@@ -3143,6 +3145,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   workspaceId={board.workspaceId}
                   canEdit={taskDetailEditable}
                   boardTasks={boardTasksForLinks}
+                  taskOrder={taskOrder}
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
                   checklistRefreshVersion={checklistRefreshVersion}

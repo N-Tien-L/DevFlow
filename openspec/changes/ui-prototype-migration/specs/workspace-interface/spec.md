@@ -136,6 +136,15 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **WHEN** a person sorts by a column header, hides a column or changes the page size
 - **THEN** the table changes, and the columns and the page size are kept for the next visit in the same browser
 
+#### Scenario: Stepping through the task list
+- **WHEN** a person opens a task from the list
+- **THEN** the detail offers the previous and the next task in the order of the table
+- **AND** an unsaved draft is not left without asking
+
+#### Scenario: Filters and progress over the board
+- **WHEN** a person opens the filters or the progress of a board
+- **THEN** they appear in a dialog, the columns keep their place, and closing it returns the focus to the button
+
 #### Scenario: Editing dates below the timeline
 - **WHEN** a person chooses a task in the timeline
 - **THEN** a panel below the chart edits its dates and saves them with the version that was read

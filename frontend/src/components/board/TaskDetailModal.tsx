@@ -18,6 +18,8 @@ import {
   BellIcon,
   CheckCircleIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   EditPencilIcon,
   HistoryIcon,
   LockIcon,
@@ -237,6 +239,8 @@ interface TaskDetailModalProps {
   columns?: Array<{ id: string; name: string }>;
   onMoveTask?(taskId: string, columnId: string): Promise<void>;
   onSelectTask?(taskId: string): void;
+  /** The tasks of the list the detail was opened from, for stepping through them. */
+  taskOrder?: string[];
   onLinksChanged?(affectedColumnIds: string[]): void;
   onChecklistProgressChange?(taskId: string, completed: number, total: number): void;
   onClose(): void;
@@ -262,6 +266,7 @@ export function TaskDetailModal({
   columns = [],
   onMoveTask,
   onSelectTask,
+  taskOrder,
   onLinksChanged,
   onChecklistProgressChange,
   onClose,
@@ -710,6 +715,10 @@ export function TaskDetailModal({
     restoreOpenerFocus();
     onClose();
   }, [archiving, commentActionBusy, confirmClose, confirmDelete, dismissConfirmClose, hasUnsaved, onClose, patchingEstimation, restoreOpenerFocus, saving, sendingComment, deleting]);
+
+  const orderIndex = onSelectTask && taskOrder ? taskOrder.indexOf(taskId) : -1;
+  const previousTaskId = orderIndex > 0 ? taskOrder![orderIndex - 1] : undefined;
+  const nextTaskId = orderIndex >= 0 ? taskOrder![orderIndex + 1] : undefined;
 
   const requestSelectTask = useCallback((nextTaskId: string) => {
     if (!onSelectTask || nextTaskId === taskId) return;
@@ -1394,6 +1403,15 @@ export function TaskDetailModal({
               </Badge>
             )}
           </div>
+          <div className="flex shrink-0 items-center">
+            {([['taskDetail.previousTask', previousTaskId, ChevronLeftIcon], ['taskDetail.nextTask', nextTaskId, ChevronRightIcon]] as const).map(([label, id, Icon]) => (
+              (previousTaskId || nextTaskId) && (
+                <button key={label} type="button" disabled={!id} onClick={() => id && requestSelectTask(id)} aria-label={t(label)} title={t(label)}
+                  className="grid size-9 place-items-center rounded-lg text-[var(--df-ink)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-40 pointer-coarse:size-11">
+                  <Icon className="size-4" />
+                </button>
+              )
+            ))}
           <button
             ref={closeButtonRef}
             type="button"
@@ -1403,6 +1421,7 @@ export function TaskDetailModal({
           >
             <XIcon className="size-4" />
           </button>
+          </div>
         </header>
 
         {/* Loading State */}

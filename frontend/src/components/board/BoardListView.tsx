@@ -57,7 +57,8 @@ interface BoardListViewProps {
   onToggleTaskSelection: (taskId: string) => void;
   onToggleSelectAllVisible: (visibleTaskIds: string[]) => void;
   onClearSelection?: () => void;
-  onOpenTask: (taskId: string, trigger?: HTMLElement | null) => void;
+  /** `taskOrder` holds the tasks of all pages in the order of the table. */
+  onOpenTask: (taskId: string, trigger: HTMLElement | null, taskOrder: string[]) => void;
   onClearFilters: () => void;
   onRetryColumn: (columnId: string) => void;
   onLoadMoreColumn: (columnId: string) => void;
@@ -316,7 +317,7 @@ export function BoardListView({
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <button
               type="button"
-              onClick={(event) => onOpenTask(task.id, event.currentTarget)}
+              onClick={(event) => onOpenTask(task.id, event.currentTarget, sortedRows.map((row) => row.task.id))}
               className="rounded-sm text-left font-medium underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
             >
               {task.title}
@@ -439,7 +440,7 @@ export function BoardListView({
 
       <p className="px-3 py-2 text-xs text-[var(--df-ink-secondary)] sm:hidden">{t('boardList.swipe')}</p>
       <div role="region" aria-label={t('boardList.scrollRegion')} tabIndex={0}
-        className="devflow-scroll overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--df-brand)]">
+        className="devflow-scroll relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--df-brand)]">
         <table className="w-full border-separate border-spacing-0 text-left text-sm">
           <caption className="sr-only">{t('boardList.taskTable')}</caption>
           <thead>
