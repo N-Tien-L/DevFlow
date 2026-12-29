@@ -11,6 +11,7 @@ import {
   type TaskListItem,
   type WorkspaceMember,
 } from '../../types/board';
+import { toDateTimeLocalInput } from '../../board/scheduleDateUtils';
 import { BoardTimelineView, type BoardTimelineViewProps } from './BoardTimelineView';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -246,6 +247,76 @@ describe('BoardTimelineView', () => {
     expect(requestedPaths.at(-1)).toContain(loaded);
   });
 
+  describe('with a chart that scrolls', () => {
+    // 250 % on a 1440 px window, as in the browser: the last months cannot stand at the left edge.
+    const MONTH = 375;
+    const WIDTH = 1150;
+    const MAX_SCROLL = 11 * MONTH + 144 - WIDTH;
+    let scrollLeft = 0;
+    beforeEach(() => {
+      scrollLeft = 0;
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => WIDTH });
+      Object.defineProperty(HTMLElement.prototype, 'scrollLeft', {
+        configurable: true, get: () => scrollLeft, set: (value: number) => { scrollLeft = Math.min(MAX_SCROLL, Math.max(0, value)); },
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollLeft');
+    });
+    const click = async (id: string) => {
+      await act(async () => container?.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)?.click());
+      await settle();
+    };
+    /** The month at the left edge of the chart, counted from July 2026. */
+    const month = () => Math.floor((scrollLeft + 71) / MONTH);
+
+    it('steps month by month past the end of the loaded months', async () => {
+      const requests: string[] = [];
+      mockAuth(async (path) => {
+        requests.push(path);
+        return { ...sampleSchedule, tasks: [...sampleSchedule.tasks, { ...sampleSchedule.tasks[1], id: 'late', dueDate: '2027-07-10T09:00:00Z', blockedByTaskIds: [] }] };
+      });
+      await renderView();
+      await click('timeline-next');
+      expect(month()).toBe(6);
+      // From late in a month the next one follows, not the one after it.
+      scrollLeft = Math.round(5.7 * MONTH);
+      await click('timeline-next');
+      expect(month()).toBe(6);
+      const count = requests.length;
+      for (let step = 0; step < 4; step += 1) await click('timeline-next');
+      expect(scrollLeft).toBe(MAX_SCROLL);
+      expect(requests).toHaveLength(count);
+      await click('timeline-next');
+      expect(requests.at(-1)).toContain('from=2026-12-31&to=2027-12-01');
+      expect(container?.querySelector('[data-testid="timeline-bar-late"]')).not.toBeNull();
+      await click('timeline-prev');
+      expect(requests).toHaveLength(count + 1);
+      expect(month()).toBe(4);
+    });
+
+    it('starts with whole bars around today and with a chosen task', async () => {
+      const task = (id: string, startDate: string, dueDate: string, patch = {}) => ({ ...sampleSchedule.tasks[0], id, startDate, dueDate, ...patch });
+      mockAuth(async () => ({
+        ...sampleSchedule,
+        tasks: [
+          task('done', '2026-12-05T09:00:00Z', '2026-12-12T09:00:00Z', { statusCategory: 'DONE' }),
+          task('open', '2026-12-04T09:00:00Z', '2026-12-20T09:00:00Z', { position: 1 }),
+          task('old', '2026-07-02T09:00:00Z', '2026-12-30T09:00:00Z', { position: 2 }),
+        ],
+      }));
+      await renderView();
+      const left = (id: string) => Number.parseFloat(container!.querySelector<HTMLElement>(`[data-testid="timeline-bar-${id}"]`)!.style.left);
+      expect(left('open') - scrollLeft).toBeCloseTo(8);
+      // A bar that starts months ago must not carry today out of the view.
+      expect(left('old')).toBeLessThan(scrollLeft);
+      expect(container!.querySelector('[data-testid="timeline-edit-schedule-open"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(container!.querySelector('[data-testid="timeline-schedule-editor"]')).not.toBeNull();
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   it('lists the tasks without a due date and sets one with the current version', async () => {
     const undated: TaskListItem = {
       id: 'undated-1', taskKey: 'T-020', columnId: COL_TODO, title: 'Chưa có hạn', priority: 'LOW', assigneeId: null,
@@ -289,6 +360,98 @@ describe('BoardTimelineView', () => {
 
     await renderView({ ...props, canEdit: false });
     expect(container!.querySelector('[data-testid="undated-set-due-undated-1"]')).toBeNull();
+  });
+
+  describe('a date editor belongs to one task', () => {
+    const undated: TaskListItem = {
+      id: 'undated-1', taskKey: 'T-020', columnId: COL_TODO, title: 'Chưa có hạn', priority: 'LOW', assigneeId: null,
+      startDate: null, dueDate: null, position: 3, statusCategory: 'TODO', updatedAt: '2026-12-13T08:00:00Z', labels: [],
+    };
+    const due = () => container!.querySelector<HTMLInputElement>('#timeline-edit-due')!;
+    const save = () => container!.querySelector<HTMLButtonElement>('[data-testid="timeline-schedule-editor"] button[type="submit"]')!;
+    const button = (label: string) => Array.from(container!.querySelectorAll('button')).find((item) => item.textContent === label)!;
+
+    it.each(['an edit', 'a choice', 'a cleared date'])('ignores a slow answer for a task without dates after %s', async (what) => {
+      let answer = () => undefined as void;
+      mockAuth((path) => path === '/api/v1/tasks/undated-1'
+        ? new Promise((resolve) => { answer = () => resolve({ ...undated, boardId: BOARD_ID, version: 7, archived: false }); })
+        : Promise.resolve(sampleSchedule));
+      await renderView({ undatedTasks: [undated] });
+      if (what !== 'a choice') await choose(container!.querySelector('[data-testid="timeline-jump"]')!, TASK_2);
+      await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="undated-set-due-undated-1"]')!.click());
+      if (what === 'a choice') await choose(container!.querySelector('[data-testid="timeline-jump"]')!, TASK_2);
+      if (what === 'an edit') await act(async () => setNativeValue(due(), '2027-02-24T10:00'));
+      if (what === 'a cleared date') await act(async () => button('Xóa hạn').click());
+      const typed = due().value;
+      await act(async () => answer());
+      await settle();
+      expect(container!.querySelector('[data-testid="timeline-schedule-editor"]')?.textContent).toContain('T-011');
+      expect(due().value).toBe(typed);
+      expect(container!.querySelector<HTMLButtonElement>('[data-testid="undated-set-due-undated-1"]')!.disabled).toBe(false);
+    });
+
+    it('does not read a half-typed date as "no date"', async () => {
+      const patches: string[] = [];
+      mockAuth(async (_, init) => {
+        if (init?.method === 'PATCH') patches.push(String(init.body));
+        return sampleSchedule;
+      });
+      await renderView();
+      await choose(container!.querySelector('[data-testid="timeline-jump"]')!, TASK_1);
+      await act(async () => setNativeValue(due(), ''));
+      Object.defineProperty(due(), 'validity', { configurable: true, value: { badInput: true } });
+      await act(async () => save().click());
+      expect(patches).toEqual([]);
+      expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Hạn hoàn thành không hợp lệ.');
+    });
+
+    it.each(['mine', 'theirs'])('asks when somebody else changed the same date, and then keeps %s', async (keep) => {
+      const patches: RequestInit[] = [];
+      let tasks = sampleSchedule.tasks;
+      mockAuth(async (_, init) => {
+        if (init?.method === 'PATCH') {
+          patches.push(init);
+          return { ...sampleSchedule.tasks[0], boardId: BOARD_ID, archived: false, version: 5 };
+        }
+        return { ...sampleSchedule, tasks };
+      });
+      const props = await renderView();
+      await choose(container!.querySelector('[data-testid="timeline-jump"]')!, TASK_1);
+      await act(async () => setNativeValue(due(), '2027-01-03T08:00'));
+      tasks = [{ ...sampleSchedule.tasks[0], dueDate: '2027-01-02T05:30:00Z', version: 4 }, sampleSchedule.tasks[1]];
+      await renderView({ ...props, refreshVersion: 1 });
+      const conflict = () => container!.querySelector('[data-testid="schedule-conflict-dueDate"]');
+      expect(conflict()?.textContent).toContain('Người khác vừa đổi hạn');
+      expect(due().value).toBe('2027-01-03T08:00');
+      await act(async () => save().click());
+      expect(patches).toEqual([]);
+
+      await act(async () => button(keep === 'mine' ? 'Giữ ngày tôi nhập' : 'Dùng ngày mới').click());
+      expect(conflict()).toBeNull();
+      if (keep === 'theirs') {
+        expect(due().value).toBe(toDateTimeLocalInput('2027-01-02T05:30:00Z'));
+        expect(save().disabled).toBe(true);
+        return;
+      }
+      await act(async () => save().click());
+      await settle();
+      expect((patches[0].headers as Record<string, string>)['If-Match']).toBe(`"task-${TASK_1}-v4"`);
+      expect(JSON.parse(String(patches[0].body)).dueDate).toBe(new Date('2027-01-03T08:00').toISOString());
+    });
+
+    it('takes over a date that only somebody else changed', async () => {
+      let tasks = sampleSchedule.tasks;
+      mockAuth(async () => ({ ...sampleSchedule, tasks }));
+      const props = await renderView();
+      await choose(container!.querySelector('[data-testid="timeline-jump"]')!, TASK_1);
+      const start = () => container!.querySelector<HTMLInputElement>('#timeline-edit-start')!;
+      await act(async () => setNativeValue(start(), '2026-12-06T08:00'));
+      tasks = [{ ...sampleSchedule.tasks[0], dueDate: '2027-01-02T05:30:00Z', version: 4 }, sampleSchedule.tasks[1]];
+      await renderView({ ...props, refreshVersion: 1 });
+      expect(container!.querySelector('[data-testid^="schedule-conflict"]')).toBeNull();
+      expect(start().value).toBe('2026-12-06T08:00');
+      expect(due().value).toBe(toDateTimeLocalInput('2027-01-02T05:30:00Z'));
+    });
   });
 
   it('keeps a half-finished change when another task is chosen, and gives an open-ended task no bar', async () => {

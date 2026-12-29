@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { getBoardSchedule, getTaskDetail, patchTaskSchedule } from '../../api/boardApi';
+import { getBoardSchedule } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { activeFilterCount, addLocalDays, startOfLocalDay, type BoardFilterState } from '../../board/boardFilters';
-import { boardCrudErrorMessage, resolveTaskAssigneeIds, validateScheduleRange } from '../../board/boardValidation';
+import { boardCrudErrorMessage, resolveTaskAssigneeIds } from '../../board/boardValidation';
+import { saveScheduleOverSeen } from '../../board/scheduleDraft';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { UndatedTasksSection } from './UndatedTasksSection';
 import {
@@ -203,6 +204,7 @@ export function BoardCalendarView({
     const lastDay = new Date(year, month + 1, 0).getDate();
     setAnchorDate(new Date(year, month, Math.min(lastDay, anchorDate.getDate())));
   };
+  const formatPeriodDay = (day: Date) => new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(day);
   const monthName = new Intl.DateTimeFormat(locale, { month: 'long' });
 
   const [savingDue, setSavingDue] = useState(false);
@@ -213,22 +215,26 @@ export function BoardCalendarView({
     if (savingDue) return;
     // The task is on time until the day is over.
     const dueDate = new Date(`${day}T23:59`).toISOString();
-    const rangeError = validateScheduleRange(task.startDate ?? null, dueDate, t);
-    if (rangeError) {
-      setDueMessage({ tone: 'error', text: `${task.taskKey}: ${rangeError}` });
-      return;
-    }
     const controller = new AbortController();
     savingDueRef.current = controller;
     setSavingDue(true);
     setDueMessage(null);
     try {
-      // The list of the board has no version, and a save needs the current one.
-      const { version } = await getTaskDetail(request, task.id, controller.signal);
-      const updated = await patchTaskSchedule(request, { id: task.id, version }, { dueDate }, controller.signal);
+      const result = await saveScheduleOverSeen(request, boardId, { id: task.id, dueDate: null }, { dueDate }, t, controller.signal);
       if (controller.signal.aborted) return;
-      setDueMessage({ tone: 'success', text: t('boardTimeline.updatedTheScheduleFor', { value: task.taskKey }) });
-      onScheduleUpdated?.(updated);
+      if (result.status === 'invalid') {
+        setDueMessage({ tone: 'error', text: `${task.taskKey}: ${result.message}` });
+        return;
+      }
+      if (result.status === 'saved') {
+        setDueMessage({ tone: 'success', text: t('boardTimeline.updatedTheScheduleFor', { value: task.taskKey }) });
+        onScheduleUpdated?.(result.task);
+      } else {
+        const value = result.status === 'changed' && result.task.dueDate
+          ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.task.dueDate)) : '';
+        setDueMessage({ tone: 'error', text: t(result.status === 'gone' ? 'scheduleEditor.gone' : 'scheduleEditor.notSaved', { task: task.taskKey, value }) });
+        if (result.status === 'changed') onScheduleUpdated?.(result.task);
+      }
       setReloadNonce((n) => n + 1);
     } catch (reason) {
       if (!controller.signal.aborted) setDueMessage({ tone: 'error', text: boardCrudErrorMessage(reason, t('boardTimeline.couldNotUpdateTheTask'), t) });
@@ -576,7 +582,10 @@ export function BoardCalendarView({
                   )}
                   {upcoming.length > 0 && selectedTasks.length <= 3 && (
                     <div data-testid="calendar-upcoming" className="mt-4 hidden border-t border-[var(--df-border)] pt-4 @min-[64rem]/month:block">
-                      <h4 className="mb-2 font-semibold">{t('boardCalendar.upcoming')}</h4>
+                      <h4 className="font-semibold">{t('boardCalendar.upcoming')}</h4>
+                      <p className="mb-2 text-xs text-[var(--df-ink-muted)]">
+                        {t('boardCalendar.upcomingPeriod', { from: formatPeriodDay(addLocalDays(anchorDate, 1)), to: formatPeriodDay(horizon) })}
+                      </p>
                       {upcoming.map(([key, tasks]) => {
                         const day = new Date(tasks[0].dueDate as string);
                         return (

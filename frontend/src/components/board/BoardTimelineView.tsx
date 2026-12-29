@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
 import clsx from 'clsx';
-import { getBoardSchedule, getTaskDetail, patchTaskSchedule } from '../../api/boardApi';
+import { getBoardSchedule, getTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { activeFilterCount, addLocalDays, startOfLocalDay, type BoardFilterState } from '../../board/boardFilters';
-import { boardCrudErrorMessage, resolveTaskAssigneeIds, validateScheduleRange } from '../../board/boardValidation';
+import { boardCrudErrorMessage, resolveTaskAssigneeIds } from '../../board/boardValidation';
+import type { ScheduleTask } from '../../board/scheduleDraft';
+import { ScheduleEditor } from './ScheduleEditor';
 import { UndatedTasksSection } from './UndatedTasksSection';
 import {
   diffCalendarDays,
@@ -15,7 +16,6 @@ import {
   matchesScheduleFilters,
   taskDaySpan,
   timelineOffset,
-  toDateTimeLocalInput,
 } from '../../board/scheduleDateUtils';
 import { useCountdown } from '../../hooks/useCountdown';
 import {
@@ -70,20 +70,11 @@ const ZOOMS = [150, 250, 400, 900];
 /** From here on a day is wide enough for its number. */
 const DAY_ZOOM = 900;
 const SIDEBAR_WIDTH = 144;
+/** Room between the task column and the day that the chart jumps to. */
+const LEAD = 70;
+const BAR_MARGIN = 8;
 const HEADER_HEIGHT = 60;
 const ROW_HEIGHT = 36;
-
-type EditableTask = Pick<BoardScheduleTaskItem, 'id' | 'taskKey' | 'title' | 'startDate' | 'dueDate' | 'version'>;
-
-interface EditingScheduleState {
-  task: EditableTask;
-  startLocal: string;
-  dueLocal: string;
-  originalStartLocal: string;
-  originalDueLocal: string;
-  originalStartIso: string | null;
-  originalDueIso: string | null;
-}
 
 export function BoardTimelineView({
   boardId,
@@ -104,7 +95,8 @@ export function BoardTimelineView({
   const { request } = useAuth();
   const [zoom, setZoom] = useState(() => (window.matchMedia?.('(max-width: 639px)').matches ? 150 : 250));
   // Where the chart stands. A new object scrolls there again, also when the day is the same.
-  const [focus, setFocus] = useState<{ day: Date; taskId?: string }>(() => ({ day: startOfLocalDay(initialAnchorDate ?? now) }));
+  // With `whole`, the bars that run through that day are shown from their start.
+  const [focus, setFocus] = useState<{ day: Date; taskId?: string; whole?: boolean }>(() => ({ day: startOfLocalDay(initialAnchorDate ?? now), whole: true }));
   const [anchorMonth, setAnchorMonth] = useState(() => new Date(focus.day.getFullYear(), focus.day.getMonth(), 1));
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -114,7 +106,8 @@ export function BoardTimelineView({
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const [editing, setEditing] = useState<EditingScheduleState | null>(null);
+  const [editing, setEditing] = useState<ScheduleTask | null>(null);
+  const [editDirty, setEditDirty] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorSuccess, setEditorSuccess] = useState<string | null>(null);
@@ -122,10 +115,7 @@ export function BoardTimelineView({
 
   const loadWait = useCountdown();
   const startLoadWait = loadWait.start;
-  const saveWait = useCountdown();
   const fetchSequenceRef = useRef(0);
-  const savingScheduleRef = useRef(false);
-  const mutationControllerRef = useRef<AbortController | null>(null);
   const activeBoardIdRef = useRef(boardId);
   activeBoardIdRef.current = boardId;
 
@@ -133,12 +123,6 @@ export function BoardTimelineView({
   // Pad API query by +/- 1 day so local-vs-UTC timezone offsets never clip boundary tasks.
   const queryFrom = useMemo(() => formatIsoDate(addLocalDays(timelineWindow.start, -1)), [timelineWindow.start]);
   const queryTo = useMemo(() => formatIsoDate(addLocalDays(timelineWindow.end, 1)), [timelineWindow.end]);
-
-  useEffect(() => () => {
-    mutationControllerRef.current?.abort();
-    mutationControllerRef.current = null;
-    savingScheduleRef.current = false;
-  }, [boardId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -190,41 +174,22 @@ export function BoardTimelineView({
     [schedule?.tasks],
   );
 
-  // Keeps what the user typed and takes the rest from the current task.
-  const adoptTask = useCallback((refreshed: EditableTask) => {
-    const nextOriginalStartLocal = toDateTimeLocalInput(refreshed.startDate);
-    const nextOriginalDueLocal = toDateTimeLocalInput(refreshed.dueDate);
-    setEditing((current) => {
-      if (!current || current.task.id !== refreshed.id) return current;
-      const startUnedited = current.startLocal === current.originalStartLocal;
-      const dueUnedited = current.dueLocal === current.originalDueLocal;
-      return {
-        task: refreshed,
-        startLocal: startUnedited ? nextOriginalStartLocal : current.startLocal,
-        dueLocal: dueUnedited ? nextOriginalDueLocal : current.dueLocal,
-        originalStartLocal: nextOriginalStartLocal,
-        originalDueLocal: nextOriginalDueLocal,
-        originalStartIso: refreshed.startDate,
-        originalDueIso: refreshed.dueDate,
-      };
-    });
-  }, []);
-
   // Reconcile the open editor whenever the board schedule refreshes (e.g., STOMP or 412 recovery).
   const editedTaskIdRef = useRef<string | undefined>(undefined);
-  editedTaskIdRef.current = editing?.task.id;
+  editedTaskIdRef.current = editing?.id;
   useEffect(() => {
     const taskId = editedTaskIdRef.current;
     if (!taskId || !schedule || savingSchedule) return undefined;
     const refreshed = schedule.tasks.find((item) => item.id === taskId);
+    const adopt = (task: ScheduleTask) => setEditing((current) => (current?.id === task.id ? task : current));
     if (refreshed) {
-      adoptTask(refreshed);
+      adopt(refreshed);
       return undefined;
     }
     // Without dates, or outside the months on screen, the task is not part of the schedule.
     const controller = new AbortController();
     const close = () => {
-      setEditing((current) => (current?.task.id === taskId ? null : current));
+      setEditing((current) => (current?.id === taskId ? null : current));
       setEditorError(null);
       setEditorNotice(t('boardTimeline.theTaskBeingRescheduledIs'));
     };
@@ -232,159 +197,83 @@ export function BoardTimelineView({
       .then((task) => {
         if (controller.signal.aborted) return;
         if (task.archived || task.boardId !== boardId) close();
-        else adoptTask({ ...task, startDate: task.startDate ?? null });
+        else adopt({ ...task, startDate: task.startDate ?? null });
       })
       .catch((reason: unknown) => {
         // Anything but "not found" keeps the draft. Saving still checks the version.
         if (!controller.signal.aborted && reason instanceof ApiError && reason.status === 404) close();
       });
     return () => controller.abort();
-  }, [adoptTask, boardId, request, savingSchedule, schedule, t]);
+  }, [boardId, request, savingSchedule, schedule, t]);
 
   const editTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const skipEditorFocus = useRef(false);
-  const editStartRef = useRef<HTMLInputElement>(null);
-  const editDueRef = useRef<HTMLInputElement>(null);
-  const editDueFirst = useRef(false);
-  const editDirty = Boolean(editing && (editing.startLocal !== editing.originalStartLocal || editing.dueLocal !== editing.originalDueLocal));
-  const editingName = editing?.task.taskKey ?? editing?.task.title ?? '';
-  const editingTaskId = editing?.task.id;
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [editorFocus, setEditorFocus] = useState<'startDate' | 'dueDate' | null>(null);
+  const editingName = editing?.taskKey ?? editing?.title ?? '';
+  const editingTaskId = editing?.id;
   useEffect(() => {
-    if (editingTaskId) {
-      if (!skipEditorFocus.current) (editDueFirst.current ? editDueRef : editStartRef).current?.focus();
-    } else if (editTriggerRef.current) {
-      editTriggerRef.current.focus();
-      editTriggerRef.current = null;
-    }
+    if (editingTaskId || !editTriggerRef.current) return;
+    editTriggerRef.current.focus();
+    editTriggerRef.current = null;
   }, [editingTaskId]);
-  const openEditor = useCallback((task: EditableTask, trigger: HTMLButtonElement | null, dueFirst = false) => {
-    if (!canEdit || boardArchived || savingScheduleRef.current) return;
+
+  // Reading the version of a task without dates takes a moment. Whatever the person does meanwhile comes first.
+  const undatedControllerRef = useRef<AbortController | null>(null);
+  const stopOpeningUndated = useCallback(() => {
+    undatedControllerRef.current?.abort();
+    undatedControllerRef.current = null;
+    setOpeningUndated(false);
+  }, []);
+  useEffect(() => () => undatedControllerRef.current?.abort(), [boardId]);
+
+  const openEditor = (task: ScheduleTask, trigger: HTMLButtonElement | null, dueFirst = false) => {
+    stopOpeningUndated();
+    if (!canEdit || boardArchived || savingSchedule) return;
+    const focusInput = (index: number) => editorRef.current?.querySelectorAll<HTMLInputElement>('input')[index]?.focus();
     if (editingTaskId === task.id) {
-      if (trigger) (dueFirst ? editDueRef : editStartRef).current?.focus();
+      if (trigger) {
+        editTriggerRef.current = trigger;
+        focusInput(dueFirst ? 1 : 0);
+      }
       return;
     }
     if (editDirty) {
       setEditorError(t('boardTimeline.finishEditFirst', { value: editingName }));
-      editStartRef.current?.focus();
+      focusInput(0);
       return;
     }
     // Choosing in the select keeps the focus there.
-    skipEditorFocus.current = !trigger;
-    editDueFirst.current = dueFirst;
+    setEditorFocus(!trigger ? null : dueFirst ? 'dueDate' : 'startDate');
     editTriggerRef.current = trigger;
     setEditorError(null);
     setEditorSuccess(null);
     setEditorNotice(null);
-    const startLocal = toDateTimeLocalInput(task.startDate);
-    const dueLocal = toDateTimeLocalInput(task.dueDate);
-    setEditing({
-      task,
-      startLocal,
-      dueLocal,
-      originalStartLocal: startLocal,
-      originalDueLocal: dueLocal,
-      originalStartIso: task.startDate,
-      originalDueIso: task.dueDate,
-    });
-  }, [boardArchived, canEdit, editDirty, editingName, editingTaskId, t]);
+    setEditing(task);
+  };
 
-  const closeEditor = useCallback(() => {
-    if (savingScheduleRef.current) return;
+  const closeEditor = () => {
     setEditing(null);
     setSelectedId(null);
     setEditorError(null);
-  }, []);
-
-  const submitScheduleEdit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!editing || savingScheduleRef.current || saveWait.active || !canEdit || boardArchived) return;
-    setEditorError(null);
-    setEditorSuccess(null);
-    setEditorNotice(null);
-
-    const targetTask = editing.task;
-    let nextStart: string | null;
-    if (editing.startLocal === editing.originalStartLocal) {
-      nextStart = editing.originalStartIso;
-    } else if (!editing.startLocal.trim()) {
-      nextStart = null;
-    } else {
-      const parsed = new Date(editing.startLocal);
-      if (!Number.isFinite(parsed.getTime())) {
-        setEditorError(t('boardTimeline.theStartDateIsNot'));
-        return;
-      }
-      if (toDateTimeLocalInput(parsed.toISOString()) !== editing.startLocal) {
-        setEditorError(t('boardTimeline.theStartTimeDoesNot'));
-        return;
-      }
-      nextStart = parsed.toISOString();
-    }
-
-    let nextDue: string | null;
-    if (editing.dueLocal === editing.originalDueLocal) {
-      nextDue = editing.originalDueIso;
-    } else if (!editing.dueLocal.trim()) {
-      nextDue = null;
-    } else {
-      const parsed = new Date(editing.dueLocal);
-      if (!Number.isFinite(parsed.getTime())) {
-        setEditorError(t('boardTimeline.theDueDateIsNot'));
-        return;
-      }
-      if (toDateTimeLocalInput(parsed.toISOString()) !== editing.dueLocal) {
-        setEditorError(t('boardTimeline.theDueTimeDoesNot'));
-        return;
-      }
-      nextDue = parsed.toISOString();
-    }
-
-    const rangeError = validateScheduleRange(nextStart, nextDue, t);
-    if (rangeError) {
-      setEditorError(rangeError);
-      return;
-    }
-
-    const controller = new AbortController();
-    mutationControllerRef.current = controller;
-    savingScheduleRef.current = true;
-    setSavingSchedule(true);
-    const targetBoardId = boardId;
-    try {
-      const updated = await patchTaskSchedule(
-        request,
-        { id: targetTask.id, version: targetTask.version },
-        { startDate: nextStart, dueDate: nextDue },
-        controller.signal,
-      );
-      if (controller.signal.aborted || activeBoardIdRef.current !== targetBoardId) return;
-      setEditing(null);
-      setEditorSuccess(t('boardTimeline.updatedTheScheduleFor', { value: updated.taskKey || updated.title }));
-      onScheduleUpdated?.(updated);
-      setReloadNonce((n) => n + 1);
-    } catch (reason) {
-      if (controller.signal.aborted || activeBoardIdRef.current !== targetBoardId) return;
-      if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
-        saveWait.start(retryAfterSeconds(reason) ?? 5);
-      }
-      if (reason instanceof ApiError && (reason.status === 412 || reason.status === 409)) {
-        setReloadNonce((n) => n + 1);
-      }
-      setEditorError(boardCrudErrorMessage(reason, t('boardTimeline.couldNotUpdateTheTask'), t));
-    } finally {
-      if (mutationControllerRef.current === controller) {
-        mutationControllerRef.current = null;
-      }
-      savingScheduleRef.current = false;
-      if (!controller.signal.aborted && activeBoardIdRef.current === targetBoardId) {
-        setSavingSchedule(false);
-      }
-    }
   };
+
+  // The chart opens with a task chosen, so that its dates are at hand.
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || visibleTasks.length === 0) return;
+    preselected.current = true;
+    if (selectedId || editingTaskId) return;
+    const first = visibleTasks.find((task) => task.dueDate && task.statusCategory !== 'DONE') ?? visibleTasks[0];
+    setSelectedId(first.id);
+    if (canEdit && !boardArchived) {
+      setEditorFocus(null);
+      setEditing(first);
+    }
+  }, [boardArchived, canEdit, editingTaskId, selectedId, visibleTasks]);
 
   /** Selects the task, scrolls to its bar and offers its dates below the chart. */
   const chooseTask = (task: BoardScheduleTaskItem, trigger: HTMLButtonElement | null) => {
-    if (editDirty && editing?.task.id !== task.id) {
+    if (editDirty && editing?.id !== task.id) {
       openEditor(task, trigger);
       return;
     }
@@ -394,17 +283,15 @@ export function BoardTimelineView({
     openEditor(task, trigger);
   };
 
-  const undatedControllerRef = useRef<AbortController | null>(null);
-  useEffect(() => () => undatedControllerRef.current?.abort(), []);
   const setDueFor = async (task: TaskListItem, trigger: HTMLButtonElement) => {
     // The list of the board has no version, and a save needs the current one.
     const known = tasksById.get(task.id);
-    if (known || editDirty || editing?.task.id === task.id) {
-      setSelectedId(editDirty ? editing?.task.id ?? null : task.id);
+    if (known || editDirty || editing?.id === task.id) {
+      setSelectedId(editDirty ? editing?.id ?? null : task.id);
       openEditor(known ?? { ...task, startDate: task.startDate ?? null, version: 0 }, trigger, true);
       return;
     }
-    undatedControllerRef.current?.abort();
+    stopOpeningUndated();
     const controller = new AbortController();
     undatedControllerRef.current = controller;
     setOpeningUndated(true);
@@ -412,6 +299,10 @@ export function BoardTimelineView({
     try {
       const detail = await getTaskDetail(request, task.id, controller.signal);
       if (controller.signal.aborted) return;
+      if (detail.archived || detail.boardId !== boardId) {
+        setEditorNotice(t('boardTimeline.theTaskBeingRescheduledIs'));
+        return;
+      }
       setSelectedId(task.id);
       openEditor({ ...detail, startDate: detail.startDate ?? null }, trigger, true);
     } catch (reason) {
@@ -442,10 +333,26 @@ export function BoardTimelineView({
   const focusRow = focus.taskId ? visibleTasks.findIndex((task) => task.id === focus.taskId) : -1;
   const focusRowRef = useRef(focusRow);
   focusRowRef.current = focusRow;
+  const spansRef = useRef(spans);
+  spansRef.current = spans;
+  /** Where the chart came to rest after the last jump. At the end of the chart that is not where the day stands. */
+  const restingScroll = useRef(0);
   useLayoutEffect(() => {
     const scroller = gridRef.current;
     if (!scroller || !chartReady) return;
-    scroller.scrollLeft = Math.max(0, timelineOffset(focus.day, timelineWindow.start, monthWidth) - 70);
+    const offset = (day: Date) => timelineOffset(day, timelineWindow.start, monthWidth);
+    let left = offset(focus.day) - LEAD;
+    if (focus.whole) {
+      // Not so far back that the day itself leaves the view.
+      const earliest = offset(focus.day) - Math.max(LEAD, (scroller.clientWidth - SIDEBAR_WIDTH) * 0.6);
+      const starts = spansRef.current
+        .filter((span) => offset(addLocalDays(span.endDay, 1)) > left)
+        .map((span) => offset(span.startDay) - BAR_MARGIN)
+        .filter((start) => start >= earliest);
+      left = Math.min(left, ...starts);
+    }
+    scroller.scrollLeft = Math.max(0, left);
+    restingScroll.current = scroller.scrollLeft;
     const row = focusRowRef.current;
     if (row < 0) return;
     const top = row * ROW_HEIGHT;
@@ -455,13 +362,15 @@ export function BoardTimelineView({
   }, [chartReady, focus, monthWidth, timelineWindow.start]);
 
   /** Loads other months only when the day is outside the ones on screen. */
-  const goTo = (day: Date) => {
+  const goTo = (day: Date, whole = false) => {
     if (day < timelineWindow.start || day > timelineWindow.end) setAnchorMonth(new Date(day.getFullYear(), day.getMonth(), 1));
-    setFocus({ day });
+    setFocus({ day, whole });
   };
   const stepMonth = (direction: -1 | 1) => {
-    const scrolled = Math.round(((gridRef.current?.scrollLeft ?? 0) + 70) / monthWidth);
-    const base = chartReady && gridRef.current?.clientWidth ? timelineWindow.months[Math.min(scrolled, timelineWindow.months.length - 1)] : focus.day;
+    const scroller = gridRef.current;
+    const scrolledAway = scroller && chartReady && Math.abs(scroller.scrollLeft - restingScroll.current) > 1;
+    const month = scrolledAway ? Math.floor((scroller.scrollLeft + LEAD + 1) / monthWidth) : -1;
+    const base = timelineWindow.months[Math.min(month, timelineWindow.months.length - 1)] ?? focus.day;
     goTo(new Date(base.getFullYear(), base.getMonth() + direction, 1));
   };
 
@@ -620,7 +529,7 @@ export function BoardTimelineView({
               onClick={() => setSidebarVisible((shown) => !shown)} className={clsx('df-tool', CHART_TOOL, 'aria-expanded:bg-[var(--df-surface-subtle)]! aria-expanded:text-[var(--df-ink)]!')}>
               {t(sidebarVisible ? 'boardTimeline.hideTasks' : 'boardTimeline.showTasks')}
             </button>
-            <button type="button" data-testid="timeline-today" onClick={() => goTo(startOfLocalDay(now))} className={clsx('df-tool', CHART_TOOL)}>
+            <button type="button" data-testid="timeline-today" onClick={() => goTo(startOfLocalDay(now), true)} className={clsx('df-tool', CHART_TOOL)}>
               {t('board.filters.dueToday')}
             </button>
             <div role="group" aria-label={t('boardTimeline.timePeriodNavigation')} className="flex gap-1">
@@ -806,54 +715,29 @@ export function BoardTimelineView({
       </div>
 
       {editing ? (
-        <form
-          onSubmit={(event) => void submitScheduleEdit(event)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.defaultPrevented) return;
-            event.preventDefault();
-            closeEditor();
-          }}
-          noValidate
-          data-testid="timeline-schedule-editor"
-          aria-label={t('boardTimeline.editScheduleOfTask', { value: editingName })}
-          className="flex flex-wrap items-end gap-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4"
-        >
-          <p className="w-full text-sm font-semibold wrap-anywhere">
-            {t('boardTimeline.editDates')} · {editing.task.taskKey ? `${editing.task.taskKey} · ` : ''}{editing.task.title}
-          </p>
-          {([['start', 'startLocal', editStartRef, 'boardTimeline.start', 'boardTimeline.clearDate'], ['due', 'dueLocal', editDueRef, 'boardTimeline.due', 'boardTimeline.clearDueDate']] as const).map(([id, field, ref, label, clearLabel]) => (
-            <div key={id} className="grid gap-1.5 max-sm:w-full">
-              <span className="flex items-center justify-between gap-2 text-sm">
-                <label htmlFor={`timeline-edit-${id}`}>{t(label)}</label>
-                {editing[field] && !savingSchedule && editable && (
-                  <button type="button" onClick={() => setEditing((current) => (current ? { ...current, [field]: '' } : current))}
-                    className="rounded-sm text-xs text-[var(--df-ink-secondary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
-                    {t(clearLabel)}
-                  </button>
-                )}
-              </span>
-              <input
-                id={`timeline-edit-${id}`}
-                ref={ref}
-                type="datetime-local"
-                disabled={savingSchedule || !editable}
-                value={editing[field]}
-                onChange={(event) => {
-                  const { value } = event.target;
-                  setEditing((current) => (current ? { ...current, [field]: value } : current));
-                  setEditorError(null);
-                }}
-                className="df-field min-h-8 w-full pointer-coarse:min-h-11 disabled:opacity-50"
-              />
-            </div>
-          ))}
-          <button type="submit" disabled={savingSchedule || saveWait.active || !editable || !editDirty} className="df-tool df-tool-primary">
-            {savingSchedule && <LoadingSpinner className="size-3.5" />}
-            {saveWait.active ? t('boardTimeline.retryInS', { remaining: saveWait.remaining }) : t(savingSchedule ? 'boardTimeline.saving' : 'boardTimeline.save')}
-          </button>
-          <button type="button" onClick={closeEditor} disabled={savingSchedule} className="df-tool">{t('common.cancel')}</button>
-          {editorError && <p role="alert" className="w-full text-sm text-rose-700">{editorError}</p>}
-        </form>
+        <div ref={editorRef} onInput={() => { stopOpeningUndated(); setEditorError(null); }}>
+          <ScheduleEditor
+            key={`${boardId}-${editing.id}`}
+            task={editing}
+            editable={editable}
+            focusField={editorFocus}
+            warning={editDirty ? editorError : null}
+            onDirtyChange={(dirty) => {
+              setEditDirty(dirty);
+              if (dirty) stopOpeningUndated();
+            }}
+            onSavingChange={setSavingSchedule}
+            onStale={() => setReloadNonce((n) => n + 1)}
+            onSaved={(updated) => {
+              setEditing(null);
+              setEditorError(null);
+              setEditorSuccess(t('boardTimeline.updatedTheScheduleFor', { value: updated.taskKey || updated.title }));
+              onScheduleUpdated?.(updated);
+              setReloadNonce((n) => n + 1);
+            }}
+            onCancel={closeEditor}
+          />
+        </div>
       ) : editable && chartReady && (
         <p className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 text-sm text-[var(--df-ink-secondary)]">{t('boardTimeline.pickTask')}</p>
       )}

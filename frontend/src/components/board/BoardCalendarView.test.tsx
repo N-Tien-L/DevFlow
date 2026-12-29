@@ -8,6 +8,7 @@ import {
   ApiError,
   type BoardScheduleResponse,
   type BoardScheduleTaskItem,
+  type TaskListItem,
   type WorkspaceMember,
 } from '../../types/board';
 import { BoardCalendarView, type BoardCalendarViewProps } from './BoardCalendarView';
@@ -338,7 +339,7 @@ describe('BoardCalendarView', () => {
         if (conflict) throw new ApiError('Precondition Failed', 412, { status: 412, code: 'TASK_CHANGED' });
         return { ...undated, version: 8 };
       }
-      return path === '/api/v1/tasks/undated-1' ? { ...undated, version: 7 } : sampleSchedule;
+      return path === '/api/v1/tasks/undated-1' ? { ...undated, boardId: BOARD_ID, version: 7 } : sampleSchedule;
     });
     const onScheduleUpdated = vi.fn();
     await renderView({ undatedTasks: [undated], canEdit: true, onScheduleUpdated });
@@ -362,6 +363,34 @@ describe('BoardCalendarView', () => {
     expect(container!.querySelector('[data-testid="undated-tasks"] input')).toBeNull();
   });
 
+  it.each([
+    ['somebody else has set one', { dueDate: '2027-01-06T11:30:00Z' }, 'người khác vừa đặt hạn'],
+    ['the task was archived', { archived: true }, 'đã được lưu trữ'],
+    ['the task moved to another board', { boardId: 'other' }, 'chuyển sang board khác'],
+  ])('does not save a due date when %s', async (_, change, message) => {
+    const undated: TaskListItem = {
+      id: 'undated-1', taskKey: 'T-020', columnId: 'col-1', title: 'Chưa có hạn', priority: 'LOW', assigneeId: null,
+      startDate: null, dueDate: null, position: 3, statusCategory: 'TODO', updatedAt: '2026-12-13T08:00:00Z', labels: [],
+    };
+    const patches: RequestInit[] = [];
+    let answer = () => undefined as void;
+    mockAuth((path, init) => {
+      if (init?.method === 'PATCH') patches.push(init);
+      if (path === '/api/v1/tasks/undated-1') {
+        return new Promise((resolve) => { answer = () => resolve({ ...undated, boardId: BOARD_ID, version: 8, archived: false, ...change }); });
+      }
+      return Promise.resolve(sampleSchedule);
+    });
+    const props = await renderView({ undatedTasks: [undated], canEdit: true });
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="undated-save-due-undated-1"]')!.click());
+    // The realtime update takes the row away while the version is being read.
+    await renderView({ ...props, undatedTasks: [] });
+    await act(async () => answer());
+    await settle();
+    expect(patches).toEqual([]);
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain(message);
+  });
+
   it('offers the next open deadlines of the loaded period', async () => {
     const later = (id: string, title: string, day: string, patch = {}) => ({ ...makeTask(id, id.toUpperCase(), title, day), dueDate: `${day}T09:00:00Z`, ...patch });
     mockAuth(async () => ({
@@ -376,6 +405,8 @@ describe('BoardCalendarView', () => {
     await renderView();
     const rows = Array.from(container?.querySelectorAll<HTMLButtonElement>('[data-testid="calendar-upcoming"] button') ?? []);
     expect(rows.map((row) => row.textContent)).toEqual(['15/12Next+1', '20/12Third']);
+    // The panel names the days that it looked at: from the day after the chosen one to 92 days past the grid.
+    expect(container?.querySelector('[data-testid="calendar-upcoming"]')?.textContent).toContain('Từ 14/12/2026 đến 05/04/2027');
     await act(async () => rows[0].click());
     expect(document.activeElement?.getAttribute('data-testid')).toBe('calendar-day-2026-12-15');
   });
