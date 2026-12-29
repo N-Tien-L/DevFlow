@@ -2,12 +2,14 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, us
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal, flushSync } from 'react-dom';
 import { DragDropProvider } from '@dnd-kit/react';
-import type { DragDropManager, DragEndEvent, DragStartEvent } from '@dnd-kit/react';
+import type { DragDropManager, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react';
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
 import { deletedBoardFor, forgetDeletedBoard, isBoardUnavailableFor, rememberDeletedBoard, rememberUnavailableBoard, showDeletedBoardOn } from '../board/deletedBoardNotice';
 import { isOverBoard } from '../board/dropPoint';
-import { useCardDrag } from '../board/useCardDrag';
+import { dragPlugins } from '../board/cardSensors';
+import { onlyFinger } from '../board/oneFinger';
+import { ownSlot, spokenPlace, useCardDrag, type CardSlot } from '../board/useCardDrag';
 import { applyColumnOrder, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
 import {
   createBoardFilterPreset,
@@ -301,7 +303,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     setBoardUnavailable(false);
     forgetDeletedBoard();
   };
-  const [activeDragName, setActiveDragName] = useState('');
+  /** What a screen reader says about a drag. The count makes a repeated text a new one, so that it is read again. */
+  const [dragSpeech, setDragSpeech] = useState({ text: '', count: 0 });
+  const say = (text: string) => setDragSpeech((last) => ({ text, count: last.count + 1 }));
+  /** Why the last move of a card or a column was refused. It stays until the next move. */
+  const [moveRefusal, setMoveRefusal] = useState<{ boardId: string; message: string } | null>(null);
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskOrder, setTaskOrder] = useState<string[]>([]);
@@ -378,6 +384,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     kanbanRef,
     displayColumns,
     () => activeDragRef.current && !dragInvalidatedRef.current && !syncBlockedRef.current && connectionStatusRef.current === 'connected',
+    (taskId, slot) => say(cardPlace(taskId, slot)),
   );
   const returnDraggedCard = cardDrag.release;
   const filterState = useMemo(() => ({
@@ -1184,14 +1191,22 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     return () => controller.abort();
   }, [archiveRefreshVersion, authReady, boardId, request, sessionGeneration, user]);
 
-  const announce = (message: string) => setNotice(message);
+  const refuseMove = (message: string) => { if (boardIdRef.current) setMoveRefusal({ boardId: boardIdRef.current, message }); };
+
+  /** "Doing, position 2 of 4" */
+  function cardPlace(taskId: string, slot: CardSlot | null): string {
+    const place = slot && spokenPlace(displayColumns, taskId, slot);
+    return place ? t('boardPage.dragPlace', place) : '';
+  }
+  const cardLabel = (taskId: string) => displayColumns.flatMap((column) => column.tasks).find((task) => task.id === taskId)?.taskKey ?? t('boardPage.task');
+  const columnPlace = (index: number) => t('boardPage.dragColumnPlace', { position: index + 1, total: displayColumns.length });
 
   const finishTaskMove = async (taskId: string, original: BoardColumn[], draft: BoardColumn[]) => {
+    setMoveRefusal(null);
     if (dragInvalidatedRef.current || syncBlockedRef.current || connectionStatusRef.current !== 'connected') {
-      setActiveDragName('');
       activeDragRef.current = false;
       dragInvalidatedRef.current = false;
-      announce(t('boardPage.theBoardJustChangedOr'));
+      refuseMove(t('boardPage.theBoardJustChangedOr'));
       return;
     }
     const position = locateTask(draft, taskId);
@@ -1204,7 +1219,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     const toColumn = draft.find((column) => column.id === position.columnId);
     if (!fromColumn?.complete || !toColumn?.complete) {
       activeDragRef.current = false;
-      announce(t('boardPage.loadAllTasksInBoth'));
+      refuseMove(t('boardPage.loadAllTasksInBoth'));
       return;
     }
 
@@ -1245,8 +1260,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       const concurrentRemoteChange = eventRevisionRef.current !== startingEventRevision;
       if (generation === generationRef.current && !uncertain && !concurrentRemoteChange) {
         setBoard((current) => current ? { ...current, columns: original } : current);
-        setNotice(errorMessage(reason, t));
+        refuseMove(errorMessage(reason, t));
       } else if (generation === generationRef.current) {
+        // Refused for certain, but the board changed meanwhile: the sync puts the card where it belongs.
+        if (!uncertain) refuseMove(errorMessage(reason, t));
         setSyncBlocked(true);
         syncBlockedRef.current = true;
         setNotice(committed ? t('boardPage.savedButTheNewData') : t('boardPage.theSaveCouldNotBe'));
@@ -1261,22 +1278,30 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     releaseWatchRef.current?.abort();
     activeDragRef.current = false;
     const slot = cardDrag.finish();
+    const source = event.operation.source;
+    const sourceData = source?.data as DragData | undefined;
+    const heldTaskId = sourceData?.kind === 'task' ? sourceData.taskId : undefined;
+    const heldColumn = sourceData?.kind === 'column' ? displayColumns.findIndex((column) => column.id === sourceData.columnId) : -1;
+    const back = () => {
+      if (heldTaskId) say(t('boardPage.dragReturned', { name: cardLabel(heldTaskId), place: cardPlace(heldTaskId, ownSlot(displayColumns, heldTaskId)) }));
+      else if (heldColumn >= 0) say(t('boardPage.dragReturned', { name: displayColumns[heldColumn].name, place: columnPlace(heldColumn) }));
+    };
     if (dragInvalidatedRef.current) {
       dragInvalidatedRef.current = false;
-      setActiveDragName('');
+      back();
+      if (!event.canceled) refuseMove(t('boardPage.theBoardJustChangedOr'));
       return;
     }
-    const source = event.operation.source;
-    if (!source || event.canceled) {
-      setActiveDragName('');
+    if (!source || !sourceData || event.canceled) {
+      back();
       return;
     }
-    const sourceData = source.data as DragData;
     if (sourceData.kind === 'task' && sourceData.taskId) {
       const original = board?.columns ?? [];
       const draft = slot ? moveTaskBefore(original, sourceData.taskId, slot.columnId, slot.beforeTaskId) : original;
       const { taskId } = sourceData;
-      setActiveDragName('');
+      if (slot) say(t('boardPage.dragDropped', { name: cardLabel(taskId), place: cardPlace(taskId, slot) }));
+      else back();
       void finishTaskMove(taskId, original, draft);
       return;
     }
@@ -1285,10 +1310,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       // OptimisticSortingPlugin reorders the DOM while dragging, so on drop the target is usually the
       // source column itself. The sortable indexes carry the real start and drop positions.
       const targetColumnId = original[source.index]?.id;
-      setActiveDragName('');
-      if (source.initialIndex === source.index || !targetColumnId) return;
+      if (source.initialIndex === source.index || !targetColumnId) return back();
       const draft = reorderColumnById(original, sourceData.columnId, targetColumnId);
-      if (draft === original) return;
+      if (draft === original) return back();
+      say(t('boardPage.dragDropped', { name: original[heldColumn]?.name ?? t('boardList.column'), place: columnPlace(source.index) }));
       const toPosition = draft.findIndex((column) => column.id === sourceData.columnId);
       const generation = generationRef.current;
       setBoard((current) => current ? { ...current, columns: draft } : current);
@@ -1305,7 +1330,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       }).catch(async (reason: unknown) => {
         if (generation !== generationRef.current) return;
         if (reason instanceof ApiError && !reason.uncertain && eventRevisionRef.current === startingEventRevision) setBoard((current) => current ? { ...current, columns: original } : current);
-        setNotice(errorMessage(reason, t));
+        if (reason instanceof ApiError && !reason.uncertain) refuseMove(errorMessage(reason, t));
+        else setNotice(errorMessage(reason, t));
         scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
       }).finally(() => { if (generation === generationRef.current) setPending(false); });
     }
@@ -1320,6 +1346,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     releaseWatchRef.current?.abort();
     const watch = new AbortController();
     releaseWatchRef.current = watch;
+    setMoveRefusal(null);
+    onlyFinger(event.operation.activatorEvent, watch.signal);
     const byKeyboard = event.operation.activatorEvent instanceof KeyboardEvent;
     window.addEventListener('pointerup', (release) => {
       if (!byKeyboard && kanbanRef.current && !isOverBoard(kanbanRef.current, release.clientX, release.clientY)) {
@@ -1331,12 +1359,19 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     activeDragRef.current = true;
     dragInvalidatedRef.current = false;
     if (source?.kind === 'task' && source.taskId) {
-      const task = board?.columns.flatMap((column) => column.tasks).find((item) => item.id === source.taskId);
-      setActiveDragName(task?.title ?? t('subnav.kanban'));
+      say(t('boardPage.dragLifted', { name: cardLabel(source.taskId), place: cardPlace(source.taskId, ownSlot(displayColumns, source.taskId)) }));
       cardDrag.start(source.taskId, manager, event.operation.activatorEvent);
     } else if (source?.kind === 'column') {
-      setActiveDragName(board?.columns.find((column) => column.id === source.columnId)?.name ?? t('boardList.column'));
+      const index = displayColumns.findIndex((column) => column.id === source.columnId);
+      if (index >= 0) say(t('boardPage.dragLifted', { name: displayColumns[index].name, place: columnPlace(index) }));
     }
+  };
+
+  // Cards tell their steps themselves. Columns are moved by the library, which reports the column that was passed.
+  const handleDragOver = (event: DragOverEvent) => {
+    const { source, target } = event.operation;
+    if (!activeDragRef.current || !isSortable(source) || !isSortable(target) || source.id === target.id) return;
+    say(columnPlace(target.index));
   };
 
   const handleWorkspaceChange = (nextWorkspaceId: string) => {
@@ -3023,9 +3058,9 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             ) : (
               /* Only the Kanban lane track scrolls horizontally when needed */
               <>
-              <p className="text-xs text-[var(--df-ink-muted)] max-sm:hidden">{t('board.dragHint')}</p>
+              <p className="text-xs text-[var(--df-ink-muted)] max-sm:hidden" id="board-drag-hint">{t('board.dragHint')}</p>
               <p className="text-xs text-[var(--df-ink-muted)] sm:hidden">{t('board.dragHintTouch')}</p>
-              <DragDropProvider<DragData> onDragStart={handleDragStart} onDragEnd={endDrag}>
+              <DragDropProvider<DragData> plugins={dragPlugins} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={endDrag}>
                 <div
                   className="df-lanes devflow-scroll grid min-h-[60vh] auto-cols-[minmax(min(264px,95%),1fr)] grid-flow-col snap-x snap-proximity gap-3 overflow-x-auto p-1 pb-4"
                   ref={kanbanRef}
@@ -3078,8 +3113,35 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             )}
 
             <p className="sr-only" aria-live="assertive">
-              {activeDragName ? t('boardPage.moving', { activeDragName }) : notice ?? ''}
+              {notice ?? ''}
             </p>
+            <p className="sr-only" aria-live="assertive" data-testid="board-drag-speech">
+              {dragSpeech.text && dragSpeech.text + (dragSpeech.count % 2 ? '' : '\u00a0')}
+            </p>
+
+            {moveRefusal && moveRefusal.boardId === board.id && (
+              <div
+                className={clsx(
+                  'fixed left-1/2 z-50 flex w-[min(92vw,460px)] -translate-x-1/2 items-start justify-between gap-3 rounded-2xl border border-amber-200/90 bg-amber-50 px-4 py-3 text-sm text-amber-950 shadow-xl',
+                  undoEntry?.boardId === board.id ? 'bottom-24' : 'bottom-5',
+                )}
+                role="alert"
+                data-testid="board-move-refusal"
+              >
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                  <span className="min-w-0 leading-5">{t('boardPage.moveRefused', { reason: moveRefusal.message })}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMoveRefusal(null)}
+                  aria-label={t('board.dismissWarning')}
+                  className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 pointer-coarse:size-11"
+                >
+                  <XIcon className="size-4" />
+                </button>
+              </div>
+            )}
 
             {archiveDrawerBoardId === board.id && (
               <ArchivedCardsDrawer

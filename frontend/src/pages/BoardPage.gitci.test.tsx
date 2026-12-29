@@ -9,10 +9,11 @@ import * as boardSyncModule from '../hooks/useBoardSync';
 import * as notificationSyncModule from '../hooks/useNotificationSync';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { clearTaskPullRequests, getTaskPullRequestKey, loadPullRequestPage, useTaskPullRequestCache } from '../stores/taskPullRequestCache';
+import { I18nProvider } from '../i18n/I18nProvider';
 import { ApiError } from '../types/board';
 import BoardPage from './BoardPage';
 
-const drag = vi.hoisted(() => ({ current: null as Partial<Record<'onDragStart' | 'onDragEnd', (event: never, manager: never) => void>> | null }));
+const drag = vi.hoisted(() => ({ current: null as Partial<Record<'onDragStart' | 'onDragOver' | 'onDragEnd', (event: never, manager: never) => void>> | null }));
 
 /** Only used by tests that restore the real useBoardSync. */
 const stomp = vi.hoisted(() => ({ clients: [] as import('@stomp/stompjs').StompConfig[] }));
@@ -35,7 +36,7 @@ vi.mock('@dnd-kit/react', () => ({
   useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
-  isSortable: () => false,
+  isSortable: (item: { initialIndex?: number } | null) => item?.initialIndex !== undefined,
   useSortable: () => ({
     ref: () => undefined,
     handleRef: () => undefined,
@@ -234,14 +235,14 @@ describe('BoardPage Git & CI integration', () => {
   }
 
   /** `remount` mounts a new page for each address, as the app does. */
-  function renderBoard(remount = false) {
+  function renderBoard(remount = false, locale: 'vi' | 'en' = 'vi') {
     return act(async () => {
       root?.render(
-        <MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
+        <I18nProvider initialLocale={locale}><MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
           <Routes>
             <Route path="/boards/:boardId?" element={<TestBoardRoute remount={remount} />} />
           </Routes>
-        </MemoryRouter>,
+        </MemoryRouter></I18nProvider>,
       );
     });
   }
@@ -567,6 +568,105 @@ describe('BoardPage Git & CI integration', () => {
       });
       expect(beforeAnswer).toEqual([...before].reverse());
       expect(titles()).toEqual(before);
+    });
+
+    /** The board after the first sync, when cards can be dragged. */
+    async function ready(locale: 'vi' | 'en' = 'vi') {
+      setupAuthMock({ secondColumn: SECOND });
+      await renderBoard(false, locale);
+      await settle();
+      await act(async () => { capturedOnStatus?.('connected'); capturedOnConnected?.(false); });
+      const locked = () => container!.querySelector<HTMLButtonElement>('article .df-grip')?.disabled ?? true;
+      for (let tries = 0; tries < 60 && locked(); tries += 1) await settle();
+      expect(locked()).toBe(false);
+      return container!.querySelector<HTMLElement>('[aria-label="Kanban board"]')!;
+    }
+    const card = (activatorEvent: Event) => ({ activatorEvent, source: { id: `task:${TASK_1}`, data: { kind: 'task', taskId: TASK_1, columnId: COL_ID } } });
+    const start = (operation: object) => act(async () => drag.current!.onDragStart!({ operation } as never, { actions: { stop }, dragOperation: {} } as never));
+    const end = (operation: object, canceled = false) => act(async () => drag.current!.onDragEnd!({ canceled, operation } as never, {} as never));
+    const speech = () => container!.querySelector('[data-testid="board-drag-speech"]')?.textContent?.trim();
+    const refusal = () => container!.querySelector('[data-testid="board-move-refusal"]')?.textContent;
+
+    it('listens only to the finger that lifted the card', async () => {
+      const move = vi.spyOn(boardApi, 'moveTask').mockResolvedValue(undefined as never);
+      const board = await ready();
+      stop.mockReset();
+      const under = vi.fn(() => [board.querySelectorAll('section')[1], board]);
+      document.elementsFromPoint = under;
+      const finger = (type: string, pointerId: number) => new PointerEvent(type, { pointerId, bubbles: true, clientX: 400, clientY: 300 });
+      const operation = card(finger('pointerdown', 7));
+      const library = vi.fn();
+      document.addEventListener('pointerup', library, true);
+      await start(operation);
+      await act(async () => { document.body.dispatchEvent(finger('pointermove', 8)); document.body.dispatchEvent(finger('pointerup', 8)); });
+      const lane = () => board.querySelector('[data-drop-slot]')?.closest<HTMLElement>('[data-column-id]')?.dataset.columnId;
+      expect(lane()).toBe(COL_ID);
+      under.mockReturnValue([]);
+      await act(async () => { document.body.dispatchEvent(finger('pointerup', 8)); });
+      expect(stop).not.toHaveBeenCalled();
+      expect(library).not.toHaveBeenCalled();
+      under.mockReturnValue([board.querySelectorAll('section')[1], board]);
+      await act(async () => { document.body.dispatchEvent(finger('pointerup', 7)); });
+      expect(library).toHaveBeenCalledTimes(1);
+      await end(operation);
+      document.removeEventListener('pointerup', library, true);
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+      expect(move).toHaveBeenCalledWith(expect.anything(), TASK_1, SECOND, 0);
+    });
+
+    it.each([
+      ['vi', ['Đã nhấc T-026. Cột In Progress, vị trí 1 trên 2', 'Cột In Progress, vị trí 2 trên 2', 'Cột Review, vị trí 1 trên 1', 'Đã thả T-026. Cột Review, vị trí 1 trên 1', 'T-026 về lại chỗ cũ. Cột In Progress, vị trí 1 trên 2']],
+      ['en', ['Picked up T-026. In Progress, position 1 of 2', 'In Progress, position 2 of 2', 'Review, position 1 of 1', 'Dropped T-026. Review, position 1 of 1', 'T-026 is back in its place. In Progress, position 1 of 2']],
+    ] as const)('says where the card is at every step with the keyboard (%s)', async (locale, [lifted, down, right, dropped, returned]) => {
+      vi.spyOn(boardApi, 'moveTask').mockReturnValue(new Promise<never>(() => undefined));
+      Element.prototype.scrollIntoView ??= vi.fn();
+      await ready(locale);
+      const press = (key: string) => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })); });
+      const operation = card(new KeyboardEvent('keydown', { code: 'Space' }));
+      await start(operation);
+      expect(speech()).toBe(lifted);
+      await press('ArrowDown');
+      expect(speech()).toBe(down);
+      const raw = () => container!.querySelector('[data-testid="board-drag-speech"]')!.textContent;
+      const before = raw();
+      await press('ArrowDown');
+      // At the edge the words stay, but a changed text is read again.
+      expect(speech()).toBe(down);
+      expect(raw()).not.toBe(before);
+      await end(operation, true);
+      expect(speech()).toBe(returned);
+      await start(operation);
+      await press('ArrowRight');
+      expect(speech()).toBe(right);
+      await end(operation);
+      expect(speech()).toBe(dropped);
+      expect(container!.textContent).not.toContain(TASK_1);
+    });
+
+    it('keeps the reason of a refused card until the next move', async () => {
+      const { titles, before } = await release((board) => [board.querySelector('section')!, board], { refuse: new ApiError('Forbidden', 403) });
+      for (let round = 0; round < 40; round += 1) await settle();
+      expect(titles()).toEqual(before);
+      expect(refusal()).toContain('Bạn không có quyền thực hiện thay đổi này');
+      await start(card(new KeyboardEvent('keydown', { code: 'Space' })));
+      expect(refusal()).toBeUndefined();
+    });
+
+    it('keeps the reason of a refused column, and says where a column is', async () => {
+      vi.spyOn(boardApi, 'reorderColumn').mockRejectedValue(new ApiError('Forbidden', 403));
+      await ready();
+      const source = { id: COL_ID, initialIndex: 0, index: 1, data: { kind: 'column', columnId: COL_ID } };
+      const operation = { activatorEvent: new KeyboardEvent('keydown', { code: 'Space' }), source, target: { id: SECOND, initialIndex: 1, index: 1 } };
+      await start(operation);
+      expect(speech()).toBe('Đã nhấc In Progress. Vị trí 1 trên 2');
+      await act(async () => drag.current!.onDragOver!({ operation } as never, {} as never));
+      expect(speech()).toBe('Vị trí 2 trên 2');
+      await end(operation);
+      expect(speech()).toBe('Đã thả In Progress. Vị trí 2 trên 2');
+      for (let round = 0; round < 40; round += 1) await settle();
+      expect(refusal()).toContain('Bạn không có quyền thực hiện thay đổi này');
+      await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="board-move-refusal"] button')!.click());
+      expect(refusal()).toBeUndefined();
     });
 
     it('drops nothing when the board changed during the drag', async () => {
