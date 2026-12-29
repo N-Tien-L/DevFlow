@@ -18,7 +18,8 @@ import { ActivityIcon, ArrowUpRightIcon, ChecklistIcon, CircleXIcon } from './Ov
 const VISIBLE_ROWS = 6;
 const LABEL = 'text-xs font-medium text-[var(--df-ink-muted)]';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]';
-const ITEM = `min-w-0 rounded-lg text-left transition-colors hover:bg-[var(--df-surface-subtle)] ${FOCUS}`;
+const HOVER = `min-w-0 rounded-lg transition-colors hover:bg-[var(--df-surface-subtle)] ${FOCUS}`;
+const ITEM = `${HOVER} text-left`;
 export const OUTLINE_BUTTON = `inline-flex min-h-9 items-center gap-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm font-medium text-[var(--df-ink)] shadow-xs transition-colors hover:bg-[var(--df-surface-subtle)] ${FOCUS}`;
 
 /** The colours of the statuses on this page, the same ones as in the approved design. */
@@ -155,7 +156,7 @@ function TaskRows({ boardId, tasks, ownerOf, empty }: {
         ))}
       </ul>
       {tasks.length > VISIBLE_ROWS && (
-        <button type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className={clsx(ITEM, 'mt-2 min-h-9 w-full text-center text-sm font-medium')}>
+        <button type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className={clsx(HOVER, 'mt-2 min-h-9 w-full text-center text-sm font-medium')}>
           {showAll ? t('overview.showLess') : t('overview.showMore', { count: tasks.length - VISIBLE_ROWS })}
         </button>
       )}
