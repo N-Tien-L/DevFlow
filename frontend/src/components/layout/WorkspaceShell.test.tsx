@@ -243,6 +243,21 @@ describe('WorkspaceShell', () => {
     vi.restoreAllMocks();
   });
 
+  it('repeats no page of the visible sidebar in the account menu, and keeps every page below 1024 px', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+    const pages = ['repositories', 'webhooks', 'settings', 'audit-logs'];
+    const menuLinks = async () => {
+      await act(async () => container!.querySelector<HTMLButtonElement>('.df-actions button[aria-haspopup="menu"]')!.click());
+      return pages.map((page) => container!.querySelector(`[role="menu"] a[href="/workspaces/${WS_1}/${page}"]`));
+    };
+    await renderShell(`/workspaces/${WS_1}/members`);
+    for (const link of await menuLinks()) expect(link?.classList.contains('lg:hidden')).toBe(true);
+    for (const page of pages) expect(linkByHref(railNav(), `/workspaces/${WS_1}/${page}`)).not.toBeNull();
+  });
+
   it('shows workspace context, retained links, and manager-only links for OWNER and ADMIN with aria-current and distinct nav labels', async () => {
     mockAuth(async (path) => {
       if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
