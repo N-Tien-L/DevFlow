@@ -125,6 +125,11 @@ export function useBoardShortcuts({
         return;
       }
 
+      // An open menu owns the keyboard until it closes.
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) {
+        return;
+      }
+
       if (current.isOtherModalOpen) {
         return;
       }

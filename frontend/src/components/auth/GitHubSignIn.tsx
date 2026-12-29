@@ -8,6 +8,8 @@ import { GitHubIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { FormAlert, secondaryLinkClass } from './FormControls';
 import { useI18n } from '../../i18n/I18nProvider';
+import { translate } from '../../i18n/translate';
+import { useMessage } from '../../i18n/useMessage';
 
 /**
  * "Continue with GitHub" above the email form, plus its divider. Renders nothing unless the server reports
@@ -18,7 +20,7 @@ export function GitHubSignIn({ returnTo }: { returnTo: string }) {
   const { t } = useI18n();
   const enabled = useGitHubProvider();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
@@ -39,7 +41,7 @@ export function GitHubSignIn({ returnTo }: { returnTo: string }) {
       // The page is being replaced; keep the button busy so a second click cannot start another flow.
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setError(authErrorMessage(reason, t('github.startFailed')));
+      setError(() => authErrorMessage(reason, translate('github.startFailed')));
       setBusy(false);
     }
   }
@@ -54,13 +56,13 @@ export function GitHubSignIn({ returnTo }: { returnTo: string }) {
         className={secondaryLinkClass}
       >
         {busy ? <LoadingSpinner className="size-4" /> : <GitHubIcon className="size-5" />}
-        <span>Continue with GitHub</span>
+        <span>{t('github.continue')}</span>
       </button>
       {error && <FormAlert tone="error">{error}</FormAlert>}
       <div className="flex items-center gap-3 text-xs font-medium text-[var(--df-ink-muted)]" role="separator">
-        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+        <span className="h-px flex-1 bg-[var(--df-border)]" />
         <span>{t('github.orEmail')}</span>
-        <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+        <span className="h-px flex-1 bg-[var(--df-border)]" />
       </div>
     </div>
   );

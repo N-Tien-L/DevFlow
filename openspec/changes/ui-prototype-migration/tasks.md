@@ -1,0 +1,25 @@
+## 1. B1 Shell, sign-in and onboarding
+
+- [x] 1.1 Align tokens, radii and dark primary actions with the prototype
+- [x] 1.2 Add the shared header, grouped sidebar, workspace switcher and account menu
+- [x] 1.3 Render the board pickers and synchronization state in the shared header
+- [x] 1.4 Apply the approved layout to sign-in, registration, password, verification, MFA and invitation pages
+- [x] 1.5 Apply the approved layout to workspace selection and creation
+- [x] 1.6 Verify lint, tests, both builds, bundle size, screenshots and axe
+
+## 2. B2 Administration and personal pages
+
+- [ ] 2.1 Account, security, tokens and notification settings
+- [ ] 2.2 Workspace settings, members, audit log and webhooks
+- [ ] 2.3 Repositories, including test connection and disconnect
+- [ ] 2.4 Notifications, My tasks, reports and automation
+- [ ] 2.5 Verify as in 1.6
+
+## 3. B3 Board and task pages (after lane A's first pull request)
+
+- [ ] 3.1 Board, columns, cards and toolbar, and create-board dialog
+- [ ] 3.2 List, calendar, timeline and backlog
+- [ ] 3.3 Task detail, AI and CI panels, and chat
+- [ ] 3.4 Move the board pickers to the sidebar if the shell can own that state
+- [ ] 3.5 Verify as in 1.6
+- [ ] 3.6 Refresh the affected Product Registry records after the merges

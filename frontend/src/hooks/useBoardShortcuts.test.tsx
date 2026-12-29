@@ -51,6 +51,7 @@ function ShortcutsHarness({
         <div data-testid="rich-editor" contentEditable="true" suppressContentEditableWarning />
         <div data-testid="combobox-field" role="combobox" tabIndex={0} />
         <button type="button" data-testid="outside-button">Board</button>
+        <div role="menu"><button type="button" role="menuitem" data-testid="menu-item">Item</button></div>
         {helpOpen && <KeyboardShortcutsHelpModal onClose={() => setHelpOpen(false)} />}
       </div>
     </I18nProvider>
@@ -203,6 +204,17 @@ describe('useBoardShortcuts and KeyboardShortcutsHelpModal', () => {
     expect(onNewTask).not.toHaveBeenCalled();
     expect(onFocusSearch).not.toHaveBeenCalled();
     expect(onSwitchView).not.toHaveBeenCalled();
+
+    // An open menu keeps its keys to itself.
+    act(() => {
+      for (const key of ['n', '/', '2', '?']) {
+        container?.querySelector('[data-testid="menu-item"]')?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      }
+    });
+    expect(onNewTask).not.toHaveBeenCalled();
+    expect(onFocusSearch).not.toHaveBeenCalled();
+    expect(onSwitchView).not.toHaveBeenCalled();
+    expect(container?.querySelector('[data-testid="keyboard-shortcuts-modal"]')).toBeNull();
 
     // When another modal dialog is open in DOM, shortcuts must not fire.
     const foreignDialog = document.createElement('dialog');

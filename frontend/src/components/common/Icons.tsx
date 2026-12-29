@@ -540,3 +540,59 @@ export function GanttChartIcon({ className, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function MenuIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  );
+}
+
+export function BuildingIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M10 21v-4h4v4M10 7h.01M14 7h.01M10 11h.01M14 11h.01" />
+    </svg>
+  );
+}
+
+export function KeyIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="15.5" cy="8.5" r="6" /><path d="M11.3 12.7 3 21v0h4v-3h3v-3h2" /><path d="M17 7h.01" strokeWidth={3} />
+    </svg>
+  );
+}
+
+export function MailIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 7.5 8.5 6 8.5-6" />
+    </svg>
+  );
+}
+
+export function UserPlusIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="9" cy="8" r="4" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M22 11h-6" />
+    </svg>
+  );
+}
+
+export function UsersIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="9" cy="8" r="4" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a4 4 0 0 1 0 7.4M21.5 20a6.5 6.5 0 0 0-4-6" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}

@@ -31,10 +31,11 @@
   --font-sans: Manrope, system-ui, sans-serif;
   --font-display: var(--font-sans);
   --font-mono: ui-monospace, "Liberation Mono", monospace;
-  --radius-lg: 0.4rem;
-  --radius-xl: 0.55rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 1rem;
+  --radius-md: 0.44rem;
+  --radius-lg: 0.55rem;
+  --radius-xl: 0.77rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.2rem;
   --color-slate-50: #faf9f6;
   --color-slate-100: #f1efeb;
   --color-slate-200: #e5e2da;
@@ -70,6 +71,10 @@
   --df-brand: #ad370d;
   --df-brand-hover: #962d0c;
   --df-tint: #ffeadc;
+  --df-on-brand: #fffaf3;
+  --df-on-tint: #7d290e;
+  --df-input: #d0ccc4;
+  --df-rail: #faf9f6;
   --success: #116452;
   --warning: #884400;
   --destructive: #b42318;
@@ -92,6 +97,10 @@
   --df-brand: #ff9d70;
   --df-brand-hover: #ffb289;
   --df-tint: #462b20;
+  --df-on-brand: #2b1206;
+  --df-on-tint: #ffb289;
+  --df-input: #4c4740;
+  --df-rail: #1d1b18;
   --success: #7bdfb7;
   --warning: #ffc46f;
   --destructive: #ff968c;
@@ -105,7 +114,8 @@
 @layer base {
   body { color: var(--df-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
   button:enabled, summary, select:enabled { cursor: pointer; }
-  h1, h2 { text-wrap: pretty; overflow-wrap: anywhere; letter-spacing: -.03em; }
+  h1, h2 { text-wrap: pretty; overflow-wrap: anywhere; }
+  h1, h2, h3 { letter-spacing: -.03em; }
   button, a, input, select, textarea { transition-duration: 140ms; transition-property: background-color, color, border-color; }
   ::selection { background: var(--df-brand); color: var(--df-canvas); }
 }
@@ -331,6 +341,11 @@ dialog.devflow-dialog::backdrop {
 .dark :is(.dark\:text-emerald-100, .dark\:text-emerald-200, .text-emerald-600, .text-emerald-950) { color: var(--color-emerald-800); }
 .dark :is(.dark\:text-violet-100, .dark\:text-violet-200, .text-violet-600, .text-violet-950) { color: var(--color-violet-800); }
 .dark .text-indigo-950 { color: var(--df-brand); }
+
+/* Primary actions use the lighter brand with dark text, as in the approved dark theme. */
+.dark .text-white:is(.bg-indigo-600, .bg-indigo-700) { background-color: var(--df-brand); color: var(--df-on-brand); }
+.dark .text-white:is(.hover\:bg-indigo-700, .hover\:bg-indigo-800):hover:not(:disabled) { background-color: var(--df-brand-hover); }
+.dark :is(.bg-indigo-600, .bg-indigo-700) .text-white { color: inherit; }
 
 /* Destructive buttons need a dark fill even when the text palette is inverted. */
 .dark .text-white:is(.bg-rose-600, .bg-rose-700) { background-color: #b91c40; }

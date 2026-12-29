@@ -59,7 +59,7 @@ async function mount(page: 'login' | 'register', url: string) {
   await settle();
 }
 
-const githubButton = () => Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Continue with GitHub')) ?? null;
+const githubButton = () => Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('Tiếp tục với GitHub')) ?? null;
 
 afterEach(async () => {
   await act(async () => root?.unmount());

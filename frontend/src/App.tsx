@@ -69,11 +69,11 @@ function GuestOnly({ children }: { children: ReactNode }) {
 
 function CenteredMessage({ message }: { message: string }) {
   return (
-    <div className="bg-devflow-grid grid min-h-screen place-items-center bg-slate-50 px-4 dark:bg-slate-950" role="status">
+    <div className="grid min-h-screen place-items-center bg-[var(--df-canvas)] px-4" role="status">
       <div className="flex flex-col items-center gap-3.5 text-center">
         <BrandMark size="lg" />
-        <div className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
-          <LoadingSpinner className="size-4 text-indigo-600 dark:text-indigo-400" />
+        <div className="inline-flex items-center gap-2 text-sm font-medium text-[var(--df-ink-muted)]">
+          <LoadingSpinner className="size-4 text-[var(--df-brand)]" />
           <span>{message}</span>
         </div>
       </div>

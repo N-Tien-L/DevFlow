@@ -9,9 +9,9 @@ import {
   EMAIL_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   validateRegistration,
-  type FieldErrors,
   type RegisterField,
 } from '../auth/validation';
+import { ArrowRightIcon, MailIcon, UserPlusIcon } from '../components/common/Icons';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
 import { GitHubSignIn } from '../components/auth/GitHubSignIn';
@@ -22,28 +22,31 @@ import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
 import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import type { RegisterResponse } from '../types/auth';
-import { useI18n, type I18nContextValue } from '../i18n/I18nProvider';
+import { useI18n } from '../i18n/I18nProvider';
+import { translate } from '../i18n/translate';
+import type { Message } from '../i18n/useMessage';
 
 type Values = Record<RegisterField, string>;
 
 const FIELD_ORDER: RegisterField[] = ['email', 'password'];
 const EMPTY: Values = { email: '', password: '' };
 
+type ServerErrors = Partial<Record<RegisterField, Message>>;
+
 interface FormFailure {
-  message: string;
+  message: Message;
 }
 
-function serverFieldErrors(reason: unknown, values: Values, t: I18nContextValue['t']): FieldErrors<RegisterField> {
+function serverFieldErrors(reason: unknown, values: Values): ServerErrors {
   const code = problemCode(reason);
   const raw = fieldErrors(reason);
-  const errors: FieldErrors<RegisterField> = {};
-  const local = validateRegistration(values);
+  const errors: ServerErrors = {};
   for (const field of FIELD_ORDER) {
     if (!raw[field]) continue;
     // Server messages are English; prefer our Vietnamese copy for the same rule.
     errors[field] = field === 'email' && (code === AuthErrorCode.DisposableEmail || code === AuthErrorCode.EmailDomainUndeliverable)
-      ? authErrorMessage(reason)
-      : local[field] ?? t('register.invalidValue');
+      ? () => authErrorMessage(reason)
+      : () => validateRegistration(values)[field] ?? translate('register.invalidValue');
   }
   return errors;
 }
@@ -53,24 +56,24 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
   const [values, setValues] = useState<Values>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<RegisterField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [serverErrors, setServerErrors] = useState<FieldErrors<RegisterField>>({});
+  const [serverErrors, setServerErrors] = useState<ServerErrors>({});
   const [failure, setFailure] = useState<FormFailure | null>(null);
   // `missing` hides itself once the widget produces a token; server rejections stay until the next submit.
-  const [botMessage, setBotMessage] = useState<{ text: string; missing?: boolean } | null>(null);
+  const [botMessage, setBotMessage] = useState<{ text: Message; missing?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const wait = useCountdown();
   const turnstile = useTurnstile('register');
   const inputs = useRef<Partial<Record<RegisterField, HTMLInputElement | null>>>({});
 
   const clientErrors = validateRegistration(values);
-  const visibleError = (field: RegisterField) => serverErrors[field] ?? ((submitted || touched[field]) ? clientErrors[field] : undefined);
+  const visibleError = (field: RegisterField) => serverErrors[field]?.() ?? ((submitted || touched[field]) ? clientErrors[field] : undefined);
 
   function update(field: RegisterField, value: string) {
     setValues((current) => ({ ...current, [field]: value }));
     setServerErrors((current) => ({ ...current, [field]: undefined }));
   }
 
-  function focusFirst(errors: FieldErrors<RegisterField>) {
+  function focusFirst(errors: Partial<Record<RegisterField, unknown>>) {
     const field = FIELD_ORDER.find((name) => errors[name]);
     if (field) inputs.current[field]?.focus();
   }
@@ -87,8 +90,8 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
     }
     if (!turnstile.satisfied) {
       setBotMessage(turnstile.status === 'misconfigured'
-        ? { text: t('register.noBotConfig') }
-        : { text: t('forgot.completeCheck'), missing: true });
+        ? { text: () => translate('register.noBotConfig') }
+        : { text: () => translate('forgot.completeCheck'), missing: true });
       return;
     }
     setBusy(true);
@@ -97,17 +100,17 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       onRegistered(response);
     } catch (reason) {
       const code = problemCode(reason);
-      const fieldMessages = serverFieldErrors(reason, values, t);
+      const fieldMessages = serverFieldErrors(reason, values);
       if (Object.keys(fieldMessages).length > 0) {
         setServerErrors(fieldMessages);
         focusFirst(fieldMessages);
       } else if (code === AuthErrorCode.BotChallengeFailed) {
-        setBotMessage({ text: authErrorMessage(reason) });
+        setBotMessage({ text: () => authErrorMessage(reason) });
       } else {
         if (code === AuthErrorCode.DatabaseBusy || code === AuthErrorCode.RateLimitExceeded || code === AuthErrorCode.BotProtectionUnavailable) {
           wait.start(retryAfterSeconds(reason) ?? 30);
         }
-        setFailure({ message: authErrorMessage(reason, t('register.failed')) });
+        setFailure({ message: () => authErrorMessage(reason, translate('register.failed')) });
       }
     } finally {
       setBusy(false);
@@ -152,14 +155,14 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       />
 
       <TurnstileField turnstile={turnstile} />
-      {botMessage && !(botMessage.missing && turnstile.satisfied) && <FormAlert tone="error">{botMessage.text}</FormAlert>}
+      {botMessage && !(botMessage.missing && turnstile.satisfied) && <FormAlert tone="error">{botMessage.text()}</FormAlert>}
 
       {failure && (
-        <FormAlert tone="error">{failure.message}</FormAlert>
+        <FormAlert tone="error">{failure.message()}</FormAlert>
       )}
 
       <SubmitButton busy={busy} busyLabel={t('register.creating')} disabled={wait.active || turnstile.status === 'misconfigured'}>
-        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('register.submit')}
+        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : <>{t('register.submit')}<ArrowRightIcon className="size-4" /></>}
       </SubmitButton>
     </form>
   );
@@ -181,8 +184,9 @@ export default function RegisterPage() {
     return (
       <AuthLayout
         headingRef={headingRef}
+        icon={<MailIcon />}
         title={t('forgot.checkInbox')}
-        description={<>{t('register.sentStart')}{' '}<strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>{t('register.sentEnd')}</>}
+        description={<>{t('register.sentStart')}{' '}<strong className="break-all font-semibold text-[var(--df-ink)]">{registered.email}</strong>{t('register.sentEnd')}</>}
         footer={(
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{t('register.verified')}</span>
@@ -207,8 +211,10 @@ export default function RegisterPage() {
     <AuthLayout
       illustrated
       headingRef={headingRef}
+      icon={<UserPlusIcon />}
       title={t('register.submit')}
-      description={<>{t('register.haveAccount')}{' '}<Link className={linkClass} to="/login">{t('verifyEmail.signIn')}</Link></>}
+      description={t('register.subtitle')}
+      footer={<>{t('register.haveAccount')}{' '}<Link className={linkClass} to="/login">{t('verifyEmail.signIn')}</Link></>}
     >
       {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
       <GitHubSignIn returnTo={returnToFromSearch(location.search)} />

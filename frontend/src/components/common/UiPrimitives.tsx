@@ -299,18 +299,18 @@ export function EmptyStatePanel({
   return (
     <section
       className={clsx(
-        'rounded-2xl border border-dashed border-slate-300/90 bg-white/95 px-5 py-10 text-center shadow-xs sm:px-8 sm:py-12',
+        'rounded-2xl border border-dashed border-[var(--df-input)] bg-[var(--df-surface)] bg-[radial-gradient(var(--df-border)_1px,transparent_1px)] [background-size:16px_16px] px-5 py-10 text-center sm:px-8 sm:py-12',
         className,
       )}
     >
-      <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100">
+      <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] text-[var(--df-brand)] shadow-xs">
         {icon}
       </div>
       {eyebrow && (
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">{eyebrow}</p>
       )}
       <h2 className="mt-1.5 text-lg font-bold tracking-tight text-slate-950 sm:text-xl">{title}</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">{description}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--df-ink-muted)]">{description}</p>
       {actions && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{actions}</div>}
     </section>
   );
