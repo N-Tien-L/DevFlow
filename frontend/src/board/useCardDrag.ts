@@ -29,10 +29,19 @@ function layoutTop(card: HTMLElement): number {
   return (parent ? parent.getBoundingClientRect().top + parent.clientTop : 0) + card.offsetTop;
 }
 
-function ownSlot(columns: BoardColumn[], taskId: string): CardSlot | null {
+export function ownSlot(columns: BoardColumn[], taskId: string): CardSlot | null {
   const place = locateTask(columns, taskId);
   if (!place) return null;
   return { columnId: place.columnId, beforeTaskId: columns.find((column) => column.id === place.columnId)?.tasks[place.index + 1]?.id };
+}
+
+/** The place in words that a person can hear: the column, and the position among its cards once the card is there. */
+export function spokenPlace(columns: BoardColumn[], taskId: string, slot: CardSlot): { name: string; position: number; total: number } | null {
+  const column = columns.find((item) => item.id === slot.columnId);
+  if (!column) return null;
+  const others = column.tasks.filter((task) => task.id !== taskId);
+  const before = others.findIndex((task) => task.id === slot.beforeTaskId);
+  return { name: column.name, position: (before < 0 ? others.length : before) + 1, total: others.length + 1 };
 }
 
 /** The place one step away with the arrow keys; columns that are not fully loaded are skipped. */
@@ -56,11 +65,17 @@ function stepSlot(columns: BoardColumn[], taskId: string, from: CardSlot, key: s
  * Follows a lifted card and names the place where it lands. The card itself stays where React put it until the drop;
  * only the block that marks the place moves, and the other cards slide out of its way.
  */
-export function useCardDrag(boardRef: RefObject<HTMLElement | null>, columns: BoardColumn[], canLand: () => boolean) {
+export function useCardDrag(
+  boardRef: RefObject<HTMLElement | null>,
+  columns: BoardColumn[],
+  canLand: () => boolean,
+  /** After every arrow key, also when the card is at the edge and stays. */
+  onStep?: (taskId: string, slot: CardSlot) => void,
+) {
   const [drag, setDrag] = useState<CardDrag | null>(null);
   const dragRef = useRef<CardDrag | null>(null);
-  const latest = useRef({ columns, canLand });
-  latest.current = { columns, canLand };
+  const latest = useRef({ columns, canLand, onStep });
+  latest.current = { columns, canLand, onStep };
   const managerRef = useRef<DragDropManager | null>(null);
   const watchRef = useRef<AbortController | null>(null);
   useEffect(() => () => watchRef.current?.abort(), []);
@@ -95,7 +110,10 @@ export function useCardDrag(boardRef: RefObject<HTMLElement | null>, columns: Bo
         event.stopPropagation();
         const current = dragRef.current;
         const from = current && (current.slot ?? ownSlot(latest.current.columns, taskId));
-        if (from && latest.current.canLand()) place(stepSlot(latest.current.columns, taskId, from, event.key));
+        if (!from) return;
+        const next = latest.current.canLand() ? stepSlot(latest.current.columns, taskId, from, event.key) : from;
+        place(next);
+        latest.current.onStep?.(taskId, next);
       }, { capture: true, signal: watch.signal });
       return;
     }
