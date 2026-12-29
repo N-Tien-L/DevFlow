@@ -1,0 +1,6 @@
+# GitCI reads CI logs that a script on this machine wrote, for a demo without GitHub. Use it on top of compose.split.yml.
+# The folder must exist before the start, because Docker would create a missing one as root.
+services:
+  gitci:
+    volumes:
+      - {type: bind, source: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/logs", target: /run/ci-logs, read_only: true, bind: {create_host_path: false}}

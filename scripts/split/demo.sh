@@ -23,7 +23,8 @@ TEXT
 state=${DEVFLOW_DEMO_STATE:-$HOME/.local/state/devflow-demo}
 host=devflow.localhost
 target=devflow-demo
-export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets
+# A second stack beside the demo needs its own project, state folder, ports and DEVFLOW_APPS_PREFIX.
+export COMPOSE_PROJECT_NAME=${DEVFLOW_DEMO_PROJECT:-devflow-demo} SPLIT_SECRETS=$state/secrets
 export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
 # Opens the webhook receiver for deliveries signed on this machine. GitHub cannot reach this address.
 export GITCI_PUBLIC_BASE_URL=${GITCI_PUBLIC_BASE_URL:-https://$host:$DEVFLOW_EDGE_PORT}
@@ -39,6 +40,12 @@ overlays=(-f compose.split.yml -f compose.split.web.yml)
 [[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
 # Reviewers and checks of pull requests need a GitHub App. See "Pull request details from GitHub" in README.md.
 [[ "${DEVFLOW_GITHUB_APP:-false}" != true ]] || overlays+=(-f compose.split.github-app.yml)
+# Shows how CI failures were solved, with CI logs from a folder on this machine. See "Solved CI failures" in README.md.
+if [[ "${DEVFLOW_CI_MEMORY:-false}" == true ]]; then
+    export DEVFLOW_GITCI_RESOLUTIONS_ENABLED=${DEVFLOW_GITCI_RESOLUTIONS_ENABLED:-true}
+    export DEVFLOW_AI_OUTCOMES_ENABLED=${DEVFLOW_AI_OUTCOMES_ENABLED:-true}
+    overlays+=(-f compose.split.local-logs.yml)
+fi
 # Sends all email through a real server. See "Real email" in README.md.
 [[ "${DEVFLOW_SMTP:-false}" != true ]] || overlays+=(-f compose.split.smtp.yml)
 # Prometheus and Grafana are optional. recovery.py never needs them, so they stay out of the overlays it receives.
@@ -96,6 +103,8 @@ up() {
     fi
     add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
     add_chat_secret "$SPLIT_SECRETS"
+    # GitCI reads the logs as another user.
+    [[ "${DEVFLOW_CI_MEMORY:-false}" != true ]] || mkdir -p -m 0755 "$SPLIT_SECRETS/logs"
     if [[ ! -e "$SPLIT_SECRETS/replay_token" ]]; then
         openssl rand -hex 32 > "$SPLIT_SECRETS/replay_token"
         chmod 0444 "$SPLIT_SECRETS/replay_token"
