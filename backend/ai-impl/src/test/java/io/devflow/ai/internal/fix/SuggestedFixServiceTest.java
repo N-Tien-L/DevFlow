@@ -338,6 +338,17 @@ class SuggestedFixServiceTest {
         assertThat(result("success")).isEqualTo(1.0);
     }
 
+    @Test
+    @DisplayName("the answer language of the request reaches the system prompt")
+    void languageReachesTheSystemPrompt() {
+        newestAttempt("READY");
+
+        service.suggest(USER, TASK, new SuggestedFixRequest(null, "vi"));
+
+        verify(gateway).completeEntity(eq(AiFeature.SUGGESTED_FIX), eq(SuggestedFixPrompts.system("vi")), any(),
+                eq(SuggestedFixDraft.class), eq(2048), any());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private void givenModelAnswer(SuggestedFixDraft draft) {

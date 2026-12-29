@@ -1,5 +1,6 @@
 package io.devflow.ai.api;
 
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -9,11 +10,15 @@ import jakarta.validation.constraints.Size;
  *
  * @param pipelineId optional internal attempt UUID or CI provider run id of the failed run, at most
  *                   {@value #MAX_PIPELINE_ID_LENGTH} characters; null and blank mean "the newest linked failure"
+ * @param language   optional language of the answer, {@code en} or {@code vi}; null means English
  */
 public record SuggestedFixRequest(
         @Size(max = SuggestedFixRequest.MAX_PIPELINE_ID_LENGTH,
                 message = "pipelineId must not exceed " + SuggestedFixRequest.MAX_PIPELINE_ID_LENGTH + " characters")
-        String pipelineId) {
+        String pipelineId,
+
+        @Pattern(regexp = "en|vi", message = "language must be en or vi")
+        String language) {
 
     /** Same bound as {@code ai_ci_summaries.pipeline_id}. */
     public static final int MAX_PIPELINE_ID_LENGTH = 255;
@@ -32,6 +37,10 @@ public record SuggestedFixRequest(
                 pipelineId = trimmed;
             }
         }
+    }
+
+    public SuggestedFixRequest(String pipelineId) {
+        this(pipelineId, null);
     }
 
     private static void requirePipelineIdLength(String pipelineId) {

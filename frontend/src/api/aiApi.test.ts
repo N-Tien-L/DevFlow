@@ -50,12 +50,12 @@ describe('aiApi', () => {
   it('posts a suggested-fix request with the AI per-call timeout and parses the fix', async () => {
     const { request, calls } = recordingRequest(suggestedFixPayload);
 
-    await expect(requestSuggestedFix(request, 'task-1', { pipelineId: '12345' })).resolves.toEqual(suggestedFixPayload);
+    await expect(requestSuggestedFix(request, 'task-1', { pipelineId: '12345', language: 'vi' })).resolves.toEqual(suggestedFixPayload);
 
     expect(AI_REQUEST_TIMEOUT_MS).toBe(65_000);
     expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/suggested-fix');
     expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 65_000 });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ pipelineId: '12345' });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ pipelineId: '12345', language: 'vi' });
   });
 
   it('posts an AI checklist request with no pipelineId as an empty JSON body', async () => {

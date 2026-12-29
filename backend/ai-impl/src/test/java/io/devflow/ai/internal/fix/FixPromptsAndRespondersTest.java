@@ -31,6 +31,14 @@ class FixPromptsAndRespondersTest {
     }
 
     @Test
+    @DisplayName("only Vietnamese adds a language instruction")
+    void suggestedFixLanguage() {
+        assertThat(SuggestedFixPrompts.system("vi")).startsWith(SuggestedFixPrompts.SYSTEM).contains("in Vietnamese");
+        assertThat(SuggestedFixPrompts.system("en")).isEqualTo(SuggestedFixPrompts.SYSTEM);
+        assertThat(SuggestedFixPrompts.system(null)).isEqualTo(SuggestedFixPrompts.SYSTEM);
+    }
+
+    @Test
     @DisplayName("each suggested-fix request uses a fresh random boundary id on both lines")
     void suggestedFixBoundariesAreRandom() {
         String first = SuggestedFixPrompts.user("Checkout fails", "IN_PROGRESS", "org/api", "abc123", "912345", 2,

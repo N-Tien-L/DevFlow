@@ -18,7 +18,7 @@ import {
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { buildMcpCommand, copyText, formatRemediationMarkdown } from './aiFixCommand';
 import type { FailedCiState } from './TaskGitActivitySection';
-import { useI18n } from '../../i18n/I18nProvider';
+import { currentLocale, useI18n } from '../../i18n/I18nProvider';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
 import type { MessageKey } from '../../i18n/messages.vi';
@@ -203,7 +203,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
     setEmpty(null);
     setFix(null);
     try {
-      const data = await requestSuggestedFix(request, taskId, { signal: controller.signal });
+      const data = await requestSuggestedFix(request, taskId, { signal: controller.signal, language: currentLocale() });
       if (controller.signal.aborted || seq !== sequenceRef.current) return;
       if (cacheKey) suggestedFixCache.set(cacheKey, data);
       setFix(data);
