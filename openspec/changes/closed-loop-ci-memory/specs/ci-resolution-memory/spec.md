@@ -3,8 +3,6 @@
 ### Requirement: Confirm how a failure was solved
 A workspace member SHALL be able to store one text for a failed run that belongs to a failure group. The system MUST NOT create or change such a text without a request of a person. The text SHALL wait for approval and SHALL be visible only at its own failure until then.
 
-Every write SHALL give the text a version that no earlier text of this failure has had, also after a text was deleted and a new one written. A request that names a version MUST NOT act on any other text than the one with that version.
-
 #### Scenario: Member confirms
 - **WHEN** a member sends a text of 10 to 1,000 characters for a grouped failure of the workspace
 - **THEN** the answer holds the stored text with the state `PENDING`, its author, its time and its version
@@ -25,10 +23,6 @@ Every write SHALL give the text a version that no earlier text of this failure h
 - **WHEN** a request carries an old version, or no version although a text exists
 - **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the stored text stays
 
-#### Scenario: Edit after another text was written
-- **WHEN** an admin has read a text, the text is deleted, another member writes a new one, and the admin sends an edit with the version they read
-- **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the new text stays
-
 #### Scenario: Failure without a group
 - **WHEN** the failure has no group yet or cannot get one
 - **THEN** the answer is 409 `CI_FAILURE_NOT_GROUPED` and nothing is stored
@@ -36,6 +30,13 @@ Every write SHALL give the text a version that no earlier text of this failure h
 #### Scenario: Unusable text
 - **WHEN** the text is missing, blank, too short, too long, or holds nothing but removed secrets
 - **THEN** the answer is 400 `VALIDATION_FAILED` and nothing is stored
+
+### Requirement: Act only on the text that was read
+Every write SHALL give the text a version that no earlier text of this failure has had, also after a text was deleted and a new one written. A request that names a version MUST NOT act on any other text than the one with that version.
+
+#### Scenario: Edit after another text was written
+- **WHEN** an admin has read a text, the text is deleted, another member writes a new one, and the admin sends an edit with the version they read
+- **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the new text stays
 
 ### Requirement: Clean the text before it is stored
 The system SHALL remove credentials, tokens, private keys, email addresses, signed URLs and control characters from the text with the rules used for CI logs, before it is stored, returned or logged. It SHALL also remove them when Markdown stands around the name or the value, after the Vietnamese "Mật khẩu:", and SHALL remove webhook addresses of Slack and Discord. The web UI SHALL show the text as plain text.
