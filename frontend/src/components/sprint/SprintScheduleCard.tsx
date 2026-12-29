@@ -5,7 +5,6 @@ import { addLocalDays } from '../../board/boardFilters';
 import { isSameLocalDay } from '../../board/scheduleDateUtils';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { BacklogTaskItem, ColumnStatusCategory, SprintResponse, TaskDetail } from '../../types/board';
-import { ChevronLeftIcon, ChevronRightIcon } from '../common/Icons';
 import { Badge, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import { SprintDatesForm } from './SprintDatesForm';
 
@@ -126,13 +125,9 @@ export function SprintScheduleCard({ sprint, sprints, today, canEdit, readOnly, 
                 </button>
               ))}
             </div>
-            <button type="button" aria-label={t('sprint.back')} title={t('sprint.back')} className="df-tool" onClick={() => setMovedStart(addLocalDays(rangeStart, -7))}>
-              <ChevronLeftIcon className="size-4" />
-            </button>
+            <button type="button" aria-label={t('sprint.back')} title={t('sprint.back')} className="df-tool" onClick={() => setMovedStart(addLocalDays(rangeStart, -7))}><span aria-hidden="true">←</span></button>
             <button type="button" className="df-tool" onClick={() => setMovedStart(today)}>{t('sprint.today')}</button>
-            <button type="button" aria-label={t('sprint.forward')} title={t('sprint.forward')} className="df-tool" onClick={() => setMovedStart(addLocalDays(rangeStart, 7))}>
-              <ChevronRightIcon className="size-4" />
-            </button>
+            <button type="button" aria-label={t('sprint.forward')} title={t('sprint.forward')} className="df-tool" onClick={() => setMovedStart(addLocalDays(rangeStart, 7))}><span aria-hidden="true">→</span></button>
           </div>
           {sprints.length > 1 && <SprintPicker sprints={sprints} value={sprint.id} onChange={chooseSprint} />}
           <select aria-label={t('sprint.filter')} className={select} value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}>
