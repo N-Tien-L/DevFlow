@@ -157,14 +157,15 @@ h1, h2, h3, .font-display {
 /* Clean custom scrollbars for Kanban track and columns */
 /* The quiet outline buttons of the board tools; a finger gets a larger target than a mouse. */
 .df-tool {
+  position: relative;
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: 2rem;
   align-items: center;
   gap: 0.375rem;
   border: 1px solid var(--df-border);
   border-radius: var(--radius-md);
   background: var(--df-surface);
-  padding: 0 0.625rem;
+  padding: 0 0.5rem;
   color: var(--df-ink);
   font-size: 0.8rem;
   font-weight: 500;
@@ -185,6 +186,11 @@ h1, h2, h3, .font-display {
 }
 .df-field::placeholder { color: var(--df-ink-muted); }
 .df-field:focus { outline: 2px solid var(--df-brand); outline-offset: -1px; }
+/* As low as in the prototype, while a finger can also hit the space around a button. */
+@media (pointer: coarse) {
+  .df-tool::after { content: ""; position: absolute; inset: -4px; }
+}
+@media (min-width: 40rem) { .df-tool { padding: 0 0.625rem; } }
 @media (min-width: 40rem) and (hover: hover) {
   .df-tool { min-height: 1.75rem; }
   .df-tool-primary { min-height: 1.875rem; }

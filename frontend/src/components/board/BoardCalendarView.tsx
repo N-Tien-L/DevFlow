@@ -342,7 +342,7 @@ export function BoardCalendarView({
             </span>
           )}
         </div>
-        {tools && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{tools}</div>}
+        {tools && <div className="flex min-w-0 items-center gap-2 max-sm:min-w-44 max-sm:flex-1">{tools}</div>}
       </div>
 
       {/* Column WIP Overload Notice */}

@@ -1,10 +1,11 @@
 import { PageBoundary } from './components/common/PageBoundary';
-import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAccountSecurity, useAuth } from './auth/AuthProvider';
 import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from './auth/returnTo';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
+import { PageActionsContext } from './components/layout/shellSlots';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
 import { GlobalSearch } from './components/search/GlobalSearch';
 import { I18nProvider, useI18n } from './i18n/I18nProvider';
@@ -87,6 +88,7 @@ function AuthenticatedApp() {
   const { user } = useAuth();
   const { dismissMfaEnrollment } = useAccountSecurity();
   const { pathname, search } = useLocation();
+  const [pageActions, setPageActions] = useState<HTMLElement | null>(null);
   const onLoginRoute = /^\/login\/*$/i.test(pathname);
   useLayoutEffect(() => {
     if (!onLoginRoute) dismissMfaEnrollment();
@@ -98,6 +100,7 @@ function AuthenticatedApp() {
   const inWorkspace = /^\/(account|workspaces|boards|my-tasks|notifications)(?:\/|$)/i.test(pathname);
 
   return (
+    <PageActionsContext.Provider value={pageActions}>
     <div className="min-h-screen overflow-x-clip bg-[var(--df-canvas)]">
       <Routes>
         <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
@@ -130,8 +133,15 @@ function AuthenticatedApp() {
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>
       {user && !inWorkspace && <GlobalSearch floating />}
-      {user && <Suspense fallback={null}><ChatPanel key={JSON.stringify([user.id, chatScope])} /></Suspense>}
+      {user && (
+        // As in the prototype: below the page on a narrow screen, floating beside the sidebar layout.
+        <div className="flex flex-wrap items-center justify-end gap-2 p-3 lg:fixed lg:bottom-3 lg:right-3 lg:z-40 lg:p-0">
+          <div className="contents" ref={setPageActions} />
+          <Suspense fallback={null}><ChatPanel key={JSON.stringify([user.id, chatScope])} /></Suspense>
+        </div>
+      )}
     </div>
+    </PageActionsContext.Provider>
   );
 }
 

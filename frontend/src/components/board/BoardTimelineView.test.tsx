@@ -296,6 +296,20 @@ describe('BoardTimelineView', () => {
       expect(month()).toBe(4);
     });
 
+    it('opens the date editor of the chosen task once editing becomes possible', async () => {
+      mockAuth(async () => sampleSchedule);
+      const props = await renderView({ canEdit: false });
+      const editor = () => container!.querySelector('[data-testid="timeline-schedule-editor"]');
+      expect(editor()).toBeNull();
+      await act(async () => root!.render(<BoardTimelineView {...props} canEdit />));
+      expect(editor()).not.toBeNull();
+      // Closed on purpose, it stays closed when the connection comes back.
+      await act(async () => Array.from(editor()!.querySelectorAll('button')).find((item) => item.textContent === 'Hủy')!.click());
+      await act(async () => root!.render(<BoardTimelineView {...props} canEdit={false} />));
+      await act(async () => root!.render(<BoardTimelineView {...props} canEdit />));
+      expect(editor()).toBeNull();
+    });
+
     it('starts with whole bars around today and with a chosen task', async () => {
       const task = (id: string, startDate: string, dueDate: string, patch = {}) => ({ ...sampleSchedule.tasks[0], id, startDate, dueDate, ...patch });
       mockAuth(async () => ({

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { DragDropProvider } from '@dnd-kit/react';
 import type { DragDropManager, DragEndEvent, DragStartEvent } from '@dnd-kit/react';
 import { isSortable } from '@dnd-kit/react/sortable';
@@ -58,6 +58,7 @@ import { FilterPresetsBar } from '../components/board/FilterPresetsBar';
 import { ToolDialog } from '../components/board/ToolDialog';
 import { KeyboardShortcutsHelpModal } from '../components/board/KeyboardShortcutsHelpModal';
 import { UndoToast, type UndoToastItem } from '../components/board/UndoToast';
+import { PageActionsContext } from '../components/layout/shellSlots';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
   AlertCircleIcon,
@@ -213,6 +214,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const navigate = useNavigate();
   // Chosen on /workspaces; ignored unless it is one of the caller's workspaces.
   const [searchParams, setSearchParams] = useSearchParams();
+  const pageActions = useContext(PageActionsContext);
   const requestedWorkspaceId = searchParams.get('workspace');
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
@@ -2270,8 +2272,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   });
 
   const searchField = (
-    <div className={clsx('flex w-full items-center gap-2', viewMode !== 'list' && 'sm:w-auto')}>
-      {viewMode !== 'list' && <SearchIcon className="size-4 shrink-0" />}
+    <div className={clsx('flex min-w-0 items-center gap-2', viewMode === 'timeline' || viewMode === 'calendar' ? 'flex-1 sm:flex-none' : 'w-full', viewMode === 'kanban' && 'sm:w-auto')}>
+      {viewMode !== 'list' && <SearchIcon className={clsx('size-4 shrink-0', viewMode !== 'kanban' && 'max-sm:hidden')} />}
       <div className={clsx('relative min-w-0 flex-1', viewMode !== 'list' && 'sm:w-49')}>
         {viewMode === 'list' && <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--df-ink-muted)]" />}
         <label className="sr-only" htmlFor="board-task-search">{t('board.filters.searchLabel')}</label>
@@ -2279,7 +2281,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           ref={boardSearchInputRef}
           id="board-task-search"
           type="search"
-          className={clsx('df-field min-h-11 w-full pr-8 sm:min-h-8', viewMode === 'list' && 'pl-8!')}
+          className={clsx('df-field w-full sm:min-h-8', viewMode === 'kanban' ? 'min-h-10' : 'min-h-8', filterText && 'pr-8', viewMode === 'list' && 'pl-8!')}
           placeholder={t(viewMode === 'list' ? 'boardList.filter' : 'board.filters.searchPlaceholder')}
           value={filterText}
           onChange={(event) => setFilterText(event.target.value)}
@@ -2312,7 +2314,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const createTaskButton = board && !board.archived && firstColumnId && (
     <button type="button" disabled={!canManageBoard} onClick={() => openCreateTaskModal(firstColumnId)}
       className="df-tool df-tool-primary text-sm!">
-      <PlusIcon className="size-4" /> {t('board.addTask')}
+      <PlusIcon className={clsx('size-4', viewMode === 'list' && 'max-sm:hidden')} /> {t('board.addTask')}
     </button>
   );
   const toolRow = board && (
@@ -2370,15 +2372,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         onCreateBoardWithAi={workspaceId ? openAiBoardDraftModal : undefined}
       />
 
-      {workspaceId && (
+      {workspaceId && pageActions && createPortal(
         <button type="button" onClick={openAiBoardDraftModal} title={t('topbar.createBoardWithAiAria')}
-          className="df-draft-trigger df-tool fixed! bottom-3 right-16 z-40 size-11 justify-center p-0! shadow-md sm:right-[5.75rem] sm:h-7 sm:w-auto sm:px-2.5!">
-          <SparklesIcon className="size-4 sm:hidden" />
-          <span className="max-sm:sr-only">{t('shell.aiBoardDraft')}</span>
-        </button>
+          className="df-draft-trigger df-tool shadow-md">
+          {t('shell.aiBoardDraft')}
+        </button>,
+        pageActions,
       )}
 
-      <div className="mx-auto max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-6">
+      <div className="mx-auto max-w-[1600px] px-3 pb-6 pt-4 sm:px-6 lg:pb-24 lg:pt-6">
         {error && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900" role="alert">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -2581,13 +2583,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             )}
             {viewMode !== 'kanban' && (
               <header className="space-y-4">
-                <div className="lg:hidden"><BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} /></div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold">{t(VIEW_TITLE[viewMode])}</h1>
                     {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />{t('common.archivedReadOnly')}</Badge>}
                   </div>
-                  {viewMode === 'timeline' && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{searchField}{filterButton}</div>}
+                  {viewMode === 'timeline' && <div className="flex min-w-0 items-center gap-2 max-sm:flex-1">{searchField}{filterButton}</div>}
                   {viewMode === 'calendar' && (
                     <nav aria-label={t('boardViews.calendar')} className="flex gap-1 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-1 text-sm font-medium">
                       <span aria-current="page" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5">
@@ -2630,7 +2631,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   title={t('board.shortcutsTitle')}
                   aria-label={t('board.shortcutsTitle')}
                   data-testid="board-shortcuts-trigger"
-                  className="df-tool size-11 justify-center p-0! sm:size-8"
+                  className="df-tool size-10 justify-center p-0! sm:size-8"
                 >
                   <KeyboardIcon className="size-4" />
                 </button>
@@ -3056,6 +3057,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 </div>
               </DragDropProvider>
               </>
+            )}
+            {/* Below 1024 px the sidebar is closed. The other views stand after the content, so that it starts as high as in the prototype. */}
+            {viewMode !== 'kanban' && (
+              <div className="mt-4 lg:hidden"><BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} /></div>
             )}
 
             {undoEntry && undoEntry.boardId === board.id && (

@@ -81,7 +81,7 @@
   grid-template: "menu brand actions actions" 48px "crumbs crumbs crumbs prefs" 44px / auto minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 4px;
-  padding: 4px 8px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--df-border);
   background: var(--df-surface);
 }

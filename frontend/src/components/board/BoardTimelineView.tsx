@@ -258,14 +258,21 @@ export function BoardTimelineView({
   };
 
   // The chart opens with a task chosen, so that its dates are at hand.
-  const preselected = useRef(false);
+  const preselected = useRef<string | null>(null);
+  const preselectionDone = useRef(false);
   useEffect(() => {
-    if (preselected.current || visibleTasks.length === 0) return;
-    preselected.current = true;
-    if (selectedId || editingTaskId) return;
-    const first = visibleTasks.find((task) => task.dueDate && task.statusCategory !== 'DONE') ?? visibleTasks[0];
+    if (preselectionDone.current || visibleTasks.length === 0) return;
+    if (editingTaskId || (selectedId && selectedId !== preselected.current)) {
+      preselectionDone.current = true;
+      return;
+    }
+    const first = visibleTasks.find((task) => task.id === preselected.current)
+      ?? visibleTasks.find((task) => task.dueDate && task.statusCategory !== 'DONE') ?? visibleTasks[0];
+    preselected.current = first.id;
     setSelectedId(first.id);
+    // Editing waits for the realtime connection, which can be later than the tasks.
     if (canEdit && !boardArchived) {
+      preselectionDone.current = true;
       setEditorFocus(null);
       setEditing(first);
     }
@@ -524,7 +531,7 @@ export function BoardTimelineView({
               {ZOOMS.map((value) => <option key={value} value={value}>{value}%</option>)}
             </select>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
             <button type="button" aria-expanded={sidebarVisible} aria-controls={sidebarVisible ? sidebarId : undefined}
               onClick={() => setSidebarVisible((shown) => !shown)} className={clsx('df-tool', CHART_TOOL, 'aria-expanded:bg-[var(--df-surface-subtle)]! aria-expanded:text-[var(--df-ink)]!')}>
               {t(sidebarVisible ? 'boardTimeline.hideTasks' : 'boardTimeline.showTasks')}
@@ -755,4 +762,4 @@ export function BoardTimelineView({
 }
 
 const SELECT = 'min-h-9 min-w-0 max-w-full rounded-md border border-[var(--df-input)] bg-[var(--df-canvas)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-50 pointer-coarse:min-h-11';
-const CHART_TOOL = 'min-h-8! text-sm! pointer-coarse:min-h-11!';
+const CHART_TOOL = 'min-h-8! text-sm! max-sm:px-1.5! max-sm:text-[13px]! pointer-coarse:min-h-11!';

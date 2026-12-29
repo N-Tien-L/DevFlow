@@ -34,3 +34,6 @@ export interface ShellSlots {
 }
 
 export const ShellSlotsContext = createContext<ShellSlots | null>(null);
+
+/** Where a page puts its own button beside the assistant. */
+export const PageActionsContext = createContext<HTMLElement | null>(null);
