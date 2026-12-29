@@ -247,7 +247,7 @@ export function ProgressCard({ boardId, sprint, tasks, filter, onChoose, state }
       title={title}
       icon={<CalendarIcon />}
       action={(
-        <Link to={`/boards/${boardId}/backlog`} className={`flex min-h-6 items-center gap-1 rounded-sm text-xs font-bold text-[var(--df-brand)] hover:underline ${FOCUS}`}>
+        <Link to={`/boards/${boardId}?view=calendar`} className={`flex min-h-6 items-center gap-1 rounded-sm text-xs font-bold text-[var(--df-brand)] hover:underline ${FOCUS}`}>
           {t('overview.openPlan')}<ArrowUpRightIcon />
         </Link>
       )}

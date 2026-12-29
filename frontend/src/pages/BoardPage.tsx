@@ -2589,7 +2589,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       <span aria-current="page" className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5">
                         <CalendarIcon className="size-4" />{t('boardViews.month')}
                       </span>
-                      <Link to={`/boards/${board.id}/backlog`} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 hover:bg-[var(--df-surface)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+                      <Link to={`/boards/${board.id}/sprint`} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 hover:bg-[var(--df-surface)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
                         <GanttChartIcon className="size-4" />{t('boardViews.sprint')}
                       </Link>
                     </nav>

@@ -3,6 +3,7 @@ import { overviewEn } from './areas/overview.en';
 import { ciAnalysisEn } from './areas/ciAnalysis.en';
 import { pagesEn } from './areas/pages.en';
 import { shellEn } from './areas/shell.en';
+import { sprintEn } from './areas/sprint.en';
 import type { MessageKey } from './messages.vi';
 
 export const messagesEn = {
@@ -11,6 +12,7 @@ export const messagesEn = {
   ...ciAnalysisEn,
   ...pagesEn,
   ...shellEn,
+  ...sprintEn,
   'shell.closeNav': 'Close navigation',
   'shell.mainNav': 'Main navigation',
   'shell.openNav': 'Open navigation',
