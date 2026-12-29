@@ -141,6 +141,10 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     failThirdBulkItem?: boolean;
     hangFirstBulkRequest?: boolean;
     largeMultiColumnBoard?: boolean;
+    /** One page more than the board reads in one go. */
+    pagesBeyondLimit?: boolean;
+    /** The last column answers only after this. */
+    doneColumnHeldUntil?: Promise<void>;
   }) {
     const tasksByCol = new Map<string, TaskListItem[]>([
       [
@@ -357,6 +361,11 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
       for (const colId of [COL_TODO, COL_IN_PROGRESS, COL_DONE, COL_B2_TODO]) {
         if (path.startsWith(`/api/v1/columns/${colId}/tasks`)) {
           const items = tasksByCol.get(colId) ?? [];
+          if (colId === COL_DONE) await options?.doneColumnHeldUntil;
+          if (options?.pagesBeyondLimit && colId === COL_TODO) {
+            const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+            return { items: page === 0 ? items : [], page, size: 100, totalElements: 5001, totalPages: 51 };
+          }
           return { items, page: 0, size: 100, totalElements: items.length, totalPages: 1 };
         }
       }
@@ -867,5 +876,39 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     expect(undoBulkMoves).toHaveLength(2);
     expect(undoBulkMoves.find((call) => call.destinationColumnId === COL_TODO)?.taskIds).toHaveLength(4);
     expect(undoBulkMoves.find((call) => call.destinationColumnId === COL_IN_PROGRESS)?.taskIds).toHaveLength(3);
+  });
+
+  it('says that tasks are missing only until the rest is loaded', async () => {
+    createStatefulHarness({ pagesBeyondLimit: true });
+    await renderBoard();
+    const says = () => container?.textContent?.includes('Board chưa tải đủ công việc');
+    await waitFor(() => (says() ? true : null));
+    const more = await waitFor(() => Array.from(container!.querySelectorAll('button')).find((item) => item.textContent?.includes('Tải tiếp') && !item.disabled));
+    await act(async () => more.click());
+    await waitFor(() => (says() ? null : true));
+  });
+
+  it('does not say that tasks are missing when the first sync has loaded all of them', async () => {
+    let release: () => void = () => undefined;
+    createStatefulHarness({ doneColumnHeldUntil: new Promise<void>((resolve) => { release = resolve; }) });
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
+          <Routes>
+            <Route path="/boards/:boardId" element={<BoardPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    // The first sync takes over from the first load, whose columns are not complete then.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+    release();
+    let said = false;
+    for (let round = 0; round < 30; round += 1) {
+      await settle();
+      said ||= Boolean(container?.textContent?.includes('Board chưa tải đủ công việc'));
+    }
+    expect(container?.textContent).toContain('Fix auth token refresh');
+    expect(said).toBe(false);
   });
 });

@@ -273,7 +273,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [syncBlocked, setSyncBlocked] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [syncNotice, setNotice] = useState<string | null>(null);
   /** The notice of a save or sync that goes well. It is read out, but opens no bar that would push the board down. */
   const [progressNotice, setProgressNotice] = useState<string | null>(null);
   const reportProgress = useCallback((message: string) => {
@@ -392,6 +392,10 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const activeFilterCount = countActiveFilters(filterState);
   const filtersActive = activeFilterCount > 0;
   const allTasksComplete = Boolean(board?.columns.every((column) => column.complete));
+  // A sync ends before React has applied its columns, or while others still load, so it can see too few tasks.
+  // The note about missing tasks therefore depends on what the board holds now.
+  const missingTasksNotice = t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN });
+  const notice = syncNotice === missingTasksNotice && (allTasksComplete || board?.columns.some((column) => column.loading)) ? null : syncNotice;
   const activeWorkspace = useMemo(
     () => workspaces.find((ws) => ws.id === workspaceId) ?? null,
     [workspaceId, workspaces],
@@ -831,11 +835,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           setSyncBlocked(false);
           syncBlockedRef.current = false;
           const boardIncomplete = incompleteSnapshot || Boolean(boardRef.current?.columns.some((column) => !column.complete));
-          setNotice(boardIncomplete ? t('boardPage.theBoardHasNotLoaded', { maxPagesPerColumn: MAX_PAGES_PER_COLUMN }) : null);
+          setNotice(boardIncomplete ? missingTasksNotice : null);
         }
       })();
     }, wait);
-  }, [boardId, navigate, reconcileBoardSnapshot, reportProgress, request, returnDraggedCard, t, userId]);
+  }, [boardId, missingTasksNotice, navigate, reconcileBoardSnapshot, reportProgress, request, returnDraggedCard, t, userId]);
 
   const handleBoardMutation = useCallback((message: BoardMutationMessage) => {
     if (message.type === 'BOARD_DELETED') removeBoardPullRequests(message.boardId);
