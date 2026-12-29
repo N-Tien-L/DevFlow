@@ -3,7 +3,9 @@ import type { shellVi } from './shell.vi';
 export const shellEn: Record<keyof typeof shellVi, string> = {
   'shell.mobileNav': 'Mobile navigation',
   'shell.groupWork': 'Work',
-  'shell.groupWorkspace': 'Workspace',
+  'shell.groupPlanning': 'Planning',
+  'shell.groupOperations': 'Operations',
+  'shell.settings': 'Settings',
   'shell.webhooks': 'Webhooks',
   'shell.breadcrumb': 'Breadcrumb',
   'shell.skipToContent': 'Skip to main content',
@@ -96,8 +98,6 @@ export const shellEn: Record<keyof typeof shellVi, string> = {
   'chat.creating': 'Creating…',
   'chat.created': 'Created',
   'chat.create': 'Create task',
-  'boardProgress.title': 'Board progress',
-  'boardProgress.summary': '{done} of {total} loaded tasks done',
   'topBar.chatWebhooks': 'Chat notification webhooks',
   'topBar.settings': 'Workspace settings',
   'topBar.auditLog': 'Audit log',
@@ -169,4 +169,8 @@ export const shellEn: Record<keyof typeof shellVi, string> = {
   'mute.turnOff': 'Turn off {noun} notifications',
   'mute.turnOffTask': 'Turn off for this task only',
   'mute.reload': 'Reload the setting',
+  'subnav.list': 'Task list',
+  'subnav.timeline': 'Timeline',
+  'subnav.calendar': 'Calendar',
+  'shell.aiBoardDraft': 'AI board draft',
 };

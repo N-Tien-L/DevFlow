@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { forgotPassword } from '../api/authApi';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { forgotPasswordFailure } from '../auth/passwordReset';
-import { emailFromState } from '../auth/routerState';
+import { useHandedEmail } from '../auth/routerState';
 import { EMAIL_MAX_LENGTH, validateForgotPassword } from '../auth/validation';
 import { ArrowRightIcon, MailIcon } from '../components/common/Icons';
 import { AuthLayout } from '../components/auth/AuthLayout';
@@ -114,9 +114,8 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
 
 export default function ForgotPasswordPage() {
   const { t } = useI18n();
-  const location = useLocation();
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [lastEmail, setLastEmail] = useState(() => emailFromState(location.state));
+  const [lastEmail, setLastEmail] = useState(useHandedEmail());
   const [formKey, setFormKey] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 

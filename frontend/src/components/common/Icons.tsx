@@ -89,8 +89,8 @@ export function ArrowRightLeftIcon({ className, ...props }: IconProps) {
 export function CalendarIcon({ className, ...props }: IconProps) {
   return (
     <svg className={clsx('size-3.5', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
-      <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
-      <path strokeLinecap="round" d="M16 2.5v4M8 2.5v4M3 9.5h18" />
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 2v3M16 2v3M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01" />
     </svg>
   );
 }
@@ -207,8 +207,8 @@ export function LayoutGridIcon({ className, ...props }: IconProps) {
 export function KanbanIcon({ className, ...props }: IconProps) {
   return (
     <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.85} aria-hidden="true" {...props}>
-      <rect x="3" y="3" width="18" height="18" rx="2.5" />
-      <path strokeLinecap="round" d="M8.5 7.5v9M12 7.5v5.5M15.5 7.5v7.5" />
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path strokeLinecap="round" d="M9 3v18M15 3v18" />
     </svg>
   );
 }
@@ -420,7 +420,7 @@ export function SettingsIcon({ className, ...props }: IconProps) {
   return (
     <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="3" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
     </svg>
   );
 }
@@ -534,9 +534,7 @@ export function ChevronRightIcon({ className, ...props }: IconProps) {
 export function GanttChartIcon({ className, ...props }: IconProps) {
   return (
     <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
-      <path strokeLinecap="round" d="M4 5v14M4 19h16" />
-      <rect x="7" y="6.5" width="7" height="2.75" rx="1" />
-      <rect x="10" y="11.25" width="9" height="2.75" rx="1" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v16a2 2 0 0 0 2 2h16M10 6h8M8 11h7M12 16h6" />
     </svg>
   );
 }
@@ -610,6 +608,86 @@ export function MonitorIcon({ className, ...props }: IconProps) {
     <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
       <rect x="3" y="4" width="18" height="12" rx="2" />
       <path strokeLinecap="round" d="M8.5 20h7M12 16v4" />
+    </svg>
+  );
+}
+
+export function BugIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 8a4 4 0 0 1 8 0M7 8h10v6a5 5 0 0 1-10 0zM12 12v7M7 11H3M21 11h-4M7.5 16 4 18.5M16.5 16l3.5 2.5M8.5 5 7 3M15.5 5 17 3" />
+    </svg>
+  );
+}
+
+export function KeyboardIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 12.5h.01M12 12.5h.01M16 12.5h.01M7 16h10" />
+    </svg>
+  );
+}
+
+export function BellOffIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 19.5a2.2 2.2 0 0 0 4 0M17 17H4s2-1.5 2-6.5V9c0-.7.1-1.4.3-2M9 3.8A6 6 0 0 1 18 9c0 1.9.3 3.3.7 4.3M3 3l18 18" />
+    </svg>
+  );
+}
+
+export function RadioIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" />
+    </svg>
+  );
+}
+
+export function WrenchIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />
+    </svg>
+  );
+}
+
+export function StarIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
+    </svg>
+  );
+}
+
+export function LayersIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83zM2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+    </svg>
+  );
+}
+
+export function TimerIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 2h4M12 14l3-3M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" />
+    </svg>
+  );
+}
+
+export function ZapIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 14a1 1 0 0 1-.8-1.6l9.9-10.2a.5.5 0 0 1 .9.5l-1.9 6A1 1 0 0 0 13 10h7a1 1 0 0 1 .8 1.6l-9.9 10.2a.5.5 0 0 1-.9-.5l1.9-6A1 1 0 0 0 11 14z" />
+    </svg>
+  );
+}
+
+export function SortIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16" />
     </svg>
   );
 }

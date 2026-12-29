@@ -56,7 +56,7 @@ export function NotificationBell() {
 
         {unreadCount > 0 && (
           <span
-            className="tabular-nums absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs ring-2 ring-[var(--df-surface)]"
+            className="tabular-nums absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--df-brand)] px-1 text-[10px] font-bold text-[var(--df-on-brand)] ring-2 ring-[var(--df-surface)]"
             aria-hidden="true"
           >
             {badgeText}

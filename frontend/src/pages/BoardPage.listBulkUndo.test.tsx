@@ -18,7 +18,7 @@ import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -141,6 +141,10 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     failThirdBulkItem?: boolean;
     hangFirstBulkRequest?: boolean;
     largeMultiColumnBoard?: boolean;
+    /** One page more than the board reads in one go. */
+    pagesBeyondLimit?: boolean;
+    /** The last column answers only after this. */
+    doneColumnHeldUntil?: Promise<void>;
   }) {
     const tasksByCol = new Map<string, TaskListItem[]>([
       [
@@ -357,6 +361,11 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
       for (const colId of [COL_TODO, COL_IN_PROGRESS, COL_DONE, COL_B2_TODO]) {
         if (path.startsWith(`/api/v1/columns/${colId}/tasks`)) {
           const items = tasksByCol.get(colId) ?? [];
+          if (colId === COL_DONE) await options?.doneColumnHeldUntil;
+          if (options?.pagesBeyondLimit && colId === COL_TODO) {
+            const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+            return { items: page === 0 ? items : [], page, size: 100, totalElements: 5001, totalPages: 51 };
+          }
           return { items, page: 0, size: 100, totalElements: items.length, totalPages: 1 };
         }
       }
@@ -497,6 +506,22 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     return { tasksByCol, bulkCalls, bulkSignals, moveCalls, archiveCalls, getBoardFetchCount: () => boardFetchCount };
   }
 
+  // The bulk actions are one choice with a preview, so a test picks the action and its target and confirms.
+  async function prepareBulk(action: 'MOVE' | 'ASSIGN' | 'PRIORITY' | 'ARCHIVE', target?: string) {
+    const select = await waitFor(() => {
+      const element = container?.querySelector('#bulk-action') as HTMLSelectElement | null;
+      return element && !element.disabled ? element : null;
+    });
+    act(() => setSelectValue(select, action));
+    const targetId = { MOVE: '#bulk-move-column', ASSIGN: '#bulk-assign-member', PRIORITY: '#bulk-priority-select', ARCHIVE: '' }[action];
+    if (targetId) act(() => setSelectValue(container?.querySelector(targetId) as HTMLSelectElement, target!));
+    act(() => (container?.querySelector('[data-testid="bulk-preview"]') as HTMLButtonElement).click());
+    return waitFor(() => {
+      const button = container?.querySelector(`[data-testid="bulk-${action.toLowerCase()}-apply"]`) as HTMLButtonElement | null;
+      return button && !button.disabled ? button : null;
+    });
+  }
+
   async function renderBoard(initialTaskText = 'Fix auth token refresh') {
     await act(async () => {
       root?.render(
@@ -619,9 +644,7 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     await waitFor(() => container?.querySelector('[data-testid="bulk-action-toolbar"]'));
 
     // Execute bulk MOVE to Done
-    const colSelect = container?.querySelector('#bulk-move-column') as HTMLSelectElement;
-    act(() => setSelectValue(colSelect, COL_DONE));
-    const moveApply = container?.querySelector('[data-testid="bulk-move-apply"]') as HTMLButtonElement;
+    const moveApply = await prepareBulk('MOVE', COL_DONE);
     await act(async () => moveApply.click());
 
     await waitFor(() => container?.querySelector('[data-testid="bulk-action-feedback"]'));
@@ -656,9 +679,7 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
 
     const checkOne = container?.querySelector(`[data-testid="list-select-${TASK_1}"]`) as HTMLInputElement;
     act(() => checkOne.click());
-    const colSelect = await waitFor(() => container?.querySelector('#bulk-move-column') as HTMLSelectElement | null);
-    act(() => setSelectValue(colSelect, COL_DONE));
-    const moveApply = container?.querySelector('[data-testid="bulk-move-apply"]') as HTMLButtonElement;
+    const moveApply = await prepareBulk('MOVE', COL_DONE);
     await act(async () => moveApply.click());
 
     const fetchesBeforeUndo = harness.getBoardFetchCount();
@@ -683,9 +704,8 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     // Select T-001 and T-002 -> bulk ASSIGN
     act(() => (container?.querySelector(`[data-testid="list-select-${TASK_1}"]`) as HTMLInputElement).click());
     act(() => (container?.querySelector(`[data-testid="list-select-${TASK_2}"]`) as HTMLInputElement).click());
-    const assignSelect = await waitFor(() => container?.querySelector('#bulk-assign-member') as HTMLSelectElement | null);
-    act(() => setSelectValue(assignSelect, MEMBER_2));
-    await act(async () => (container?.querySelector('[data-testid="bulk-assign-apply"]') as HTMLButtonElement).click());
+    const assignApply = await prepareBulk('ASSIGN', MEMBER_2);
+    await act(async () => assignApply.click());
     await waitFor(() => (harness.bulkCalls.length === 1 ? true : null));
     expect(harness.bulkCalls[0]).toEqual({
       action: 'ASSIGN',
@@ -696,12 +716,7 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     // Re-select T-001 -> bulk PRIORITY (wait for previous sync reconciliation to unlock controls)
     await waitFor(() => (container?.textContent?.includes('Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.') ? true : null));
     act(() => (container?.querySelector(`[data-testid="list-select-${TASK_1}"]`) as HTMLInputElement).click());
-    const priorityBulk = await waitFor(() => container?.querySelector('#bulk-priority-select') as HTMLSelectElement | null);
-    act(() => setSelectValue(priorityBulk, 'HIGH'));
-    const priorityApply = await waitFor(() => {
-      const btn = container?.querySelector('[data-testid="bulk-priority-apply"]') as HTMLButtonElement | null;
-      return btn && !btn.disabled ? btn : null;
-    });
+    const priorityApply = await prepareBulk('PRIORITY', 'HIGH');
     await act(async () => priorityApply.click());
     await waitFor(() => (harness.bulkCalls.length === 2 ? true : null));
     expect(harness.bulkCalls[1]).toEqual({
@@ -713,10 +728,7 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     // Re-select T-001 -> bulk ARCHIVE -> click Undo toast -> sends ARCHIVE with archived: false
     await waitFor(() => (container?.textContent?.includes('Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.') ? true : null));
     act(() => (container?.querySelector(`[data-testid="list-select-${TASK_1}"]`) as HTMLInputElement).click());
-    const archiveApply = await waitFor(() => {
-      const btn = container?.querySelector('[data-testid="bulk-archive-apply"]') as HTMLButtonElement | null;
-      return btn && !btn.disabled ? btn : null;
-    });
+    const archiveApply = await prepareBulk('ARCHIVE');
     await act(async () => archiveApply.click());
     await waitFor(() => (harness.bulkCalls.length === 3 ? true : null));
     expect(harness.bulkCalls[2]).toEqual({
@@ -773,8 +785,6 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     const harness = createStatefulHarness();
     await renderBoard();
 
-    const openMoveBtn = container?.querySelector('button[aria-label="Chuyển cột cho T-001"]') as HTMLButtonElement;
-    act(() => openMoveBtn.click());
     const moveSelect = await waitFor(
       () => container?.querySelector(`#move-task-${TASK_1}`) as HTMLSelectElement | null,
     );
@@ -800,13 +810,13 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     await waitFor(() => container?.querySelector('[data-testid="board-list-view"]'));
 
     act(() => (container?.querySelector(`[data-testid="list-select-${TASK_1}"]`) as HTMLInputElement).click());
-    const archiveApply = await waitFor(() => container?.querySelector('[data-testid="bulk-archive-apply"]') as HTMLButtonElement | null);
+    const archiveApply = await prepareBulk('ARCHIVE');
     act(() => archiveApply.click());
     await waitFor(() => (harness.bulkCalls.length === 1 ? true : null));
     expect(harness.bulkSignals[0]?.aborted).toBe(false);
 
     // Navigate to Board 2 while Board 1 bulk request is still in flight
-    await act(async () => triggerNavigate?.(`/boards/${BOARD_2_ID}`));
+    await act(async () => triggerNavigate?.(`/boards/${BOARD_2_ID}?view=list`));
     await waitFor(() => (container?.textContent?.includes('Board Two Task') ? true : null));
     await waitFor(() => (container?.textContent?.includes('Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.') ? true : null));
     expect(harness.bulkSignals[0]?.aborted).toBe(true);
@@ -815,10 +825,7 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     const checkB2 = container?.querySelector(`[data-testid="list-select-${TASK_B2_1}"]`) as HTMLInputElement;
     expect(checkB2.disabled).toBe(false);
     act(() => checkB2.click());
-    const archiveB2 = await waitFor(() => {
-      const btn = container?.querySelector('[data-testid="bulk-archive-apply"]') as HTMLButtonElement | null;
-      return btn && !btn.disabled ? btn : null;
-    });
+    const archiveB2 = await prepareBulk('ARCHIVE');
     await act(async () => archiveB2.click());
     await waitFor(() => (harness.bulkCalls.length === 2 ? true : null));
     expect(harness.bulkCalls[1]).toEqual({
@@ -835,7 +842,9 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     act(() => (container?.querySelector('[data-testid="board-view-tab-list"]') as HTMLButtonElement).click());
     await waitFor(() => container?.querySelector('[data-testid="board-list-view"]'));
 
-    // Select all 7 tasks across COL_TODO (4) and COL_IN_PROGRESS (3)
+    // Select all 7 tasks across COL_TODO (4) and COL_IN_PROGRESS (3), which are on two pages
+    act(() => (container?.querySelector('[data-testid="list-select-all"]') as HTMLInputElement).click());
+    act(() => (container?.querySelector('button[aria-label="Trang sau"]') as HTMLButtonElement).click());
     act(() => (container?.querySelector('[data-testid="list-select-all"]') as HTMLInputElement).click());
     await waitFor(() => container?.querySelector('[data-testid="bulk-action-toolbar"]'));
 
@@ -850,9 +859,8 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     act(() => (container?.querySelector('[data-testid="list-select-all"]') as HTMLInputElement).click());
     await waitFor(() => (container?.querySelector('[data-testid="bulk-action-toolbar"]')?.textContent?.includes('Đã chọn 7 công việc') ? true : null));
 
-    const colSelect = container?.querySelector('#bulk-move-column') as HTMLSelectElement;
-    act(() => setSelectValue(colSelect, COL_DONE));
-    await act(async () => (container?.querySelector('[data-testid="bulk-move-apply"]') as HTMLButtonElement).click());
+    const moveApply = await prepareBulk('MOVE', COL_DONE);
+    await act(async () => moveApply.click());
     await waitFor(() => (harness.bulkCalls.length === 1 ? true : null));
 
     // W3: Clicking Undo on 7 moved tasks groups into 2 bulk MOVE calls (one per source column), ZERO individual PATCH /move calls!
@@ -868,5 +876,39 @@ describe('BoardPage List view, Saved Filter Presets, Bulk Actions & Undo Toast',
     expect(undoBulkMoves).toHaveLength(2);
     expect(undoBulkMoves.find((call) => call.destinationColumnId === COL_TODO)?.taskIds).toHaveLength(4);
     expect(undoBulkMoves.find((call) => call.destinationColumnId === COL_IN_PROGRESS)?.taskIds).toHaveLength(3);
+  });
+
+  it('says that tasks are missing only until the rest is loaded', async () => {
+    createStatefulHarness({ pagesBeyondLimit: true });
+    await renderBoard();
+    const says = () => container?.textContent?.includes('Board chưa tải đủ công việc');
+    await waitFor(() => (says() ? true : null));
+    const more = await waitFor(() => Array.from(container!.querySelectorAll('button')).find((item) => item.textContent?.includes('Tải tiếp') && !item.disabled));
+    await act(async () => more.click());
+    await waitFor(() => (says() ? null : true));
+  });
+
+  it('does not say that tasks are missing when the first sync has loaded all of them', async () => {
+    let release: () => void = () => undefined;
+    createStatefulHarness({ doneColumnHeldUntil: new Promise<void>((resolve) => { release = resolve; }) });
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
+          <Routes>
+            <Route path="/boards/:boardId" element={<BoardPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    // The first sync takes over from the first load, whose columns are not complete then.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+    release();
+    let said = false;
+    for (let round = 0; round < 30; round += 1) {
+      await settle();
+      said ||= Boolean(container?.textContent?.includes('Board chưa tải đủ công việc'));
+    }
+    expect(container?.textContent).toContain('Fix auth token refresh');
+    expect(said).toBe(false);
   });
 });

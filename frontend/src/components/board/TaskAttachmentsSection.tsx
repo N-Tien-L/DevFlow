@@ -15,7 +15,6 @@ import {
   DownloadIcon,
   FileTextIcon,
   ImageIcon,
-  PaperclipIcon,
   RefreshIcon,
   TrashIcon,
   UploadCloudIcon,
@@ -26,6 +25,7 @@ import { useStableT } from '../../utils/useStableT';
 import { translate } from '../../i18n/translate';
 import type { Translate } from '../../utils/translate';
 import type { MessageKey } from '../../i18n/messages.vi';
+import { taskPanelClass } from './taskPanel';
 
 interface TaskAttachmentsSectionProps {
   taskId: string;
@@ -438,14 +438,13 @@ export function TaskAttachmentsSection({
 
   return (
     <section
-      className="min-w-0 border-t border-slate-200 pt-5"
+      className={taskPanelClass}
       aria-label={t('taskAttachments.attachments')}
       data-testid="task-attachments-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <PaperclipIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">{t('taskAttachments.attachments')}</h3>
+          <h3 className="sr-only">{t('taskAttachments.attachments')}</h3>
           <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
             {items.length}/{maxAttachmentsPerTask}
           </span>

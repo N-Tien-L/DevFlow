@@ -12,7 +12,7 @@ import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -104,7 +104,8 @@ describe('BoardPage View Switching (Kanban | List | Timeline | Calendar) & WIP S
   it('switches seamlessly across kanban, list, timeline, and calendar with WIP warning and live STOMP refresh', async () => {
     const today = new Date();
     const startIso = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 0).toISOString();
-    const dueIso = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 17, 0).toISOString();
+    // Due today, because the calendar opens on today and lists what is due then.
+    const dueIso = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59).toISOString();
 
     const tasksInProg: TaskListItem[] = [
       {

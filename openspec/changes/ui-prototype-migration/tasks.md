@@ -17,9 +17,24 @@
 
 ## 3. B3 Board and task pages (after lane A's first pull request)
 
-- [ ] 3.1 Board, columns, cards and toolbar, and create-board dialog
-- [ ] 3.2 List, calendar, timeline and backlog
-- [ ] 3.3 Task detail, AI and CI panels, and chat
-- [ ] 3.4 Move the board pickers to the sidebar if the shell can own that state
-- [ ] 3.5 Verify as in 1.6
+- [x] 3.1 Board, columns, cards and toolbar, and create-board dialog
+- [x] 3.2 List, calendar, timeline, backlog, chat, AI board draft and the audit log body
+- [x] 3.3 Task detail with its AI and CI panels, and the column and board settings dialogs
+- [x] 3.4 Move the board pickers to the sidebar
+- [x] 3.5 Verify as in 1.6
 - [ ] 3.6 Refresh the affected Product Registry records after the merges
+
+## 4. Board screens like the prototype (owner, 29 December 2026)
+
+- [x] 4.1 Kanban: opens first, card, columns, tools and drag
+- [x] 4.2 Task detail: reading view, configuration panel, acceptance criteria, Git and CI
+- [x] 4.3 Task list: full table, columns, paging and bulk actions; the preview is removed
+- [x] 4.4 Timeline: zoom, jump, today, date panel and tasks without a due date
+- [x] 4.5 Calendar: due tasks, week, upcoming deadlines and tasks without a due date
+- [x] 4.6 Sidebar groups and entries, return to the last workspace
+- [x] 4.7 Compare each screen with the prototype at 1440 px and list the differences
+- [x] 4.8 Verify as in 1.6
+- [x] 4.9 Dragging a card: landing block, place by the middle of the card, no movement after the drop
+- [x] 4.10 Review round 1: drafts, dates, history, undo order, 390 px layout
+- [x] 4.11 Account menu without the entries of the sidebar; new workspace page without the preview
+- [x] 4.12 Review round 2: one finger per drag, spoken keyboard steps, lasting reason of a refused move

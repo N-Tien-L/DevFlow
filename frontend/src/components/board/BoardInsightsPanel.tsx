@@ -16,7 +16,6 @@ import {
   GitBranchIcon,
   HistoryIcon,
   RefreshIcon,
-  XIcon,
 } from '../common/Icons';
 import { Avatar, LoadingSpinner } from '../common/UiPrimitives';
 import { translate } from '../../i18n/translate';
@@ -29,7 +28,6 @@ interface BoardInsightsPanelProps {
   /** Incremented on board sync mutations so open insights stay fresh automatically. */
   refreshVersion: number;
   onSelectTask(taskId: string): void;
-  onClose(): void;
 }
 
 type InsightsTab = 'progress' | 'activity';
@@ -64,7 +62,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+        <h3 className="text-xs font-semibold text-[var(--df-ink-secondary)]">
           {t('insights.dailyChart', { count: series.length })}
         </h3>
         <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
@@ -157,7 +155,6 @@ export function BoardInsightsPanel({
   membersById,
   refreshVersion,
   onSelectTask,
-  onClose,
 }: BoardInsightsPanelProps) {
   const { t, locale } = useI18n();
   const { request } = useAuth();
@@ -257,7 +254,6 @@ export function BoardInsightsPanel({
     <section
       data-testid="board-insights-panel"
       aria-label={t('insights.dialogTitle', { boardName })}
-      className="mb-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5"
     >
       {/* Header & Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
@@ -333,14 +329,6 @@ export function BoardInsightsPanel({
             <RefreshIcon className={(tab === 'progress' ? progressLoading : activityLoading) ? 'size-3.5 animate-spin' : 'size-3.5'} />
             <span className="hidden sm:inline">{t('automation.refresh')}</span>
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('insights.close')}
-            className="inline-flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <XIcon className="size-4" />
-          </button>
         </div>
       </div>
 
@@ -365,7 +353,7 @@ export function BoardInsightsPanel({
               {/* KPI Row */}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('charts.statusDone')}</div>
+                  <div className="text-[11px] font-semibold text-[var(--df-ink-secondary)]">{t('charts.statusDone')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tabular-nums text-2xl font-extrabold text-emerald-700">
                       {progress.completionRatePercent}%
@@ -377,7 +365,7 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('insights.doing')}</div>
+                  <div className="text-[11px] font-semibold text-[var(--df-ink-secondary)]">{t('insights.doing')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tabular-nums text-2xl font-extrabold text-indigo-700">
                       {progress.inProgressTasks + progress.inReviewTasks}
@@ -389,7 +377,7 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('insights.pending')}</div>
+                  <div className="text-[11px] font-semibold text-[var(--df-ink-secondary)]">{t('insights.pending')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className="tabular-nums text-2xl font-extrabold text-slate-900">
                       {progress.pendingTasks}
@@ -401,7 +389,7 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('insights.attention')}</div>
+                  <div className="text-[11px] font-semibold text-[var(--df-ink-secondary)]">{t('insights.attention')}</div>
                   <div className="mt-1 flex items-baseline gap-2">
                     <span className={clsx(
                       'tabular-nums text-2xl font-extrabold',
@@ -419,7 +407,7 @@ export function BoardInsightsPanel({
               {/* Stacked Status Distribution Bar */}
               <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold uppercase tracking-wide text-slate-700">{t('insights.byStatus')}</span>
+                  <span className="font-semibold text-[var(--df-ink-secondary)]">{t('insights.byStatus')}</span>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
                     <span>To Do: <strong className="tabular-nums text-slate-900">{progress.todoTasks}</strong></span>
                     <span>In Progress: <strong className="tabular-nums text-indigo-700">{progress.inProgressTasks}</strong></span>
@@ -442,7 +430,7 @@ export function BoardInsightsPanel({
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">{t('insights.byPriority')}</h3>
+                  <h3 className="text-xs font-semibold text-[var(--df-ink-secondary)]">{t('insights.byPriority')}</h3>
                   <ul className="mt-3 space-y-2.5">
                     {progress.priorities.map((entry) => {
                       const meta = PRIORITY_META[entry.priority];

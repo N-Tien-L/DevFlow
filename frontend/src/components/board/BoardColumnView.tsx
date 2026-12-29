@@ -1,22 +1,24 @@
-import { useDroppable } from '@dnd-kit/react';
 import { useSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
-import type { BoardColumn, TaskListItem, WorkspaceMember } from '../../types/board';
+import { Fragment } from 'react';
+import type { BoardColumn, ColumnStatusCategory, TaskListItem, WorkspaceMember } from '../../types/board';
 import type { TaskGitSummary } from '../../types/gitci';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
   EditPencilIcon,
-  FilterIcon,
   GripVerticalIcon,
-  KanbanIcon,
   PlusIcon,
   RefreshIcon,
 } from '../common/Icons';
-import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
+import { LoadingSpinner } from '../common/UiPrimitives';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { TaskCard } from './TaskCard';
 import { useI18n } from '../../i18n/I18nProvider';
+
+const COLUMN_DOT: Record<ColumnStatusCategory, string> = {
+  TODO: 'var(--chart-1)', IN_PROGRESS: 'var(--chart-2)', IN_REVIEW: 'var(--chart-3)', DONE: 'var(--chart-4)',
+};
 
 export interface BoardColumnViewProps {
   column: BoardColumn;
@@ -26,6 +28,8 @@ export interface BoardColumnViewProps {
   gitSummariesByTaskId?: ReadonlyMap<string, TaskGitSummary>;
   currentUserId?: string;
   index: number;
+  /** Set while a dragged card would land in this column: before the named card, or at the end. */
+  landing?: { height: number; beforeTaskId?: string };
   activeFilters: boolean;
   canReorder: boolean;
   canMoveCards: boolean;
@@ -36,6 +40,8 @@ export interface BoardColumnViewProps {
   onLoadMore(): void;
   /** Active-board members can edit/delete the column and add tasks from the lane footer. */
   canManage?: boolean;
+  /** A move is being saved: the column keeps its buttons, but they wait. */
+  saving?: boolean;
   onAddTask?(columnId: string): void;
   onEditColumn?(column: BoardColumn): void;
 }
@@ -48,6 +54,7 @@ export function BoardColumnView({
   gitSummariesByTaskId,
   currentUserId,
   index,
+  landing,
   activeFilters,
   canReorder,
   canMoveCards,
@@ -57,22 +64,21 @@ export function BoardColumnView({
   onRetry,
   onLoadMore,
   canManage = false,
+  saving = false,
   onAddTask,
   onEditColumn,
 }: BoardColumnViewProps) {
   const { t } = useI18n();
-  const accepts = column.complete ? ['column', 'task'] : ['column'];
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
     id: `column:${column.id}`,
     index,
     type: 'column',
-    accept: accepts,
+    accept: 'column',
     group: 'board-columns',
     disabled: !canReorder,
     data: { kind: 'column', columnId: column.id },
   });
 
-  const meta = STATUS_CATEGORY_META[column.statusCategory] ?? STATUS_CATEGORY_META.TODO;
   const remaining = Math.max(0, column.totalElements - column.tasks.length);
   const activeCount = column.complete ? column.tasks.length : column.totalElements;
   const wipLimit = column.wipLimit ?? null;
@@ -83,47 +89,34 @@ export function BoardColumnView({
       ? String(column.totalElements)
       : `${column.tasks.length}/${column.totalElements}`;
 
+  const dropSlot = landing && (
+    <div data-drop-slot aria-hidden="true" className="shrink-0 rounded-lg bg-neutral-500/20 dark:bg-neutral-400/25" style={{ height: landing.height }} />
+  );
+
   return (
     <section
       ref={ref}
+      data-column-id={column.id}
       data-wip-exceeded={wipExceeded ? 'true' : undefined}
       className={clsx(
-        'flex w-[min(86vw,292px)] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-slate-50 transition sm:w-[284px] @[58rem]/kanban:w-[clamp(230px,calc((100cqw-3rem)/4),306px)]',
+        'group/column relative flex min-h-44 min-w-0 snap-start flex-col rounded-xl border bg-[var(--df-surface-subtle)]/60 p-2.5',
         isDragging && 'opacity-50',
-        isDropTarget
-          ? 'border-indigo-400 ring-2 ring-indigo-500/20'
-          : wipExceeded
-            ? 'border-amber-300/95 ring-1 ring-amber-300/50'
-            : 'border-slate-200/90',
+        landing
+          ? 'border-transparent ring-2 ring-[var(--df-brand)]'
+          : isDropTarget
+            ? 'border-indigo-400 ring-2 ring-indigo-500/20'
+            : wipExceeded
+              ? 'border-amber-300/95 ring-1 ring-amber-300/50'
+              : 'border-[var(--df-border)]',
       )}
       aria-label={t('boardColumn.column', { name: column.name })}
     >
-      <header
-        className={clsx(
-          'flex items-center gap-1.5 border-b px-2.5 py-1.5',
-          wipExceeded
-            ? 'border-amber-200/85 bg-amber-50/75'
-            : 'border-slate-200',
-        )}
-      >
-        <button
-          ref={handleRef}
-          type="button"
-          disabled={!canReorder}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
-          aria-label={t('boardColumn.reorderColumn', { name: column.name })}
-          title={canReorder ? t('boardColumn.dragToReorderTheColumn') : t('boardColumn.theColumnCannotBeReordered')}
-        >
-          <GripVerticalIcon className="size-4" />
-        </button>
-
+      <header className="relative flex items-center gap-2 px-1.5 pb-3 pt-0.5">
+        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: COLUMN_DOT[column.statusCategory] ?? COLUMN_DOT.TODO }} aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className={clsx('size-2 shrink-0 rounded-full', meta.dot)} aria-hidden="true" />
-            <h2 className="truncate text-sm font-bold tracking-tight text-slate-900">
-              {column.name}
-            </h2>
-          </div>
+          <h2 className="truncate text-sm font-bold" title={column.name}>
+            {column.name}
+          </h2>
           {!column.complete && !column.loading && !column.error && (
             <p className="mt-0.5 text-[11px] font-medium text-amber-800">
               {t('boardColumn.loadedDragAndDropPaused', { count: column.tasks.length, totalElements: column.totalElements })}
@@ -133,7 +126,7 @@ export function BoardColumnView({
 
         {(wipLimit === null || activeFilters) && (
           <span
-            className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
+            className="tabular-nums shrink-0 text-xs font-semibold text-[var(--df-ink-muted)]"
             title={activeFilters ? t('boardColumn.ofLoadedTasksMatchThe', { count: visibleTasks.length, count2: column.tasks.length }) : t('boardColumn.tasks', { totalElements: column.totalElements })}
           >
             {countLabel}
@@ -157,28 +150,43 @@ export function BoardColumnView({
               data-testid="column-wip-badge"
               aria-label={t('boardColumn.wipLimitForColumnTasks', { name: column.name, activeCount, wipLimit })}
               title={t('boardColumn.wipLimitTasks', { activeCount, wipLimit })}
-              className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
+              className="tabular-nums shrink-0 text-xs font-semibold text-[var(--df-ink-muted)]"
             >
               {activeCount}/{wipLimit}
             </span>
           )
         )}
 
-        {canManage && onEditColumn && (
+        <div className="absolute -top-1 right-6 flex rounded-lg bg-[var(--df-surface-subtle)] opacity-0 transition-opacity focus-within:opacity-100 group-hover/column:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:-my-1 [@media(hover:none)]:opacity-100">
+          {canManage && onEditColumn && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onEditColumn(column)}
+              className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              aria-label={t('boardColumn.editColumn', { name: column.name })}
+              title={t('boardColumn.editOrDeleteColumn')}
+            >
+              <EditPencilIcon className="size-4" />
+            </button>
+          )}
           <button
+            ref={handleRef}
+            aria-describedby="board-drag-hint"
+            aria-roledescription={t('boardPage.draggable')}
             type="button"
-            onClick={() => onEditColumn(column)}
-            className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            aria-label={t('boardColumn.editColumn', { name: column.name })}
-            title={t('boardColumn.editOrDeleteColumn')}
+            disabled={!canReorder}
+            className="grid size-8 shrink-0 df-grip cursor-grab touch-none place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default"
+            aria-label={t('boardColumn.reorderColumn', { name: column.name })}
+            title={canReorder ? t('boardColumn.dragToReorderTheColumn') : t('boardColumn.theColumnCannotBeReordered')}
           >
-            <EditPencilIcon className="size-4" />
+            <GripVerticalIcon className="size-4" />
           </button>
-        )}
+        </div>
       </header>
 
       <div
-        className="devflow-scroll max-h-[max(180px,calc(100dvh-285px))] min-h-28 space-y-2 overflow-y-auto p-2 sm:max-h-[max(180px,calc(100dvh-250px))]"
+        className="flex flex-1 flex-col gap-2"
         aria-label={t('boardColumn.tasksIn', { name: column.name })}
       >
         {column.loading && column.tasks.length === 0 && (
@@ -223,7 +231,7 @@ export function BoardColumnView({
           </div>
         )}
 
-        {!column.loading && !column.error && visibleTasks.length === 0 && (
+        {!column.loading && !column.error && visibleTasks.length === 0 && !landing && (
           <EmptyTaskTarget
             column={column}
             canMoveCards={canMoveCards}
@@ -232,39 +240,36 @@ export function BoardColumnView({
           />
         )}
 
-        {visibleTasks.map((task, taskIndex) => {
+        {visibleTasks.map((task) => {
           const taskAssigneeIds = resolveTaskAssigneeIds(task);
           const primaryId = taskAssigneeIds[0];
           return (
-            <TaskCard
-              key={task.id}
-              task={task}
-              column={column}
-              columns={availableColumns}
-              member={primaryId ? membersById.get(primaryId) : undefined}
-              membersById={membersById}
-              currentUserId={currentUserId}
-              gitSummary={gitSummariesByTaskId?.get(task.id)}
-              isAssignedToMe={Boolean(currentUserId && taskAssigneeIds.includes(currentUserId))}
-              index={taskIndex}
-              disabled={!canMoveCards}
-              onMoveTask={onMoveTask}
-              onOpenTask={onOpenTask}
-            />
+            <Fragment key={task.id}>
+              {landing?.beforeTaskId === task.id && dropSlot}
+              <TaskCard
+                task={task}
+                column={column}
+                columns={availableColumns}
+                member={primaryId ? membersById.get(primaryId) : undefined}
+                membersById={membersById}
+                currentUserId={currentUserId}
+                gitSummary={gitSummariesByTaskId?.get(task.id)}
+                isAssignedToMe={Boolean(currentUserId && taskAssigneeIds.includes(currentUserId))}
+                disabled={!canMoveCards}
+                onMoveTask={onMoveTask}
+                onOpenTask={onOpenTask}
+              />
+            </Fragment>
           );
         })}
+        {landing && !visibleTasks.some((task) => task.id === landing.beforeTaskId) && dropSlot}
 
-        {!column.error && remaining > 0 && (
+        {!column.error && !column.complete && remaining > 0 && (
           <button
             type="button"
             disabled={column.loading}
             onClick={onLoadMore}
-            className={clsx(
-              'inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60',
-              column.complete
-                ? 'border-slate-300 bg-white/75 text-slate-700 hover:border-indigo-300 hover:bg-white hover:text-indigo-700'
-                : 'border-amber-300 bg-amber-50/90 text-amber-900 hover:bg-amber-100/80',
-            )}
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50/90 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {column.loading ? (
               <>
@@ -279,13 +284,14 @@ export function BoardColumnView({
       </div>
 
       {canManage && onAddTask && (
-        <footer className="px-2 pb-2">
+        <footer className="pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/column:opacity-100 [@media(hover:none)]:opacity-100">
           <button
             type="button"
+            disabled={saving}
             onClick={() => onAddTask(column.id)}
             aria-label={t('boardColumn.addATaskToColumn', { name: column.name })}
             title={t('boardColumn.addATaskToColumn', { name: column.name })}
-            className="inline-flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <PlusIcon className="size-4" />
             <span>{t('ai.boardDraft.addTask')}</span>
@@ -308,37 +314,14 @@ function EmptyTaskTarget({
   onClearFilters(): void;
 }) {
   const { t } = useI18n();
-  const { ref, isDropTarget } = useDroppable({
-    id: `empty:${column.id}`,
-    type: 'task',
-    accept: 'task',
-    disabled: !canMoveCards,
-    data: { kind: 'column', columnId: column.id },
-  });
 
   const filteredOutExisting = activeFilters && column.tasks.length > 0;
   const incompleteWithFilters = activeFilters && !column.complete;
 
   return (
     <div
-      ref={ref}
-      className={clsx(
-        'flex min-h-28 flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition',
-        isDropTarget
-          ? 'border-indigo-400 bg-indigo-50/90 text-indigo-800'
-          : filteredOutExisting
-            ? 'border-indigo-200/90 bg-white/80 text-slate-600'
-            : 'border-slate-300/90 bg-white/60 text-slate-600',
-      )}
+      className="flex min-h-28 flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--df-border)] bg-[var(--df-canvas)]/40 px-3 py-6 text-center text-[var(--df-ink-muted)]"
     >
-      <div
-        className={clsx(
-          'mb-2 grid size-8 place-items-center rounded-lg',
-          filteredOutExisting ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-500',
-        )}
-      >
-        {filteredOutExisting ? <FilterIcon className="size-4" /> : <KanbanIcon className="size-4" />}
-      </div>
       {incompleteWithFilters ? (
         <>
           <p className="text-xs font-semibold text-slate-800">{t('boardColumn.thisColumnIsNotFully')}</p>

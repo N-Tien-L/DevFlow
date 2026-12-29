@@ -328,7 +328,7 @@ export default function WorkspaceSettingsPage() {
     try {
       await deleteWorkspace(request, targetWorkspaceId, confirmationName, controller.signal);
       if (controller.signal.aborted || currentScope.current !== scope) return;
-      clearWorkspacePreference();
+      clearWorkspacePreference(user?.id);
       removeWorkspacePullRequests(targetWorkspaceId);
       dialogRef.current?.close();
       setDialogOpen(false);

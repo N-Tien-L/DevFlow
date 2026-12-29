@@ -6,7 +6,7 @@ import type { BoardColumn, TaskListItem, WorkspaceMember } from '../../types/boa
 import { BoardColumnView, type BoardColumnViewProps } from './BoardColumnView';
 
 vi.mock('@dnd-kit/react', () => ({
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 
 vi.mock('@dnd-kit/react/sortable', () => ({

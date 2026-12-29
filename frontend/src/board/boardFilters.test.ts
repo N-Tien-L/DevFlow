@@ -50,6 +50,15 @@ describe('board filters', () => {
       .toEqual(['overdue', 'done-overdue', 'today-start', 'today-end', 'tomorrow']);
   });
 
+  it('finds a task by its key, its title or the name of a label', () => {
+    const labelled = task({ id: '1', labels: [{ id: 'l1', name: 'Backend', color: '#111111' }] });
+    const titled = task({ id: '2', title: 'Back up the data' });
+    const find = (text: string) => filterBoardTasks([labelled, titled], { ...EMPTY_BOARD_FILTERS, text }, NOW).map((item) => item.id);
+    expect(find(' back ')).toEqual(['1', '2']);
+    expect(find('BACKEND')).toEqual(['1']);
+    expect(find('t-2')).toEqual(['2']);
+  });
+
   it('composes label, due-date and unassigned filters with AND and matches any label', () => {
     const first = task({
       id: 'first',

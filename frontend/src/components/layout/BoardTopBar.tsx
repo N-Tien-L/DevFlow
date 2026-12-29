@@ -22,7 +22,10 @@ interface BoardTopBarProps {
   workspaces: WorkspaceSummary[];
   workspaceId: string;
   boards: BoardSummary[];
+  /** How many pages of boards the workspace has; `boards` holds the first. */
+  boardPages?: number;
   boardId?: string;
+  currentBoard?: Pick<BoardSummary, 'id' | 'name' | 'archived'>;
   currentBoardArchived?: boolean;
   connectionStatus: BoardConnectionStatus;
   syncBlocked: boolean;
@@ -40,7 +43,9 @@ export function BoardTopBar({
   workspaces,
   workspaceId,
   boards,
+  boardPages,
   boardId,
+  currentBoard,
   currentBoardArchived,
   connectionStatus,
   syncBlocked,
@@ -57,19 +62,26 @@ export function BoardTopBar({
   const activeWorkspace = workspaces.find((ws) => ws.id === workspaceId) ?? null;
 
   // The page passes new callbacks on every render; the shell only needs to know whether they exist.
-  const actions = useRef({ onCreateBoard, onCreateBoardWithAi });
-  useLayoutEffect(() => { actions.current = { onCreateBoard, onCreateBoardWithAi }; });
+  const actions = useRef({ onCreateBoard, onCreateBoardWithAi, onWorkspaceChange });
+  useLayoutEffect(() => { actions.current = { onCreateBoard, onCreateBoardWithAi, onWorkspaceChange }; });
   const setPageAccount = slots?.setPageAccount;
   const canCreate = Boolean(onCreateBoard);
   const canCreateWithAi = Boolean(onCreateBoardWithAi);
+  const { id: openId, name: openName, archived: openArchived = false } = currentBoard ?? {};
   useLayoutEffect(() => {
     setPageAccount?.({
       workspaceId,
       activeWorkspace,
+      workspaces,
+      boards,
+      boardPages,
+      boardId,
+      currentBoard: openId && openName ? { id: openId, name: openName, archived: openArchived } : undefined,
+      onWorkspaceChange: (nextWorkspaceId) => actions.current.onWorkspaceChange(nextWorkspaceId),
       onCreateBoard: canCreate ? () => actions.current.onCreateBoard?.() : undefined,
       onCreateBoardWithAi: canCreateWithAi ? () => actions.current.onCreateBoardWithAi?.() : undefined,
     });
-  }, [setPageAccount, workspaceId, activeWorkspace, canCreate, canCreateWithAi]);
+  }, [setPageAccount, workspaceId, activeWorkspace, workspaces, boards, boardPages, boardId, openId, openName, openArchived, canCreate, canCreateWithAi]);
   useLayoutEffect(() => () => setPageAccount?.(null), [setPageAccount]);
 
   const syncMeta = (() => {
@@ -117,6 +129,50 @@ export function BoardTopBar({
       onClick: connectionStatus === 'connected' && syncBlocked ? onRetrySync : undefined,
     };
   })();
+
+  const syncBadge = syncMeta && (
+    syncMeta.onClick ? (
+      <button
+        type="button"
+        onClick={syncMeta.onClick}
+        title={syncMeta.fullLabel}
+        aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
+        className={clsx(
+          'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+          syncMeta.tone,
+        )}
+      >
+        {syncMeta.spin ? (
+          <LoadingSpinner className="size-3" />
+        ) : syncMeta.offline ? (
+          <WifiOffIcon className="size-3" />
+        ) : (
+          <span className={clsx('size-1.5 rounded-full', syncMeta.dot)} aria-hidden="true" />
+        )}
+        <span className="hidden sm:inline lg:hidden xl:inline">{syncMeta.label}</span>
+      </button>
+    ) : (
+      <span
+        role="status"
+        title={syncMeta.fullLabel}
+        aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
+        className={clsx(
+          'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset',
+          syncMeta.tone,
+        )}
+      >
+        {syncMeta.spin ? (
+          <LoadingSpinner className="size-3" />
+        ) : (
+          <span className="relative flex size-2" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65 motion-reduce:hidden" />
+            <span className={clsx('relative inline-flex size-2 rounded-full', syncMeta.dot)} />
+          </span>
+        )}
+        <span className="hidden sm:inline lg:hidden xl:inline">{syncMeta.label}</span>
+      </span>
+    )
+  );
 
   const pickers = (
     <>
@@ -268,53 +324,25 @@ export function BoardTopBar({
           )}
         </div>
       )}
-      {syncMeta && (
-        syncMeta.onClick ? (
-          <button
-            type="button"
-            onClick={syncMeta.onClick}
-            title={syncMeta.fullLabel}
-            aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
-            className={clsx(
-              'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-              syncMeta.tone,
-            )}
-          >
-            {syncMeta.spin ? (
-              <LoadingSpinner className="size-3" />
-            ) : syncMeta.offline ? (
-              <WifiOffIcon className="size-3" />
-            ) : (
-              <span className={clsx('size-1.5 rounded-full', syncMeta.dot)} aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline lg:hidden xl:inline">{syncMeta.label}</span>
-          </button>
-        ) : (
-          <span
-            role="status"
-            title={syncMeta.fullLabel}
-            aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
-            className={clsx(
-              'inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset',
-              syncMeta.tone,
-            )}
-          >
-            {syncMeta.spin ? (
-              <LoadingSpinner className="size-3" />
-            ) : (
-              <span className="relative flex size-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-65 motion-reduce:hidden" />
-                <span className={clsx('relative inline-flex size-2 rounded-full', syncMeta.dot)} />
-              </span>
-            )}
-            <span className="hidden sm:inline lg:hidden xl:inline">{syncMeta.label}</span>
-          </span>
-        )
-      )}
+      {syncBadge}
     </>
   );
 
-  if (slots) return slots.crumbs && createPortal(pickers, slots.crumbs);
+  // The shell shows the workspace and board menus in its sidebar; the header keeps the state of this board.
+  if (slots) {
+    return slots.crumbs && createPortal(
+      <>
+        {currentBoardArchived && (
+          <Badge tone="warning">
+            <ArchiveIcon className="size-3" />
+            <span className="max-sm:sr-only">{t('common.archivedShort')}</span>
+          </Badge>
+        )}
+        {(connectionStatus !== 'connected' || syncBlocked) && syncBadge}
+      </>,
+      slots.crumbs,
+    );
+  }
 
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-[var(--df-border)] bg-[var(--df-surface)] px-3">

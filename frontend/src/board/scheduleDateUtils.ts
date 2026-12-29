@@ -2,10 +2,7 @@ import { addLocalDays, matchesBoardFilters, startOfLocalDay, startOfLocalWeek, t
 import type { BoardScheduleTaskItem, TaskListItem } from '../types/board';
 import { type Translate } from '../utils/translate';
 
-export type TimelineZoom = 'week' | 'month';
 export type CalendarMode = 'month' | 'week';
-
-export const VN_WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
 
 export function formatIsoDate(date: Date): string {
   const year = String(date.getFullYear()).padStart(4, '0');
@@ -26,29 +23,17 @@ export function isSameLocalDay(left: Date, right: Date): boolean {
     && left.getDate() === right.getDate();
 }
 
-export function getTimelineWindow(anchor: Date, zoom: TimelineZoom): { start: Date; end: Date; days: Date[] } {
-  const base = startOfLocalDay(anchor);
-  let start: Date;
-  let totalDays: number;
-  if (zoom === 'week') {
-    start = startOfLocalWeek(base);
-    totalDays = 14;
-  } else {
-    start = new Date(base.getFullYear(), base.getMonth(), 1);
-    const nextMonth = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-    totalDays = diffCalendarDays(start, nextMonth);
-  }
-  const days = Array.from({ length: totalDays }, (_, index) => addLocalDays(start, index));
-  const end = days[days.length - 1];
-  return { start, end, days };
+/** Eleven months around the anchor: the longest whole-month period that fits one schedule request (366 days). */
+export function getTimelineMonths(anchor: Date): { start: Date; end: Date; months: Date[] } {
+  const months = Array.from({ length: 11 }, (_, index) => new Date(anchor.getFullYear(), anchor.getMonth() - 5 + index, 1));
+  return { start: months[0], end: new Date(anchor.getFullYear(), anchor.getMonth() + 6, 0), months };
 }
 
-export function shiftTimelineAnchor(anchor: Date, zoom: TimelineZoom, direction: -1 | 1): Date {
-  const base = startOfLocalDay(anchor);
-  if (zoom === 'week') {
-    return addLocalDays(base, direction * 14);
-  }
-  return new Date(base.getFullYear(), base.getMonth() + direction, 1);
+/** Distance of a day from the first month, when every month has the same width. */
+export function timelineOffset(day: Date, start: Date, monthWidth: number): number {
+  const months = (day.getFullYear() - start.getFullYear()) * 12 + day.getMonth() - start.getMonth();
+  const daysInMonth = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+  return (months + (day.getDate() - 1) / daysInMonth) * monthWidth;
 }
 
 export function getCalendarGrid(anchor: Date, mode: CalendarMode): { start: Date; end: Date; days: Date[] } {
@@ -117,6 +102,7 @@ export function matchesScheduleFilters(
     title: task.title,
     priority: task.priority,
     assigneeId: task.assigneeId,
+    assigneeIds: task.assigneeIds,
     startDate: task.startDate,
     dueDate: task.dueDate,
     position: task.position,

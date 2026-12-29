@@ -8,6 +8,8 @@ import { I18nProvider } from '../../i18n/I18nProvider';
 import { ApiError, type WorkspaceSummary } from '../../types/board';
 import { messagesEn } from '../../i18n/messages.en';
 import { BoardTopBar } from './BoardTopBar';
+import { useBoardShell } from './useBoardShell';
+import { SidebarLinks } from './SidebarLinks';
 import { WorkspaceShell } from './WorkspaceShell';
 
 const stomp = vi.hoisted(() => ({ active: 0, started: 0 }));
@@ -241,6 +243,21 @@ describe('WorkspaceShell', () => {
     vi.restoreAllMocks();
   });
 
+  it('repeats no page of the visible sidebar in the account menu, and keeps every page below 1024 px', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+    const pages = ['repositories', 'webhooks', 'settings', 'audit-logs'];
+    const menuLinks = async () => {
+      await act(async () => container!.querySelector<HTMLButtonElement>('.df-actions button[aria-haspopup="menu"]')!.click());
+      return pages.map((page) => container!.querySelector(`[role="menu"] a[href="/workspaces/${WS_1}/${page}"]`));
+    };
+    await renderShell(`/workspaces/${WS_1}/members`);
+    for (const link of await menuLinks()) expect(link?.classList.contains('lg:hidden')).toBe(true);
+    for (const page of pages) expect(linkByHref(railNav(), `/workspaces/${WS_1}/${page}`)).not.toBeNull();
+  });
+
   it('shows workspace context, retained links, and manager-only links for OWNER and ADMIN with aria-current and distinct nav labels', async () => {
     mockAuth(async (path) => {
       if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
@@ -270,6 +287,34 @@ describe('WorkspaceShell', () => {
 
     // Account link remains intact in the footer.
     expect(linkByHref(container as HTMLElement, '/account')).not.toBeNull();
+  });
+
+  it('groups the pages of an open board like the prototype and marks the open view', async () => {
+    mockAuth(async () => [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
+    const render = (url: string, role: string) => act(async () => {
+      root?.render(
+        <MemoryRouter key={url} initialEntries={[url]}>
+          <I18nProvider initialLocale="en"><SidebarLinks boardId="b-1" workspaceId={WS_1} canManageWorkspace={role === 'OWNER'} /></I18nProvider>
+        </MemoryRouter>,
+      );
+    });
+    await render('/boards/b-1', 'OWNER');
+    const groups = () => Array.from(container?.querySelectorAll('[role="group"]') ?? []).map((group) => [
+      group.getAttribute('aria-label'), ...Array.from(group.querySelectorAll('a')).map((link) => link.getAttribute('href')),
+    ]);
+    expect(groups()).toEqual([
+      ['Work', '/my-tasks', '/boards/b-1', '/boards/b-1?view=list', '/boards/b-1/backlog'],
+      ['Planning', '/boards/b-1?view=timeline', '/boards/b-1?view=calendar', '/boards/b-1/reports'],
+      ['Operations', '/boards/b-1/automation', '/notifications', `/workspaces/${WS_1}/settings`],
+    ]);
+    const current = () => Array.from(container?.querySelectorAll('[aria-current="page"]') ?? []).map((link) => link.getAttribute('href'));
+    expect(current()).toEqual(['/boards/b-1']);
+    await render('/boards/b-1?view=timeline', 'MEMBER');
+    expect(current()).toEqual(['/boards/b-1?view=timeline']);
+    // A member cannot open the settings and gets the page that they may see.
+    expect(groups()[2].at(-1)).toBe(`/workspaces/${WS_1}/members`);
+    await render('/boards/b-1/reports', 'MEMBER');
+    expect(current()).toEqual(['/boards/b-1/reports']);
   });
 
   it('keeps one bell and one realtime connection across signed-in pages', async () => {
@@ -579,14 +624,14 @@ describe('WorkspaceShell', () => {
     expect(linkByHref(container as HTMLElement, '/account')?.getAttribute('aria-current')).toBe('page');
   });
 
-  it('shows where the page sits and replaces it with the board pickers while a board is open', async () => {
+  it('shows where the page sits and names the workspace and board while a board is open', async () => {
     mockAuth(async () => [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
     await renderShell(`/workspaces/${WS_1}/repositories`, { locale: 'en' });
     const crumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
     expect(Array.from(crumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Workspace', 'Alpha Team', 'Repositories']);
     expect(crumbs?.querySelector('[aria-current="page"]')?.textContent).toBe('Repositories');
 
-    await act(async () => {
+    const renderBoardBar = (status: 'connected' | 'reconnecting') => act(async () => {
       root?.render(
         <I18nProvider initialLocale="en">
           <MemoryRouter initialEntries={['/boards']}>
@@ -595,8 +640,10 @@ describe('WorkspaceShell', () => {
                 user={{ id: 'u-1', email: 'user@devflow.test', fullName: 'Dev User', avatarUrl: null }}
                 workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]}
                 workspaceId={WS_1}
-                boards={[]}
-                connectionStatus="connected"
+                boards={[{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }] as never}
+                boardId="b-1"
+                currentBoardArchived
+                connectionStatus={status}
                 syncBlocked={false}
                 onWorkspaceChange={vi.fn()}
                 onBoardChange={vi.fn()}
@@ -609,11 +656,147 @@ describe('WorkspaceShell', () => {
         </I18nProvider>,
       );
     });
+    await renderBoardBar('connected');
     await flush();
-    expect(container?.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
-    expect(container?.querySelector('.df-crumbs #workspace-picker-desktop')).not.toBeNull();
+    const boardCrumbs = container?.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(Array.from(boardCrumbs?.querySelectorAll('li') ?? []).map((item) => item.textContent)).toEqual(['Alpha Team', 'Sprint 5', 'Board']);
+    expect(boardCrumbs?.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(container?.querySelector('.df-crumbs')?.textContent).toContain('Archived');
+    expect(container?.querySelector('.df-crumbs [role="status"]')).toBeNull();
+    expect(container?.querySelector('.df-crumbs select')).toBeNull();
     expect(container?.querySelectorAll('.df-utilities button[aria-haspopup="menu"]')).toHaveLength(1);
     expect(container?.querySelectorAll('[data-testid^="locale-btn"]')).toHaveLength(1);
+
+    // The header speaks up only when the connection needs attention.
+    await renderBoardBar('reconnecting');
+    expect(container?.querySelector('.df-crumbs [role="status"]')?.getAttribute('aria-label')).toContain('Reconnecting');
+  });
+
+  it('switches workspace and board and creates boards from the sidebar menus of a board page', async () => {
+    mockAuth(async () => []);
+    const onWorkspaceChange = vi.fn();
+    const onCreateBoard = vi.fn(() => document.activeElement);
+    const boards = [
+      { id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false },
+      { id: 'b-2', workspaceId: WS_1, name: 'Old board', description: null, archived: true },
+    ] as never;
+    await act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-1']}>
+          <WorkspaceShell>
+            <BoardTopBar
+              user={null} workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER'), makeWorkspace('ws-2', 'Beta Team', 'MEMBER')]}
+              workspaceId={WS_1} boards={boards} boardId="b-1" connectionStatus="connected" syncBlocked={false}
+              onWorkspaceChange={onWorkspaceChange} onBoardChange={vi.fn()} onRetrySync={vi.fn()} onRetryConnection={vi.fn()}
+              onSignOut={vi.fn()} onCreateBoard={onCreateBoard}
+            />
+          </WorkspaceShell>
+        </MemoryRouter>
+      </I18nProvider>,
+    ));
+    await flush();
+    const rail = container?.querySelector('.df-rail') as HTMLElement;
+    const [workspaceTrigger, boardTrigger] = Array.from(rail.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]'));
+    const item = (scope: HTMLElement, text: string) =>
+      Array.from(scope.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((entry) => entry.textContent?.includes(text));
+
+    await act(async () => workspaceTrigger.click());
+    await act(async () => item(rail, 'Alpha Team')?.click());
+    expect(onWorkspaceChange).not.toHaveBeenCalled();
+    await act(async () => workspaceTrigger.click());
+    await act(async () => item(rail, 'Beta Team')?.click());
+    expect(onWorkspaceChange).toHaveBeenCalledExactlyOnceWith('ws-2');
+
+    expect(boardTrigger.textContent).toContain('Sprint 5');
+    await act(async () => boardTrigger.click());
+    expect(item(rail, 'Old board')?.getAttribute('href')).toBe('/boards/b-2');
+    expect(item(rail, 'Old board')?.textContent).toContain('Archived');
+    await act(async () => item(rail, 'Create new board')?.click());
+    expect(onCreateBoard).toHaveLastReturnedWith(boardTrigger);
+
+    // From the drawer the action runs after the drawer closed, with the focus on the button that opened it.
+    const menuButton = container?.querySelector<HTMLButtonElement>('.df-menu') as HTMLButtonElement;
+    await act(async () => menuButton.click());
+    const drawer = document.querySelector('dialog.df-menu-dialog') as HTMLDialogElement;
+    await act(async () => drawer.querySelector<HTMLButtonElement>('[data-testid="board-menu"]')?.click());
+    onCreateBoard.mockImplementationOnce(() => { expect(drawer.open).toBe(false); return document.activeElement; });
+    await act(async () => item(drawer, 'Create new board')?.click());
+    expect(onCreateBoard).toHaveBeenCalledTimes(2);
+    expect(onCreateBoard).toHaveLastReturnedWith(menuButton);
+  });
+
+  it('names a board beyond the first page and lets the user load the other boards', async () => {
+    const board = (n: number) => ({ id: `b-${n}`, workspaceId: WS_1, name: `Board ${n}`, description: null, archived: false });
+    let failing = true;
+    const request = mockAuth(async (path: string) => {
+      if (!path.includes('/boards')) return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      const page = Number(new URL(path, 'https://devflow.test').searchParams.get('page'));
+      if (page === 1 && failing) throw new Error('offline');
+      return { items: page === 0 ? Array.from({ length: 100 }, (_, index) => board(index + 1)) : [board(100), board(101), board(102)], page, size: 100, totalElements: 102, totalPages: 2 };
+    });
+    const open = board(101);
+    const Backlog = () => {
+      useBoardShell(request as never, open as never);
+      return <h1>Backlog</h1>;
+    };
+    await act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-101/backlog']}><WorkspaceShell><Backlog /></WorkspaceShell></MemoryRouter>
+      </I18nProvider>,
+    ));
+    await flush();
+    expect(Array.from(container?.querySelectorAll('nav[aria-label="Breadcrumb"] li') ?? []).map((item) => item.textContent)).toContain('Board 101');
+    const rail = container!.querySelector<HTMLElement>('.df-rail')!;
+    const trigger = rail.querySelector<HTMLButtonElement>('[data-testid="board-menu"]')!;
+    expect(trigger.textContent).toContain('Board 101');
+    await act(async () => trigger.click());
+    const names = () => Array.from(rail.querySelectorAll('a[role="menuitem"]')).map((item) => item.textContent);
+    expect(names()).toHaveLength(101);
+    expect(names().filter((name) => name?.includes('Board 101'))).toEqual(['Board 101Current board']);
+    const more = () => Array.from(rail.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')).find((item) => /more boards/i.test(item.textContent ?? ''));
+
+    await act(async () => more()!.click());
+    await flush();
+    expect(rail.querySelector('[role="alert"]')?.textContent).toContain('Could not load');
+    failing = false;
+    await act(async () => more()!.click());
+    await flush();
+    expect(names()).toHaveLength(102);
+    expect(new Set(names()).size).toBe(102);
+    expect(more()).toBeUndefined();
+    expect(document.activeElement?.textContent).toContain('Board 102');
+  });
+
+  it('keeps the workspace and board menus on the other pages of a board', async () => {
+    const boards = [{ id: 'b-1', workspaceId: WS_1, name: 'Sprint 5', description: null, archived: false }];
+    const request = mockAuth(async (path: string) =>
+      path.includes('/boards') ? { items: boards } : [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]);
+    const Backlog = () => {
+      useBoardShell(request as never, { id: 'b-1', workspaceId: WS_1 } as never);
+      return <h1>Backlog</h1>;
+    };
+    const render = (page: React.ReactNode) => act(async () => root?.render(
+      <I18nProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/boards/b-1/backlog']}><WorkspaceShell>{page}</WorkspaceShell></MemoryRouter>
+      </I18nProvider>,
+    ));
+    const triggers = () => Array.from(container?.querySelectorAll('.df-rail button[aria-haspopup="menu"]') ?? []).map((item) => item.textContent);
+    await render(<Backlog />);
+    await flush();
+    expect(triggers()).toEqual([expect.stringContaining('Alpha Team'), expect.stringContaining('Sprint 5')]);
+    expect(Array.from(container?.querySelectorAll('nav[aria-label="Breadcrumb"] li') ?? []).map((item) => item.textContent))
+      .toEqual(['Alpha Team', 'Sprint 5', 'Sprint planning']);
+
+    await render(
+      <BoardTopBar
+        user={null} workspaces={[makeWorkspace(WS_1, 'Alpha Team', 'OWNER')]} workspaceId={WS_1} boards={boards as never} boardId="b-1"
+        connectionStatus="connected" syncBlocked={false} onWorkspaceChange={vi.fn()} onBoardChange={vi.fn()}
+        onRetrySync={vi.fn()} onRetryConnection={vi.fn()} onSignOut={vi.fn()}
+      />,
+    );
+    expect(triggers()).toHaveLength(2);
+    await render(<p>Gone</p>);
+    expect(triggers()).toHaveLength(0);
   });
 
   it('keeps the open account menu and its focus when the board page arrives', async () => {

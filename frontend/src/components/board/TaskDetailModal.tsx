@@ -9,35 +9,35 @@ import { NotificationMuteMenu } from '../notification/NotificationMuteMenu';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, FIBONACCI_STORY_POINTS, type CommentReactionSummary, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
+import { ApiError, FIBONACCI_STORY_POINTS, type CommentReactionSummary, type TaskComment, type TaskCustomFieldEntry, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import { removeTaskPullRequests, removeWorkspacePullRequests } from '../../stores/taskPullRequestCache';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
   ArchiveIcon,
-  CalendarIcon,
+  BellIcon,
   CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   EditPencilIcon,
-  EyeIcon,
+  HistoryIcon,
   LockIcon,
   MessageSquareIcon,
+  PaperclipIcon,
   RefreshIcon,
   SearchIcon,
-  SendIcon,
+  SettingsIcon,
   TrashIcon,
   XIcon,
 } from '../common/Icons';
 import {
   Avatar,
   Badge,
-  BlockedBadge,
-  ISSUE_TYPE_LABEL,
-  IssueTypeBadge,
+  ISSUE_TYPE_KEY,
   LoadingSpinner,
-  PRIORITY_LABEL,
-  PriorityBadge,
+  PRIORITY_KEY,
   StatusCategoryBadge,
-  StoryPointsBadge,
 } from '../common/UiPrimitives';
 import { CommentReactionsBar } from './CommentReactionsBar';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
@@ -45,16 +45,23 @@ import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
+import { TaskConfigPanel } from './TaskConfigPanel';
+import { LeaveGuard } from './LeaveGuard';
+import { TaskMetaSummary } from './TaskMetaSummary';
 import { TaskGitActivitySection, type FailedCiState } from './TaskGitActivitySection';
 import { TaskAiFixSection } from './TaskAiFixSection';
 import { TaskSummarySection } from './TaskSummarySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
-import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardValidation';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass } from './taskPanel';
+
+type LeaveBlocker = Parameters<Parameters<typeof LeaveGuard>[0]['onBlocked']>[0];
+/** What the person was about to do when unsaved changes made the dialog ask: open a task, step, or leave the address. */
+type PendingLeave = { taskId: string } | { step: 'previous' | 'next' } | { blocker: LeaveBlocker };
 
 type Draft = {
   title: string;
@@ -65,6 +72,18 @@ type Draft = {
   dueLocal: string;
 };
 
+/** The parts of a task that have their own save button. */
+type SaveScope = 'title' | 'description' | 'properties';
+const SCOPE_FIELDS: Record<SaveScope, Array<keyof Draft>> = {
+  title: ['title'],
+  description: ['description'],
+  properties: ['priority', 'assigneeIds', 'startLocal', 'dueLocal'],
+};
+
+const WORK_TABS = ['files', 'history'] as const;
+/** A section that brings its own card, shown inside another one. */
+const FLAT_SECTION = '[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none';
+const CONFIG_HEADING = 'text-xs font-semibold uppercase tracking-wide text-[var(--df-ink-secondary)]';
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 
@@ -94,6 +113,20 @@ function sameDraft(left: Draft, right: Draft) {
     && sameAssigneeIdList(left.assigneeIds, right.assigneeIds)
     && left.startLocal === right.startLocal
     && left.dueLocal === right.dueLocal;
+}
+
+function sameField(left: Draft, right: Draft, field: keyof Draft) {
+  return field === 'assigneeIds' ? sameAssigneeIdList(left.assigneeIds, right.assigneeIds) : left[field] === right[field];
+}
+
+/** Takes these fields of the draft and leaves the others as they are on the server. */
+function takeFields(base: Draft, draft: Draft, fields: Array<keyof Draft>): Draft {
+  return { ...base, ...Object.fromEntries(fields.map((field) => [field, draft[field]])) };
+}
+
+/** Moves a draft to a newer version of the task: what was edited stays, the rest is as saved. */
+function rebaseDraft(draft: Draft, oldBase: Draft, nextBase: Draft): Draft {
+  return takeFields(nextBase, draft, (Object.keys(draft) as Array<keyof Draft>).filter((field) => !sameField(draft, oldBase, field)));
 }
 
 function errorText(reason: unknown, t: Translate) {
@@ -230,7 +263,11 @@ interface TaskDetailModalProps {
   remoteDeleted?: boolean;
   workspaceRole?: WorkspaceSummary['role'];
   onArchiveChanged?(task: TaskDetail): void;
+  columns?: Array<{ id: string; name: string }>;
+  onMoveTask?(taskId: string, columnId: string): Promise<void>;
   onSelectTask?(taskId: string): void;
+  /** The tasks of the list the detail was opened from, for stepping through them. */
+  taskOrder?: string[];
   onLinksChanged?(affectedColumnIds: string[]): void;
   onChecklistProgressChange?(taskId: string, completed: number, total: number): void;
   onClose(): void;
@@ -253,7 +290,10 @@ export function TaskDetailModal({
   remoteDeleted = false,
   workspaceRole,
   onArchiveChanged,
+  columns = [],
+  onMoveTask,
   onSelectTask,
+  taskOrder,
   onLinksChanged,
   onChecklistProgressChange,
   onClose,
@@ -263,14 +303,22 @@ export function TaskDetailModal({
   const t = useStableT();
   const { request, user, sessionGeneration } = useAuth();
   const tabsId = useId();
-  const [detailTab, setDetailTab] = useState<'details' | 'pull-request'>('details');
+  const [workTab, setWorkTab] = useState<(typeof WORK_TABS)[number]>('files');
+  const [pullRequestOpen, setPullRequestOpen] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [customFields, setCustomFields] = useState<TaskCustomFieldEntry[]>([]);
+  const [moving, setMoving] = useState(false);
+  const closingRef = useRef(false);
+  const editTitleRef = useRef<HTMLButtonElement>(null);
+  const editDescriptionRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const focusRestoredRef = useRef(false);
   const confirmCloseReturnFocusRef = useRef<HTMLElement | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
-  const commentsListRef = useRef<HTMLUListElement>(null);
   const discardCancelBtnRef = useRef<HTMLButtonElement>(null);
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [failedCi, setFailedCi] = useState<{ taskId: string; state: FailedCiState } | null>(null);
@@ -286,7 +334,8 @@ export function TaskDetailModal({
   const estimationWait = useCountdown();
   const [preview, setPreview] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [pendingSelectTaskId, setPendingSelectTaskId] = useState<string | null>(null);
+  const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+  const [checklistDirty, setChecklistDirty] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [memberPage, setMemberPage] = useState(0);
@@ -354,10 +403,19 @@ export function TaskDetailModal({
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
   const commentDirty = Boolean(commentDraft.trim());
-  const hasUnsaved = dirty || commentDirty || customFieldsDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
+  const hasUnsaved = dirty || commentDirty || customFieldsDirty || checklistDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
   const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
   const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
+  // The save button sits below a scrolled task, so bring the answer to a failed save into view.
+  const alertStripRef = useRef<HTMLDivElement>(null);
+  const [failedSaves, setFailedSaves] = useState(0);
+  useEffect(() => {
+    if (failedSaves > 0) alertStripRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failedSaves]);
+
   const isArchived = !canEdit || remoteDeleted || remoteUnavailable || Boolean(remoteTask?.archived ?? task?.archived);
+  const scopeDirty = (scope: SaveScope) => Boolean(task && draft && SCOPE_FIELDS[scope].some((field) => !sameField(draft, draftFrom(task), field)));
+  const saveBlocked = isArchived || !dirty || saving || patchingEstimation || deleting || archiving || moving;
   const moderator = workspaceRole === 'ADMIN' || workspaceRole === 'OWNER';
   const timezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
   const membersById = useMemo(() => new Map(members.map((member) => [member.userId, member])), [members]);
@@ -374,6 +432,11 @@ export function TaskDetailModal({
     watcherControllerRef.current?.abort();
     watcherControllerRef.current = null;
   }, [taskId]);
+
+  const closeDialog = () => {
+    closingRef.current = true;
+    dialogRef.current?.close?.();
+  };
 
   const loadTask = useCallback(async (signal?: AbortSignal) => {
     const sequence = ++detailRequestSequenceRef.current;
@@ -410,7 +473,12 @@ export function TaskDetailModal({
     setDeleting(false);
     setConfirmClose(false);
     confirmCloseReturnFocusRef.current = null;
-    setPendingSelectTaskId(null);
+    setPendingLeave(null);
+    setEditingTitle(false);
+    setEditingDescription(false);
+    setConfigOpen(false);
+    setPullRequestOpen(false);
+    setCustomFields([]);
     setPatchingEstimation(false);
     setEstimationError(null);
     setLocalLinksRefreshVersion(0);
@@ -644,7 +712,8 @@ export function TaskDetailModal({
     const target = confirmCloseReturnFocusRef.current;
     confirmCloseReturnFocusRef.current = null;
     setConfirmClose(false);
-    setPendingSelectTaskId(null);
+    if (pendingLeave && 'blocker' in pendingLeave) pendingLeave.blocker.reset();
+    setPendingLeave(null);
     requestAnimationFrame(() => {
       const dialog = dialogRef.current;
       if (!dialog?.open) return;
@@ -654,7 +723,7 @@ export function TaskDetailModal({
       }
       closeButtonRef.current?.focus();
     });
-  }, []);
+  }, [pendingLeave]);
 
   const requestClose = useCallback(() => {
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
@@ -668,26 +737,71 @@ export function TaskDetailModal({
     }
     if (hasUnsaved) {
       confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPendingSelectTaskId(null);
+      setPendingLeave(null);
       setConfirmClose(true);
       return;
     }
-    dialogRef.current?.close?.();
+    closeDialog();
     restoreOpenerFocus();
     onClose();
   }, [archiving, commentActionBusy, confirmClose, confirmDelete, dismissConfirmClose, hasUnsaved, onClose, patchingEstimation, restoreOpenerFocus, saving, sendingComment, deleting]);
 
-  const requestSelectTask = useCallback((nextTaskId: string) => {
-    if (!onSelectTask || nextTaskId === taskId) return;
+  const orderIndex = onSelectTask && taskOrder ? taskOrder.indexOf(taskId) : -1;
+  const previousTaskId = orderIndex > 0 ? taskOrder![orderIndex - 1] : undefined;
+  const nextTaskId = orderIndex >= 0 ? taskOrder![orderIndex + 1] : undefined;
+
+  /** A neighbour is looked up again when the person has decided, because the list can change in the meantime. */
+  const requestSelectTask = useCallback((target: string, step?: 'previous' | 'next') => {
+    if (!onSelectTask || target === taskId) return;
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
     if (hasUnsaved) {
       confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPendingSelectTaskId(nextTaskId);
+      setPendingLeave(step ? { step } : { taskId: target });
       setConfirmClose(true);
       return;
     }
-    onSelectTask(nextTaskId);
+    onSelectTask(target);
   }, [archiving, commentActionBusy, deleting, hasUnsaved, onSelectTask, patchingEstimation, saving, sendingComment, taskId]);
+
+  const busy = saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy;
+  const holdNavigation = useCallback((blocker: LeaveBlocker) => {
+    // The answer of the server is on its way, and it decides whether anything is left to lose.
+    if (busy) { blocker.reset(); return; }
+    confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPendingLeave({ blocker });
+    setConfirmClose(true);
+  }, [busy]);
+
+  const discardAndLeave = () => {
+    const leave = pendingLeave;
+    setConfirmClose(false);
+    setPendingLeave(null);
+    setDraft(task ? draftFrom(task) : null);
+    setCommentDraft('');
+    setCommentEdit(null);
+    const target = !leave ? undefined
+      : 'taskId' in leave ? leave.taskId
+        : 'step' in leave ? (leave.step === 'next' ? nextTaskId : previousTaskId) : undefined;
+    if (target && onSelectTask) {
+      confirmCloseReturnFocusRef.current = null;
+      onSelectTask(target);
+      return;
+    }
+    if (leave && 'step' in leave) {
+      // The list became shorter while the question was open.
+      dismissConfirmClose();
+      setNotice(t('taskDetail.noFurtherTask'));
+      return;
+    }
+    if (leave && 'blocker' in leave) {
+      confirmCloseReturnFocusRef.current = null;
+      leave.blocker.proceed();
+      return;
+    }
+    closeDialog();
+    restoreOpenerFocus();
+    onClose();
+  };
 
   const handlePatchEstimation = async (patch: { issueType?: TaskIssueType; storyPoints?: number | null }) => {
     if (
@@ -797,13 +911,24 @@ export function TaskDetailModal({
     finally { if (sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
   };
 
-  const saveTask = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!task || !draft || !dirty || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
-    const title = draft.title.trim();
-    if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
-      setError(t('taskDetail.theTitleMustBe1'));
+  /** Saves one part of the task. What is unfinished in the other parts stays in the editor and is not sent. */
+  const saveTask = async (scope?: SaveScope) => {
+    if (!task || !draft || !dirty || (scope && !scopeDirty(scope)) || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
+    const refuse = (message: string) => {
+      setError(message);
+      setFailedSaves((count) => count + 1);
+    };
+    const sent = scope ? takeFields(draftFrom(task), draft, SCOPE_FIELDS[scope]) : draft;
+    const title = sent.title.trim();
+    if (!title || [...title].length > 255 || [...sent.description].length > 10_000) {
+      refuse(t('taskDetail.theTitleMustBe1'));
       return;
+    }
+    // A half-typed date reads as empty, and saving that would clear the date.
+    const halfTyped = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.validity.badInput;
+    if (scope !== 'title' && scope !== 'description') {
+      if (halfTyped('task-start-input')) { refuse(t('boardTimeline.theStartDateIsNot')); return; }
+      if (halfTyped('task-due-input')) { refuse(t('boardTimeline.theDueDateIsNot')); return; }
     }
     const originalStart = toLocalInput(task.startDate ?? null);
     let startDate: string | null;
@@ -811,9 +936,9 @@ export function TaskDetailModal({
     else if (!draft.startLocal) startDate = null;
     else {
       const parsed = new Date(draft.startLocal);
-      if (Number.isNaN(parsed.getTime())) { setError(t('boardTimeline.theStartDateIsNot')); return; }
+      if (Number.isNaN(parsed.getTime())) { refuse(t('boardTimeline.theStartDateIsNot')); return; }
       const roundTrip = toLocalInput(parsed.toISOString());
-      if (roundTrip !== draft.startLocal) { setError(t('boardTimeline.theStartTimeDoesNot')); return; }
+      if (roundTrip !== draft.startLocal) { refuse(t('boardTimeline.theStartTimeDoesNot')); return; }
       startDate = parsed.toISOString();
     }
     const originalDue = toLocalInput(task.dueDate);
@@ -822,24 +947,32 @@ export function TaskDetailModal({
     else if (!draft.dueLocal) dueDate = null;
     else {
       const parsed = new Date(draft.dueLocal);
-      if (Number.isNaN(parsed.getTime())) { setError(t('boardTimeline.theDueDateIsNot')); return; }
+      if (Number.isNaN(parsed.getTime())) { refuse(t('boardTimeline.theDueDateIsNot')); return; }
       const roundTrip = toLocalInput(parsed.toISOString());
-      if (roundTrip !== draft.dueLocal) { setError(t('taskDetail.thisTimeDoesNotExist')); return; }
+      if (roundTrip !== draft.dueLocal) { refuse(t('taskDetail.thisTimeDoesNotExist')); return; }
       dueDate = parsed.toISOString();
     }
     const rangeProblem = validateScheduleRange(startDate, dueDate, t);
     if (rangeProblem) {
-      setError(rangeProblem);
+      refuse(rangeProblem);
       return;
     }
+    const adoptSaved = (saved: TaskDetail) => {
+      const next = draftFrom(saved);
+      setTask(saved);
+      setDraft((current) => scope && current
+        ? takeFields(rebaseDraft(current, draftFrom(task), next), next, SCOPE_FIELDS[scope]) : next);
+      closeEditors(scope);
+      onSaved(saved);
+    };
     savingRef.current = true;
     setSaving(true); setError(null); setNotice(null); setRemoteTask(null);
     try {
       const result = await updateTaskDetail(request, task, {
-        title, description: draft.description || null, priority: draft.priority,
-        assigneeId: draft.assigneeIds[0] ?? null, assigneeIds: draft.assigneeIds, startDate, dueDate,
+        title, description: sent.description || null, priority: sent.priority,
+        assigneeId: sent.assigneeIds[0] ?? null, assigneeIds: sent.assigneeIds, startDate, dueDate,
       });
-      setTask(result); setDraft(draftFrom(result)); setNotice(t('taskDetail.changesSaved')); onSaved(result);
+      adoptSaved(result); setNotice(t('taskDetail.changesSaved'));
     } catch (reason) {
       const message = errorText(reason, t);
       setError(message);
@@ -847,14 +980,15 @@ export function TaskDetailModal({
       if (reason instanceof ApiError && (reason.status === 412 || uncertain)) {
         try {
           const latest = await getTaskDetail(request, task.id);
-          if (uncertain && sameSavedValues(latest, draft)) {
-            setTask(latest); setDraft(draftFrom(latest)); setNotice(t('taskDetail.theChangeWasConfirmedAs')); onSaved(latest);
+          if (uncertain && sameSavedValues(latest, sent)) {
+            adoptSaved(latest); setNotice(t('taskDetail.theChangeWasConfirmedAs'));
           } else {
             setRemoteTask(latest);
             if (uncertain) setError(t('taskDetail.theServerHasAResponse'));
           }
         } catch { setError(t('taskDetail.theSaveCouldNotBe')); }
       }
+      setFailedSaves((count) => count + 1);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -873,7 +1007,7 @@ export function TaskDetailModal({
     try {
       await deleteTask(request, targetTaskId);
       removeTaskPullRequests(task.workspaceId, targetTaskId);
-      dialogRef.current?.close?.();
+      closeDialog();
       onDeleted?.(targetTaskId);
       onClose();
     } catch (reason) {
@@ -882,7 +1016,7 @@ export function TaskDetailModal({
       if (reason instanceof ApiError && reason.status === 404 && problemCode(reason) !== 'ROUTE_CLOSED') {
         removeTaskPullRequests(task.workspaceId, targetTaskId);
         // Task already removed on the server: treat as successfully deleted.
-        dialogRef.current?.close?.();
+        closeDialog();
         onDeleted?.(targetTaskId);
         onClose();
         return;
@@ -896,20 +1030,42 @@ export function TaskDetailModal({
     }
   };
 
+  const openConfig = (field?: string) => {
+    setNotice(null);
+    setConfigOpen(true);
+    if (field) requestAnimationFrame(() => document.getElementById(field)?.focus());
+  };
+
+  const cancelTitle = () => {
+    setDraft((current) => current && task ? { ...current, title: task.title } : current);
+    setEditingTitle(false);
+    requestAnimationFrame(() => editTitleRef.current?.focus());
+  };
+
+  const cancelDescription = () => {
+    setDraft((current) => current && task ? { ...current, description: task.description ?? '' } : current);
+    setEditingDescription(false);
+    requestAnimationFrame(() => editDescriptionRef.current?.focus());
+  };
+
+  /** What was typed is on the server, so this part goes back to reading. */
+  const closeEditors = (scope?: SaveScope) => {
+    if (!scope || scope === 'title') setEditingTitle(false);
+    if (!scope || scope === 'description') setEditingDescription(false);
+    if ((!scope || scope === 'properties') && !customFieldsDirty) setConfigOpen(false);
+    const opener = scope === 'title' ? editTitleRef : scope === 'description' ? editDescriptionRef : null;
+    if (opener) requestAnimationFrame(() => opener.current?.focus());
+  };
+
+  const moveToColumn = async (columnId: string) => {
+    if (!task || !onMoveTask || columnId === task.columnId || isArchived || dirty || moving) return;
+    setMoving(true);
+    try { await onMoveTask(task.id, columnId); } finally { setMoving(false); }
+  };
+
   const mergeRemote = () => {
     if (!task || !draft || !remoteTask) return;
-    const oldBase = draftFrom(task);
-    const nextBase = draftFrom(remoteTask);
-    const merged: Draft = {
-      title: draft.title !== oldBase.title ? draft.title : nextBase.title,
-      description: draft.description !== oldBase.description ? draft.description : nextBase.description,
-      priority: draft.priority !== oldBase.priority ? draft.priority : nextBase.priority,
-      assigneeIds: !sameAssigneeIdList(draft.assigneeIds, oldBase.assigneeIds)
-        ? draft.assigneeIds
-        : nextBase.assigneeIds,
-      startLocal: draft.startLocal !== oldBase.startLocal ? draft.startLocal : nextBase.startLocal,
-      dueLocal: draft.dueLocal !== oldBase.dueLocal ? draft.dueLocal : nextBase.dueLocal,
-    };
+    const merged = rebaseDraft(draft, draftFrom(task), draftFrom(remoteTask));
     setTask(remoteTask); setDraft(merged); setRemoteTask(null);
     setError(null);
     setNotice(t('taskDetail.loadedTheLatestVersionAnd'));
@@ -954,6 +1110,8 @@ export function TaskDetailModal({
   };
 
   const handleCommentKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // These keys still belong to the input method, e.g. while a Vietnamese word is being typed.
+    if (event.nativeEvent.isComposing) return;
     if (mentionQuery !== null) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
@@ -1040,11 +1198,9 @@ export function TaskDetailModal({
       const { latest, confirmed, totalPages } = snapshot;
       confirmedSendsRef.current = confirmed;
       const merged = [...latest.values(), ...confirmed.values()].sort(compareComments);
-      const scrollTop = commentsListRef.current?.scrollTop ?? 0;
       setComments(merged);
       setCommentPage(Math.min(pageCount - 1, Math.max(0, totalPages - 1)));
       setCommentTotalPages(totalPages);
-      requestAnimationFrame(() => { if (commentsListRef.current) commentsListRef.current.scrollTop = scrollTop; });
     } catch (reason) { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); }
     finally { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
   }, [remoteDeleted, remoteUnavailable, request, taskId, t]);
@@ -1131,9 +1287,31 @@ export function TaskDetailModal({
     }
   };
 
+  const dismissTopLayer = () => {
+    if (configOpen && !confirmDelete && !confirmClose) {
+      if (!saving) setConfigOpen(false);
+      return;
+    }
+    requestClose();
+  };
+
   const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
-    requestClose();
+    dismissTopLayer();
+  };
+
+  // Browsers let a repeated Escape close a dialog without a cancelable event, which would skip the unsaved-changes guard.
+  const handleEscape = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    dismissTopLayer();
+  };
+
+  // The back gesture of a phone can do the same. The dialog comes back, and the guard asks.
+  const handleNativeClose = () => {
+    if (closingRef.current || dialogRef.current?.open) return;
+    dialogRef.current?.showModal?.();
+    dismissTopLayer();
   };
 
   const failedCiTaskId = task?.id;
@@ -1212,200 +1390,8 @@ export function TaskDetailModal({
     }
   };
 
-  const selectedAssigneeIds = draft?.assigneeIds ?? [];
-
-  return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="task-detail-title"
-      onCancel={handleCancel}
-      onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog devflow-scroll m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-0 text-[var(--df-ink)] shadow-xl sm:w-[min(960px,calc(100vw-32px))] [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:scroll-pb-36 sm:[@media(max-height:560px)]:scroll-pb-24"
-    >
-      <div inert={confirmClose} className="flex max-h-[min(94dvh,900px)] flex-col [@media(max-height:560px)]:max-h-none">
-        {/* Sticky Modal Header */}
-        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {task?.taskKey && (
-                <span className="font-mono-code text-xs font-bold text-[var(--df-brand)]">
-                  {task.taskKey}
-                </span>
-              )}
-              {task && <StatusCategoryBadge category={task.statusCategory} />}
-              {draft && <PriorityBadge priority={draft.priority} />}
-              {task && <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />}
-              {task && <StoryPointsBadge storyPoints={task.storyPoints} />}
-              {task && (task.blocked || (task.blockedByCount ?? 0) > 0) && (
-                <BlockedBadge blockedByCount={task.blockedByCount} />
-              )}
-              {(task?.archived || remoteTask?.archived) && <Badge tone="warning">{t('common.archived')}</Badge>}
-              {isArchived && (
-                <Badge tone="warning">
-                  <LockIcon className="size-3" />
-                  <span>{t('taskDetail.viewOnly')}</span>
-                </Badge>
-              )}
-              {hasUnsaved && !saving && (
-                <Badge tone="warning">
-                  <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-                  <span>{t('taskDetail.unsaved')}</span>
-                </Badge>
-              )}
-            </div>
-            <h2 id="task-detail-title" className="mt-1.5 line-clamp-3 wrap-anywhere text-base font-bold leading-snug tracking-tight text-[var(--df-ink)] sm:text-xl">
-              {task?.title ?? t('taskDetail.taskDetails')}
-            </h2>
-            {task?.labels && task.labels.length > 0 && (
-              <div data-testid="task-detail-header-labels" className="mt-2 flex flex-wrap items-center gap-1.5">
-                {task.labels.map((label) => (
-                  <span
-                    key={label.id}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--df-ink-secondary)]"
-                  >
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: label.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="max-w-36 truncate">{label.name}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {!loading && task && (
-              <button
-                type="button"
-                data-testid="task-watcher-toggle"
-                aria-pressed={watchersLoadFailed && watchers === null ? undefined : Boolean(watchers?.watching)}
-                disabled={remoteDeleted || remoteUnavailable || (isArchived && !(watchersLoadFailed && watchers === null)) || watcherBusy || watcherWait.active || watchersLoading}
-                onClick={() => void toggleWatch()}
-                title={watchersLoadFailed && watchers === null
-                  ? t('taskDetail.couldNotLoadTheWatch')
-                  : undefined}
-                className={clsx(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55 sm:px-3',
-                  watchers?.watching
-                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/80'
-                    : watchersLoadFailed && watchers === null
-                      ? 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-                )}
-              >
-                {watcherBusy || watchersLoading
-                  ? <LoadingSpinner className="size-3.5" />
-                  : watchersLoadFailed && watchers === null
-                    ? <RefreshIcon className="size-3.5" />
-                    : <EyeIcon className="size-3.5" />}
-                <span className="sr-only sm:not-sr-only">
-                  {watcherWait.active
-                    ? t('boardCalendar.waitS', { remaining: watcherWait.remaining })
-                    : watchersLoadFailed && watchers === null
-                      ? t('taskDetail.retryWatchStatus')
-                      : watchers?.watching
-                        ? t('taskDetail.watching')
-                        : t('taskDetail.watch')}
-                </span>
-                <span
-                  data-testid="task-watcher-count"
-                  className={clsx(
-                    'tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-bold',
-                    watchers?.watching ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600',
-                  )}
-                >
-                  {watchers !== null ? watchers.watcherCount : watchersLoadFailed ? '–' : 0}
-                </span>
-              </button>
-            )}
-            <button
-              ref={closeButtonRef}
-              type="button"
-              onClick={requestClose}
-              className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              aria-label={t('taskDetail.closeTaskDetails')}
-            >
-              <XIcon className="size-5" />
-            </button>
-          </div>
-        </header>
-
-        {/* Loading State */}
-        {loading && (
-          <div className="grid min-h-72 place-items-center p-6" role="status">
-            <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
-              <LoadingSpinner className="size-5 text-indigo-600" />
-              <span>{t('taskDetail.loadingTaskDetails')}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Load Error State */}
-        {!loading && loadingError && (
-          <div className="space-y-4 p-6">
-            <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900" role="alert">
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
-              <span>{loadingError}</span>
-            </div>
-            <button
-              type="button"
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
-              onClick={() => void loadTask()}
-            >
-              <RefreshIcon className="size-4" />
-              <span>{t('common.reload')}</span>
-            </button>
-          </div>
-        )}
-
-        {/* Task tabs */}
-        {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-slate-200 px-4 sm:px-6">
-            <div role="tablist" aria-label={t('taskDetail.taskDetails')} className="flex gap-4">
-              {(['details', 'pull-request'] as const).map((tab) => (
-                <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
-                  aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
-                  tabIndex={detailTab === tab ? 0 : -1}
-                  className={clsx('border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-indigo-600',
-                    detailTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}
-                  onClick={() => setDetailTab(tab)}
-                  onKeyDown={(event) => {
-                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                    event.preventDefault();
-                    const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'pull-request'
-                      : tab === 'details' ? 'pull-request' : 'details';
-                    setDetailTab(next);
-                    document.getElementById(`${tabsId}-${next}`)?.focus();
-                  }}>
-                  {tab === 'details' ? t('taskDetail.details') : 'Pull Request'}
-                </button>
-              ))}
-            </div>
-            <div className="ml-auto py-1">
-              <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" />
-            </div>
-          </div>
-        )}
-        {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
-          <div role="tabpanel" id={`${tabsId}-pull-request-panel`} aria-labelledby={`${tabsId}-pull-request`}
-            hidden={detailTab !== 'pull-request'} className="devflow-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            {detailTab === 'pull-request' && <TaskPullRequestPanel
-              key={JSON.stringify([sessionGeneration, user.id, task.workspaceId, taskId])}
-              workspaceId={task.workspaceId} taskId={taskId} boardId={task.boardId} />}
-          </div>
-        )}
-        {!loading && task && draft && (
-          <div role="tabpanel" id={`${tabsId}-details-panel`} aria-labelledby={`${tabsId}-details`}
-            hidden={detailTab === 'pull-request' && !!user && !remoteDeleted && !remoteUnavailable}
-            className={clsx('min-h-0 flex-1 flex-col', detailTab === 'pull-request' && user && !remoteDeleted && !remoteUnavailable
-              ? 'hidden' : 'flex')}>
-          <form onSubmit={(event) => void saveTask(event)} className="flex min-h-0 flex-1 flex-col">
-            <div className="devflow-scroll min-h-0 flex-1 overflow-y-auto">
-              {/* Conflict / Error / Success Alert Strip at Top of Scroll Area */}
-              {(error || watcherError || notice) && (
-                <div className="space-y-2.5 px-4 pt-4 sm:px-6">
+  const alerts = (error || watcherError || notice) && (
+    <div ref={alertStripRef} className="space-y-2.5">
                   {watcherError && (
                     <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-900" role="alert">
                       <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
@@ -1456,76 +1442,218 @@ export function TaskDetailModal({
                       <span>{notice}</span>
                     </div>
                   )}
+    </div>
+  );
+  const usable = task?.id === taskId && !!user && !remoteDeleted && !remoteUnavailable;
+  const columnName = columns.find((column) => column.id === task?.columnId)?.name;
+  const propertiesDirty = scopeDirty('properties');
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="task-detail-title"
+      onCancel={handleCancel}
+      onKeyDown={handleEscape}
+      onClose={handleNativeClose}
+      onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
+      className="devflow-dialog m-auto max-h-[94dvh] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-canvas)] p-0 text-[var(--df-ink)] shadow-xl sm:w-[min(960px,calc(100vw-32px))]"
+    >
+      <LeaveGuard onBlocked={holdNavigation} blocks={({ currentLocation, nextLocation, historyAction }) => {
+        // The page itself replaces the address when a link is used up or the session ends.
+        if (!hasUnsaved || historyAction === 'REPLACE') return false;
+        if (currentLocation.pathname !== nextLocation.pathname) return true;
+        const linked = new URLSearchParams(nextLocation.search).get('task');
+        return linked ? linked !== taskId : new URLSearchParams(currentLocation.search).get('task') === taskId;
+      }} />
+      <div inert={confirmClose} className="flex max-h-[94dvh] flex-col">
+        <header inert={configOpen} className="flex shrink-0 items-center justify-between gap-2 py-2 pl-3 pr-2 sm:pl-5 sm:pr-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-[var(--df-ink-secondary)]">
+            <span>{task?.taskKey ? `${task.taskKey} · ` : ''}{t('taskDetail.taskDetails')}</span>
+            {(task?.archived || remoteTask?.archived) && <Badge tone="warning">{t('common.archived')}</Badge>}
+            {isArchived && (
+              <Badge tone="warning">
+                <LockIcon className="size-3" />
+                <span>{t('taskDetail.viewOnly')}</span>
+              </Badge>
+            )}
+            {hasUnsaved && !saving && (
+              <Badge tone="warning">
+                <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                <span>{t('taskDetail.unsaved')}</span>
+              </Badge>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center">
+            {([['taskDetail.previousTask', previousTaskId, ChevronLeftIcon], ['taskDetail.nextTask', nextTaskId, ChevronRightIcon]] as const).map(([label, id, Icon]) => (
+              (previousTaskId || nextTaskId) && (
+                <button key={label} type="button" disabled={!id} onClick={() => id && requestSelectTask(id, id === nextTaskId ? 'next' : 'previous')} aria-label={t(label)} title={t(label)}
+                  className="grid size-9 place-items-center rounded-lg text-[var(--df-ink)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-40 pointer-coarse:size-11">
+                  <Icon className="size-4" />
+                </button>
+              )
+            ))}
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={requestClose}
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-[var(--df-ink)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:size-11"
+            aria-label={t('taskDetail.closeTaskDetails')}
+          >
+            <XIcon className="size-4" />
+          </button>
+          </div>
+        </header>
+
+        {/* Loading State */}
+        {loading && (
+          <div className="grid min-h-72 place-items-center p-6" role="status">
+            <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
+              <LoadingSpinner className="size-5 text-indigo-600" />
+              <span>{t('taskDetail.loadingTaskDetails')}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Load Error State */}
+        {!loading && loadingError && (
+          <div className="space-y-4 p-6">
+            <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900" role="alert">
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+              <span>{loadingError}</span>
+            </div>
+            <button
+              type="button"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
+              onClick={() => void loadTask()}
+            >
+              <RefreshIcon className="size-4" />
+              <span>{t('common.reload')}</span>
+            </button>
+          </div>
+        )}
+
+        {!loading && task && draft && (
+          // The browser cannot point at a field in a closed part of the form, so saveTask checks every value itself.
+          <form noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              const submitter = (event.nativeEvent as SubmitEvent).submitter;
+              void saveTask(submitter instanceof HTMLButtonElement && submitter.value ? submitter.value as SaveScope : undefined);
+            }}
+            onKeyDown={(event) => {
+              // Enter would press the first save button of the form, whichever field the person is in.
+              if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
+              event.preventDefault();
+              const scope = event.target.closest<HTMLElement>('[data-save-scope]')?.dataset.saveScope;
+              if (scope) void saveTask(scope as SaveScope);
+            }}
+            className="flex min-h-0 flex-1 flex-col">
+            <div inert={configOpen} className="devflow-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3 sm:px-5 sm:pb-5">
+              {!configOpen && alerts}
+
+              <section className={`space-y-3 ${taskPanelClass}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono-code text-xs text-[var(--df-ink-secondary)]">{task.taskKey}</span>
+                  <span data-testid="task-detail-status" className="rounded-full bg-[var(--df-surface-subtle)] px-2 py-0.5 text-xs font-medium">
+                    {columnName ?? <StatusCategoryBadge category={task.statusCategory} />}
+                  </span>
+                  <button type="button" data-testid="task-configure" className="df-tool ml-auto" aria-haspopup="dialog" onClick={() => openConfig()}>
+                    <SettingsIcon className="size-3.5" />
+                    <span>{t('taskDetail.configure')}</span>
+                  </button>
                 </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-                {/* Left Column: Title, Markdown Description, Comments */}
-                <div className="min-w-0 space-y-5">
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h2 id="task-detail-title" className="min-w-0 wrap-anywhere text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
+                    {task.title}
+                  </h2>
+                  {!isArchived && !editingTitle && (
+                    <button ref={editTitleRef} type="button" data-testid="task-edit-title" className="df-tool"
+                      disabled={saving} onClick={() => setEditingTitle(true)}>
+                      <EditPencilIcon className="size-3.5" />
+                      <span>{t('taskDetail.editTitle')}</span>
+                    </button>
+                  )}
+                  {usable && <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" tool />}
+                </div>
+                {editingTitle && (
+                  <div className="grid gap-2" data-save-scope="title">
+                    <label className="grid gap-1 text-sm font-semibold">
                       {t('ai.boardDraft.taskTitlePlaceholder')}
-                    </span>
-                    <input
-                      required
-                      maxLength={255}
-                      disabled={isArchived || saving}
-                      value={draft.title}
-                      onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                      className="min-h-11 w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-950 shadow-2xs outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600"
-                    />
-                  </label>
-
-                  {/* Markdown description */}
-                  <section className="min-w-0 border-t border-slate-200 pt-5">
-                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <label htmlFor="task-description" className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        {t('taskDetail.markdownDescription')}
-                      </label>
-                      <div className="inline-flex rounded-xl bg-slate-100 p-1" role="group" aria-label={t('taskDetail.descriptionViewMode')}>
-                        <button
-                          type="button"
-                          onClick={() => setPreview(false)}
-                          aria-pressed={!preview}
-                          className={clsx(
-                            'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                            !preview ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900',
-                          )}
-                        >
-                          <EditPencilIcon className="size-3.5" />
-                          <span>{t('taskDetail.write')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPreview(true)}
-                          aria-pressed={preview}
-                          className={clsx(
-                            'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                            preview ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900',
-                          )}
-                        >
-                          <EyeIcon className="size-3.5" />
-                          <span>{t('taskDetail.preview')}</span>
-                        </button>
-                      </div>
+                      <input
+                        id="task-title-input"
+                        autoFocus
+                        required
+                        maxLength={255}
+                        disabled={isArchived || saving}
+                        value={draft.title}
+                        onFocus={(event) => event.target.select()}
+                        onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                        className="df-field min-h-10 w-full min-w-0 font-normal pointer-coarse:min-h-11"
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums text-xs text-[var(--df-ink-secondary)]">{[...draft.title.trim()].length}/255</span>
+                      <button type="submit" value="title" className="df-tool df-tool-primary" disabled={saveBlocked || !scopeDirty('title')}>
+                        {saving && <LoadingSpinner className="size-3.5" />}
+                        {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveTitle')}
+                      </button>
+                      <button type="button" className="df-tool" disabled={saving} onClick={cancelTitle}>{t('common.cancel')}</button>
                     </div>
+                  </div>
+                )}
 
-                    {!preview ? (
+                <TaskMetaSummary
+                  task={task}
+                  priority={task.priority}
+                  assigneeIds={resolveTaskAssigneeIds(task)}
+                  startDate={task.startDate ?? null}
+                  dueDate={task.dueDate}
+                  customFields={customFields}
+                  membersById={membersById}
+                  currentUserId={user?.id}
+                  onEditLabels={isArchived ? undefined : () => openConfig('task-label-toggle')}
+                  onEditProperties={isArchived ? undefined : () => openConfig('task-priority-select')}
+                />
+
+                <section className="min-w-0 space-y-1.5" aria-label={t('taskDetail.markdownDescription')}>
+                  <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+                    <label htmlFor={editingDescription ? 'task-description' : undefined} className="text-xs font-medium text-[var(--df-ink-secondary)]">
+                      {t('taskDetail.description')}
+                    </label>
+                    {!editingDescription && !isArchived && (
+                      <button ref={editDescriptionRef} type="button" data-testid="task-edit-description" aria-label={t('taskDetail.editDescription')}
+                        disabled={saving} onClick={() => { setPreview(false); setEditingDescription(true); }}
+                        className="inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+                        <EditPencilIcon className="size-3" />
+                        <span>{t('taskDetail.edit')}</span>
+                      </button>
+                    )}
+                    {editingDescription && (
+                      <div className="inline-flex gap-1" role="group" aria-label={t('taskDetail.descriptionViewMode')}>
+                        {([false, true] as const).map((mode) => (
+                          <button key={String(mode)} type="button" onClick={() => setPreview(mode)} aria-pressed={preview === mode}
+                            className="min-h-7 rounded-md px-2 text-xs font-medium aria-pressed:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+                            {t(mode ? 'taskDetail.preview' : 'taskDetail.write')}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {editingDescription && !preview ? (
                       <textarea
                         id="task-description"
-                        rows={9}
+                        rows={6}
+                        autoFocus
                         maxLength={10_000}
                         disabled={isArchived || saving}
                         value={draft.description}
                         onChange={(event) => setDraft({ ...draft, description: event.target.value })}
                         placeholder={t('createTask.requirementsAcceptanceCriteriaOrTechnical')}
-                        className="font-mono-code w-full resize-y rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600"
+                        className="df-field w-full resize-y bg-[var(--df-surface)] !py-2 text-sm leading-6"
                       />
-                    ) : (
-                      <div
-                        className="markdown-preview min-h-52 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4"
-                        aria-label={t('taskDetail.markdownDescriptionPreview')}
-                      >
+                  ) : (
+                    <div className="markdown-preview max-w-prose text-sm" data-testid="task-description-text"
+                      aria-label={editingDescription ? t('taskDetail.markdownDescriptionPreview') : undefined}>
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}
                           components={{
@@ -1541,75 +1669,61 @@ export function TaskDetailModal({
                         >
                           {draft.description || t('taskDetail.thisTaskHasNoDescription')}
                         </ReactMarkdown>
-                      </div>
-                    )}
-
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span>{t('taskDetail.listsTablesAndMarkdownCode')}</span>
-                      <span className="tabular-nums">{[...draft.description].length.toLocaleString(t('board.numberLocale'))} / {(10000).toLocaleString(t('board.numberLocale'))}</span>
                     </div>
-                  </section>
+                  )}
+                  {editingDescription && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--df-ink-secondary)]">
+                      <span>
+                        <span className="tabular-nums">{[...draft.description].length.toLocaleString(t('board.numberLocale'))}/{(10_000).toLocaleString(t('board.numberLocale'))}</span>
+                        {' · '}{t('taskDetail.listsTablesAndMarkdownCode')}
+                      </span>
+                      <span className="flex gap-1.5">
+                        <button type="button" className="df-tool" disabled={saving} onClick={cancelDescription}>{t('common.cancel')}</button>
+                        <button type="submit" value="description" className="df-tool df-tool-primary" disabled={saveBlocked || !scopeDirty('description')}>
+                          {saving && <LoadingSpinner className="size-3.5" />}
+                          {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveDescription')}
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                </section>
 
-                  {/* Checklist Card (T-065) */}
-                  <TaskChecklistSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
-                    onProgressChange={handleChecklistProgressChange}
-                  />
+                <TaskChecklistSection
+                  taskId={task.id}
+                  canEdit={!isArchived && !saving}
+                  refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
+                  onProgressChange={handleChecklistProgressChange}
+                  onDirtyChange={setChecklistDirty}
+                />
+              </section>
 
-                  {/* Dependencies Card (T-066) */}
-                  <TaskDependenciesSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    boardTasks={boardTasks}
-                    refreshVersion={linksRefreshVersion}
-                    onSelectTask={onSelectTask ? requestSelectTask : undefined}
-                    onBlockedStateChange={(blockedByCount, blocked) => {
-                      const current = taskRef.current;
-                      if (!current || (current.blockedByCount === blockedByCount && current.blocked === blocked)) {
-                        return;
-                      }
-                      const updated = { ...current, blockedByCount, blocked };
-                      setTask(updated);
-                      onSaved(updated);
-                    }}
-                    onLinksChanged={(relatedColumnId) => {
-                      setLocalLinksRefreshVersion((version) => version + 1);
-                      if (!onLinksChanged) return;
-                      const columns = new Set<string>();
-                      if (taskRef.current?.columnId) columns.add(taskRef.current.columnId);
-                      if (relatedColumnId) columns.add(relatedColumnId);
-                      onLinksChanged([...columns]);
-                    }}
-                  />
+              {isArchived && (
+                    <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/90 p-3.5 text-xs leading-5 text-amber-950">
+                      <LockIcon className="mt-0.5 size-4 shrink-0 text-amber-700" />
+                      <p>
+                        {remoteDeleted || remoteUnavailable
+                          ? t('taskDetail.theTaskIsNoLonger')
+                          : t('taskDetail.theBoardIsArchivedOr')}
+                      </p>
+                    </div>
+                  )}
 
-                  {/* Attachments Card (T-067) */}
-                  <TaskAttachmentsSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    refreshVersion={attachmentsRefreshVersion}
-                    onCountChanged={(attachmentCount) =>
-                      setTask((current) => current ? { ...current, attachmentCount } : current)}
-                  />
-
-                  {/* Comments */}
-                  <section className="min-w-0 border-t border-slate-200 pt-5">
+              <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+                <div className="min-w-0 space-y-4">
+                  <section className={taskPanelClass} aria-labelledby="task-discussion-title">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <MessageSquareIcon className="size-4 text-indigo-600" />
-                        <h3 className="text-sm font-bold text-slate-900">{t('taskDetail.comments')}</h3>
-                        <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                          {comments.length}
-                        </span>
-                      </div>
+                      <h3 id="task-discussion-title" className="flex items-center gap-1.5 text-sm font-semibold">
+                        <MessageSquareIcon className="size-4" />
+                        {t('taskDetail.discussion', { count: comments.length })}
+                      </h3>
                       <button
                         type="button"
                         onClick={() => void refreshComments()}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        aria-label={t('taskDetail.reloadComments')}
+                        title={t('taskDetail.reloadComments')}
+                        className="grid size-7 place-items-center rounded-md text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:size-11"
                       >
                         <RefreshIcon className={clsx('size-3.5', commentsLoading && 'animate-spin motion-reduce:animate-none')} />
-                        <span>{t('common.refresh')}</span>
                       </button>
                     </div>
 
@@ -1632,21 +1746,50 @@ export function TaskDetailModal({
                     )}
 
                     {comments.length > 0 && (
-                      <ul ref={commentsListRef} className="devflow-scroll mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-0.5">
+                      <ul className="mt-3 space-y-2.5">
                         {comments.map((comment: TaskComment) => {
                           const author = membersById.get(comment.authorId);
                           const authorName = author?.fullName || t('boardList.member', { value: comment.authorId.slice(0, 8) });
                           return (
-                            <li key={comment.id} className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-                              <Avatar seed={comment.authorId} name={authorName} avatarUrl={author?.avatarUrl} size="sm" className="mt-0.5" />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                                  <span className="font-semibold text-slate-900">{authorName}</span>
-                                  <time dateTime={comment.createdAt} className="tabular-nums shrink-0 text-[11px] text-slate-500">
+                            <li key={comment.id} className="rounded-lg border border-[var(--df-border)] bg-[var(--df-canvas)] p-2.5">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
+                                  <span className="font-semibold text-[var(--df-ink)]">{authorName}</span>
+                                  <span aria-hidden="true" className="text-[var(--df-ink-muted)]">·</span>
+                                  <time dateTime={comment.createdAt} className="tabular-nums text-[11px] text-[var(--df-ink-secondary)]">
                                     {new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.createdAt))}
                                   </time>
+                                  {comment.editedAt && (
+                                    <time className="text-[11px] text-[var(--df-ink-secondary)]" dateTime={comment.editedAt}>({t('taskDetail.edited')})</time>
+                                  )}
+                                {!isArchived && (
+                                  <div className="ml-auto flex flex-wrap gap-1 [&>button]:min-h-7 [&>button]:rounded-md [&>button]:px-2 pointer-coarse:[&>button]:min-h-11">
+                                    {user?.id === comment.authorId && (
+                                      <button type="button" className="text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)]"
+                                        disabled={commentActionBusy || commentEdit !== null}
+                                        onClick={() => {
+                                          setCommentActionError(null);
+                                          setCommentEdit({ base: comment, draft: comment.content });
+                                        }}
+                                        aria-label={t('taskDetail.editComment')}>
+                                        {t('taskDetail.edit')}
+                                      </button>
+                                    )}
+                                    {(moderator || user?.id === comment.authorId) && (
+                                      <button type="button" className="text-rose-700 hover:bg-rose-50"
+                                        disabled={commentActionBusy || commentToDelete !== null || commentEdit !== null}
+                                        onClick={() => {
+                                          setCommentActionError(null);
+                                          setCommentToDelete(comment);
+                                        }}
+                                        aria-label={t('taskDetail.deleteComment')}>
+                                        {t('boardLabels.delete')}
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                                 </div>
-                                <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-slate-700">
+                                <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-[var(--df-ink)]">
                                   {commentSegments(comment.content, comment.mentions).map((segment, index) => (
                                     segment.mention
                                       ? (
@@ -1661,9 +1804,6 @@ export function TaskDetailModal({
                                       : <span key={index}>{segment.text}</span>
                                   ))}
                                 </p>
-                                {comment.editedAt && (
-                                  <time className="text-xs text-slate-500" dateTime={comment.editedAt}>{t('taskDetail.edited')}</time>
-                                )}
                                 <CommentReactionsBar
                                   key={`${taskId}:${comment.id}`}
                                   taskId={taskId}
@@ -1672,30 +1812,6 @@ export function TaskDetailModal({
                                   disabled={isArchived || remoteDeleted || remoteUnavailable}
                                   onUpdated={handleCommentReactionsUpdated}
                                 />
-                                {!isArchived && (
-                                  <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
-                                    {user?.id === comment.authorId && (
-                                      <button type="button" className="text-indigo-700 hover:underline"
-                                        disabled={commentActionBusy || commentEdit !== null}
-                                        onClick={() => {
-                                          setCommentActionError(null);
-                                          setCommentEdit({ base: comment, draft: comment.content });
-                                        }}>
-                                        {t('taskDetail.editComment')}
-                                      </button>
-                                    )}
-                                    {(moderator || user?.id === comment.authorId) && (
-                                      <button type="button" className="text-rose-700 hover:underline"
-                                        disabled={commentActionBusy || commentToDelete !== null || commentEdit !== null}
-                                        onClick={() => {
-                                          setCommentActionError(null);
-                                          setCommentToDelete(comment);
-                                        }}>
-                                        {t('taskDetail.deleteComment')}
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
                               </div>
                             </li>
                           );
@@ -1758,9 +1874,9 @@ export function TaskDetailModal({
                       <p className="mt-2.5 text-xs font-medium text-indigo-700" role="status">{commentNotice}</p>
                     )}
 
-                    <div className="mt-4 border-t border-slate-100 pt-3.5">
+                    <div className="mt-3">
                       <label className="block">
-                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">{t('taskDetail.writeAComment')}</span>
+                        <span className="sr-only">{t('taskDetail.writeAComment')}</span>
                         <textarea
                           ref={commentInputRef}
                           rows={3}
@@ -1777,7 +1893,7 @@ export function TaskDetailModal({
                             ? `comment-mention-option-${activeMention.userId}`
                             : undefined}
                           placeholder={isArchived ? t('taskDetail.youCannotCommentInView') : t('taskDetail.writeACommentTypeTo')}
-                          className="w-full rounded-xl border border-slate-300/90 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                          className="df-field w-full resize-y !py-2 text-sm"
                         />
                       </label>
                       {mentionQuery !== null && (
@@ -1843,42 +1959,212 @@ export function TaskDetailModal({
                           type="button"
                           onClick={() => void sendComment()}
                           disabled={isArchived || sendingComment || !commentDraft.trim() || [...commentDraft.trim()].length > 5000}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="df-tool df-tool-primary"
                         >
-                          {sendingComment ? <LoadingSpinner className="size-3.5 text-white" /> : <SendIcon className="size-3.5" />}
+                          {sendingComment ? <LoadingSpinner className="size-3.5 text-white" /> : null}
                           <span>{sendingComment ? t('ciFailureClusters.sending') : t('taskDetail.sendComment')}</span>
                         </button>
                       </div>
                     </div>
                   </section>
+
+                  <TaskSummarySection
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
+                  />
+
+                  {/* Every tab stays mounted, so an upload or a half-typed item survives a change of tab. */}
+                  <section className={`space-y-3 ${taskPanelClass}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div role="tablist" aria-label={t('taskDetail.taskDetails')} className="flex flex-wrap gap-1">
+                        {([
+                          ['files', PaperclipIcon, 'taskDetail.tabFiles', task.attachmentCount ? String(task.attachmentCount) : ''],
+                          ['history', HistoryIcon, 'taskDetail.tabHistory', ''],
+                        ] as const).map(([tab, Icon, label, count]) => (
+                          <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
+                            aria-selected={workTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
+                            tabIndex={workTab === tab ? 0 : -1}
+                            className="inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium hover:bg-[var(--df-surface-subtle)] aria-selected:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
+                            onClick={() => setWorkTab(tab)}
+                            onKeyDown={(event) => {
+                              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                              if (!step && event.key !== 'Home' && event.key !== 'End') return;
+                              event.preventDefault();
+                              const next = event.key === 'Home' ? WORK_TABS[0] : event.key === 'End' ? WORK_TABS[WORK_TABS.length - 1]
+                                : WORK_TABS[(WORK_TABS.indexOf(tab) + step + WORK_TABS.length) % WORK_TABS.length];
+                              setWorkTab(next);
+                              document.getElementById(`${tabsId}-${next}`)?.focus();
+                            }}>
+                            <Icon className="size-3.5" />
+                            {t(label)}
+                            {count && <span className="tabular-nums rounded-full border border-[var(--df-border)] px-1.5 text-[11px] leading-4">{count}</span>}
+                          </button>
+                        ))}
+                      </div>
+            {!loading && task && (
+              <button
+                type="button"
+                data-testid="task-watcher-toggle"
+                aria-pressed={watchersLoadFailed && watchers === null ? undefined : Boolean(watchers?.watching)}
+                disabled={remoteDeleted || remoteUnavailable || (isArchived && !(watchersLoadFailed && watchers === null)) || watcherBusy || watcherWait.active || watchersLoading}
+                onClick={() => void toggleWatch()}
+                title={watchersLoadFailed && watchers === null
+                  ? t('taskDetail.couldNotLoadTheWatch')
+                  : undefined}
+                className="df-tool shrink-0 aria-pressed:bg-[var(--df-tint)] aria-pressed:text-[var(--df-on-tint)]"
+              >
+                {watcherBusy || watchersLoading
+                  ? <LoadingSpinner className="size-3.5" />
+                  : watchersLoadFailed && watchers === null
+                    ? <RefreshIcon className="size-3.5" />
+                    : <BellIcon className="size-3.5" />}
+                <span>
+                  {watcherWait.active
+                    ? t('boardCalendar.waitS', { remaining: watcherWait.remaining })
+                    : watchersLoadFailed && watchers === null
+                      ? t('taskDetail.retryWatchStatus')
+                      : watchers?.watching
+                        ? t('taskDetail.watching')
+                        : t('taskDetail.watch')}
+                </span>
+                <span className="tabular-nums">
+                  (<span data-testid="task-watcher-count">{watchers !== null ? watchers.watcherCount : watchersLoadFailed ? '–' : 0}</span>)
+                </span>
+              </button>
+            )}
+                    </div>
+                    <div role="tabpanel" id={`${tabsId}-files-panel`} aria-labelledby={`${tabsId}-files`} hidden={workTab !== 'files'} className={FLAT_SECTION}>
+                  <TaskAttachmentsSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    refreshVersion={attachmentsRefreshVersion}
+                    onCountChanged={(attachmentCount) =>
+                      setTask((current) => current ? { ...current, attachmentCount } : current)}
+                  />
+                    </div>
+                    <div role="tabpanel" id={`${tabsId}-history-panel`} aria-labelledby={`${tabsId}-history`} hidden={workTab !== 'history'} className={FLAT_SECTION}>
+                  <TaskActivityHistorySection
+                    taskId={task.id}
+                    membersById={membersById}
+                    refreshKey={`${task.version}:${comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}:${linksRefreshVersion}:${localLinksRefreshVersion}`}
+                  />
+                    </div>
+                  </section>
                 </div>
 
-                {/* Right Column: Structured Properties Panel */}
-                <aside className="min-w-0 space-y-5 border-t border-slate-200 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
-                  <div className="space-y-4">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      {t('taskDetail.properties')}
-                    </h3>
+                <div className="min-w-0 space-y-4">
+                  <section className={`space-y-3 ${taskPanelClass}`}>
+                    <div className={FLAT_SECTION}>
+                  <TaskGitActivitySection
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
+                    refreshVersion={gitActivityRefreshVersion}
+                    onFailedCi={reportFailedCi}
+                  />
+                    </div>
+                    {usable && (
+                      <div className="border-t border-[var(--df-border)] pt-3">
+                        {/* GitHub answers this one, so it is asked only when somebody opens it. */}
+                        <button type="button" data-testid="task-pull-request-toggle" className="df-tool" aria-expanded={pullRequestOpen}
+                          aria-controls={`${tabsId}-pull-request-panel`} onClick={() => setPullRequestOpen((open) => !open)}>
+                          {t('taskDetail.reviewsAndChecks')}
+                          <ChevronDownIcon className={clsx('size-3 transition', pullRequestOpen && 'rotate-180')} />
+                        </button>
+                        <div id={`${tabsId}-pull-request-panel`} hidden={!pullRequestOpen} className="pt-3">
+                          {pullRequestOpen && <TaskPullRequestPanel
+                            key={JSON.stringify([sessionGeneration, user.id, task.workspaceId, taskId])}
+                            workspaceId={task.workspaceId} taskId={taskId} boardId={task.boardId} />}
+                        </div>
+                      </div>
+                    )}
+                  </section>
 
-                    <label className="block">
-                      <span className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-700">
-                        <span>{t('createTask.priority')}</span>
-                      </span>
+                  <TaskAiFixSection
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
+                    onChecklistChanged={() => setLocalChecklistRefreshVersion((version) => version + 1)}
+                  />
+
+                </div>
+              </div>
+            </div>
+
+            {!configOpen && (propertiesDirty || customFieldsDirty) && (
+              <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-2 sm:px-5">
+                <span className="flex items-center gap-2 text-xs font-medium text-amber-800" role="status">
+                  <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+                  {t('taskDetail.unsavedConfiguration')}
+                </span>
+                <span className="flex gap-2">
+                  <button type="button" className="df-tool" onClick={() => setConfigOpen(true)}>{t('taskDetail.openConfiguration')}</button>
+                  {propertiesDirty && (
+                    <button type="submit" value="properties" className="df-tool df-tool-primary" disabled={saveBlocked}>
+                      {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveProperties')}
+                    </button>
+                  )}
+                </span>
+              </footer>
+            )}
+
+            <TaskConfigPanel open={configOpen} taskKey={task.taskKey} onClose={() => { if (!saving) setConfigOpen(false); }}>
+              {configOpen && alerts}
+              <section data-save-scope="properties" className={`space-y-3 ${taskPanelClass}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className={CONFIG_HEADING}>{t('taskDetail.properties')}</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                {!isArchived && onArchiveChanged && (
+                  <button type="button" onClick={() => void archiveTask()}
+                    disabled={hasUnsaved || !!remoteTask || saving || patchingEstimation || deleting || archiving || archiveWait.active}
+                    className="df-tool">
+                    <ArchiveIcon className="size-4" />
+                    {archiveWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: archiveWait.remaining }) : t('taskDetail.archiveCard')}
+                  </button>
+                )}
+                {!isArchived && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    disabled={saving || patchingEstimation || deleting || archiving || commentActionBusy || deleteWait.active}
+                    aria-label={t('ai.boardDraft.removeTask')}
+                    className="df-tool !text-rose-700"
+                  >
+                    <TrashIcon className="size-4" />
+                    <span>{deleteWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: deleteWait.remaining }) : t('boardLabels.delete')}</span>
+                  </button>
+                )}
+                  </div>
+                </div>
+                {columns.length > 0 && onMoveTask && (
+                  <label className="grid items-center gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                    <span>{t('taskDetail.column')}</span>
+                    <select id="task-column-select" value={task.columnId} disabled={isArchived || dirty || saving || patchingEstimation || archiving || deleting || moving}
+                      title={dirty ? t('taskDetail.saveBeforeMoving') : undefined}
+                      onChange={(event) => void moveToColumn(event.target.value)}
+                      className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60">
+                      {columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                    <label className="grid items-center gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                      <span>{t('createTask.priority')}</span>
                       <select
+                        id="task-priority-select"
                         disabled={isArchived || saving}
                         value={draft.priority}
                         onChange={(event) => setDraft({ ...draft, priority: event.target.value as TaskPriority })}
-                        className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {PRIORITIES.map((item) => (
-                          <option key={item} value={item}>{PRIORITY_LABEL[item]}</option>
+                          <option key={item} value={item}>{t(PRIORITY_KEY[item])}</option>
                         ))}
                       </select>
                     </label>
 
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <label className="block">
-                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    <div className="space-y-3">
+                      <label className="grid items-center gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                        <span>
                           {t('createTask.issueType')}
                         </span>
                         <select
@@ -1887,16 +2173,16 @@ export function TaskDetailModal({
                           disabled={isArchived || saving || patchingEstimation || archiving || deleting || estimationWait.active}
                           value={task.issueType ?? 'TASK'}
                           onChange={(event) => void handlePatchEstimation({ issueType: event.target.value as TaskIssueType })}
-                          className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                          className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {ISSUE_TYPES.map((item) => (
-                            <option key={item} value={item}>{ISSUE_TYPE_LABEL[item]}</option>
+                            <option key={item} value={item}>{t(ISSUE_TYPE_KEY[item])}</option>
                           ))}
                         </select>
                       </label>
 
-                      <label className="block">
-                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      <label className="grid items-center gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                        <span>
                           Story Points
                         </span>
                         <select
@@ -1908,7 +2194,7 @@ export function TaskDetailModal({
                             const raw = event.target.value;
                             void handlePatchEstimation({ storyPoints: raw ? Number(raw) : null });
                           }}
-                          className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                          className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <option value="">{t('taskDetail.notSet')}</option>
                           {FIBONACCI_STORY_POINTS.map((points) => (
@@ -1924,15 +2210,9 @@ export function TaskDetailModal({
                       </p>
                     )}
 
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-700">{t('boardList.assignee')}</span>
-                        <AssigneeAvatarStack
-                          assigneeIds={selectedAssigneeIds}
-                          membersById={membersById}
-                          currentUserId={user?.id}
-                        />
-                      </div>
+                    <div className="grid items-start gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                      <span className="sm:pt-1">{t('boardList.assignee')}</span>
+                      <div className="min-w-0 space-y-2">
                       <div className="relative">
                         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                         <input
@@ -1965,61 +2245,67 @@ export function TaskDetailModal({
                           {t('taskDetail.loadMoreMembers')}
                         </button>
                       )}
+                      </div>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="task-start-input" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                          <CalendarIcon className="size-3.5 text-slate-500" />
-                          <span>{t('boardTimeline.startDate')}</span>
-                        </label>
-                        {!isArchived && draft.startLocal && (
-                          <button
-                            type="button"
-                            onClick={() => setDraft({ ...draft, startLocal: '' })}
-                            className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 focus:outline-none focus-visible:underline"
-                          >
-                            {t('boardTimeline.clearDate')}
-                          </button>
-                        )}
-                      </div>
+                    <div className="grid items-center gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                      <label htmlFor="task-start-input">{t('boardTimeline.startDate')}</label>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
                       <input
                         id="task-start-input"
                         type="datetime-local"
                         disabled={isArchived || saving}
                         value={draft.startLocal}
                         onChange={(event) => setDraft({ ...draft, startLocal: event.target.value })}
-                        className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                       />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="task-due-input" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                          <CalendarIcon className="size-3.5 text-slate-500" />
-                          <span>{t('boardTaskPreview.dueDate')}</span>
-                        </label>
-                        {!isArchived && draft.dueLocal && (
+                        {!isArchived && draft.startLocal && (
                           <button
                             type="button"
-                            onClick={() => setDraft({ ...draft, dueLocal: '' })}
-                            className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 focus:outline-none focus-visible:underline"
+                            onClick={() => setDraft({ ...draft, startLocal: '' })}
+                            className="shrink-0 rounded-md px-1.5 text-[11px] underline underline-offset-2 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
                           >
-                            {t('boardTimeline.clearDueDate')}
+                            {t('boardTimeline.clearDate')}
                           </button>
                         )}
+                        </div>
                       </div>
+                    </div>
+
+                    <div className="grid items-center gap-1.5 text-xs text-[var(--df-ink-secondary)] sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+                      <label htmlFor="task-due-input">{t('boardTaskPreview.dueDate')}</label>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
                       <input
                         id="task-due-input"
                         type="datetime-local"
                         disabled={isArchived || saving}
                         value={draft.dueLocal}
                         onChange={(event) => setDraft({ ...draft, dueLocal: event.target.value })}
-                        className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                       />
+                        {!isArchived && draft.dueLocal && (
+                          <button
+                            type="button"
+                            onClick={() => setDraft({ ...draft, dueLocal: '' })}
+                            className="shrink-0 rounded-md px-1.5 text-[11px] underline underline-offset-2 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
+                          >
+                            {t('boardTimeline.clearDueDate')}
+                          </button>
+                        )}
+                        </div>
                       <span className="block text-[11px] text-slate-500">{t('taskDetail.timeZone', { timezone })}</span>
+                      </div>
                     </div>
 
+                {!isArchived && (
+                  <button type="submit" className="df-tool df-tool-primary w-full justify-center" value="properties" disabled={saveBlocked || !propertiesDirty}>
+                    {saving && <LoadingSpinner className="size-3.5" />}
+                    {t(saving ? 'workspaceSettings.saving' : 'taskDetail.saveProperties')}
+                  </button>
+                )}
+                <div className="border-t border-[var(--df-border)] pt-3">
                     <TaskLabelPicker
                       boardId={task.boardId}
                       taskId={task.id}
@@ -2028,15 +2314,40 @@ export function TaskDetailModal({
                       catalogRefreshVersion={labelCatalogRefreshVersion}
                       onChange={(labels) => setTask((current) => current ? { ...current, labels } : current)}
                     />
-
+                </div>
+              </section>
+              <TaskDependenciesSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    boardTasks={boardTasks}
+                    refreshVersion={linksRefreshVersion}
+                    onSelectTask={onSelectTask ? requestSelectTask : undefined}
+                    onBlockedStateChange={(blockedByCount, blocked) => {
+                      const current = taskRef.current;
+                      if (!current || (current.blockedByCount === blockedByCount && current.blocked === blocked)) {
+                        return;
+                      }
+                      const updated = { ...current, blockedByCount, blocked };
+                      setTask(updated);
+                      onSaved(updated);
+                    }}
+                    onLinksChanged={(relatedColumnId) => {
+                      setLocalLinksRefreshVersion((version) => version + 1);
+                      if (!onLinksChanged) return;
+                      const columns = new Set<string>();
+                      if (taskRef.current?.columnId) columns.add(taskRef.current.columnId);
+                      if (relatedColumnId) columns.add(relatedColumnId);
+                      onLinksChanged([...columns]);
+                    }}
+                  />
                     <TaskCustomFieldsSection
                       taskId={task.id}
                       canEdit={!isArchived && !saving}
                       refreshVersion={detailRefreshKey}
                       onDirtyChange={setCustomFieldsDirty}
+                      onFieldsChange={setCustomFields}
                     />
-
-                    <dl className="space-y-2.5 border-t border-slate-200/80 pt-3.5 text-xs">
+              <dl className="space-y-2.5 border-t border-slate-200/80 pt-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <dt className="text-slate-500">{t('boardTaskPreview.status')}</dt>
                         <dd><StatusCategoryBadge category={task.statusCategory} /></dd>
@@ -2058,115 +2369,8 @@ export function TaskDetailModal({
                         </dd>
                       </div>
                     </dl>
-                  </div>
-
-                  <TaskGitActivitySection
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                    refreshVersion={gitActivityRefreshVersion}
-                    onFailedCi={reportFailedCi}
-                  />
-
-                  <TaskSummarySection
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                  />
-
-                  <TaskAiFixSection
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
-                    onChecklistChanged={() => setLocalChecklistRefreshVersion((version) => version + 1)}
-                  />
-
-                  <TaskActivityHistorySection
-                    taskId={task.id}
-                    membersById={membersById}
-                    refreshKey={`${task.version}:${comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}:${linksRefreshVersion}:${localLinksRefreshVersion}`}
-                  />
-
-                  {isArchived && (
-                    <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/90 p-3.5 text-xs leading-5 text-amber-950">
-                      <LockIcon className="mt-0.5 size-4 shrink-0 text-amber-700" />
-                      <p>
-                        {remoteDeleted || remoteUnavailable
-                          ? t('taskDetail.theTaskIsNoLonger')
-                          : t('taskDetail.theBoardIsArchivedOr')}
-                      </p>
-                    </div>
-                  )}
-                </aside>
-              </div>
-            </div>
-
-            {/* Sticky Modal Action Footer */}
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3 py-2 sm:px-6 sm:py-3 [@media(max-height:560px)]:sticky [@media(max-height:560px)]:bottom-0 [@media(max-height:560px)]:z-20 [@media(max-height:560px)]:bg-[var(--df-surface)]">
-              <div className="flex items-center gap-2 text-xs font-medium" role="status">
-                {saving ? (
-                  <>
-                    <LoadingSpinner className="size-3.5 text-indigo-600" />
-                    <span className="text-indigo-700">{t('taskDetail.savingChanges')}</span>
-                  </>
-                ) : hasUnsaved ? (
-                  <>
-                    <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
-                    <span className="text-amber-800">{t('boardSettings.unsavedChanges')}</span>
-                  </>
-                ) : isArchived ? (
-                  <>
-                    <LockIcon className="size-3.5 text-slate-500" />
-                    <span className="text-slate-600">{t('taskDetail.viewOnlyMode')}</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircleIcon className="size-3.5 text-emerald-600" />
-                    <span className="text-slate-600">{t('taskDetail.synced')}</span>
-                  </>
-                )}
-              </div>
-
-              <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap">
-                {!isArchived && onArchiveChanged && (
-                  <button type="button" onClick={() => void archiveTask()}
-                    disabled={hasUnsaved || !!remoteTask || saving || patchingEstimation || deleting || archiving || archiveWait.active}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 px-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
-                    <ArchiveIcon className="size-4" />
-                    {archiveWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: archiveWait.remaining }) : t('taskDetail.archiveCard')}
-                  </button>
-                )}
-                {!isArchived && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    disabled={saving || patchingEstimation || deleting || archiving || commentActionBusy || deleteWait.active}
-                    aria-label={t('ai.boardDraft.removeTask')}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 shadow-xs transition hover:bg-rose-50 hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <TrashIcon className="size-4" />
-                    <span>{deleteWait.active ? t('aiBoardDraft.tryAgainInSeconds', { remaining: deleteWait.remaining }) : t('boardLabels.delete')}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={requestClose}
-                  disabled={saving || patchingEstimation || deleting}
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {t('common.close')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isArchived || !dirty || saving || patchingEstimation || deleting || archiving}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {saving && <LoadingSpinner className="size-4 text-white" />}
-                  <span>{saving ? t('workspaceSettings.saving') : t('workspaceSettings.save')}</span>
-                </button>
-              </div>
-            </footer>
+            </TaskConfigPanel>
           </form>
-          </div>
         )}
       </div>
 
@@ -2220,22 +2424,7 @@ export function TaskDetailModal({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const nextTaskId = pendingSelectTaskId;
-                  confirmCloseReturnFocusRef.current = null;
-                  setConfirmClose(false);
-                  setPendingSelectTaskId(null);
-                  setDraft(task ? draftFrom(task) : null);
-                  setCommentDraft('');
-                  setCommentEdit(null);
-                  if (nextTaskId && onSelectTask) {
-                    onSelectTask(nextTaskId);
-                    return;
-                  }
-                  dialogRef.current?.close?.();
-                  restoreOpenerFocus();
-                  onClose();
-                }}
+                onClick={discardAndLeave}
                 className="inline-flex min-h-10 items-center rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
                 {t('taskDetail.discardChanges')}

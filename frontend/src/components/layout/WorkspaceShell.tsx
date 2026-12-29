@@ -1,24 +1,14 @@
 import { useI18n } from '../../i18n/I18nProvider';
 import { createPortal } from 'react-dom';
-import { BoardProgressSlot } from './boardProgressSlot';
-import { useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { createWorkspaceLoader, WorkspaceDeniedContext, WorkspaceListContext } from './workspaceList';
 import type { WorkspaceSummary } from '../../types/board';
 import {
-  BellIcon,
   BrandMark,
-  CheckSquareIcon,
-  GitBranchIcon,
-  HistoryIcon,
-  KanbanIcon,
-  LayoutGridIcon,
-  LinkIcon,
   MenuIcon,
-  SettingsIcon,
   UserIcon,
-  UsersIcon,
   XIcon,
 } from '../common/Icons';
 import { LocaleToggle } from '../common/LocaleToggle';
@@ -26,10 +16,12 @@ import { ThemeToggle } from '../common/ThemeToggle';
 import { NotificationBell } from '../notification/NotificationBell';
 import { GlobalSearch } from '../search/GlobalSearch';
 import { useNotificationSync } from '../../hooks/useNotificationSync';
-import { BoardSubNav } from '../board/BoardSubNav';
 import { AccountMenu } from './AccountMenu';
+import { BoardMenu } from './BoardMenu';
 import { Breadcrumbs } from './Breadcrumbs';
-import { ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
+import { isPlainLeftClick } from './plainClick';
+import { SidebarLinks, workspacePagesInSidebar } from './SidebarLinks';
+import { openBoardOf, ShellSlotsContext, type PageAccount, type ShellSlots } from './shellSlots';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import './workspace.css';
 
@@ -63,10 +55,6 @@ function isManagerRole(role: string | null | undefined): boolean {
   return normalized === 'OWNER' || normalized === 'ADMIN';
 }
 
-function isPlainLeftClick(event: ReactMouseEvent<HTMLElement>): boolean {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
-
 function focusHeadingElement(heading: HTMLHeadingElement): void {
   if (!heading.hasAttribute('tabindex')) {
     heading.setAttribute('tabindex', '-1');
@@ -79,27 +67,24 @@ function Navigation({
   activeWorkspaceId,
   activeWorkspace,
   workspaces,
+  page,
+  onAction,
   onNavigate,
   onCancel,
   onRequestHeadingFocus,
-  progressRef,
 }: {
   navLabel: string;
   activeWorkspaceId: string | null;
   activeWorkspace: WorkspaceSummary | null;
   workspaces: WorkspaceSummary[];
+  page: PageAccount | null;
+  onAction?: (run: () => void) => void;
   onNavigate?: () => void;
   onCancel?: () => void;
   onRequestHeadingFocus: (target: { pathname: string; search: string }) => void;
-  progressRef?: (node: HTMLDivElement | null) => void;
 }) {
   const { t } = useI18n();
   const { boardId } = useParams();
-  const { pathname } = useLocation();
-  const tab = pathname.split('/')[3]?.toLowerCase();
-  const boardTab = tab === 'reports' || tab === 'backlog' || tab === 'automation' ? tab : 'kanban';
-  const canManageWorkspace = isManagerRole(activeWorkspace?.role);
-  const boardsHref = activeWorkspaceId ? `/boards?workspace=${encodeURIComponent(activeWorkspaceId)}` : '/boards';
 
   return (
     <div
@@ -129,30 +114,11 @@ function Navigation({
         {onCancel && <button type="button" aria-label={t('shell.closeNav')} className="df-icon-button" onClick={onCancel}><XIcon /></button>}
       </div>
       <nav className="df-links" aria-label={navLabel}>
-        {activeWorkspaceId && activeWorkspace && <WorkspaceMenu workspaces={workspaces} active={activeWorkspace} />}
-        <p className="df-caption">{t('shell.groupWork')}</p>
-        <NavLink to="/workspaces" end><LayoutGridIcon /><span className="truncate">{t('topbar.workspace')}</span></NavLink>
-        <NavLink to="/my-tasks"><CheckSquareIcon /><span className="truncate">{t('shell.myTasks')}</span></NavLink>
-        <NavLink to="/notifications"><BellIcon /><span className="truncate">{t('notification.title')}</span></NavLink>
-        {!boardId && <NavLink to={boardsHref}><KanbanIcon /><span className="truncate">{t('shell.boards')}</span></NavLink>}
-        {activeWorkspaceId && (
-          <>
-            <p className="df-caption">{t('shell.groupWorkspace')}</p>
-            <NavLink to={`/workspaces/${activeWorkspaceId}/members`}><UsersIcon /><span className="truncate">{t('shell.members')}</span></NavLink>
-            <NavLink to={`/workspaces/${activeWorkspaceId}/repositories`}><GitBranchIcon /><span className="truncate">{t('shell.repositories')}</span></NavLink>
-            {canManageWorkspace && (
-              <>
-                <NavLink to={`/workspaces/${activeWorkspaceId}/webhooks`}><LinkIcon /><span className="truncate">{t('shell.webhooks')}</span></NavLink>
-                <NavLink to={`/workspaces/${activeWorkspaceId}/audit-logs`}><HistoryIcon /><span className="truncate">{t('workspaceSettings.navAudit')}</span></NavLink>
-                <NavLink to={`/workspaces/${activeWorkspaceId}/settings`}><SettingsIcon /><span className="truncate">{t('workspaceSettings.navSettings')}</span></NavLink>
-              </>
-            )}
-          </>
-        )}
+        {activeWorkspaceId && activeWorkspace && <WorkspaceMenu workspaces={workspaces} active={activeWorkspace} onChange={page?.onWorkspaceChange} />}
+        {page?.activeWorkspace && <BoardMenu key={page.workspaceId} page={page} onAction={onAction} />}
+        <SidebarLinks boardId={boardId} workspaceId={activeWorkspaceId} canManageWorkspace={isManagerRole(activeWorkspace?.role)} />
       </nav>
-      {boardId && <><p className="df-caption">{t('shell.boards')}</p><BoardSubNav boardId={boardId} activeTab={boardTab} /></>}
       <div className="df-foot">
-        <div ref={progressRef} />
         <NavLink className="df-profile" to="/account"><UserIcon /><span className="truncate">{t('topbar.account')}</span></NavLink>
       </div>
     </div>
@@ -161,11 +127,10 @@ function Navigation({
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const { workspaceId } = useParams();
+  const { workspaceId, boardId } = useParams();
   const { pathname, search } = useLocation();
   const { user, sessionGeneration, request, signOut } = useAuth();
   useNotificationSync();
-  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [crumbs, setCrumbs] = useState<HTMLDivElement | null>(null);
   const [pageAccount, setPageAccount] = useState<PageAccount | null>(null);
   const slots = useMemo<ShellSlots>(() => ({ crumbs, setPageAccount }), [crumbs]);
@@ -200,7 +165,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       ? workspaceState
       : null;
   const currentWorkspace = currentState?.workspace ?? null;
-  const knownWorkspaces = currentState?.workspaces ?? [];
+  // A board route does not name its workspace; the page tells which one it is.
+  const navigation = pageAccount?.activeWorkspace
+    ? { activeWorkspaceId: pageAccount.workspaceId, activeWorkspace: pageAccount.activeWorkspace, workspaces: pageAccount.workspaces, page: pageAccount }
+    : { activeWorkspaceId, activeWorkspace: currentWorkspace, workspaces: currentState?.workspaces ?? [], page: pageAccount };
 
   const scheduleDestinationHeadingFocus = useCallback(() => {
     const target = pendingHeadingFocus;
@@ -317,6 +285,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const runAfterDrawer = useCallback((run: () => void) => {
+    closeDrawer('navigate');
+    menuTriggerRef.current?.focus();
+    run();
+  }, [closeDrawer]);
+
   const drawerNavLabel = t('shell.mobileNav');
 
   return (
@@ -325,11 +299,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <aside className="df-rail">
         <Navigation
           navLabel={t('shell.mainNav')}
-          activeWorkspaceId={activeWorkspaceId}
-          activeWorkspace={currentWorkspace}
-          workspaces={knownWorkspaces}
+          {...navigation}
           onRequestHeadingFocus={handleRequestHeadingFocus}
-          progressRef={setSlot}
         />
       </aside>
       <header className="df-utilities">
@@ -345,9 +316,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         >
           <MenuIcon className="size-5" />
         </button>
-        <Link to="/workspaces" className="df-wordmark"><BrandMark size="sm" /><span className="max-[359px]:sr-only">DevFlow</span></Link>
+        <Link to="/workspaces" className="df-wordmark">DevFlow</Link>
         <div className="df-crumbs" ref={setCrumbs}>
-          {!pageAccount && <Breadcrumbs workspace={currentWorkspace} />}
+          <Breadcrumbs
+            workspace={pageAccount?.activeWorkspace ?? currentWorkspace}
+            boardName={pageAccount ? openBoardOf(pageAccount)?.name : undefined}
+          />
         </div>
         <div className="df-actions">
           <GlobalSearch />
@@ -355,6 +329,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <AccountMenu
             user={user}
             onSignOut={signOut}
+            sidebarPages={workspacePagesInSidebar(boardId, navigation.activeWorkspaceId, isManagerRole(navigation.activeWorkspace?.role))}
             {...(pageAccount ?? { workspaceId: activeWorkspaceId ?? '', activeWorkspace: currentWorkspace })}
           />
         </div>
@@ -395,9 +370,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         >
           <Navigation
             navLabel={drawerNavLabel}
-            activeWorkspaceId={activeWorkspaceId}
-            activeWorkspace={currentWorkspace}
-            workspaces={knownWorkspaces}
+            {...navigation}
+            onAction={runAfterDrawer}
             onNavigate={() => closeDrawer('navigate')}
             onCancel={() => closeDrawer('cancel')}
             onRequestHeadingFocus={handleRequestHeadingFocus}
@@ -408,9 +382,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <div className="df-content" ref={contentRef} tabIndex={-1}>
         <WorkspaceListContext.Provider value={listWorkspaces}>
           <WorkspaceDeniedContext.Provider value={revoke}>
-            <BoardProgressSlot.Provider value={slot}>
-              <ShellSlotsContext.Provider value={slots}>{children}</ShellSlotsContext.Provider>
-            </BoardProgressSlot.Provider>
+            <ShellSlotsContext.Provider value={slots}>{children}</ShellSlotsContext.Provider>
           </WorkspaceDeniedContext.Provider>
         </WorkspaceListContext.Provider>
       </div>

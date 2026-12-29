@@ -11,6 +11,7 @@ import {
   listWorkspaceMembers,
 } from '../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
+import { useBoardShell } from '../components/layout/useBoardShell';
 import { useAuth } from '../auth/AuthProvider';
 import {
   BurndownChart,
@@ -90,6 +91,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
   const { user, ready: authReady, request, sessionGeneration } = useAuth();
 
   const [board, setBoard] = useState<BoardResponse | null>(null);
+  useBoardShell(request, board);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [sprints, setSprints] = useState<SprintResponse[]>([]);
 

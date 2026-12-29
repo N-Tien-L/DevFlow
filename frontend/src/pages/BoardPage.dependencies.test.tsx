@@ -11,7 +11,7 @@ import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -209,7 +209,7 @@ describe('BoardPage dependency blocked badge STOMP refresh (T-066)', () => {
     // Dependent card initially displays Blocked badge alongside estimation badges
     const dependentCard = container?.querySelector(`#task-drop-${DEPENDENT_TASK}`);
     expect(dependentCard).not.toBeNull();
-    expect(dependentCard?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toContain('Blocked');
+    expect(dependentCard?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toContain('Đang bị chặn');
     expect(dependentCard?.querySelector('[data-testid="task-story-points-badge"]')?.textContent).toBe('3 pts');
 
     // Simulate blocker moving into DONE column -> STOMP CARD_MOVED includes IN_PROGRESS_COL in affectedColumnIds

@@ -3,6 +3,7 @@ import type { PropsWithChildren } from 'react';
 import { getMfaSettings, isMfaChallenge, login, refreshTokens, type MfaChallenge, type MfaSettings } from '../api/authApi';
 import { AuthErrorCode, problemCode, readJsonResponse, sessionProblemCode } from '../api/problemDetail';
 import { usePageLifecycle } from '../hooks/usePageLifecycle';
+import { forgetDeletedBoard } from '../board/deletedBoardNotice';
 import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
 import type { ApiRequest, ApiRequestInit } from '../api/boardApi';
@@ -132,6 +133,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     if (replaceSession || Boolean(previous) !== Boolean(next) || previous?.user.id !== next?.user.id) {
       clearTaskPullRequests();
+      forgetDeletedBoard();
       sessionGenerationRef.current += 1;
       setSessionGeneration(sessionGenerationRef.current);
     }

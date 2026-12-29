@@ -23,15 +23,15 @@ import type { MessageKey } from '../../i18n/messages.vi';
 export const PR_STATUS_META: Record<PullRequestStatus, { label: MessageKey; className: string }> = {
   OPEN: {
     label: 'taskGitBadges.open',
-    className: 'bg-emerald-50 text-emerald-700 ring-emerald-200/90 hover:bg-emerald-100/80',
+    className: 'text-emerald-700',
   },
   MERGED: {
     label: 'taskGitBadges.merged',
-    className: 'bg-violet-50 text-violet-700 ring-violet-200/90 hover:bg-violet-100/80',
+    className: 'text-violet-700',
   },
   CLOSED: {
     label: 'taskGitBadges.closed',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
+    className: 'text-slate-600',
   },
 };
 
@@ -41,57 +41,57 @@ export const CI_STATUS_META: Record<
 > = {
   FAILED: {
     label: 'taskGitBadges.ciFailed',
-    className: 'bg-rose-50 text-rose-700 ring-rose-300/90 font-bold hover:bg-rose-100/85',
+    className: 'text-rose-700',
     kind: 'danger',
   },
   SUCCESS: {
     label: 'taskGitBadges.ciPassed',
-    className: 'bg-emerald-50 text-emerald-700 ring-emerald-200/80 hover:bg-emerald-100/75',
+    className: 'text-emerald-700',
     kind: 'success',
   },
   RUNNING: {
     label: 'taskGitBadges.ciRunning',
-    className: 'bg-sky-50 text-sky-700 ring-sky-200/90 hover:bg-sky-100/75',
+    className: 'text-sky-700',
     kind: 'running',
   },
   PENDING: {
     label: 'taskGitBadges.ciPending',
-    className: 'bg-sky-50 text-sky-700 ring-sky-200/90 hover:bg-sky-100/75',
+    className: 'text-sky-700',
     kind: 'running',
   },
   TIMED_OUT: {
     label: 'taskGitBadges.ciTimedOut',
-    className: 'bg-amber-50 text-amber-800 ring-amber-200/90 hover:bg-amber-100/75',
+    className: 'text-amber-800',
     kind: 'warning',
   },
   ACTION_REQUIRED: {
     label: 'taskGitBadges.ciNeedsAction',
-    className: 'bg-amber-50 text-amber-800 ring-amber-200/90 hover:bg-amber-100/75',
+    className: 'text-amber-800',
     kind: 'warning',
   },
   CANCELLED: {
     label: 'taskGitBadges.ciCancelled',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
+    className: 'text-slate-600',
     kind: 'neutral',
   },
   SKIPPED: {
     label: 'taskGitBadges.ciSkipped',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
+    className: 'text-slate-600',
     kind: 'neutral',
   },
   NEUTRAL: {
     label: 'taskGitBadges.ciOther',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
+    className: 'text-slate-600',
     kind: 'neutral',
   },
   STALE: {
     label: 'taskGitBadges.ciStale',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
+    className: 'text-slate-600',
     kind: 'neutral',
   },
   UNKNOWN: {
     label: 'taskGitBadges.ciOther',
-    className: 'bg-slate-100 text-slate-600 ring-slate-200/90 hover:bg-slate-200/75',
+    className: 'text-slate-600',
     kind: 'neutral',
   },
 };
@@ -101,15 +101,15 @@ function stopInteraction(event: MouseEvent | PointerEvent) {
 }
 
 function CiStatusIcon({ kind }: { kind: 'danger' | 'success' | 'running' | 'warning' | 'neutral' }) {
-  if (kind === 'danger') return <AlertTriangleIcon className="size-3 shrink-0" />;
-  if (kind === 'success') return <CheckCircleIcon className="size-3 shrink-0" />;
-  if (kind === 'running') return <LoadingSpinner className="size-3 shrink-0" />;
-  if (kind === 'warning') return <AlertCircleIcon className="size-3 shrink-0" />;
-  return <InfoIcon className="size-3 shrink-0" />;
+  if (kind === 'danger') return <AlertTriangleIcon className="size-3.5 shrink-0" />;
+  if (kind === 'success') return <CheckCircleIcon className="size-3.5 shrink-0" />;
+  if (kind === 'running') return <LoadingSpinner className="size-3.5 shrink-0" />;
+  if (kind === 'warning') return <AlertCircleIcon className="size-3.5 shrink-0" />;
+  return <InfoIcon className="size-3.5 shrink-0" />;
 }
 
 const BADGE_BASE =
-  'inline-flex min-h-6 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4 ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
+  'relative inline-flex min-h-5 items-center gap-0.5 rounded text-xs font-semibold leading-4 after:absolute after:-inset-x-0.5 after:-inset-y-1 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
 
 /** Compact, accessible Git commit, PR, and CI status badges rendered directly on TaskCard. */
 export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
@@ -151,7 +151,7 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
     : '';
   const ciBadgeClassName = ci && ciMeta
     ? ciIsStale
-      ? 'bg-slate-100/90 text-slate-600 ring-slate-300/90 border border-dashed border-slate-300 opacity-85 hover:bg-slate-200/80'
+      ? 'border-b border-dashed border-slate-400 text-slate-600'
       : ciMeta.className
     : '';
   const ciTitle = ci && ciMeta
@@ -163,7 +163,8 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
 
   return (
     <div
-      className="mt-2.5 flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-x-2 gap-y-0.5"
+      role="group"
       aria-label={t('taskGitBadges.gitAndCiInformation')}
       data-testid="task-git-badges"
     >
@@ -177,21 +178,18 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             onPointerDown={stopInteraction}
             title={commitTitle}
             aria-label={commitAria}
-            className={clsx(
-              BADGE_BASE,
-              'bg-slate-100 text-slate-700 ring-slate-200/90 hover:bg-indigo-50 hover:text-indigo-700 hover:ring-indigo-200',
-            )}
+            className={clsx(BADGE_BASE, 'text-slate-600')}
           >
-            <GitCommitIcon className="size-3 shrink-0" />
+            <GitCommitIcon className="size-3.5 shrink-0" />
             <span className="tabular-nums">{commitCount}</span>
           </a>
         ) : (
           <span
             title={commitTitle}
             aria-label={commitAria}
-            className={clsx(BADGE_BASE, 'bg-slate-100 text-slate-700 ring-slate-200/90')}
+            className={clsx(BADGE_BASE, 'text-slate-600')}
           >
-            <GitCommitIcon className="size-3 shrink-0" />
+            <GitCommitIcon className="size-3.5 shrink-0" />
             <span className="tabular-nums">{commitCount}</span>
           </span>
         )
@@ -210,8 +208,8 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             className={clsx(BADGE_BASE, prMeta.className)}
           >
             {primaryPr.status === 'MERGED'
-              ? <GitMergeIcon className="size-3 shrink-0" />
-              : <GitPullRequestIcon className="size-3 shrink-0" />}
+              ? <GitMergeIcon className="size-3.5 shrink-0" />
+              : <GitPullRequestIcon className="size-3.5 shrink-0" />}
             <span className="tabular-nums truncate">
               #{primaryPr.prNumber}
               {prCount > 1 ? ` +${prCount - 1}` : ''}
@@ -224,8 +222,8 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             className={clsx(BADGE_BASE, prMeta.className)}
           >
             {primaryPr.status === 'MERGED'
-              ? <GitMergeIcon className="size-3 shrink-0" />
-              : <GitPullRequestIcon className="size-3 shrink-0" />}
+              ? <GitMergeIcon className="size-3.5 shrink-0" />
+              : <GitPullRequestIcon className="size-3.5 shrink-0" />}
             <span className="tabular-nums truncate">
               #{primaryPr.prNumber}
               {prCount > 1 ? ` +${prCount - 1}` : ''}
@@ -249,7 +247,7 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             className={clsx(BADGE_BASE, ciBadgeClassName)}
           >
             <CiStatusIcon kind={ciMeta.kind} />
-            <span className="truncate">{ciLabel}</span>
+            <span className="sr-only">{ciLabel}</span>
           </a>
         ) : (
           <span
@@ -260,7 +258,7 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             className={clsx(BADGE_BASE, ciBadgeClassName)}
           >
             <CiStatusIcon kind={ciMeta.kind} />
-            <span className="truncate">{ciLabel}</span>
+            <span className="sr-only">{ciLabel}</span>
           </span>
         )
       )}

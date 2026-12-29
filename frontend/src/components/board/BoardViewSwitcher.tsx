@@ -29,10 +29,10 @@ export function BoardViewSwitcher<TView extends string = BoardViewMode>({
   const { t } = useI18n();
   const defaultViews = useMemo<readonly BoardViewOption<BoardViewMode>[]>(
     () => [
-      { id: 'kanban', label: t('viewSwitcher.kanban'), icon: <KanbanIcon className="size-3.5" /> },
-      { id: 'list', label: t('viewSwitcher.list'), icon: <ListIcon className="size-3.5" /> },
-      { id: 'timeline', label: t('viewSwitcher.timeline'), icon: <GanttChartIcon className="size-3.5" /> },
-      { id: 'calendar', label: t('viewSwitcher.calendar'), icon: <CalendarIcon className="size-3.5" /> },
+      { id: 'kanban', label: t('viewSwitcher.kanban'), icon: <KanbanIcon className="size-4" /> },
+      { id: 'list', label: t('viewSwitcher.list'), icon: <ListIcon className="size-4" /> },
+      { id: 'timeline', label: t('viewSwitcher.timeline'), icon: <GanttChartIcon className="size-4" /> },
+      { id: 'calendar', label: t('viewSwitcher.calendar'), icon: <CalendarIcon className="size-4" /> },
     ],
     [t],
   );
@@ -76,10 +76,8 @@ export function BoardViewSwitcher<TView extends string = BoardViewMode>({
               if (!active) onChange(view.id);
             }}
             className={clsx(
-              'inline-flex min-h-10 items-center gap-1.5 border-b-2 px-1.5 py-1 text-xs sm:px-3 sm:text-sm [&>svg]:hidden sm:[&>svg]:block font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-              active
-                ? 'border-[var(--df-brand)] text-[var(--df-ink)]'
-                : 'border-transparent text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
+              'inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 text-[0.8rem] font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:min-h-7 max-[420px]:gap-1 max-[420px]:px-1.5 max-[359px]:[&>svg]:hidden',
+              active ? 'bg-[var(--df-surface-subtle)]' : 'hover:bg-[var(--df-surface-subtle)]',
             )}
           >
             {view.icon}

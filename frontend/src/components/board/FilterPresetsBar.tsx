@@ -178,7 +178,7 @@ export function FilterPresetsBar({
               >
                 <span
                   className={clsx(
-                    'shrink-0 rounded px-1 py-0.25 text-[9px] font-bold uppercase tracking-wide',
+                    'shrink-0 rounded px-1 py-0.25 text-[9px] font-bold',
                     preset.scope === 'BOARD'
                       ? 'bg-violet-100 text-violet-700'
                       : 'bg-slate-200/80 text-slate-600',

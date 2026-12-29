@@ -43,7 +43,7 @@
 }
 .df-wordmark { display: inline-flex; align-items: center; gap: 9px; border-radius: 6px; font-weight: 800; font-size: 17px; letter-spacing: -.03em; }
 .df-links { padding: 14px 12px 0; }
-.df-navigation nav, .df-links { display: grid; gap: 2px; }
+.df-navigation nav, .df-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .df-navigation nav a:not([role]), .df-profile {
   position: relative;
   display: flex;
@@ -70,8 +70,6 @@
 }
 .df-caption { margin: 18px 10px 4px; font-size: 12px; font-weight: 700; color: var(--df-ink-muted); }
 .df-links > .df-caption:first-child { margin-top: 4px; }
-.df-navigation > .df-caption { margin-inline: 22px; }
-.df-navigation .df-subnav { padding: 0 12px; }
 .df-foot { margin-top: auto; padding: 24px 12px 12px; }
 
 /* Sticky header: one row from 640px, two rows below */
@@ -83,7 +81,7 @@
   grid-template: "menu brand actions actions" 48px "crumbs crumbs crumbs prefs" 44px / auto minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 4px;
-  padding: 4px 8px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--df-border);
   background: var(--df-surface);
 }
@@ -131,9 +129,6 @@
 }
 .df-crumb-select:hover { background-color: var(--df-surface-subtle); }
 
-.df-subnav { display: flex; flex-wrap: wrap; gap: 4px; }
-.df-subnav a { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; padding: 7px 10px; border-radius: 7px; color: var(--df-ink-secondary); }
-.df-subnav a[aria-current=page] { color: var(--df-on-tint); background: var(--df-tint); }
 
 @media (min-width: 40rem) {
   .df-utilities { grid-template: "menu crumbs actions prefs" 60px / auto minmax(0, 1fr) auto auto; padding: 0 16px; }
@@ -153,11 +148,6 @@
 }
 @media (max-width: 1023px) {
   .df-pickers { flex: 1; min-width: 0; }
-}
-/* The board pickers and their actions do not fit beside the search and preferences here. */
-@media (min-width: 40rem) and (max-width: 1023px) {
-  .df-utilities:has(.df-pickers) { grid-template: "menu brand actions prefs" 56px "crumbs crumbs crumbs crumbs" 48px / auto minmax(0, 1fr) auto auto; }
-  .df-utilities:has(.df-pickers) > .df-wordmark { display: inline-flex; }
 }
 @media (max-width: 639px) {
   .df-crumbs { gap: 4px; padding-left: 0; }

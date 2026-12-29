@@ -10,6 +10,7 @@ import { ExternalLinkIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useI18n } from '../../i18n/I18nProvider';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass } from './taskPanel';
 
 const reviewLabel: Record<ReviewState, string> = {
   APPROVED: 'Approved',
@@ -47,8 +48,8 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
 }) {
   const { t } = useI18n();
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <section aria-label={t('taskPullRequest.reviews')} className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 p-4">
+    <div className="grid gap-4">
+      <section aria-label={t('taskPullRequest.reviews')} className={`space-y-2.5 ${taskPanelClass}`}>
         <h3 className="font-semibold text-slate-900">{t('taskPullRequest.reviews')}</h3>
         {reviewsNeedRetry && details.reviewAvailability === 'AVAILABLE' && (
           <p className="text-sm text-slate-600">{t('taskPullRequest.couldNotRefreshReviewsShowing')}</p>
@@ -70,7 +71,7 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
           </ul>
         )}
       </section>
-      <section aria-label="CI checks" className="min-w-0 space-y-2.5 rounded-xl border border-slate-200 p-4">
+      <section aria-label="CI checks" className={`space-y-2.5 ${taskPanelClass}`}>
         <h3 className="font-semibold text-slate-900">CI checks</h3>
         <p className="text-xs text-slate-500">{t('taskPullRequest.checkRunsOnTheHead')}{' '}{details.headSha && (
           <code className="font-medium text-slate-700">{details.headSha.slice(0, 12)}</code>

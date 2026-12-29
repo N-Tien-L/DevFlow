@@ -7,12 +7,14 @@ import { useAuth } from '../../auth/AuthProvider';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError } from '../../types/board';
 import type { NotificationMuteState, NotificationMuteTarget } from '../../types/notification';
-import { ChevronDownIcon } from '../common/Icons';
+import { BellOffIcon, ChevronDownIcon } from '../common/Icons';
 
 interface NotificationMuteMenuProps extends NotificationMuteTarget {
   align?: 'start' | 'end';
   /** Opens the panel below the button in the page flow, for places that would clip an overlay. */
   inFlow?: boolean;
+  /** Drawn as one of the board tools. */
+  tool?: boolean;
 }
 
 export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
@@ -22,7 +24,7 @@ export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
   return <MuteMenu key={key} {...props} />;
 }
 
-function MuteMenu({ workspaceId, scope, targetId, align = 'start', inFlow = false }: NotificationMuteMenuProps) {
+function MuteMenu({ workspaceId, scope, targetId, align = 'start', inFlow = false, tool = false }: NotificationMuteMenuProps) {
   const { t } = useI18n();
   const { request } = useAuth();
   const triggerId = useId();
@@ -130,13 +132,14 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start', inFlow = fals
             }
           }
         }}
-        className={clsx(
+        className={tool ? 'df-tool' : clsx(
           'inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] shadow-2xs transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]',
           open && 'border-[var(--df-brand)] bg-[var(--df-tint)] text-[var(--df-brand)]',
         )}
       >
+        {tool && <BellOffIcon className="size-3.5" />}
         {title}
-        <ChevronDownIcon className="size-3 text-[var(--df-ink-muted)]" aria-hidden="true" />
+        {!tool && <ChevronDownIcon className="size-3 text-[var(--df-ink-muted)]" aria-hidden="true" />}
       </button>
       {open && (
         <div
