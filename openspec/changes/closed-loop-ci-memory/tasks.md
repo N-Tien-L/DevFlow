@@ -46,7 +46,7 @@ Web UI:
 Finish:
 
 - [x] 1.13 Route matrix with four rows, `SPLIT_STACK_LIMITATIONS.md` (data kept after an account is deleted, GitCI before Auth), database document, Product Registry record
-- [ ] 1.14 Demo scenario of section 4
+- [x] 1.14 Demo scenario of section 4
 
 ## 2. Slice 2: what became of an AI answer
 
@@ -88,7 +88,7 @@ Implementation:
 | 8 | Owner | Withdraws the text | Task B shows none |
 | 9 | Outsider | Calls the read of task B's failure | 404 |
 
-- [ ] 4.3 Run it twice on a fresh demo stack through the stack lock, the second time with the flags off: no card, writes answer 404
+- [x] 4.3 Run it twice on a fresh demo stack through the stack lock, the second time with the flags off: no card, writes answer 404
 - [ ] 4.4 With slice 2: ask for the suggested fix of task B offline, choose "Đã sửa rồi dùng", and show the one row with its model name and without text
 
 ## 5. Verification of each slice
