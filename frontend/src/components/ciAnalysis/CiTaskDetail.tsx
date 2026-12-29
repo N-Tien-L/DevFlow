@@ -10,6 +10,7 @@ import type { TaskGitSummary } from '../../types/gitci';
 import { TaskGitActivitySection, type FailedCiState } from '../board/TaskGitActivitySection';
 import { ChevronLeftIcon, GitPullRequestIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { CiResolutionCard } from './CiResolutionCard';
 import { CiTaskAnalysis } from './CiTaskAnalysis';
 
 type Loaded = { state: 'loading' } | { state: 'ready'; task: TaskDetail } | { state: 'missing' } | { state: 'error' };
@@ -113,7 +114,7 @@ export function CiTaskDetail({ board, taskId, backTo, focusHeading, onMissing }:
         <TaskGitActivitySection workspaceId={board.workspaceId} taskId={task.id} onFailedCi={reportFailedCi} readOnly={readOnly} />
         <div className="grid min-w-0 gap-4">
           <CiTaskAnalysis workspaceId={board.workspaceId} taskId={task.id} canEdit={!readOnly} failedCi={failedCi} />
-          {/* Later: how a similar failure was solved before. It needs a backend and shows nothing until then. */}
+          <CiResolutionCard workspaceId={board.workspaceId} taskId={task.id} canEdit={!readOnly} failedCi={failedCi} />
         </div>
       </div>
     </div>

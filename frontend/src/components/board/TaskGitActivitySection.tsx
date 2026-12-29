@@ -32,19 +32,26 @@ interface TaskGitActivitySectionProps {
   readOnly?: boolean;
 }
 
-/** `runKey` identifies the linked failed runs; null when there is none. */
+/**
+ * `runKey` identifies the linked failed runs; null when there is none. `failureId` is the first of them that the
+ * server names a failure for.
+ */
 export type FailedCiState =
   | { status: 'loading' }
   | { status: 'unavailable' }
-  | { status: 'ready'; runKey: string | null };
+  | { status: 'ready'; runKey: string | null; failureId?: string | null };
 
 function failedCiState(activity: TaskGitActivityResponse | null): FailedCiState {
   if (!activity) return { status: 'unavailable' };
-  const failed = activity.ciRuns
-    .filter((run) => run.status === 'FAILED')
+  const failedRuns = activity.ciRuns.filter((run) => run.status === 'FAILED');
+  const failed = failedRuns
     .map((run) => `${run.repositoryId ?? run.repositoryName}:${run.runId}:${run.runAttempt}`)
     .sort();
-  return { status: 'ready', runKey: failed.length > 0 ? failed.join(',') : null };
+  return {
+    status: 'ready',
+    runKey: failed.length > 0 ? failed.join(',') : null,
+    failureId: failedRuns.find((run) => run.failureId)?.failureId ?? null,
+  };
 }
 
 /** A link to GitHub, or plain text when the address is missing or not one of GitHub. */

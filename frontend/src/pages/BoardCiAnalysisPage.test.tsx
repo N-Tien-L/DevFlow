@@ -97,6 +97,8 @@ async function respond(path: string): Promise<unknown> {
       hasNext: false,
     };
   }
+  // As a server without the feature answers; a test can turn it on.
+  if (/\/(resolution|failure-resolutions)$/.test(url.pathname)) throw new ApiError('no route', 404, { code: 'ROUTE_NOT_FOUND' } as never);
   if (url.pathname.endsWith('/failures/cluster')) return { failureId: FAILURE, status: 'PENDING' };
   if (url.pathname.endsWith('/suggested-fix')) throw new ApiError('none', 404, { code: 'CI_SUMMARY_NOT_FOUND', detail: 'still being processed' } as never);
   if (url.pathname === '/api/v1/auth/workspaces' || url.pathname === '/api/v1/workspaces') return [{ id: WS, name: 'Alpha', slug: 'a', role: world.role, createdAt: '' }];
@@ -468,4 +470,33 @@ describe('BoardCiAnalysisPage', () => {
     expect(text()).not.toContain('Không xác định được vai trò của bạn');
     expect(count(`/workspaces/${WS}/repositories`)).toBe(1);
   });
+
+  it('lists the waiting texts for an owner and never asks for them as a member', async () => {
+    const source = { repositoryName: 'devflow/web', runId: '2010', runAttempt: 1, commitSha: SHA, url: null, occurredAt: '2026-12-20T10:00:00Z', taskId: null };
+    const waiting = {
+      failureId: FAILURE, summary: 'Set Java 21 in the workflow.', status: 'PENDING', version: 0, source,
+      confirmedBy: null, confirmedAt: '2026-12-27T08:00:00Z', approvedBy: null, approvedAt: null,
+    };
+    world.answer = (path) => (path.endsWith('/failure-resolutions') ? { enabled: true, hasMore: false, items: [waiting] } : undefined);
+    await open();
+    expect(text()).toContain('Cách sửa chờ duyệt');
+    expect(text()).toContain('Set Java 21 in the workflow.');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    paths.length = 0;
+    world.role = 'MEMBER';
+    await open();
+    expect(text()).not.toContain('Cách sửa chờ duyệt');
+    expect(count('/failure-resolutions')).toBe(0);
+  });
+
+  it('asks in the detail how the failed run was solved, and changes nothing on an archived board', async () => {
+    world.archived = true;
+    world.answer = (path) => (path.endsWith('/resolution') ? { enabled: true, grouped: true, canApprove: true, own: null, similar: [] } : undefined);
+    await open(`?task=${id(201)}`);
+    expect(count(`/failures/${FAILURE}/resolution`)).toBe(1);
+    expect(text()).toContain('Lỗi cùng nhóm đã được sửa thế nào');
+    expect(container.querySelector('textarea')).toBeNull();
+  });
+
 });

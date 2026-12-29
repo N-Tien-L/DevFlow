@@ -4,6 +4,7 @@ import { getBoard } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { CiClustersCard } from '../components/ciAnalysis/CiClustersCard';
 import { CiTaskDetail } from '../components/ciAnalysis/CiTaskDetail';
+import { CiWaitingResolutionsCard } from '../components/ciAnalysis/CiWaitingResolutionsCard';
 import { ciFilterOf, CiTaskList, type CiFilter } from '../components/ciAnalysis/CiTaskList';
 import { AlertCircleIcon, LockIcon, RefreshIcon, WifiOffIcon } from '../components/common/Icons';
 import { EmptyStatePanel, LoadingSpinner } from '../components/common/UiPrimitives';
@@ -185,6 +186,7 @@ function BoardCiAnalysis({ boardId }: { boardId: string }) {
             </div>
           )}
           <CiTaskList list={list} filter={filter} onFilter={selectFilter} hrefOf={hrefOf} />
+          {canManage && <CiWaitingResolutionsCard key={`waiting-${refreshes}`} workspaceId={board.workspaceId} readOnly={board.archived} />}
           <CiClustersCard key={refreshes} workspaceId={board.workspaceId} boardId={boardId} canManage={canManage}
             roleFailed={roleFailed} onRetryRole={() => setRoleAttempt((value) => value + 1)} hrefOf={hrefOf}
             rows={list.rows} rowsReady={list.settled} readOnly={board.archived} repositoryId={repositoryId} onSelect={setRepositoryId} />

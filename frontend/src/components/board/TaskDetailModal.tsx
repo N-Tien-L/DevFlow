@@ -50,6 +50,7 @@ import { LeaveGuard } from './LeaveGuard';
 import { TaskMetaSummary } from './TaskMetaSummary';
 import { TaskGitActivitySection, type FailedCiState } from './TaskGitActivitySection';
 import { TaskAiFixSection } from './TaskAiFixSection';
+import { CiResolutionCard } from '../ciAnalysis/CiResolutionCard';
 import { TaskSummarySection } from './TaskSummarySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 import { TaskPullRequestPanel } from './TaskPullRequestPanel';
@@ -2087,6 +2088,14 @@ export function TaskDetailModal({
                     onChecklistChanged={() => setLocalChecklistRefreshVersion((version) => version + 1)}
                   />
 
+                  {/* It saves on its own, so saving the task does not touch a text that is being written. */}
+                  <CiResolutionCard
+                    key={task.id}
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
+                    canEdit={!isArchived}
+                    failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
+                  />
                 </div>
               </div>
             </div>
