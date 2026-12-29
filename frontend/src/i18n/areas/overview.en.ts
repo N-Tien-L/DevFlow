@@ -53,5 +53,7 @@ export const overviewEn: Record<keyof typeof overviewVi, string> = {
   'overview.ciOne': 'CI failed',
   'overview.ciMany': 'CI failed on {count} tasks',
   'overview.ciLatest': 'Latest: {title}',
+  'overview.ciSuperseded': 'Not counted: tasks with failed CI on an earlier commit ({count}). The “Failed” tab of AI triage still lists them.',
+  'overview.ciAnalyse': 'Analyze with AI',
   'overview.openTask': 'Open {key}: {title}',
 };

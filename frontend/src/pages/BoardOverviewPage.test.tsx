@@ -187,6 +187,23 @@ describe('BoardOverviewPage', () => {
     expect(bar.querySelector('a')?.getAttribute('href')).toBe(`/boards/${BOARD}?task=${uuid(2)}`);
   });
 
+  it('leads to the CI analysis of the one task or to its list, and explains a different count there', async () => {
+    const analyse = () => Array.from(container.querySelectorAll('main a')).find((link) => link.textContent === 'Phân tích bằng AI')?.getAttribute('href');
+    replies.git = { workspaceId: WS, items: [gitSummary(1, 'FAILED', '2026-12-16T08:00:00Z'), gitSummary(3, 'TIMED_OUT', '2026-12-16T09:00:00Z')] };
+    await render();
+    expect(analyse()).toBe(`/boards/${BOARD}/ci-analysis?task=${uuid(1)}`);
+    expect(card('CI thất bại').textContent).not.toContain('commit cũ');
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    replies.git = { workspaceId: WS, items: [
+      gitSummary(1, 'FAILED', '2026-12-16T08:00:00Z'), gitSummary(2, 'FAILED', '2026-12-16T09:00:00Z'), gitSummary(4, 'FAILED', '2026-12-16T07:00:00Z', true),
+    ] };
+    await render();
+    expect(analyse()).toBe(`/boards/${BOARD}/ci-analysis`);
+    expect(card('2 việc có CI thất bại').textContent).toContain('Không tính 1 việc có CI thất bại ở commit cũ');
+  });
+
   it('says that the CI status is unknown instead of hiding a failed request', async () => {
     replies.git = () => { throw new ApiError('down', 503); };
     await render();
