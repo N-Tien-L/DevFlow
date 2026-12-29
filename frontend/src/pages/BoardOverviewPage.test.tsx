@@ -144,7 +144,7 @@ describe('BoardOverviewPage', () => {
     const progress = card('Sprint 14');
     expect(progress.textContent).toContain('25%');
     expect(progress.textContent).toContain('1/4 việc hoàn tất · 16–30/12');
-    expect(progress.querySelector('a')?.getAttribute('href')).toBe(`/boards/${BOARD}/backlog`);
+    expect(progress.querySelector('a')?.getAttribute('href')).toBe(`/boards/${BOARD}?view=calendar`);
     const people = card('Phân công trong sprint');
     expect(Array.from(people.querySelectorAll('button')).map((item) => item.querySelector('.truncate')?.textContent + ' ' + item.lastElementChild?.textContent))
       .toEqual(['Tien Lam 1/2 đang mở', 'Xuan Le 1/1 đang mở', 'Chưa giao 1/1 đang mở']);

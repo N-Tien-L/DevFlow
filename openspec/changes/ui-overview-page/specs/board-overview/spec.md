@@ -20,7 +20,7 @@ All task numbers of the page SHALL come from the tasks of the board that are not
 
 #### Scenario: Active sprint
 - **WHEN** a sprint is active
-- **THEN** the progress and the tasks per person cover the tasks of that sprint, with its name and dates
+- **THEN** the progress and the tasks per person cover the tasks of that sprint, with its name and dates, and "Mở kế hoạch" opens the calendar of the board
 
 #### Scenario: No active sprint
 - **WHEN** no sprint is active
