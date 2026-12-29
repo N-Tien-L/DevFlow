@@ -8,6 +8,7 @@ import {
   ApiError,
   type BoardScheduleResponse,
   type TaskDetail,
+  type TaskListItem,
   type WorkspaceMember,
 } from '../../types/board';
 import { BoardTimelineView, type BoardTimelineViewProps } from './BoardTimelineView';
@@ -100,6 +101,11 @@ function setNativeValue(element: HTMLInputElement, value: string) {
   element.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+const choose = (select: HTMLSelectElement, value: string) => act(async () => {
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 25)));
 
 describe('BoardTimelineView', () => {
@@ -176,8 +182,7 @@ describe('BoardTimelineView', () => {
     const props = await renderView();
 
     expect(container?.querySelector('[data-testid="timeline-grid"]')).not.toBeNull();
-    expect(container?.querySelector('[data-testid="timeline-period-heading"]')?.textContent).toContain('Tháng 12, 2026');
-    expect(container?.querySelector('[data-testid="timeline-unscheduled-notice"]')?.textContent).toContain('2 công việc chưa có lịch');
+    expect(container?.querySelector('[data-testid="timeline-period-heading"]')?.textContent).toBe('5 thg 12, 2026 – 19 thg 12, 2026');
 
     // WIP overload summary highlights overloaded column cleanly.
     const wipWarning = container?.querySelector('[data-testid="timeline-wip-warning"]');
@@ -199,28 +204,108 @@ describe('BoardTimelineView', () => {
     });
     expect(props.onOpenTask).toHaveBeenCalledWith(TASK_1, bar1);
 
-    // The task list jumps to a bar without opening it.
+    // The select goes to a task and offers its dates, without opening it and without moving the focus.
     const jump = container?.querySelector<HTMLSelectElement>('[data-testid="timeline-jump"]') as HTMLSelectElement;
-    await act(async () => {
-      jump.value = TASK_2;
-      jump.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    expect(document.activeElement).toBe(bar2);
+    jump.focus();
+    await choose(jump, TASK_2);
+    expect(document.activeElement).toBe(jump);
     expect(props.onOpenTask).toHaveBeenCalledTimes(1);
+    expect(container?.querySelector('[data-testid="timeline-schedule-editor"]')?.textContent).toContain('T-011 · Triển khai biểu đồ Gantt');
 
-    // Switching zoom to Week and stepping next period triggers new bounded schedule fetches.
-    const beforeCount = requestedPaths.length;
-    await act(async () => {
-      container?.querySelector<HTMLButtonElement>('[data-testid="timeline-zoom-week"]')?.click();
-    });
-    await settle();
-    expect(requestedPaths.length).toBeGreaterThan(beforeCount);
+    // A higher zoom stretches the chart, and the highest one shows single days.
+    const zoom = container?.querySelector<HTMLSelectElement>('[data-testid="timeline-zoom"]') as HTMLSelectElement;
+    const width = () => Number.parseFloat(container!.querySelector<HTMLElement>(`[data-testid="timeline-bar-${TASK_1}"]`)!.style.width);
+    const before = width();
+    await choose(zoom, '400');
+    expect(width()).toBeGreaterThan(before);
+    expect(container?.querySelector('[data-day]')).toBeNull();
+    await choose(zoom, '900');
+    expect(container?.querySelectorAll('[data-day="31"]').length).toBeGreaterThan(5);
+  });
 
-    await act(async () => {
-      container?.querySelector<HTMLButtonElement>('[data-testid="timeline-next"]')?.click();
+  it('loads other months only when the chart leaves the loaded ones, and comes back with Today', async () => {
+    const requestedPaths: string[] = [];
+    mockAuth(async (path) => {
+      requestedPaths.push(path);
+      return { ...sampleSchedule, tasks: [] };
     });
+    await renderView();
+    const click = async (id: string) => {
+      await act(async () => container?.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)?.click());
+      await settle();
+    };
+    // Eleven months, padded by one day on each side, fit the limit of 366 days.
+    const loaded = 'from=2026-06-30&to=2027-06-01';
+    expect(requestedPaths.at(-1)).toContain(loaded);
+    const count = requestedPaths.length;
+    for (let step = 0; step < 5; step += 1) await click('timeline-next');
+    expect(requestedPaths).toHaveLength(count);
+    await click('timeline-next');
+    expect(requestedPaths.at(-1)).toContain('from=2026-12-31&to=2027-12-01');
+    await click('timeline-today');
+    expect(requestedPaths.at(-1)).toContain(loaded);
+  });
+
+  it('lists the tasks without a due date and sets one with the current version', async () => {
+    const undated: TaskListItem = {
+      id: 'undated-1', taskKey: 'T-020', columnId: COL_TODO, title: 'Chưa có hạn', priority: 'LOW', assigneeId: null,
+      startDate: null, dueDate: null, position: 3, statusCategory: 'TODO', updatedAt: '2026-12-13T08:00:00Z', labels: [],
+    };
+    const detail = { ...undated, boardId: BOARD_ID, workspaceId: sampleSchedule.workspaceId, description: null, version: 7, archived: false };
+    const patches: RequestInit[] = [];
+    let detailLoads = 0;
+    mockAuth(async (path, init) => {
+      if (init?.method === 'PATCH') {
+        patches.push(init);
+        return { ...detail, version: 8 };
+      }
+      if (path === '/api/v1/tasks/undated-1') {
+        detailLoads += 1;
+        return detail;
+      }
+      return { ...sampleSchedule };
+    });
+    const props = await renderView({ undatedTasks: [undated], tasksIncomplete: true });
+    const section = container!.querySelector('[data-testid="undated-tasks"]')!;
+    expect(section.textContent).toContain('Công việc chưa đặt hạn (1)');
+    expect(section.textContent).toContain('có thể còn thiếu');
+
+    const setDue = container!.querySelector<HTMLButtonElement>('[data-testid="undated-set-due-undated-1"]')!;
+    await act(async () => setDue.click());
     await settle();
-    expect(container?.querySelector('[data-testid="timeline-period-heading"]')?.textContent).not.toContain('Tháng 12, 2026');
+    const due = container!.querySelector<HTMLInputElement>('#timeline-edit-due')!;
+    expect(document.activeElement).toBe(due);
+    await act(async () => setNativeValue(due, '2026-12-28T17:00'));
+
+    // A refresh of the schedule, which does not hold this task, keeps what was typed.
+    await renderView({ ...props, refreshVersion: 1 });
+    expect(detailLoads).toBe(2);
+    expect(container!.querySelector<HTMLInputElement>('#timeline-edit-due')!.value).toBe('2026-12-28T17:00');
+
+    await act(async () => container!.querySelector<HTMLButtonElement>('[data-testid="timeline-schedule-editor"] button[type="submit"]')!.click());
+    await settle();
+    expect((patches[0].headers as Record<string, string>)['If-Match']).toBe('"task-undated-1-v7"');
+    expect(JSON.parse(String(patches[0].body))).toEqual({ startDate: null, dueDate: new Date('2026-12-28T17:00').toISOString() });
+
+    await renderView({ ...props, canEdit: false });
+    expect(container!.querySelector('[data-testid="undated-set-due-undated-1"]')).toBeNull();
+  });
+
+  it('keeps a half-finished change when another task is chosen, and gives an open-ended task no bar', async () => {
+    mockAuth(async () => ({
+      ...sampleSchedule,
+      tasks: [sampleSchedule.tasks[0], { ...sampleSchedule.tasks[1], startDate: '2026-12-10T09:00:00Z', dueDate: null }],
+    }));
+    await renderView();
+    expect(container!.querySelector(`[data-testid="timeline-row-${TASK_2}"]`)).not.toBeNull();
+    expect(container!.querySelector(`[data-testid="timeline-bar-${TASK_2}"]`)).toBeNull();
+
+    await act(async () => container!.querySelector<HTMLButtonElement>(`[data-testid="timeline-edit-schedule-${TASK_1}"]`)!.click());
+    const due = container!.querySelector<HTMLInputElement>('#timeline-edit-due')!;
+    await act(async () => setNativeValue(due, '2026-12-30T17:00'));
+    await act(async () => container!.querySelector<HTMLButtonElement>(`[data-testid="timeline-edit-schedule-${TASK_2}"]`)!.click());
+    expect(container!.querySelector<HTMLInputElement>('#timeline-edit-due')!.value).toBe('2026-12-30T17:00');
+    expect(container!.querySelector('[role="alert"]')?.textContent).toBe('Hãy lưu hoặc hủy thay đổi của T-010 trước.');
   });
 
   it('moves focus into the schedule editor and returns it to the edit button on Escape', async () => {

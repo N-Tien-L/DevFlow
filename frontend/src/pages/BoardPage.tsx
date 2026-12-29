@@ -1737,6 +1737,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     [displayColumns, filterNow, filterState],
   );
 
+  const undatedTasks = useMemo(
+    () => activeColumns.flatMap((column) => column.visibleTasks.filter((task) => !task.dueDate)),
+    [activeColumns],
+  );
+
   const boardMetrics = useMemo(() => {
     if (!board) return null;
     let totalLoaded = 0;
@@ -3013,6 +3018,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
                 filters={filterState}
                 membersById={membersById}
+                undatedTasks={undatedTasks}
+                tasksIncomplete={!allTasksComplete}
                 refreshVersion={scheduleRefreshVersion}
                 now={filterNow}
                 onOpenTask={openTaskModal}
