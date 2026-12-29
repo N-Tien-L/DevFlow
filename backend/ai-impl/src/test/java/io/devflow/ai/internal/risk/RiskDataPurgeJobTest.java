@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -29,19 +30,22 @@ class RiskDataPurgeJobTest {
 
     private final TaskCompletionTracker tracker = mock(TaskCompletionTracker.class);
     private final RiskDataEraser eraser = mock(RiskDataEraser.class);
+    private final AnswerOutcomes outcomes = mock(AnswerOutcomes.class);
     private final MeterRegistry registry = new SimpleMeterRegistry();
 
     @Test
     void purgesBothWithTheirCutoffsAndCountsSuccess() {
         when(tracker.purgeOlderThan(any())).thenReturn(2);
         when(eraser.purgeFlagsDueBefore(any())).thenReturn(3);
+        when(outcomes.purgeExpired(NOW)).thenReturn(4);
 
-        assertThat(job().purge()).isEqualTo(5);
+        assertThat(job().purge()).isEqualTo(9);
 
         verify(tracker).purgeOlderThan(NOW.minus(Duration.ofDays(30)));
         verify(eraser).purgeFlagsDueBefore(NOW.minus(Duration.ofDays(3)).minus(Duration.ofDays(1)));
         assertThat(counter("completions", "success")).isEqualTo(1);
         assertThat(counter("flags", "success")).isEqualTo(1);
+        assertThat(counter("answer_outcomes", "success")).isEqualTo(1);
     }
 
     @Test
@@ -85,7 +89,7 @@ class RiskDataPurgeJobTest {
     private RiskDataPurgeJob job() {
         var beans = new StaticListableBeanFactory(Map.of("meterRegistry", registry, "clock",
                 Clock.fixed(NOW, ZoneOffset.UTC)));
-        return new RiskDataPurgeJob(tracker, eraser, new AiProperties(), beans.getBeanProvider(MeterRegistry.class),
+        return new RiskDataPurgeJob(tracker, eraser, outcomes, new AiProperties(), beans.getBeanProvider(MeterRegistry.class),
                 beans.getBeanProvider(Clock.class));
     }
 

@@ -25,6 +25,7 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.board.api.BoardApi;
@@ -59,6 +60,7 @@ class AiChecklistServiceTest {
     private BoardApi boardApi;
     private GitCiApi gitCiApi;
     private CiSummaryRepository summaries;
+    private AnswerOutcomes outcomes;
     private MeterRegistry meterRegistry;
     private AiChecklistService service;
 
@@ -70,11 +72,12 @@ class AiChecklistServiceTest {
         boardApi = mock(BoardApi.class);
         gitCiApi = mock(GitCiApi.class);
         summaries = mock(CiSummaryRepository.class);
+        outcomes = mock(AnswerOutcomes.class);
         meterRegistry = new SimpleMeterRegistry();
         AiProperties properties = new AiProperties();
         properties.getAiChecklist().setMaxOutputAttempts(2);
         service = new AiChecklistService(gateway, rateLimiter, membership, boardApi,
-                new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, meterRegistry);
+                new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, outcomes, meterRegistry);
 
         when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, UUID.randomUUID(),
                 USER, true)));
@@ -93,6 +96,7 @@ class AiChecklistServiceTest {
         assertThat(proposal.workspaceId()).isEqualTo(WORKSPACE);
         assertThat(proposal.taskId()).isEqualTo(TASK);
         assertThat(proposal.items()).containsExactly("Reproduce the failing checkout", "Re-run the suite");
+        assertThat(proposal.answerId()).isNull();
         assertThat(result("success")).isEqualTo(1.0);
     }
 
@@ -140,6 +144,7 @@ class AiChecklistServiceTest {
         givenModelAnswer(new AiChecklistDraft(List.of()));
 
         assertApiFailure(502, "AI_OUTPUT_INVALID");
+        verifyNoInteractions(outcomes);
         verify(gateway, times(2)).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
         assertThat(result("invalid_output")).isEqualTo(1.0);
     }
@@ -247,6 +252,8 @@ class AiChecklistServiceTest {
                     .allMatch(type -> type.equals(AiChatGateway.class) || type.equals(AiRateLimiter.class)
                             || type.equals(WorkspaceMembershipChecker.class) || type.equals(BoardApi.class)
                             || type.equals(TaskCiSummaryResolver.class) || type.equals(AiProperties.class)
+                            // Writes only the record of AI answers, a table of this module.
+                            || type.equals(AnswerOutcomes.class)
                             || type.equals(MeterRegistry.class)
                             || type.getName().equals("org.springframework.beans.factory.ObjectProvider"));
         }

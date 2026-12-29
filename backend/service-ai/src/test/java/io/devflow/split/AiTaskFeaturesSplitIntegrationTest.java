@@ -384,6 +384,89 @@ class AiTaskFeaturesSplitIntegrationTest {
     }
 
     @Test
+    void aMemberReportsWhatBecameOfAnAnswer() throws Exception {
+        var stack = stack(temp.resolve("absent.key"), "--DEVFLOW_AI_OUTCOMES_ENABLED=true");
+        var jdbc = new JdbcTemplate(data);
+        UUID user = UUID.randomUUID();
+        var ids = new ArrayList<UUID>();
+        for (String feature : List.of("checklist", "suggested-fix")) {
+            var response = post(stack, task(TASK, feature), user, "");
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            ids.add(UUID.fromString(JSON.readTree(response.body()).path("answerId").asText()));
+        }
+        assertThat(jdbc.queryForList("SELECT feature FROM ai_answer_outcomes WHERE outcome='SHOWN' AND id IN (?, ?)",
+                String.class, ids.get(0), ids.get(1))).containsExactlyInAnyOrder("ai_checklist", "suggested_fix");
+
+        UUID answer = ids.getFirst();
+        for (int time = 0; time < 2; time++) {
+            var saved = report(stack, WORKSPACE, answer, user, "CHANGED");
+            assertThat(saved.statusCode()).as(saved.body()).isEqualTo(204);
+        }
+        assertRefused(report(stack, WORKSPACE, answer, user, "SHOWN"), 400, "AI_OUTCOME_INVALID");
+        assertRefused(report(stack, WORKSPACE, UUID.randomUUID(), user, "ACCEPTED"), 404, "AI_ANSWER_NOT_FOUND");
+        assertThat(report(stack, WORKSPACE, answer, null, "ACCEPTED").statusCode()).isEqualTo(401);
+        assertRefused(report(stack, FOREIGN_WORKSPACE, answer, user, "ACCEPTED"), 403, "WORKSPACE_ACCESS_DENIED");
+        UUID outsider = UUID.randomUUID();
+        REMOVED.add(outsider);
+        assertRefused(report(stack, WORKSPACE, answer, outsider, "ACCEPTED"), 403, "WORKSPACE_ACCESS_DENIED");
+        AUTH_UP.set(false);
+        assertThat(report(stack, WORKSPACE, answer, user, "ACCEPTED").statusCode()).isEqualTo(503);
+        assertThat(jdbc.queryForObject("SELECT outcome FROM ai_answer_outcomes WHERE id=?", String.class, answer))
+                .isEqualTo("CHANGED");
+        assertThat(PROVIDER_CALLS).hasValue(0);
+    }
+
+    @Test
+    void anErasedOrLockedWorkspaceGetsTheAnswerWithoutARecord() throws Exception {
+        var stack = stack(temp.resolve("absent.key"), "--DEVFLOW_AI_OUTCOMES_ENABLED=true");
+        var jdbc = new JdbcTemplate(data);
+        jdbc.update("DELETE FROM ai_answer_outcomes");
+        try (var erasing = data.getConnection()) {
+            erasing.setAutoCommit(false);
+            io.devflow.split.transport.RemovedTasks.lockForRemoval(erasing, WORKSPACE);
+            assertAnswerWithoutId(post(stack, task(TASK, "checklist"), UUID.randomUUID(), ""));
+            erasing.rollback();
+        }
+        jdbc.update("INSERT INTO split_erased_workspaces (workspace_id) VALUES (?)", WORKSPACE);
+        try {
+            assertAnswerWithoutId(post(stack, task(TASK, "checklist"), UUID.randomUUID(), ""));
+        } finally {
+            jdbc.update("DELETE FROM split_erased_workspaces");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_answer_outcomes", Integer.class)).isZero();
+    }
+
+    @Test
+    void withoutTheFlagAnswersAreAsBeforeAndAReportFindsNothing() throws Exception {
+        var stack = stack(temp.resolve("absent.key"));
+        UUID user = UUID.randomUUID();
+        assertAnswerWithoutId(post(stack, task(TASK, "checklist"), user, ""));
+        assertAnswerWithoutId(post(stack, task(TASK, "suggested-fix"), user, ""));
+        assertRefused(report(stack, WORKSPACE, UUID.randomUUID(), user, "ACCEPTED"), 404, "AI_ANSWER_NOT_FOUND");
+    }
+
+    private static void assertAnswerWithoutId(HttpResponse<String> response) throws IOException {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body()).has("answerId")).isFalse();
+    }
+
+    private static void assertRefused(HttpResponse<String> response, int status, String code) throws IOException {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(JSON.readTree(response.body()).path("code").asText()).isEqualTo(code);
+    }
+
+    private static HttpResponse<String> report(Stack stack, UUID workspace, UUID answer, UUID user, String outcome)
+            throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:"
+                        + stack.gateway().getWebServer().getPort() + "/api/v1/ai/workspaces/" + workspace + "/answers/"
+                        + answer + "/outcome"))
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("outcome", outcome))));
+        if (user != null) request.header("Authorization", "Bearer " + user);
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
     void theFeaturesShareTheRateLimit() throws Exception {
         var stack = stack(temp.resolve("absent.key"), "--devflow.ai.rate-limit.capacity=2");
         UUID user = UUID.randomUUID();

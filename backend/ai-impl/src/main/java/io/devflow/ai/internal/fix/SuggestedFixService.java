@@ -13,6 +13,7 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.board.api.BoardApi;
@@ -31,7 +32,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Proposes a structured, reviewable remediation for one failed CI attempt (T-060 D3). Read-only toward the board: it
- * never writes a task, a checklist item or an AI row, never applies the diff and never executes a step.
+ * never writes a task or a checklist item, never applies the diff and never executes a step.
  *
  * <p>Order of checks (design D4): caller (401) — {@link #suggest} also rejects a missing task id (400) — per-user AI
  * rate limit (429), task context (404 {@code TASK_NOT_FOUND}, 503 when Board cannot be read), workspace membership
@@ -66,25 +67,28 @@ public class SuggestedFixService {
     private final BoardApi boardApi;
     private final TaskCiSummaryResolver resolver;
     private final AiProperties properties;
+    private final AnswerOutcomes outcomes;
     private final MeterRegistry registry;
 
     @Autowired
     public SuggestedFixService(AiChatGateway gateway, AiRateLimiter rateLimiter,
             WorkspaceMembershipChecker membership, BoardApi boardApi, TaskCiSummaryResolver resolver,
-            AiProperties properties, ObjectProvider<MeterRegistry> registryProvider) {
-        this(gateway, rateLimiter, membership, boardApi, resolver, properties,
+            AiProperties properties, AnswerOutcomes outcomes, ObjectProvider<MeterRegistry> registryProvider) {
+        this(gateway, rateLimiter, membership, boardApi, resolver, properties, outcomes,
                 registryProvider.getIfAvailable(SimpleMeterRegistry::new));
     }
 
     /** Test seam: the same service over an explicit registry, so a slice test can assert on the bounded counter. */
     SuggestedFixService(AiChatGateway gateway, AiRateLimiter rateLimiter, WorkspaceMembershipChecker membership,
-            BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties, MeterRegistry registry) {
+            BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties,
+            AnswerOutcomes outcomes, MeterRegistry registry) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
         this.membership = membership;
         this.boardApi = boardApi;
         this.resolver = resolver;
         this.properties = properties;
+        this.outcomes = outcomes;
         this.registry = registry;
     }
 
@@ -154,7 +158,8 @@ public class SuggestedFixService {
                         completion.model());
                 return new SuggestedFix(workspaceId, taskId, attempt.pipelineId().toString(),
                         attempt.providerRunId(), attempt.runAttempt(), draft.summary(), draft.steps(), draft.diff(),
-                        SuggestedFixConfidence.valueOf(draft.confidence()), draft.caveats());
+                        SuggestedFixConfidence.valueOf(draft.confidence()), draft.caveats(),
+                        outcomes.shown(AiFeature.SUGGESTED_FIX, workspaceId, completion.model()));
             } catch (AiMalformedOutputException malformed) {
                 log.warn("Suggested fix answer unusable userId={} workspaceId={} taskId={} attempt={}/{} reason={}",
                         userId, workspaceId, taskId, attemptNumber, attempts, malformed.getMessage());

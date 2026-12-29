@@ -19,14 +19,21 @@ import java.util.UUID;
  * @param workspaceId workspace the task belongs to; never accepted from the client
  * @param taskId      DevFlow task the proposal is for
  * @param items       1-{@value #MAX_ITEMS} checklist item texts
+ * @param answerId    names this answer in a later report of what became of it; null when none can be made
  */
 public record AiChecklistProposal(
         @NotNull UUID workspaceId,
         @NotNull UUID taskId,
-        @NotNull @Size(min = 1, max = AiChecklistProposal.MAX_ITEMS) List<String> items) {
+        @NotNull @Size(min = 1, max = AiChecklistProposal.MAX_ITEMS) List<String> items,
+        UUID answerId) {
 
     public static final int MAX_ITEMS = 10;
     public static final int MAX_ITEM_LENGTH = 255;
+
+    /** A proposal that nobody can report on. */
+    public AiChecklistProposal(UUID workspaceId, UUID taskId, List<String> items) {
+        this(workspaceId, taskId, items, null);
+    }
 
     public AiChecklistProposal {
         Objects.requireNonNull(workspaceId, "workspaceId must not be null");

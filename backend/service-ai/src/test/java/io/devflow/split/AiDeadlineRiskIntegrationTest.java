@@ -367,7 +367,17 @@ class AiDeadlineRiskIntegrationTest {
                 VALUES ('p', ?, '1', 1, 'a/b', ?, 's', 'LLM', now() - interval '1 year', now() - interval '1 year')
                 """, WORKSPACE, "a".repeat(40));
 
-        assertThat(ai().getBean(RiskDataPurgeJob.class).purge()).isEqualTo(2502);
+        jdbc.update("DELETE FROM ai_answer_outcomes");
+        jdbc.update("""
+                INSERT INTO ai_answer_outcomes (id, workspace_id, feature, model, shown_at)
+                SELECT gen_random_uuid(), ?, 'suggested_fix', 'm', now() - make_interval(days => 89 + n % 2 * 2)
+                FROM generate_series(1, 2200) n
+                """, WORKSPACE);
+
+        // 1100 of the records are older than 90 days. They go although the record is off.
+        assertThat(ai().getBean(RiskDataPurgeJob.class).purge()).isEqualTo(3602);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_answer_outcomes", Integer.class)).isEqualTo(1100);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_task_completions", Integer.class)).isEqualTo(1);
         assertThat(flags()).isEqualTo(2);

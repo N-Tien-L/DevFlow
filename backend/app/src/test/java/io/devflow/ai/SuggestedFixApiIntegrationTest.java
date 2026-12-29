@@ -2,6 +2,7 @@ package io.devflow.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -135,6 +136,23 @@ class SuggestedFixApiIntegrationTest extends SharedPostgresDatabase {
         // A diff is optional: the deterministic answer carries none, and the field is still present as null.
         assertThat(objectMapper.readTree(body).has("diff")).isTrue();
         assertThat(objectMapper.readTree(body).get("diff").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("while the record of answers is off, both answers are as before and a report finds nothing")
+    void withoutTheOutcomeFlagNothingIsRecorded() throws Exception {
+        summarizedAttempt(task, "9103", 1, "READY", SUMMARY_CANARY);
+        for (String path : List.of(FIX_PATH, CHECKLIST_PATH)) {
+            String body = perform(path, task, alice, null, null).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(objectMapper.readTree(body).has("answerId")).isFalse();
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_answer_outcomes", Integer.class)).isZero();
+        mockMvc.perform(put("/api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome", workspace.id(),
+                        UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, bearer(alice))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"outcome\":\"ACCEPTED\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("AI_ANSWER_NOT_FOUND"));
     }
 
     @Test

@@ -9,8 +9,12 @@ import io.devflow.ai.internal.draft.BoardDraftController;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.llm.AiCallBudget;
 import io.devflow.ai.internal.llm.AiProviderInfo;
+import io.devflow.ai.internal.outcome.AnswerOutcomes;
+import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
+import io.devflow.split.transport.ErasedWorkspaces;
+import io.devflow.split.transport.RemovedTasks;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -23,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -41,7 +46,9 @@ import io.devflow.ai.internal.summary.TaskSummaryController;
 import java.time.OffsetDateTime;
 import javax.sql.DataSource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
 import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -140,6 +147,28 @@ class AiOwnerConfiguration {
         };
     }
 
+    /** The record of AI answers. The property decides; the database is needed only while it is on, and for the purge. */
+    @Bean
+    AnswerOutcomes answerOutcomes(ObjectProvider<DataSource> data, WorkspaceMembershipChecker membership,
+            Environment env, MeterRegistry meters) {
+        boolean enabled = env.getProperty("devflow.ai.outcomes.enabled", Boolean.class, false);
+        DataSource source = enabled ? data.getObject() : data.getIfAvailable();
+        return new AnswerOutcomes(source, source == null ? null : new DataSourceTransactionManager(source),
+                workspace -> requireNotErased(source, workspace), membership, enabled, meters, Clock.systemUTC());
+    }
+
+    /** Waits for a running erasure, so that an answer that is just ready leaves no row of a deleted workspace. */
+    private static void requireNotErased(DataSource data, UUID workspace) {
+        boolean erased = Boolean.TRUE.equals(new JdbcTemplate(data).execute((ConnectionCallback<Boolean>) conn -> {
+            try (var limit = conn.createStatement()) {
+                limit.execute("SET LOCAL statement_timeout = '1s'");
+            }
+            RemovedTasks.lock(conn, workspace, List.of());
+            return ErasedWorkspaces.contains(conn, workspace);
+        }));
+        if (erased) throw new IllegalStateException("Workspace erased");
+    }
+
     /** The provider key comes from a secret file and from nowhere else. */
     @Bean
     static BeanPostProcessor aiProviderKey(Environment env) {
@@ -182,14 +211,16 @@ class AiOwnerConfiguration {
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     static StaticMethodMatcherPointcutAdvisor aiAccess(ObjectProvider<AiOwnerReads> reads,
-            ObjectProvider<SplitRuntimeEndpoints> endpoints, ObjectProvider<AiProperties> properties) {
+            ObjectProvider<SplitRuntimeEndpoints> endpoints, ObjectProvider<AiProperties> properties,
+            ObjectProvider<AnswerOutcomes> outcomes) {
         MethodInterceptor bounded = invocation -> {
             var gateway = endpoints.getObject().verifyGateway(AiOwnerReads.request(),
                     Instant.now().plus(LONGEST_ANSWER));
             if (gateway.status() != 200 || TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw AiApiException.membershipCheckUnavailable();
             }
-            try (var budget = providerCalls(properties.getObject(), gateway.expiresAt().minus(RECHECK))) {
+            try (var budget = providerCalls(properties.getObject(), gateway.expiresAt().minus(RECHECK)
+                    .minus(outcomes.getObject().longestDelay()))) {
                 Object answer;
                 try {
                     answer = invocation.proceed();

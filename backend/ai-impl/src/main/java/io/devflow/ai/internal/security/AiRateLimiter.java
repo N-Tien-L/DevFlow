@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,10 +30,17 @@ public class AiRateLimiter {
     private final AtomicLong requests = new AtomicLong();
     private final MeterRegistry registry;
 
+    @Autowired
     public AiRateLimiter(AiProperties properties, ObjectProvider<MeterRegistry> registryProvider) {
-        this.capacity = properties.getRateLimit().getCapacity();
-        this.period = properties.getRateLimit().getPeriod();
-        this.registry = registryProvider.getIfAvailable(SimpleMeterRegistry::new);
+        this(properties.getRateLimit().getCapacity(), properties.getRateLimit().getPeriod(),
+                registryProvider.getIfAvailable(SimpleMeterRegistry::new));
+    }
+
+    /** A separate budget for requests that call no model. */
+    public AiRateLimiter(long capacity, Duration period, MeterRegistry registry) {
+        this.capacity = capacity;
+        this.period = period;
+        this.registry = registry;
     }
 
     /**

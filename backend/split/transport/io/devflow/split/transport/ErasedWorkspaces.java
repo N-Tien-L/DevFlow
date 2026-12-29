@@ -22,7 +22,8 @@ public final class ErasedWorkspaces {
     private ErasedWorkspaces() {
     }
 
-    static boolean contains(Connection conn, UUID workspace) throws SQLException {
+    /** A writer that names no task asks this after {@link RemovedTasks#lock}. */
+    public static boolean contains(Connection conn, UUID workspace) throws SQLException {
         try (var find = conn.prepareStatement("SELECT 1 FROM split_erased_workspaces WHERE workspace_id = ?")) {
             find.setObject(1, workspace);
             try (var rows = find.executeQuery()) {

@@ -17,6 +17,8 @@ import io.devflow.ai.internal.fix.SuggestedFixService;
 import io.devflow.ai.internal.llm.AiChatClientConfig;
 import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiMetrics;
+import io.devflow.ai.internal.outcome.AnswerIdJson;
+import io.devflow.ai.internal.outcome.AnswerOutcomeController;
 import io.devflow.ai.internal.qa.ProjectQueryController;
 import io.devflow.ai.internal.qa.ProjectQueryService;
 import io.devflow.ai.internal.security.AiActorProvider;
@@ -34,8 +36,8 @@ import org.springframework.context.annotation.Import;
 
 /**
  * Assembly for split REST: the two proposals, project questions, the three task features and chat. The monolith continues
- * to discover its own beans, so this class carries no stereotype. The owner supplies the other modules' APIs and the
- * stored CI summaries.
+ * to discover its own beans, so this class carries no stereotype. The owner supplies the other modules' APIs, the
+ * stored CI summaries and the record of answers.
  */
 @EnableConfigurationProperties
 // The offline responders are package-private, so they are found by name.
@@ -49,6 +51,7 @@ import org.springframework.context.annotation.Import;
         TaskBreakdownController.class, TaskBreakdownService.class,
         ProjectQueryController.class, ProjectQueryService.class, TaskSummaryController.class, TaskSummaryService.class,
         SuggestedFixController.class, SuggestedFixService.class, AiChecklistController.class, AiChecklistService.class,
+        AnswerOutcomeController.class, AnswerIdJson.class,
         AiApiControllerAdvice.class, AiExceptionHandler.class})
 public class AiRestConfiguration {
 
