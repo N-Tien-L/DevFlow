@@ -398,7 +398,7 @@ export function CiFailureBar({ boardId, tasks, summaries }: {
           {task.taskKey}<ArrowUpRightIcon />
         </Link>
         <Link
-          to={`/boards/${boardId}/ci-analysis${failed.length === 1 ? `?task=${encodeURIComponent(task.id)}` : ''}`}
+          to={`/boards/${boardId}/ci-analysis?${failed.length === 1 ? `task=${encodeURIComponent(task.id)}` : 'tab=failed'}`}
           className={`inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--df-brand)] px-2.5 text-sm font-medium text-[var(--df-on-brand)] transition-colors hover:bg-[var(--df-brand-hover)] focus-visible:outline-offset-2 ${FOCUS}`}
         >
           <SparklesIcon className="size-4" />{t('overview.ciAnalyse')}

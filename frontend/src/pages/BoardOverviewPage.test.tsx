@@ -210,7 +210,7 @@ describe('BoardOverviewPage', () => {
       gitSummary(1, 'FAILED', '2026-12-16T08:00:00Z'), gitSummary(2, 'FAILED', '2026-12-16T09:00:00Z'), gitSummary(4, 'FAILED', '2026-12-16T07:00:00Z', true),
     ] };
     await render();
-    expect(analyse()).toBe(`/boards/${BOARD}/ci-analysis`);
+    expect(analyse()).toBe(`/boards/${BOARD}/ci-analysis?tab=failed`);
     expect(card('2 việc có CI thất bại').textContent).toContain('Không tính 1 việc có CI thất bại ở commit cũ');
   });
 
