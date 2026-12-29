@@ -315,7 +315,7 @@ describe('TaskCard & TaskGitBadges', () => {
     });
 
     expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.getAttribute('data-issue-type')).toBe('BUG');
-    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.textContent).toBe('Bug');
+    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.textContent).toBe('Lỗi');
     expect(container?.querySelector('[data-testid="task-story-points-badge"]')?.textContent).toBe('8 pts');
     expect(container?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toBe('Đang bị chặn bởi 2 công việc chưa hoàn thành');
 

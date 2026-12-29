@@ -311,7 +311,7 @@ describe('BoardListView', () => {
     const secondTitle = container?.querySelector<HTMLButtonElement>('[data-testid="board-list-row-t-2"] button[aria-pressed]');
     expect(container?.querySelector('aside h2')?.textContent).toBe(t1.title);
     const secondTitleCell = secondTitle?.closest('td');
-    expect(secondTitleCell?.querySelector('[data-issue-type="BUG"]')?.textContent).toBe('Bug');
+    expect(secondTitleCell?.querySelector('[data-issue-type="BUG"]')?.textContent).toBe('Lỗi');
     expect(secondTitleCell?.querySelector('[data-testid="task-story-points-badge"]')?.textContent).toBe('0 pts');
     expect(secondTitleCell?.querySelector('time')?.dateTime).toBe(t2.dueDate);
     act(() => secondTitle?.click());

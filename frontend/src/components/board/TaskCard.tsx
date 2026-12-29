@@ -14,7 +14,7 @@ import {
   StarIcon,
   WrenchIcon,
 } from '../common/Icons';
-import { ISSUE_TYPE_LABEL, PRIORITY_KEY } from '../common/UiPrimitives';
+import { ISSUE_TYPE_KEY, PRIORITY_KEY } from '../common/UiPrimitives';
 import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { cardSensors } from '../../board/cardSensors';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
@@ -254,9 +254,10 @@ function CardSignal({ testId, issueType, words, className, children }: {
 }
 
 function CardIssueType({ issueType }: { issueType?: TaskIssueType }) {
+  const { t } = useI18n();
   if (!issueType || issueType === 'TASK') return null;
   const { Icon, className } = ISSUE_TYPE_STYLE[issueType];
-  return <CardSignal testId="task-issue-type-badge" issueType={issueType} words={ISSUE_TYPE_LABEL[issueType]} className={className}><Icon className="size-3.5" /></CardSignal>;
+  return <CardSignal testId="task-issue-type-badge" issueType={issueType} words={t(ISSUE_TYPE_KEY[issueType])} className={className}><Icon className="size-3.5" /></CardSignal>;
 }
 
 function CardPriority({ priority }: { priority: TaskPriority }) {

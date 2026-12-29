@@ -78,12 +78,12 @@ export function PriorityBadge({ priority, className }: { priority: TaskPriority;
   );
 }
 
-export const ISSUE_TYPE_LABEL: Record<TaskIssueType, string> = {
-  TASK: 'Task',
-  BUG: 'Bug',
-  FEATURE: 'Feature',
-  CHORE: 'Chore',
-};
+export const ISSUE_TYPE_KEY = {
+  TASK: 'ui.issueTypeTask',
+  BUG: 'ui.issueTypeBug',
+  FEATURE: 'ui.issueTypeFeature',
+  CHORE: 'ui.issueTypeChore',
+} as const satisfies Record<TaskIssueType, string>;
 
 const ISSUE_TYPE_STYLE: Record<TaskIssueType, string> = {
   TASK: 'text-slate-600',
@@ -93,6 +93,7 @@ const ISSUE_TYPE_STYLE: Record<TaskIssueType, string> = {
 };
 
 export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueType; className?: string }) {
+  const { t } = useI18n();
   return (
     <span
       data-testid="task-issue-type-badge"
@@ -103,7 +104,7 @@ export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueT
         className,
       )}
     >
-      {ISSUE_TYPE_LABEL[issueType] ?? issueType}
+      {t(ISSUE_TYPE_KEY[issueType] ?? ISSUE_TYPE_KEY.TASK)}
     </span>
   );
 }
@@ -151,7 +152,7 @@ export function BlockedBadge({
       )}
     >
       <BanIcon className="size-3 shrink-0" />
-      <span>{count > 1 ? `Blocked (${count})` : 'Blocked'}</span>
+      <span>{t('taskDetail.blockedCount', { count })}</span>
     </span>
   );
 }

@@ -12,7 +12,6 @@ import { useCountdown } from '../../hooks/useCountdown';
 import type { TaskChecklistItem } from '../../types/board';
 import {
   AlertCircleIcon,
-  CheckSquareIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   EditPencilIcon,
@@ -340,16 +339,10 @@ export function TaskChecklistSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CheckSquareIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">{t('taskChecklist.subtaskList')}</h3>
+          <h3 className="sr-only">{t('taskChecklist.subtaskList')}</h3>
           <span
             data-testid="checklist-progress-count"
-            className={clsx(
-              'tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold',
-              totalCount > 0 && completedCount === totalCount
-                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
-                : 'bg-slate-100 text-slate-600',
-            )}
+            className="sr-only"
           >
             {completedCount}/{totalCount}
           </span>

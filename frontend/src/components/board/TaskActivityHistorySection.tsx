@@ -4,11 +4,11 @@ import { useAuth } from '../../auth/AuthProvider';
 import type { BoardActivityItem, WorkspaceMember } from '../../types/board';
 import { describeActivityAction, formatAnalyticsError, resolveActivityActorName } from '../../utils/activityFormat';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
-import { GitBranchIcon, HistoryIcon, RefreshIcon } from '../common/Icons';
+import { GitBranchIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useStableT } from '../../utils/useStableT';
-import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
+import { taskPanelClass } from './taskPanel';
 
 interface TaskActivityHistorySectionProps {
   taskId: string;
@@ -82,8 +82,7 @@ export function TaskActivityHistorySection({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <HistoryIcon className="size-3.5 text-slate-600" />
-          <h3 id="task-activity-heading" className={taskPanelHeadingClass}>
+          <h3 id="task-activity-heading" className="sr-only">
             {t('taskActivityHistory.activityHistory')}
           </h3>
           {totalElements > 0 && (

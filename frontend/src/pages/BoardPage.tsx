@@ -76,6 +76,7 @@ import {
   LoadingSpinner,
   PRIORITY_LABEL,
   RoleBadge,
+  ISSUE_TYPE_KEY,
 } from '../components/common/UiPrimitives';
 import {
   emptyBoardSyncScopes,
@@ -126,12 +127,6 @@ import { type Translate } from '../utils/translate';
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
-const ISSUE_TYPE_FILTER_LABEL: Record<TaskIssueType, string> = {
-  TASK: 'Task',
-  BUG: 'Bug',
-  FEATURE: 'Feature',
-  CHORE: 'Chore',
-};
 
 type UndoEntry = UndoToastItem & (
   | {
@@ -1386,6 +1381,14 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     if (!original) return;
     const draft = moveTaskBefore(original, taskId, destinationColumnId);
     void finishTaskMove(taskId, original, draft);
+  };
+
+  // Only a task that the board has loaded can be moved from its detail.
+  const detailColumns = selectedTaskId && board && locateTask(board.columns, selectedTaskId) ? board.columns : [];
+  const moveTaskFromDetail = async (taskId: string, destinationColumnId: string) => {
+    if (!board) return;
+    await finishTaskMove(taskId, board.columns, moveTaskBefore(board.columns, taskId, destinationColumnId));
+    setTaskDetailRefreshVersion((version) => version + 1);
   };
 
   const rememberModalTrigger = useCallback((trigger?: HTMLElement | null) => {
@@ -2726,7 +2729,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                     >
                       <option value="">{t('board.filters.allIssueTypes')}</option>
                       {ISSUE_TYPES.map((type) => (
-                        <option key={type} value={type}>{ISSUE_TYPE_FILTER_LABEL[type]}</option>
+                        <option key={type} value={type}>{t(ISSUE_TYPE_KEY[type])}</option>
                       ))}
                     </select>
                   </label>
@@ -3109,6 +3112,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   remoteDeleted={selectedTaskDeleted}
                   workspaceRole={activeWorkspace?.role}
                   onArchiveChanged={handleArchiveChanged}
+                  columns={detailColumns}
+                  onMoveTask={detailColumns.length > 0 ? moveTaskFromDetail : undefined}
                   onSelectTask={(nextTaskId) => {
                     setSelectedTaskDeleted(false);
                     setSelectedTaskId(nextTaskId);

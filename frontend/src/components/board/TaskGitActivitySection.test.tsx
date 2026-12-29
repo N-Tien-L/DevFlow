@@ -238,6 +238,7 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
     expect(container?.querySelector('[data-testid="task-git-activity-section"]')?.textContent).toContain('CI lỗi');
 
     // User starts typing unsaved edits in title and comment box
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="task-edit-title"]')?.click());
     const titleInput = container?.querySelector('input[required]') as HTMLInputElement;
     const commentBox = container?.querySelector('textarea[placeholder*="Viết bình luận"]') as HTMLTextAreaElement;
     await act(async () => {
