@@ -8,7 +8,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="inline-grid size-10 shrink-0 place-items-center rounded-lg text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]"
+      className="df-icon-button"
       aria-label={t('shell.dark')}
       aria-pressed={dark}
       title={dark ? t('shell.lightSwitch') : t('shell.darkSwitch')}

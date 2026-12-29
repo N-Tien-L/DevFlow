@@ -17,7 +17,7 @@ const loadShell = async () =>
       '</head>',
       `<script>
  const sessionKey='devflow.session.v1';
- if(/^\\/(boards|workspaces|my-tasks|account)(\\/|$)/.test(location.pathname)){
+ if(/^\\/(boards|workspaces|my-tasks|notifications|account)(\\/|$)/.test(location.pathname)){
  sessionStorage.setItem(sessionKey,JSON.stringify({user:${JSON.stringify(user)},accessToken:'sample.'+btoa(JSON.stringify({exp:Date.now()/1000+86400}))+'.demo',refreshToken:'demo'}))
  }else sessionStorage.removeItem(sessionKey)
  </script></head>`,

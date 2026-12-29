@@ -171,7 +171,6 @@ describe('BoardInsightsPanel', () => {
           membersById={membersById}
           refreshVersion={0}
           onSelectTask={onSelectTask}
-          onClose={vi.fn()}
         />,
       );
     });
@@ -223,7 +222,6 @@ describe('BoardInsightsPanel', () => {
           membersById={membersById}
           refreshVersion={0}
           onSelectTask={vi.fn()}
-          onClose={vi.fn()}
         />,
       );
     });

@@ -9,4 +9,7 @@ dependencies {
 }
 
 // The chat test runs the real gateway in front of the real AI owner. Nothing of it reaches the service itself.
-sourceSets.test { java.srcDir(rootProject.file("gateway/src/main/java")) }
+sourceSets.test {
+    java.srcDir(rootProject.file("gateway/src/main/java"))
+    java.srcDir(rootProject.file("split/testing"))
+}

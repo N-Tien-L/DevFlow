@@ -11,15 +11,11 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import io.devflow.auth.internal.AccountDeletionService;
 import io.devflow.auth.internal.antiabuse.MxLookup;
 import io.devflow.auth.internal.security.PersonalAccessTokenAuthenticationFilter;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
-import io.devflow.auth.internal.workspace.WorkspaceDeletionController;
-import io.devflow.auth.internal.workspace.WorkspaceDeletionService;
-import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
 import io.devflow.split.contract.route.AppendixDRouteMatrix;
 import io.devflow.split.contract.route.RouteDisposition;
 import io.devflow.split.contract.route.ServiceOwner;
@@ -108,6 +104,8 @@ class AuthSplitHttpIntegrationTest {
     private static final AtomicReference<Runnable> ON_AUDIT_READ = new AtomicReference<>(() -> {});
     private static final AtomicInteger HELD_CONNECTIONS = new AtomicInteger();
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** Deletes the own account, also with access to MCP. */
+    private static final UUID LEAVER = UUID.randomUUID();
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
@@ -201,7 +199,7 @@ class AuthSplitHttpIntegrationTest {
         byte[] mfa = new byte[32];
         new SecureRandom().nextBytes(mfa);
         authArguments = new String[]{
-                "--MCP_APPROVED_USERS=" + UUID.randomUUID() + "," + mcpUser,
+                "--MCP_APPROVED_USERS=" + LEAVER + "," + mcpUser,
                 "--DEVFLOW_SPLIT_JWT_KEY_ID=integration-test",
                 "--DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE=" + privateKey,
                 "--DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE=" + publicKey,
@@ -3051,13 +3049,275 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void onlyTheOwnerWithTheExactNameDeletesAWorkspace() throws Exception {
+        var boss = person();
+        var admin = person();
+        var member = person();
+        var outsider = person();
+        String space = createWorkspace(boss, "Precious").path("id").asText();
+        join(space, admin, "ADMIN");
+        join(space, member, "MEMBER");
+        var before = authRows().dump(authRows().tables());
+
+        for (var refused : List.of(admin, member, outsider)) {
+            refused(deleteWorkspace(refused, space, "Precious"), 403, "WORKSPACE_PERMISSION_DENIED");
+        }
+        refused(deleteWorkspace(boss, UUID.randomUUID().toString(), "Precious"), 403, "WORKSPACE_PERMISSION_DENIED");
+        refused(deleteWorkspace(boss, space, "precious"), 409, "WORKSPACE_NAME_MISMATCH");
+        assertEquals(400, deleteWorkspace(boss, space, " ").statusCode());
+        assertEquals(400, request(gateway, "DELETE", "/api/v1/workspaces/" + space, boss.access(), null).statusCode());
+        assertEquals(401, request(gateway, "DELETE", "/api/v1/workspaces/" + space, null,
+                Map.of("confirmationName", "Precious")).statusCode());
+
+        assertEquals(before, authRows().dump(authRows().tables()), "a refused deletion changed something");
+        assertEquals(0, erasureSteps(space));
+    }
+
+    @Test
+    void accessEndsWithTheDeletionAndTheOtherServicesFollow(CapturedOutput output) throws Exception {
+        var boss = person();
+        var member = person();
+        String space = createWorkspace(boss, "Doomed").path("id").asText();
+        String other = createWorkspace(boss, "Kept").path("id").asText();
+        for (String joined : List.of(space, other)) {
+            join(joined, member, "MEMBER");
+            authAudit(joined, UUID.randomUUID(), member.id(), "WORKSPACE_SETTINGS_UPDATED", Instant.now());
+        }
+        String invited = newEmail();
+        assertEquals(201, invite(boss, space, invited, "MEMBER").statusCode());
+        assertEquals(201, invite(boss, other, newEmail(), "MEMBER").statusCode());
+        String token = invitationToken(invited, 1);
+        assertEquals(200, access("board", space, member).statusCode());
+        var kept = naming(other);
+        int receipts = count("SELECT count(*) FROM workspace_erasure_receipts");
+
+        var deleted = deleteWorkspace(boss, space, "Doomed");
+
+        assertEquals(202, deleted.statusCode());
+        assertEquals("", deleted.body());
+        for (var person : List.of(boss, member)) {
+            for (String service : List.of("board", "gitci", "notification")) {
+                assertEquals(403, access(service, space, person).statusCode(), service);
+            }
+            assertEquals(403, request(gateway, "GET", "/api/v1/workspaces/" + space + "/settings", person.access(), null)
+                    .statusCode());
+            assertEquals(403, auditLog(person, space, "").statusCode());
+            assertFalse(request(gateway, "GET", AUTH + "/workspaces", person.access(), null).body().contains(space));
+            assertEquals(200, access("board", other, person).statusCode());
+        }
+        assertNotEquals(200, preview(token).statusCode());
+        assertNotEquals(200, accept(member, token).statusCode());
+        assertEquals(java.util.Set.of("split_erasure_jobs"), authRows().naming(UUID.fromString(space)));
+        assertEquals(kept, naming(other), "another workspace changed");
+        assertEquals(4, erasureSteps(space));
+        assertEquals(receipts, count("SELECT count(*) FROM workspace_erasure_receipts"), "a receipt before the end");
+
+        refused(deleteWorkspace(boss, space, "Doomed"), 403, "WORKSPACE_PERMISSION_DENIED");
+        assertEquals(4, erasureSteps(space));
+        assertFalse(output.getAll().contains("Doomed"), "the name of the workspace is in the log");
+    }
+
+    @Test
+    void ofTwoDeletionsAtOnceOneIsAccepted() throws Exception {
+        var boss = person();
+        String space = createWorkspace(boss, "Twice").path("id").asText();
+
+        var statuses = overlapping(space, () -> List.of(
+                sending("DELETE", "/api/v1/workspaces/" + space, boss, Map.of("confirmationName", "Twice")),
+                sending("DELETE", "/api/v1/workspaces/" + space, boss, Map.of("confirmationName", "Twice"))));
+
+        assertEquals(List.of(202, 403), statuses.stream().sorted().toList());
+        assertEquals(4, erasureSteps(space));
+    }
+
+    /** Without the job nothing would tell the other services, so the workspace has to stay. */
+    @Test
+    void withoutItsJobAWorkspaceStays() throws Exception {
+        var boss = person();
+        String space = createWorkspace(boss, "Stays").path("id").asText();
+        var before = naming(space);
+        withoutErasureSteps(() -> assertEquals(503, deleteWorkspace(boss, space, "Stays").statusCode()));
+        assertEquals(before, naming(space));
+        assertEquals(200, access("board", space, boss).statusCode());
+        assertEquals(202, deleteWorkspace(boss, space, "Stays").statusCode());
+    }
+
+    @Test
+    void aRefusedAccountDeletionChangesNothing() throws Exception {
+        var boss = person();
+        var member = person();
+        String shared = createWorkspace(boss, "Shared").path("id").asText();
+        createWorkspace(boss, "Alone");
+        join(shared, member, "ADMIN");
+        var before = naming(boss.id().toString());
+
+        refused(deleteAccount(boss, Map.of("password", "not-the-password")), 403, "REAUTHENTICATION_FAILED");
+        refused(deleteAccount(boss, Map.of("reauthToken", newOpaqueCode())), 403, "REAUTHENTICATION_FAILED");
+        assertEquals(400, deleteAccount(boss, Map.of()).statusCode());
+        var blocked = deleteAccount(boss, Map.of("password", PASSWORD));
+        refused(blocked, 409, "WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED");
+        assertEquals(List.of(shared), JSON.readTree(blocked.body()).path("workspaces").findValuesAsText("id"));
+        assertEquals(401, request(gateway, "DELETE", AUTH + "/me", null, Map.of("password", PASSWORD)).statusCode());
+
+        assertEquals(before, naming(boss.id().toString()), "a refused deletion changed something");
+        assertEquals(0, erasureSteps(boss.id().toString()));
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", boss.access(), null).statusCode());
+    }
+
+    /** The account has a row in every table of Auth, also in those that a later migration adds. */
+    @Test
+    void aDeletedAccountLosesEveryAccessAndLeavesNoRow(CapturedOutput output) throws Exception {
+        String email = newEmail();
+        UUID filled = UUID.randomUUID();
+        fillEveryTable(LEAVER, filled, email);
+        jdbc.update("DELETE FROM auth_mfa_factors WHERE user_id = ?", LEAVER);
+        clearLimits();
+        var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));
+        var leaver = new Person(LEAVER, email, session.access());
+        String second = createWorkspace(leaver, "Alone").path("id").asText();
+        String token = accessToken(leaver, "mcp");
+        var other = person();
+        String kept = createWorkspace(other, "Kept").path("id").asText();
+        join(kept, leaver, "ADMIN");
+        authAudit(kept, UUID.randomUUID(), LEAVER, "WORKSPACE_SETTINGS_UPDATED", Instant.now());
+        UUID stranger = UUID.randomUUID();
+        fillEveryTable(stranger, UUID.randomUUID(), newEmail());
+        assertEquals(200, mcpCheck("gateway", token).statusCode());
+        assertEquals(200, access("board", kept, leaver).statusCode());
+        var strangerRows = naming(stranger.toString());
+        var otherRows = naming(other.id().toString());
+
+        var deleted = deleteAccount(leaver, Map.of("password", PASSWORD));
+
+        assertEquals(202, deleted.statusCode());
+        assertEquals("", deleted.body());
+        assertEquals(401, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
+        assertEquals(401, internalSession(session.access()).statusCode(), "sockets ask this");
+        assertEquals(401, request(gateway, "POST", AUTH + "/refresh", null, Map.of("refreshToken", session.refresh()))
+                .statusCode());
+        assertEquals(401, mcpCheck("gateway", token).statusCode());
+        assertEquals(401, request(gateway, "POST", AUTH + "/login", null, loginBody(email)).statusCode());
+        assertNotEquals(200, access("board", kept, leaver).statusCode());
+        assertEquals(java.util.Set.of("account_deletion_audit", "split_erasure_jobs"), authRows().naming(LEAVER));
+        assertEquals(List.of(), naming(email), "the address is still there");
+        assertEquals(2, erasureSteps(LEAVER.toString()));
+        for (String alone : List.of(second, filled.toString())) {
+            assertEquals(java.util.Set.of("split_erasure_jobs"), authRows().naming(UUID.fromString(alone)));
+            assertEquals(4, erasureSteps(alone));
+        }
+        assertEquals(strangerRows, naming(stranger.toString()), "another account changed");
+        assertEquals(otherRows, naming(other.id().toString()), "another account changed");
+        assertEquals(0, erasureSteps(kept));
+
+        // The same address starts again as somebody else.
+        clearLimits();
+        assertEquals(201, register(gateway, email, Map.of()).statusCode());
+        assertEquals(200, verifyEmail(verificationToken(email, 1), NEW_PASSWORD).statusCode());
+        clearLimits();
+        var again = credentials(request(gateway, "POST", AUTH + "/login", null, signIn(email, NEW_PASSWORD)));
+        var me = JSON.readTree(request(gateway, "GET", AUTH + "/me", again.access(), null).body());
+        assertNotEquals(LEAVER.toString(), me.path("id").asText());
+        assertEquals(0, JSON.readTree(request(gateway, "GET", AUTH + "/workspaces", again.access(), null).body()).size());
+        assertEquals(401, internalSession(session.access()).statusCode());
+        assertFalse(output.getAll().contains(email), "the address is in the log");
+    }
+
+    @Test
+    void anAccountWithoutAPasswordIsDeletedWithAFreshGitHubProof() throws Exception {
+        long github = githubAccount("leaves-" + newEmail());
+        var session = webSignIn(github);
+        UUID id = jdbc.queryForObject("SELECT user_id FROM user_identities WHERE provider_user_id = ?", UUID.class,
+                Long.toString(github));
+        var person = new Person(id, GITHUB_EMAILS.get(github), session.access());
+        var start = startWeb("/oauth/github/reauth", person);
+        String proof = field(URI.create(location(callback(start, github, bindingOf(start)))).getRawFragment(), "reauth");
+
+        refused(deleteAccount(person(), Map.of("reauthToken", proof)), 403, "REAUTHENTICATION_FAILED");
+        assertEquals(202, deleteAccount(person, Map.of("reauthToken", proof)).statusCode());
+
+        assertEquals(0, identities(github));
+        assertEquals(2, erasureSteps(id.toString()));
+    }
+
+    @Test
+    void withoutItsJobAnAccountStays() throws Exception {
+        var person = person();
+        var before = naming(person.id().toString());
+        withoutErasureSteps(() -> assertTrue(deleteAccount(person, Map.of("password", PASSWORD)).statusCode() >= 500));
+        assertEquals(before, naming(person.id().toString()));
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", person.access(), null).statusCode());
+    }
+
+    private static HttpResponse<String> deleteAccount(Person person, Map<String, String> credential) throws Exception {
+        clearLimits();
+        return request(gateway, "DELETE", AUTH + "/me", person.access(), credential);
+    }
+
+    /** Creates an account with a workspace and with a row in every other table. */
+    private static void fillEveryTable(UUID user, UUID space, String email) {
+        String hash = "repeat(md5(random()::text), 2)";
+        new SchemaRows(jdbc, Map.ofEntries(
+                Map.entry("users.id", ":user"), Map.entry("users.email", "'" + email + "'"),
+                Map.entry("users.password_hash", "'" + new BCryptPasswordEncoder(4).encode(PASSWORD) + "'"),
+                Map.entry("users.status", "'ACTIVE'"), Map.entry("users.email_verified_at", "now()"),
+                Map.entry("workspaces.id", ":workspace"),
+                Map.entry("workspace_invitations.email", "'" + email + "'"),
+                Map.entry("auth_mfa_challenges.challenge_hash", hash),
+                Map.entry("auth_mfa_recovery_codes.code_hash", hash),
+                Map.entry("auth_mfa_enrollments.encrypted_seed", "'\\x01'"),
+                Map.entry("auth_mfa_factors.encrypted_seed", "'\\x01'"),
+                Map.entry("personal_access_tokens.token_prefix", "'dfp_' || left(md5(random()::text), 12)"),
+                Map.entry("oauth_flows.intent", "'LINK'"), Map.entry("oauth_flows.family_id", "null"),
+                Map.entry("verification_tokens.type", "'OAUTH_HANDOFF'"),
+                Map.entry("verification_tokens.family_id", "null"),
+                Map.entry("split_erasure_steps.lease", "null")), java.util.Set.of()).fill(space, user);
+        // Only a deletion writes these.
+        jdbc.update("DELETE FROM account_deletion_audit WHERE user_id = ?", user);
+        jdbc.update("DELETE FROM split_erasure_jobs WHERE subject_id IN (?, ?)", user, space);
+    }
+
+    private static HttpResponse<String> deleteWorkspace(Person person, String space, String name) throws Exception {
+        clearLimits();
+        return request(gateway, "DELETE", "/api/v1/workspaces/" + space, person.access(), Map.of("confirmationName", name));
+    }
+
+    private static void withoutErasureSteps(org.junit.jupiter.api.function.Executable refused) throws Exception {
+        try (var admin = java.sql.DriverManager.getConnection(
+                ((DriverManagerDataSource) pool.getDataSource()).getUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                var statement = admin.createStatement()) {
+            statement.execute("REVOKE INSERT ON split_erasure_steps FROM auth_runtime");
+            try {
+                refused.execute();
+            } catch (Throwable failure) {
+                throw new AssertionError(failure);
+            } finally {
+                statement.execute("GRANT INSERT ON split_erasure_steps TO auth_runtime");
+            }
+        }
+    }
+
+    private static int erasureSteps(String subject) {
+        return count("SELECT count(*) FROM split_erasure_steps s JOIN split_erasure_jobs j ON j.id = s.job_id"
+                + " WHERE j.subject_id = '" + subject + "'");
+    }
+
+    private static SchemaRows authRows() {
+        return new SchemaRows(jdbc, Map.of(), java.util.Set.of());
+    }
+
+    /** Every row of Auth that names the ID. */
+    private static List<String> naming(String id) {
+        return authRows().dump(authRows().tables()).values().stream().flatMap(List::stream)
+                .filter(row -> row.contains(id)).sorted().toList();
+    }
+
+    @Test
     void ownerDeniesClosedRoutesAndUnsignedOrForgedGatewayCalls() throws Exception {
         // A correct signature and a live session, so only the closed route itself can refuse the call.
         String access = login().access();
         clearRateLimits();
         Map<String, String> empty = Map.of();
-        for (String route : List.of("DELETE " + AUTH + "/me",
-                "DELETE /api/v1/workspaces/" + workspace, "GET " + AUTH + "/health")) {
+        for (String route : List.of("GET " + AUTH + "/health")) {
             String method = route.substring(0, route.indexOf(' '));
             String path = route.substring(route.indexOf(' ') + 1);
             var http = request(owner, method, path, access, empty,
@@ -3066,10 +3326,7 @@ class AuthSplitHttpIntegrationTest {
             assertEquals("ROUTE_CLOSED", JSON.readTree(http.body()).path("code").asText(), route);
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
-        for (Class<?> disabled : List.of(WorkspaceDeletionService.class, WorkspaceDeletionController.class,
-                AccountDeletionService.class, io.devflow.board.api.BoardApi.class,
-                Class.forName("io.devflow.auth.internal.AccountDeletionController"),
-                WorkspaceErasureReceiptCleanupJob.class, StompSessionCloser.class,
+        for (Class<?> disabled : List.of(io.devflow.board.api.BoardApi.class, StompSessionCloser.class,
                 PersonalAccessTokenAuthenticationFilter.class)) {
             assertTrue(owner.getBeansOfType(disabled).isEmpty(), "started closed component " + disabled.getSimpleName());
         }

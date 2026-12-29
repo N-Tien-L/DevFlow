@@ -1,6 +1,7 @@
 package io.devflow.split.gitci;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
@@ -106,7 +107,8 @@ class GitCiTaskRemovalIntegrationTest {
         jdbc.execute("TRUNCATE repositories, split_transport_deliveries, split_transport_sequences,"
                 + " split_transport_quarantine, split_transport_receipts, split_transport_cursors,"
                 + " split_transport_parked, split_transport_consumer_retries, split_transport_replay_audit,"
-                + " split_ci_task_failed_intents, split_removed_tasks, split_fixture_idempotency CASCADE");
+                + " split_ci_task_failed_intents, split_removed_tasks, split_erased_workspaces,"
+                + " split_fixture_idempotency CASCADE");
         repository = bind(remoteId, "devflow/removal");
         webhooks = new SplitGitHubWebhookService(jdbc.getDataSource(),
                 new GitHubRawWebhookVerifier(jdbc.getDataSource(), KEY), new StaleReferences(), (changed, tasks) -> {});
@@ -114,6 +116,10 @@ class GitCiTaskRemovalIntegrationTest {
     }
 
     private UUID bind(long remote, String name) throws Exception {
+        return bind(workspace, remote, name);
+    }
+
+    private UUID bind(UUID workspace, long remote, String name) throws Exception {
         return new GitCiOfflineBindingCommand(jdbc.getDataSource()).execute(
                 new FixtureRunRequest(FixtureEnvironment.STAGING_ISOLATED, "staging.local", Set.of("staging.local"),
                         "v1", FixtureInvocationMode.OFFLINE_OPERATOR_CLI, false, "ops-test", null),
@@ -444,6 +450,150 @@ class GitCiTaskRemovalIntegrationTest {
 
         assertThat(links(doomed)).containsExactly(0L, 0L, 0L);
         assertThat(links(kept)).containsExactly(1L, 1L, 1L);
+    }
+
+    /** What was never sent goes with the workspace, and the relay goes on with the events of the others. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theRelayGoesOnAfterAnErasureThatOvertakesIt(boolean claimed) throws Exception {
+        linkBothTasks();
+        long remote = REMOTE_IDS.incrementAndGet();
+        UUID others = UUID.randomUUID();
+        UUID other = bind(others, remote, "devflow/other");
+        assertThat(send(other, "other", "push", commits(remote, SHA, "T-001")).httpStatus()).isEqualTo(204);
+        if (claimed) {
+            // The relay holds a lease on every event while the broker is slow.
+            jdbc.update("UPDATE split_transport_deliveries SET lease_owner='relay', attempt_count=1,"
+                    + " lease_expires_at=now() + interval '30 seconds'");
+        }
+        long mine = jdbc.queryForObject("SELECT count(*) FROM split_transport_deliveries WHERE event_id IN"
+                + " (SELECT id FROM git_domain_event_outbox WHERE workspace_id=?)", Long.class, others);
+        assertThat(pendingDeliveries()).isGreaterThan(mine);
+
+        GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace);
+
+        assertThat(jdbc.queryForList("SELECT id FROM repositories", UUID.class)).containsExactly(other);
+        assertThat(pendingDeliveries()).isEqualTo(mine);
+        try (var broker = broker()) {
+            for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
+            assertThat(new GitCiOutboxRelayWorker(jdbc.getDataSource(), broker)
+                    .relayPending(Instant.now().plusSeconds(60), 100)).isEqualTo((int) mine);
+        }
+        assertThat(jdbc.queryForList("SELECT DISTINCT status FROM split_transport_deliveries", String.class))
+                .containsExactly("CONFIRMED");
+        assertThat(count("split_transport_quarantine")).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"push,true", "push,false", "pull_request,true", "pull_request,false", "workflow_run,true",
+            "workflow_run,false"})
+    void aWebhookThatOverlapsAnErasureLeavesNoRow(String type, boolean webhookFirst) throws Exception {
+        accept("push", push("T-001 earlier", "workflow_run".equals(type) ? SHA : OTHER_SHA));
+        CompletableFuture<Void> erasure;
+        CompletableFuture<SplitGitHubWebhookService.WebhookOutcome> webhook;
+        try (var gate = jdbc.getDataSource().getConnection(); var statement = gate.createStatement()) {
+            if (webhookFirst) {
+                statement.execute("SELECT pg_advisory_lock(8502)");
+                webhook = CompletableFuture.supplyAsync(() -> send("paused", type, webhook(type)));
+                awaitWaiting(1);
+                erasure = CompletableFuture.runAsync(this::eraseWorkspace);
+            } else {
+                // Holds the erasure right before its first statement about the repository.
+                gate.setAutoCommit(false);
+                statement.execute("LOCK TABLE split_transport_deliveries IN SHARE MODE");
+                erasure = CompletableFuture.runAsync(this::eraseWorkspace);
+                awaitWaiting(1);
+                webhook = CompletableFuture.supplyAsync(() -> send("late", type, webhook(type)));
+            }
+            awaitWaiting(2);
+            if (webhookFirst) statement.execute("SELECT pg_advisory_unlock(8502)");
+            else gate.commit();
+        }
+        erasure.get(10, TimeUnit.SECONDS);
+        assertThat(webhook.get(10, TimeUnit.SECONDS).httpStatus()).isEqualTo(webhookFirst ? 204 : 401);
+
+        assertThat(everything().entrySet().stream().filter(table -> table.getValue().stream()
+                .anyMatch(row -> row.contains(workspace.toString()) || row.contains(repository.toString())))
+                .map(Map.Entry::getKey)).containsOnly("split_erased_workspaces", "split_fixture_idempotency");
+        assertThat(count("split_transport_deliveries")).isZero();
+    }
+
+    /** The marker is there first and a large repository goes some time later. Whatever still arrives names no card. */
+    @ParameterizedTest
+    @ValueSource(strings = {"push", "pull_request", "workflow_run"})
+    void aWebhookOfAnErasedWorkspaceNamesNoTask(String type) throws Exception {
+        if ("workflow_run".equals(type)) accept("push", push("T-001 T-002 work", SHA));
+        var links = List.of(links(doomed), links(kept));
+        long events = eventsOf(doomed) + eventsOf(kept);
+        jdbc.update("INSERT INTO split_erased_workspaces (workspace_id) VALUES (?)", workspace);
+
+        accept(type, webhook(type));
+
+        assertThat(List.of(links(doomed), links(kept))).isEqualTo(links);
+        assertThat(eventsOf(doomed) + eventsOf(kept)).isEqualTo(events);
+    }
+
+    /** One statement for a whole repository can need more than the time it has, and then nothing is ever deleted. */
+    @Test
+    void anErasureThatStopsLateHasDeletedTheBatchesBefore() throws Exception {
+        long remote = REMOTE_IDS.incrementAndGet();
+        UUID other = bind(UUID.randomUUID(), remote, "devflow/other");
+        int commits = GitCiWorkspaceErasure.COMMITS + 1;
+        int runs = GitCiWorkspaceErasure.PIPELINES + 1;
+        for (UUID owner : List.of(repository, other)) {
+            jdbc.update("""
+                    INSERT INTO git_commits (repository_id, sha, message, committed_at)
+                    SELECT ?, md5(n::text) || '00000000', 'work', now() FROM generate_series(1, ?) n
+                    """, owner, commits);
+            jdbc.update("""
+                    WITH run AS (
+                        INSERT INTO ci_pipelines (repository_id, pipeline_id, commit_sha, status)
+                        SELECT ?, n::text, md5(n::text) || '00000000', 'FAILED' FROM generate_series(1, ?) n
+                        RETURNING id, pipeline_id, commit_sha),
+                    failure AS (
+                        INSERT INTO ci_failures (pipeline_id, failure_key, stage_name, job_name)
+                        SELECT id, 'run', 'test', 'test' FROM run RETURNING id, pipeline_id),
+                    event AS (
+                        INSERT INTO ci_failure_event_outbox (pipeline_id, failure_id, repository_id, workspace_id,
+                            provider_run_id, run_attempt, repo, commit_sha, occurred_at)
+                        SELECT f.pipeline_id, f.id, r.id, r.workspace_id, run.pipeline_id, 1, r.name, run.commit_sha, now()
+                        FROM failure f JOIN run ON run.id = f.pipeline_id JOIN repositories r ON r.id = ?
+                        RETURNING id)
+                    INSERT INTO split_transport_deliveries (event_id, destination, sequence_number)
+                    SELECT id, 'ai', 1 FROM event
+                    """, owner, runs, owner);
+        }
+        jdbc.execute("""
+                CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'out of time'; END $$;
+                CREATE TRIGGER refuse BEFORE DELETE ON repositories FOR EACH ROW EXECUTE FUNCTION refuse()
+                """);
+        try {
+            assertThatThrownBy(() -> GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace))
+                    .hasMessageContaining("out of time");
+        } finally {
+            jdbc.execute("DROP TRIGGER refuse ON repositories; DROP FUNCTION refuse()");
+        }
+        assertThat(count("repositories")).isEqualTo(2);
+        assertThat(count("git_commits")).isEqualTo(commits);
+        for (String table : List.of("ci_pipelines", "ci_failures", "ci_failure_event_outbox",
+                "split_transport_deliveries")) {
+            assertThat(count(table)).as(table).isEqualTo(runs);
+        }
+
+        GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace);
+
+        assertThat(jdbc.queryForList("SELECT id FROM repositories", UUID.class)).containsExactly(other);
+        assertThat(jdbc.queryForList("SELECT DISTINCT repository_id FROM git_commits", UUID.class)).containsExactly(other);
+        assertThat(count("split_transport_deliveries")).isEqualTo(runs);
+    }
+
+    private void eraseWorkspace() {
+        try {
+            GitCiWorkspaceErasure.erase(jdbc.getDataSource(), workspace);
+        } catch (java.sql.SQLException failed) {
+            throw new IllegalStateException(failed);
+        }
     }
 
     private void linkBothTasks() throws Exception {

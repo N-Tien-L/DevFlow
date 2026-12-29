@@ -143,8 +143,9 @@ class NotificationOwnerReadContractTest {
                         : List.of("active-task-contexts" + list, "known-boards" + list, "task-title/" + WORKSPACE + "/" + user,
                                 "task-deadline/" + WORKSPACE + "/" + user);
                 for (String resource : resources) {
-                    boolean aiMayAsk = resource.startsWith("workspace/");
-                    for (String caller : aiMayAsk ? List.of("gitci", "board", "gateway", "auth")
+                    // Every service asks this before it erases a workspace.
+                    boolean allMayAsk = resource.startsWith("workspace/");
+                    for (String caller : allMayAsk ? List.of("gateway", "auth")
                             : List.of("gitci", "board", "ai", "gateway", "auth")) {
                         assertThatThrownBy(() -> reads(caller, port).get(owner, resource)).as(caller + " " + resource)
                                 .isInstanceOf(IllegalStateException.class);

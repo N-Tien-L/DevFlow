@@ -289,6 +289,18 @@ describe('GlobalSearch', () => {
     expect(container.querySelector('[data-testid="location"]')?.textContent).toBe('/boards/board-1?task=task-1');
   });
 
+  it('does not open a result while an input method is composing', async () => {
+    await render();
+    await openWithShortcut();
+    await type('needle');
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Từ khóa tìm kiếm"]');
+    await act(async () => {
+      input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    });
+    await flush();
+    expect(container.querySelector('[data-testid="location"]')?.textContent).not.toContain('task-1');
+  });
+
   it('closes on Escape and shows a recoverable error with retry', async () => {
     searchHandler = async () => { throw new ApiError('unavailable', 503); };
     await render();

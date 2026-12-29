@@ -69,6 +69,19 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
 
     long countByColumn_Id(UUID columnId);
 
+    /** Where an active column ends. The last position is -1 when it is empty. */
+    interface ColumnTail {
+        long getTasks();
+
+        int getLastPosition();
+    }
+
+    @Query("""
+            select count(task) as tasks, coalesce(max(task.position), -1) as lastPosition from TaskEntity task
+            where task.column.id = :columnId and task.archived = false
+            """)
+    ColumnTail findActiveTail(@Param("columnId") UUID columnId);
+
     @Query("""
             select task from TaskEntity task
             join fetch task.column column

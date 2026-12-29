@@ -246,7 +246,7 @@ export function ColumnModal(props: ColumnModalProps) {
 
           <div>
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
-              <label htmlFor="column-name" className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label htmlFor="column-name" className="text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('ai.boardDraft.columnNamePlaceholder')}
               </label>
               <span className="tabular-nums text-[11px] text-slate-500">
@@ -287,7 +287,7 @@ export function ColumnModal(props: ColumnModalProps) {
             aria-describedby={statusLocked ? 'column-status-locked' : undefined}
             className="min-w-0"
           >
-            <legend className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <legend className="text-xs font-semibold text-[var(--df-ink-secondary)]">
               {t('column.statusCategory')}
             </legend>
             <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('column.statusCategory')}>
@@ -343,7 +343,7 @@ export function ColumnModal(props: ColumnModalProps) {
 
           <div>
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
-              <label htmlFor="column-wip-limit" className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label htmlFor="column-wip-limit" className="text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('column.wipLimit', { columnWipLimitMin: COLUMN_WIP_LIMIT_MIN, columnWipLimitMax: COLUMN_WIP_LIMIT_MAX })}
               </label>
               {wipLimitInput.trim() !== '' && !formBusy && (
@@ -402,7 +402,7 @@ export function ColumnModal(props: ColumnModalProps) {
               aria-labelledby="column-danger-title"
               className="rounded-2xl border border-rose-200/90 bg-rose-50/70 p-3.5"
             >
-              <h3 id="column-danger-title" className="text-xs font-bold uppercase tracking-wider text-rose-700">
+              <h3 id="column-danger-title" className="text-sm font-bold text-rose-900">
                 {t('ai.boardDraft.removeColumn')}
               </h3>
               <p className="mt-1 text-xs leading-5 text-rose-900/90">

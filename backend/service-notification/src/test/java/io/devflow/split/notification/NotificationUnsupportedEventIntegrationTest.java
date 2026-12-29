@@ -93,8 +93,8 @@ class NotificationUnsupportedEventIntegrationTest {
                 assertEquals(List.of(failed.eventId()), consumer.listInboxForRecipient(workspace, recipient)
                         .stream().map(NotificationSplitConsumer.InboxItem::eventId).toList());
 
-                // A deletion stays closed until W6, both at the publisher and for a direct delivery. So does a deadline
-                // alert that does not come from AI.
+                // No service sends the deletion of a workspace as an event: Auth calls the others instead. The publisher
+                // and the consumer both refuse it, and also a deadline alert that does not come from AI.
                 var deleted = event(UUID.randomUUID(), "workspace.deleted", "auth", workspace, UUID.randomUUID(), "");
                 assertEquals(BrokerPublishStatus.ACL_DENIED, broker.publishMandatory(deleted));
                 assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(deleted, NOW));

@@ -147,9 +147,9 @@ export default function MyTasksPage() {
   const canGoForward = Boolean(result && page + 1 < totalPages);
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
-      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-3 py-5 text-[var(--df-ink)] sm:px-6 sm:py-7 lg:pb-20">
+      <header className="mb-5">
+        <h1 className="text-2xl leading-tight font-bold tracking-tight sm:text-[1.75rem]">
           {t('topbar.myTasks')}
         </h1>
       </header>

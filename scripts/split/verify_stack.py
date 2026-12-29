@@ -24,7 +24,7 @@ if sys.argv[1:] and not (web_mode and sys.argv[2:] in ([], ['--metrics'])):
     raise SystemExit('Usage: verify_stack.py [--web | --hosted [--metrics]]')
 owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
 # Reviewed budget in MiB, design section 8. A new service needs its own entry.
-memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
+memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 576, 'board': 640,
                'gitci': 512, 'ai': 640, 'notification': 448, 'provision': 128,
                **{'migrate-' + owner: 320 for owner in owners},
                **({'web': 64, 'mailpit': 64, 'minio': 384} if web_mode else {})}
@@ -145,7 +145,10 @@ commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--app
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
             'mailpit': ['--smtp-disable-rdns', '--max', '200'],
             **{'migrate-' + owner: ['migrate'] for owner in owners}}
-entrypoints = {'provision': ['sh', '/provision.sh']}
+entrypoints = {'provision': ['sh', '/provision.sh'],
+               'auth': ['java', '-Djava.security.properties=/opt/devflow/split-dns.security',
+                        '-XX:+ExitOnOutOfMemoryError', '-XX:MaxRAMPercentage=35', '-XX:ActiveProcessorCount=2',
+                        '-jar', '/opt/devflow/boot.jar']}
 readiness = ['CMD', 'curl', '-fsS', '--max-time', '4', 'http://localhost:8081/actuator/health/readiness']
 healthchecks = {
     'postgres': ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres'],

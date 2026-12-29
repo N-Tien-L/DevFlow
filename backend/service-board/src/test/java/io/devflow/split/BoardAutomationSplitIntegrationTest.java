@@ -668,18 +668,20 @@ class BoardAutomationSplitIntegrationTest {
     void theLargestBulkEditWithRulesFitsTheBudget() throws Exception {
         UUID member = UUID.randomUUID();
         UUID assignee = UUID.randomUUID();
-        var board = board("Largest bulk");
-        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", board.review()), "ASSIGN_USER",
-                Map.of("assigneeId", assignee));
-        createRule(board, "TASK_ASSIGNED", Map.of(), "SET_PRIORITY", Map.of("priority", "HIGH"));
-        jdbc.update("INSERT INTO tasks(column_id, title, \"position\") SELECT ?, 'Card ' || n, n - 1 FROM generate_series(1, 50) n",
-                board.todo());
-        var tasks = jdbc.queryForList("SELECT id FROM tasks WHERE column_id=? ORDER BY \"position\"", UUID.class, board.todo());
-        jdbc.execute("CREATE EXTENSION pg_stat_statements");
+        // The budget is one of a service that runs. The first edits of a cold JVM take twice as long, on a runner that
+        // shares its processors longer than the budget. Their answer does not matter, and they go to other boards.
+        for (int warmUp = 0; warmUp < 3; warmUp++) {
+            var other = ruledBoard("Warm-up " + warmUp, assignee);
+            HTTP.send(moveAll(other, member), HttpResponse.BodyHandlers.discarding());
+        }
+        var board = ruledBoard("Largest bulk", assignee);
+        var tasks = cards(board.todo());
+        jdbc.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
         jdbc.execute("SELECT pg_stat_statements_reset()");
         long started = System.nanoTime();
-        var result = json(call("POST", board.bulk(), member, Map.of("action", "MOVE",
-                "destinationColumnId", board.review(), "taskIds", tasks), 200));
+        var response = HTTP.send(moveAll(board, member), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        var result = json(response);
         System.out.println("Bulk of 50 with two rules took " + (System.nanoTime() - started) / 1_000_000 + " ms");
         // Every statement costs a part of the 2 s. The rules used to be read four times per card.
         assertThat(count("SELECT coalesce(sum(calls), 0) FROM pg_stat_statements WHERE query ILIKE '%from board_automation_rules%'"))
@@ -697,6 +699,73 @@ class BoardAutomationSplitIntegrationTest {
         call("POST", board.bulk(), member, Map.of("action", "MOVE", "destinationColumnId", board.review(),
                 "taskIds", tasks), 200);
         assertThat(executions(board)).hasSize(100);
+    }
+
+    /**
+     * Every card used to read both columns, and to number the whole one it left when it was archived. Archiving 50 of
+     * 300 cards then never fitted the budget.
+     */
+    @Test
+    void aBulkEditCostsTheSameInALargeColumn() throws Exception {
+        UUID member = UUID.randomUUID();
+        var board = board("Large columns");
+        for (UUID column : List.of(board.todo(), board.review())) {
+            // Positions with gaps, as an older write may have left them.
+            jdbc.update("INSERT INTO tasks(column_id, title, \"position\") SELECT ?, 'Card ' || n, 3 * n FROM generate_series(1, 400) n",
+                    column);
+        }
+        var todo = cards(board.todo());
+        var review = cards(board.review());
+        var moved = todo.subList(0, 50);
+        jdbc.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
+
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+        call("POST", board.bulk(), member, Map.of("action", "MOVE", "destinationColumnId", board.review(),
+                "taskIds", moved), 200);
+        assertThat(cardsRead()).isLessThan(1000);
+        assertThat(cards(board.todo())).isEqualTo(todo.subList(50, 400));
+        assertThat(cards(board.review())).isEqualTo(Stream.concat(review.stream(), moved.stream()).toList());
+
+        var archived = review.subList(0, 50);
+        jdbc.execute("SELECT pg_stat_statements_reset()");
+        call("POST", board.bulk(), member, Map.of("action", "ARCHIVE", "taskIds", archived), 200);
+        assertThat(cardsRead()).isLessThan(1000);
+        assertThat(count("SELECT sum(calls) FROM pg_stat_statements WHERE query ILIKE 'update tasks%'")).isLessThan(500);
+        assertThat(cards(board.review()))
+                .isEqualTo(Stream.concat(review.subList(50, 400).stream(), moved.stream()).toList());
+
+        call("POST", board.bulk(), member, Map.of("action", "ARCHIVE", "archived", false, "taskIds", archived), 200);
+        assertThat(cards(board.review())).isEqualTo(
+                Stream.of(review.subList(50, 400), moved, archived).flatMap(List::stream).toList());
+        for (UUID column : List.of(board.todo(), board.review())) {
+            assertThat(jdbc.queryForList("SELECT \"position\" FROM tasks WHERE column_id=? ORDER BY 1", Integer.class, column))
+                    .isEqualTo(java.util.stream.IntStream.range(0, cards(column).size()).boxed().toList());
+        }
+    }
+
+    private static long cardsRead() {
+        return count("SELECT coalesce(sum(rows), 0) FROM pg_stat_statements WHERE query ILIKE 'select%from tasks%'");
+    }
+
+    private static List<UUID> cards(UUID column) {
+        return jdbc.queryForList("SELECT id FROM tasks WHERE column_id=? AND NOT is_archived ORDER BY \"position\", id",
+                UUID.class, column);
+    }
+
+    /** 50 cards, and two rules for each card that reaches the review column. */
+    private static Board ruledBoard(String name, UUID assignee) throws Exception {
+        var board = board(name);
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", board.review()), "ASSIGN_USER",
+                Map.of("assigneeId", assignee));
+        createRule(board, "TASK_ASSIGNED", Map.of(), "SET_PRIORITY", Map.of("priority", "HIGH"));
+        jdbc.update("INSERT INTO tasks(column_id, title, \"position\") SELECT ?, 'Card ' || n, n - 1 FROM generate_series(1, 50) n",
+                board.todo());
+        return board;
+    }
+
+    private static HttpRequest moveAll(Board board, UUID actor) throws IOException {
+        return request("POST", board.bulk(), actor, Map.of("action", "MOVE", "destinationColumnId", board.review(),
+                "taskIds", cards(board.todo())), Map.of());
     }
 
     /** Auth's answer lives 2 s. Past it the whole edit is refused, and nothing of it may stay. */

@@ -117,7 +117,7 @@ function UserMessage({ message }: { message: ChatMessage }) {
     <li className="flex justify-end">
       <div className="flex max-w-[85%] flex-col items-end">
         <p className="sr-only">{t('chat.youSay')}</p>
-        <div className="rounded-2xl rounded-tr-md bg-slate-900 px-3.5 py-2 text-sm leading-6 text-white shadow-2xs">
+        <div className="rounded-2xl rounded-tr-md bg-[var(--df-tint)] px-3.5 py-2 text-sm leading-6 text-[var(--df-on-tint)]">
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
         <span className="mt-1 text-[11px] text-[var(--df-ink-muted)]">{message.timestamp}</span>
@@ -162,7 +162,7 @@ export function MessageList({
               {t('chat.emptyBody')}
             </p>
           </div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{t('chat.samplesTitle')}</p>
+          <p className="text-[11px] font-semibold text-[var(--df-ink-secondary)]">{t('chat.samplesTitle')}</p>
           <div className="grid gap-2">
             {SAMPLE_PROMPTS.map((key) => t(key)).map((prompt) => (
               <button

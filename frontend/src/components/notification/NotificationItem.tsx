@@ -10,7 +10,7 @@ interface NotificationItemProps {
   onSelect?: (notification: NotificationResponse) => void;
 }
 
-function getNotificationIcon(type: string) {
+export function getNotificationIcon(type: string) {
   switch (type) {
     case 'ci.task_failed':
     case 'ci.failure_summarized':

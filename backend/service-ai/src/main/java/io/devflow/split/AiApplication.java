@@ -1,5 +1,7 @@
 package io.devflow.split;
 
+import io.devflow.split.ai.AiWorkspaceErasure;
+import java.util.Map;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -35,7 +37,18 @@ public final class AiApplication {
         Database.launch("ai", 3, args, (data, beans) -> {
             beans.registerSingleton("aiDataSource", data);
             registerRest(beans);
-            if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") != null) registerEvents(beans, data, new ScopedReads("ai"));
+            if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") != null) {
+                var reads = new ScopedReads("ai");
+                registerEvents(beans, data, reads);
+                beans.registerSingleton("erasureCalls", ErasureCalls.serve("ai", reads, erasers(data)));
+            }
+        });
+    }
+
+    static Map<ErasureCalls.Subject, ErasureCalls.Eraser> erasers(DataSource data) {
+        return Map.of(ErasureCalls.Subject.WORKSPACE, workspace -> {
+            AiWorkspaceErasure.erase(data, workspace);
+            return ErasureCalls.Answer.ERASED;
         });
     }
 

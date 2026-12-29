@@ -4,7 +4,7 @@ import { problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError, type TaskLinkDirection, type TaskLinkItem, type TaskLinksResponse, type TaskListItem } from '../../types/board';
-import { AlertCircleIcon, LinkIcon, PlusIcon, XIcon } from '../common/Icons';
+import { AlertCircleIcon, PlusIcon, XIcon } from '../common/Icons';
 import {
   Badge,
   BlockedBadge,
@@ -15,6 +15,7 @@ import {
 } from '../common/UiPrimitives';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
+import { taskPanelClass } from './taskPanel';
 
 export interface TaskDependenciesSectionProps {
   taskId: string;
@@ -201,7 +202,7 @@ export function TaskDependenciesSection({
 
   const renderLinkGroup = (label: string, items: TaskLinkItem[], emptyText: string, testId: string) => (
     <div className="space-y-1.5" data-testid={testId}>
-      <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <h4 className="text-xs font-semibold text-[var(--df-ink-secondary)]">
         {label} ({items.length})
       </h4>
       {items.length === 0 ? (
@@ -261,13 +262,12 @@ export function TaskDependenciesSection({
 
   return (
     <section
-      className="min-w-0 border-t border-slate-200 pt-5"
+      className={taskPanelClass}
       data-testid="task-dependencies-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <LinkIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">{t('taskDependencies.dependencies')}</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--df-ink-secondary)]">{t('taskDependencies.dependencies')}</h3>
           {links?.blocked && <BlockedBadge blockedByCount={links.blockedByCount} />}
         </div>
         {loading && (
@@ -296,7 +296,7 @@ export function TaskDependenciesSection({
         </p>
       )}
 
-      <div className="mt-3 space-y-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {renderLinkGroup(
           t('taskDependencies.blockedBy'),
           blockedBy,
@@ -322,7 +322,7 @@ export function TaskDependenciesSection({
                 setDirection(event.target.value as TaskLinkDirection);
                 setActionError(null);
               }}
-              className="min-h-9 rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
+              className="df-field min-h-9 shrink-0 bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <option value="BLOCKED_BY">{t('taskDependencies.blockedBy2')}</option>
               <option value="BLOCKS">{t('taskDependencies.blocks2')}</option>
@@ -336,7 +336,7 @@ export function TaskDependenciesSection({
                 setTargetTaskId(event.target.value);
                 setActionError(null);
               }}
-              className="min-h-9 min-w-0 flex-1 rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-500"
+              className="df-field min-h-9 min-w-0 flex-1 bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <option value="">
                 {candidateTasks.length === 0 ? t('taskDependencies.noTasksAvailable') : t('taskDependencies.selectATaskOnThe')}
@@ -352,9 +352,9 @@ export function TaskDependenciesSection({
               type="button"
               onClick={() => void handleAddLink()}
               disabled={!effectiveTargetId || adding || deletingId !== null || wait.active}
-              className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="df-tool shrink-0 justify-center"
             >
-              {adding ? <LoadingSpinner className="size-3.5 text-white" /> : <PlusIcon className="size-3.5" />}
+              {adding ? <LoadingSpinner className="size-3.5" /> : <PlusIcon className="size-3.5" />}
               <span>{wait.active ? t('boardTimeline.retryInS', { remaining: wait.remaining }) : t('taskDependencies.addLink')}</span>
             </button>
           </div>

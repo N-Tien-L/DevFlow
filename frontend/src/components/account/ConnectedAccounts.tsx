@@ -4,25 +4,26 @@ import { AuthErrorCode, problemCode } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { authErrorMessage } from '../../auth/authErrorMessage';
 import { redirectToProvider } from '../../auth/oauthUrl';
-import { useGitHubProvider } from '../../hooks/useGitHubProvider';
 import type { SignInMethodsState } from '../../hooks/useSignInMethods';
 import { FormAlert, SecondaryButton } from '../auth/FormControls';
-import { GitHubIcon } from '../common/Icons';
+import { GitBranchIcon, GitHubIcon } from '../common/Icons';
+import { Panel } from '../common/Panel';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useI18n } from '../../i18n/I18nProvider';
 
 interface ConnectedAccountsProps {
   methods: SignInMethodsState;
+  /** Whether a new link may be offered. */
+  githubEnabled: boolean;
   onReload(): void;
   /** Called after GitHub was unlinked; the server has revoked every token, so the caller ends the session. */
   onUnlinked(): void;
 }
 
 /** "Connected accounts": link GitHub, or unlink it while a password remains as another way in. */
-export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAccountsProps) {
+export function ConnectedAccounts({ methods, githubEnabled, onReload, onUnlinked }: ConnectedAccountsProps) {
   const { t } = useI18n();
   const { request } = useAuth();
-  const githubEnabled = useGitHubProvider();
   const [busy, setBusy] = useState<'link' | 'unlink' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,17 +70,12 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
   });
 
   const loaded = methods.status === 'ready' ? methods.methods : null;
-  // GitHub sign-in switched off: offer nothing new, but a link made earlier can still be seen and removed.
-  if (!githubEnabled && !loaded?.github) return null;
 
   return (
-    <section aria-labelledby="account-connected-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-      <h2 id="account-connected-heading" className="text-base font-bold text-[var(--df-ink)]">
-        {t('connected.title')}
-      </h2>
-      <div className="mt-4 space-y-3">
+    <Panel id="account-connected-heading" icon={<GitBranchIcon />} title={t('connected.title')} description={t('connected.hint')}>
+      <div className="space-y-3">
         {methods.status === 'loading' && (
-          <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400" role="status">
+          <div className="flex items-center gap-2 text-sm text-[var(--df-ink-muted)]" role="status">
             <LoadingSpinner className="size-4 text-indigo-600 dark:text-indigo-400" />
             <span>{t('connected.loading')}</span>
           </div>
@@ -97,8 +93,8 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
                 <GitHubIcon className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-slate-950 dark:text-white">GitHub</p>
-                <p className="truncate text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm font-bold text-[var(--df-ink)]">GitHub</p>
+                <p className="truncate text-sm text-[var(--df-ink-muted)]">
                   {loaded.github
                     ? loaded.github.login ? t('connected.linkedAs', { login: loaded.github.login }) : t('connected.linked')
                     : t('connected.notLinked')}
@@ -122,7 +118,7 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
             </div>
 
             {loaded.github && !loaded.hasPassword && (
-              <p id="unlink-github-reason" className="text-sm leading-6 text-slate-600 dark:text-slate-400">
+              <p id="unlink-github-reason" className="text-sm leading-6 text-[var(--df-ink-muted)]">
                 {t('connected.onlyMethod')}
               </p>
             )}
@@ -144,6 +140,6 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
         )}
         {error && <FormAlert tone="error">{error}</FormAlert>}
       </div>
-    </section>
+    </Panel>
   );
 }

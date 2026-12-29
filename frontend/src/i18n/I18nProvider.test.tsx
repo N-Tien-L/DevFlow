@@ -5,7 +5,7 @@ import { translate } from './translate';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
-import { BoardSubNav } from '../components/board/BoardSubNav';
+import { SidebarLinks } from '../components/layout/SidebarLinks';
 import { BoardViewSwitcher } from '../components/board/BoardViewSwitcher';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import { useNotificationStore } from '../stores/notificationStore';
@@ -103,7 +103,7 @@ describe('I18nProvider', () => {
               onSignOut={vi.fn()}
               onCreateBoard={vi.fn()}
             />
-            <BoardSubNav boardId="b-1" activeTab="kanban" />
+            <SidebarLinks boardId="b-1" workspaceId="ws-1" canManageWorkspace />
             <BoardViewSwitcher value="kanban" onChange={vi.fn()} />
             <LocaleProbe />
           </MemoryRouter>
@@ -116,7 +116,7 @@ describe('I18nProvider', () => {
     });
 
     expect(document.documentElement.lang).toBe('vi');
-    expect(container?.textContent).toContain('Công việc');
+    expect(container?.textContent).toContain('Bảng Kanban');
     expect(container?.textContent).toContain('Báo cáo');
     expect(container?.textContent).toContain('Danh sách');
     expect(container?.textContent).toContain('Tạo board');
@@ -130,7 +130,7 @@ describe('I18nProvider', () => {
 
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
-    expect(container?.textContent).toContain('Tasks');
+    expect(container?.textContent).toContain('Board');
     expect(container?.textContent).toContain('Reports');
     expect(container?.textContent).toContain('List');
     expect(container?.textContent).toContain('New board');
@@ -147,7 +147,7 @@ describe('I18nProvider', () => {
 
     expect(document.documentElement.lang).toBe('en');
     expect(container?.querySelector('[data-testid="probe-locale"]')?.textContent).toBe('en');
-    expect(container?.textContent).toContain('Tasks');
+    expect(container?.textContent).toContain('Board');
   });
 
   it('falls back cleanly to vi when localStorage has an unrecognized value or throws SecurityError', async () => {

@@ -52,53 +52,74 @@ describe('BulkActionToolbar', () => {
     container = null;
   });
 
-  it('disables Move/Assign when selected column or member is removed remotely and keeps unassigned working', () => {
-    const onExecute = vi.fn();
+  const onExecute = vi.fn();
+  const q = <T extends Element = HTMLButtonElement>(selector: string) => container!.querySelector<T>(selector)!;
+  const choose = (selector: string, value: string) => act(() => setSelectValue(q<HTMLSelectElement>(selector), value));
 
-    const renderWith = (columns: ColumnResponse[], members: WorkspaceMember[]) => {
-      act(() => {
-        root?.render(
-          <StrictMode>
-            <BulkActionToolbar
-              selectedCount={2}
-              columns={columns}
-              members={members}
-              busy={false}
-              disabled={false}
-              feedback={null}
-              onExecute={onExecute}
-              onClearSelection={vi.fn()}
-            />
-          </StrictMode>,
-        );
-      });
-    };
+  function renderWith(columns: ColumnResponse[], members: WorkspaceMember[], selectedKeys = ['T-001', 'T-002']) {
+    act(() => root?.render(
+      <StrictMode>
+        <BulkActionToolbar
+          selectedCount={selectedKeys.length} selectedKeys={selectedKeys} columns={columns} members={members}
+          busy={false} disabled={false} feedback={null} onExecute={onExecute}
+        />
+      </StrictMode>,
+    ));
+  }
 
+  beforeEach(() => onExecute.mockReset());
+
+  it('blocks Move and Assign when the chosen column or member is removed remotely, and keeps unassigning possible', () => {
     renderWith([col1, col2], [member1, member2]);
+    const preview = () => q('[data-testid="bulk-preview"]');
 
-    const colSelect = container?.querySelector('#bulk-move-column') as HTMLSelectElement;
-    const moveBtn = container?.querySelector('[data-testid="bulk-move-apply"]') as HTMLButtonElement;
-    const memberSelect = container?.querySelector('#bulk-assign-member') as HTMLSelectElement;
-    const assignBtn = container?.querySelector('[data-testid="bulk-assign-apply"]') as HTMLButtonElement;
+    choose('#bulk-action', 'MOVE');
+    expect(preview().disabled).toBe(true);
+    choose('#bulk-move-column', 'col-2');
+    expect(preview().disabled).toBe(false);
+    renderWith([col1], [member1, member2]);
+    expect(q<HTMLSelectElement>('#bulk-move-column').value).toBe('');
+    expect(preview().disabled).toBe(true);
 
-    act(() => {
-      setSelectValue(colSelect, 'col-2');
-      setSelectValue(memberSelect, 'u-2');
-    });
-    expect(moveBtn.disabled).toBe(false);
-    expect(assignBtn.disabled).toBe(false);
-
-    // Column col-2 deleted and member u-2 removed -> effective targets clear and buttons disable.
+    choose('#bulk-action', 'ASSIGN');
+    choose('#bulk-assign-member', 'u-2');
+    expect(preview().disabled).toBe(false);
     renderWith([col1], [member1]);
-    expect(colSelect.value).toBe('');
-    expect(moveBtn.disabled).toBe(true);
-    expect(memberSelect.value).toBe('');
-    expect(assignBtn.disabled).toBe(true);
+    expect(q<HTMLSelectElement>('#bulk-assign-member').value).toBe('');
+    expect(preview().disabled).toBe(true);
 
-    // Selecting 'unassigned' remains valid even if member roster changes and sends assigneeId: null.
-    act(() => setSelectValue(memberSelect, 'unassigned'));
-    expect(assignBtn.disabled).toBe(false);
-    act(() => assignBtn.click());
+    // Taking the people off stays possible with any member list and sends assigneeId: null.
+    choose('#bulk-assign-member', 'unassigned');
+    act(() => preview().click());
+    act(() => q('[data-testid="bulk-assign-apply"]').click());
     expect(onExecute).toHaveBeenCalledWith({ action: 'ASSIGN', assigneeId: null, assigneeIds: [] });
+  });
+
+  it('names the tasks and the target before anything changes, and changes nothing on cancel', () => {
+    renderWith([col1, col2], [member1]);
+    choose('#bulk-action', 'MOVE');
+    choose('#bulk-move-column', 'col-2');
+    act(() => q('[data-testid="bulk-preview"]').click());
+    const dialog = q('dialog');
+    expect(dialog.textContent).toContain('Done');
+    expect(Array.from(dialog.querySelectorAll('li')).map((item) => item.textContent)).toEqual(['T-001', 'T-002']);
+    expect(document.activeElement?.textContent).toBe('Hủy');
+    act(() => (document.activeElement as HTMLButtonElement).click());
+    expect(container?.querySelector('dialog')).toBeNull();
+    expect(onExecute).not.toHaveBeenCalled();
+
+    // The column disappears while the preview is open
+    act(() => q('[data-testid="bulk-preview"]').click());
+    renderWith([col1], [member1]);
+    expect(q('[data-testid="bulk-move-apply"]').disabled).toBe(true);
+  });
+
+  it('asks for a new preview after the previewed tasks are gone', () => {
+    renderWith([col1, col2], [member1], ['T-001']);
+    act(() => q('[data-testid="bulk-preview"]').click());
+    expect(container?.querySelector('dialog')).not.toBeNull();
+    renderWith([col1, col2], [member1], []);
+    renderWith([col1, col2], [member1], ['T-002']);
+    expect(container?.querySelector('dialog')).toBeNull();
   });
 });

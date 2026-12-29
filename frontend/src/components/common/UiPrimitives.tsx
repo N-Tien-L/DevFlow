@@ -40,7 +40,7 @@ export function Badge({
   );
 }
 
-const PRIORITY_KEY = {
+export const PRIORITY_KEY = {
   LOW: 'ui.priorityLow',
   MEDIUM: 'ui.priorityMedium',
   HIGH: 'ui.priorityHigh',
@@ -78,12 +78,12 @@ export function PriorityBadge({ priority, className }: { priority: TaskPriority;
   );
 }
 
-export const ISSUE_TYPE_LABEL: Record<TaskIssueType, string> = {
-  TASK: 'Task',
-  BUG: 'Bug',
-  FEATURE: 'Feature',
-  CHORE: 'Chore',
-};
+export const ISSUE_TYPE_KEY = {
+  TASK: 'ui.issueTypeTask',
+  BUG: 'ui.issueTypeBug',
+  FEATURE: 'ui.issueTypeFeature',
+  CHORE: 'ui.issueTypeChore',
+} as const satisfies Record<TaskIssueType, string>;
 
 const ISSUE_TYPE_STYLE: Record<TaskIssueType, string> = {
   TASK: 'text-slate-600',
@@ -93,6 +93,7 @@ const ISSUE_TYPE_STYLE: Record<TaskIssueType, string> = {
 };
 
 export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueType; className?: string }) {
+  const { t } = useI18n();
   return (
     <span
       data-testid="task-issue-type-badge"
@@ -103,7 +104,7 @@ export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueT
         className,
       )}
     >
-      {ISSUE_TYPE_LABEL[issueType] ?? issueType}
+      {t(ISSUE_TYPE_KEY[issueType] ?? ISSUE_TYPE_KEY.TASK)}
     </span>
   );
 }
@@ -151,7 +152,7 @@ export function BlockedBadge({
       )}
     >
       <BanIcon className="size-3 shrink-0" />
-      <span>{count > 1 ? `Blocked (${count})` : 'Blocked'}</span>
+      <span>{t('taskDetail.blockedCount', { count })}</span>
     </span>
   );
 }
@@ -219,7 +220,9 @@ interface AvatarProps {
   seed: string;
   name: string;
   avatarUrl?: string | null;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'card' | 'people' | 'md' | 'lg';
+  /** One quiet colour for everybody, where the avatar only says who and need not stand out. */
+  brand?: boolean;
   className?: string;
 }
 
@@ -228,13 +231,17 @@ export function Avatar(props: AvatarProps) {
   return <AvatarContent key={props.avatarUrl} {...props} />;
 }
 
-function AvatarContent({ seed, name, avatarUrl, size = 'sm', className }: AvatarProps) {
+function AvatarContent({ seed, name, avatarUrl, size = 'sm', brand, className }: AvatarProps) {
   const [failed, setFailed] = useState(false);
   const sizeClass =
     size === 'xs'
       ? 'size-5 text-[10px]'
       : size === 'sm'
         ? 'size-6 text-[10px]'
+        : size === 'card'
+          ? 'size-7 text-xs'
+        : size === 'people'
+          ? 'size-9 text-xs'
         : size === 'lg'
           ? 'size-11 text-sm'
           : 'size-8 text-xs';
@@ -251,7 +258,7 @@ function AvatarContent({ seed, name, avatarUrl, size = 'sm', className }: Avatar
     );
   }
 
-  const palette = AVATAR_PALETTES[hashString(seed || name) % AVATAR_PALETTES.length];
+  const palette = brand ? 'bg-[var(--df-tint)] text-[var(--df-on-tint)] ring-transparent' : AVATAR_PALETTES[hashString(seed || name) % AVATAR_PALETTES.length];
   return (
     <span
       className={clsx(
@@ -299,18 +306,18 @@ export function EmptyStatePanel({
   return (
     <section
       className={clsx(
-        'rounded-2xl border border-dashed border-slate-300/90 bg-white/95 px-5 py-10 text-center shadow-xs sm:px-8 sm:py-12',
+        'rounded-2xl border border-dashed border-[var(--df-input)] bg-[var(--df-surface)] bg-[radial-gradient(var(--df-border)_1px,transparent_1px)] [background-size:16px_16px] px-5 py-10 text-center sm:px-8 sm:py-12',
         className,
       )}
     >
-      <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100">
+      <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] text-[var(--df-brand)] shadow-xs">
         {icon}
       </div>
       {eyebrow && (
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">{eyebrow}</p>
       )}
       <h2 className="mt-1.5 text-lg font-bold tracking-tight text-slate-950 sm:text-xl">{title}</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">{description}</p>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--df-ink-muted)]">{description}</p>
       {actions && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{actions}</div>}
     </section>
   );

@@ -161,7 +161,7 @@ assert_service_deny() {
     fi
     rm -f "$body_file"
 }
-assert_service_deny gateway 404 DELETE /api/v1/auth/me
+assert_service_deny gateway 401 DELETE /api/v1/auth/me
 assert_service_deny gateway 404 GET /api/v1/auth/health
 assert_service_deny gateway 404 GET /api/v1/boards/health
 assert_service_deny gateway 404 POST /api/v1/gitci/webhooks/git

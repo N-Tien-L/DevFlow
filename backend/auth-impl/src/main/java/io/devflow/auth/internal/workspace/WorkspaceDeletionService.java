@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +53,7 @@ public class WorkspaceDeletionService {
     private final RateLimiterService rateLimiterService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private DeferredErasure deferred;
 
     public WorkspaceDeletionService(
             WorkspaceRepository workspaceRepository,
@@ -74,8 +76,14 @@ public class WorkspaceDeletionService {
         this.clock = clock;
     }
 
+    @Autowired(required = false)
+    void setDeferredErasure(DeferredErasure deferred) {
+        this.deferred = deferred;
+    }
+
+    /** @return whether everything is erased. Otherwise {@link DeferredErasure} erases the rest and writes the receipt. */
     @Transactional
-    public void deleteWorkspace(UUID actorId, UUID workspaceId, String confirmationName) {
+    public boolean deleteWorkspace(UUID actorId, UUID workspaceId, String confirmationName) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_DELETE, actorId.toString());
         if (confirmationName == null || confirmationName.isBlank()) {
             throw new InvalidFieldException("confirmationName", "confirmationName is required.");
@@ -99,24 +107,20 @@ public class WorkspaceDeletionService {
             }
 
             Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-            WorkspaceErasureRequestedEvent event = new WorkspaceErasureRequestedEvent(workspaceId, now);
-            try {
-                eventPublisher.publishEvent(event);
-            } catch (RuntimeException ex) {
-                log.warn("Workspace erasure participant failed workspaceId={} exceptionType={}",
-                        workspaceId, ex.getClass().getSimpleName());
-                throw new WorkspaceErasureUnavailableException();
-            }
-            if (!event.isComplete()) {
-                log.warn("Workspace erasure incomplete workspaceId={} missing={} duplicated={}",
-                        workspaceId, event.missingParticipants(), event.duplicatedParticipants());
-                throw new WorkspaceErasureUnavailableException();
+            if (deferred == null) {
+                eraseEverywhere(workspaceId, now);
+            } else {
+                deferred.workspace(workspaceId);
             }
 
             securityAuditRepository.deleteByWorkspaceId(workspaceId);
             workspaceMemberRepository.deleteByWorkspaceId(workspaceId);
             invitationRepository.deleteByWorkspaceId(workspaceId);
             workspaceRepository.deleteAllByIdIn(List.of(workspaceId));
+            if (deferred != null) {
+                log.info("Workspace deleted, the other services follow");
+                return false;
+            }
             LocalDate erasedOn = LocalDate.ofInstant(now, ZoneOffset.UTC);
             receiptRepository.saveAndFlush(new WorkspaceErasureReceiptEntity(
                     erasedOn,
@@ -124,6 +128,7 @@ public class WorkspaceDeletionService {
                     now.plus(RECEIPT_TTL),
                     now));
             log.info("Workspace deleted with receipt");
+            return true;
         } catch (WorkspacePermissionDeniedException | WorkspaceNameMismatchException ex) {
             throw ex;
         } catch (WorkspaceErasureUnavailableException ex) {
@@ -131,6 +136,22 @@ public class WorkspaceDeletionService {
         } catch (RuntimeException ex) {
             log.warn("Workspace erasure failed workspaceId={} exceptionType={}",
                     workspaceId, ex.getClass().getSimpleName());
+            throw new WorkspaceErasureUnavailableException();
+        }
+    }
+
+    private void eraseEverywhere(UUID workspaceId, Instant now) {
+        WorkspaceErasureRequestedEvent event = new WorkspaceErasureRequestedEvent(workspaceId, now);
+        try {
+            eventPublisher.publishEvent(event);
+        } catch (RuntimeException ex) {
+            log.warn("Workspace erasure participant failed workspaceId={} exceptionType={}",
+                    workspaceId, ex.getClass().getSimpleName());
+            throw new WorkspaceErasureUnavailableException();
+        }
+        if (!event.isComplete()) {
+            log.warn("Workspace erasure incomplete workspaceId={} missing={} duplicated={}",
+                    workspaceId, event.missingParticipants(), event.duplicatedParticipants());
             throw new WorkspaceErasureUnavailableException();
         }
     }

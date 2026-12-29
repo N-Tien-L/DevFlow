@@ -22,6 +22,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
 import type { MessageKey } from '../../i18n/messages.vi';
+import { taskPanelClass, taskPanelHeadingClass } from './taskPanel';
 
 /** Successful fixes for this page session: the server charges the AI quota for every request. */
 const suggestedFixCache = new Map<string, SuggestedFix>();
@@ -314,13 +315,13 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
 
   return (
     <section
-      className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4"
+      className={`space-y-3 ${taskPanelClass}`}
       aria-label={t('taskAiFix.aiSuggestedCiFix')}
       data-testid="task-ai-fix-section"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <SparklesIcon className="size-3.5 text-indigo-500" />
+        <h3 className={`inline-flex items-center gap-2 ${taskPanelHeadingClass}`}>
+          <SparklesIcon className="size-4 text-[var(--df-brand)]" />
           <span>{t('taskAiFix.suggestedCiFix')}</span>
         </h3>
         <button
@@ -480,7 +481,7 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, failedCi, onChecklistCh
 
       <div className="space-y-2 border-t border-slate-200/80 pt-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+          <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--df-ink)]">
             <CheckSquareIcon className="size-3.5 text-slate-400" />
             <span>{t('taskAiFix.suggestedChecklist')}</span>
           </h4>
@@ -612,7 +613,7 @@ function RemediationBody({ fix }: { fix: SuggestedFix }) {
           {t('taskAiFix.confidence', { label: t(confidence.label) })}
         </span>
         {fix.runAttempt !== null && (
-          <span className="text-[10px] text-slate-400">{t('taskAiFix.attempt', { runAttempt: fix.runAttempt })}</span>
+          <span className="text-[11px] text-[var(--df-ink-muted)]">{t('taskAiFix.attempt', { runAttempt: fix.runAttempt })}</span>
         )}
       </div>
 
@@ -625,7 +626,7 @@ function RemediationBody({ fix }: { fix: SuggestedFix }) {
           <pre className="max-h-64 overflow-auto rounded-xl bg-slate-900/95 p-2.5 text-[11px] leading-4 text-slate-100">
             <code className="font-mono-code whitespace-pre">{fix.diff}</code>
           </pre>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[11px] text-[var(--df-ink-muted)]">
             {t('taskAiFix.thePatchIsForReference')}
           </p>
         </div>

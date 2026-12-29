@@ -87,6 +87,12 @@ public interface TaskAttachmentRepository extends JpaRepository<TaskAttachmentEn
 
     List<TaskAttachmentEntity> findAllByWorkspaceId(UUID workspaceId);
 
+    List<TaskAttachmentEntity> findByWorkspaceIdOrderByIdAsc(UUID workspaceId, Pageable pageable);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from TaskAttachmentEntity a where a.id in :ids")
+    int deleteByIdIn(@Param("ids") Collection<UUID> ids);
+
     @Modifying(flushAutomatically = true)
     @Query("delete from TaskAttachmentEntity a where a.taskId = :taskId")
     int deleteByTaskId(@Param("taskId") UUID taskId);

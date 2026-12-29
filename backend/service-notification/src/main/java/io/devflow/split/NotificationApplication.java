@@ -7,6 +7,7 @@ import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import io.devflow.split.notification.NotificationErasure;
 import io.devflow.split.notification.NotificationOfflinePreferencesCommand;
 import io.devflow.split.notification.NotificationOfflineReplayCommand;
 import io.devflow.split.notification.NotificationScopedReadGateway;
@@ -22,6 +23,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +55,8 @@ public final class NotificationApplication {
             beans.registerSingleton("realtimeRelay", new RealtimeRelay("notification", Management.meters(beans)));
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
                 new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(InboxEvents.class);
+                beans.registerSingleton("erasureCalls",
+                        ErasureCalls.serve("notification", new ScopedReads("notification"), erasers(data)));
             }
         });
     }
@@ -67,6 +71,16 @@ public final class NotificationApplication {
             var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway)).withChat(chat);
             return BrokerLoop.consume("notification", meters, store, consumer::consume);
         }
+    }
+
+    static Map<ErasureCalls.Subject, ErasureCalls.Eraser> erasers(DataSource data) {
+        return Map.of(ErasureCalls.Subject.WORKSPACE, workspace -> {
+            NotificationErasure.eraseWorkspace(data, workspace);
+            return ErasureCalls.Answer.ERASED;
+        }, ErasureCalls.Subject.USER, user -> {
+            NotificationErasure.eraseUser(data, user);
+            return ErasureCalls.Answer.ERASED;
+        });
     }
 
     static NotificationSplitConsumer consumer(DataSource data, JdbcSplitTransportStore store,

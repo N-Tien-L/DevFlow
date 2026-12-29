@@ -6,17 +6,23 @@ import { Link, useParams } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../auth/AuthProvider';
 import { ApiError, type BoardSummary, type WorkspaceSummary } from '../types/board';
-import type { GitHubRepositoryConnection } from '../types/gitci';
+import type { GitHubRepositoryCheck, GitHubRepositoryConnection } from '../types/gitci';
 import { listBoards } from '../api/boardApi';
 import {
+  disconnectGitHubRepository,
   fetchGitHubRepositories,
   registerGitHubRepository,
   rotateGitHubRepositorySecret,
+  testGitHubRepository,
 } from '../api/gitciApi';
-import { hasProblemCode } from '../api/problemDetail';
+import { hasProblemCode, retryAfterSeconds } from '../api/problemDetail';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, linkClass } from '../components/auth/FormControls';
+import { FormAlert, linkClass, primaryButtonClass, secondaryButtonClass } from '../components/auth/FormControls';
+import { GitBranchIcon, KeyIcon, PlusIcon } from '../components/common/Icons';
+import { InlineConfirm } from '../components/common/InlineConfirm';
+import { Panel } from '../components/common/Panel';
 import { Badge, LoadingSpinner, RoleBadge } from '../components/common/UiPrimitives';
+import { useCountdown } from '../hooks/useCountdown';
 import { formatRelativeTime } from '../utils/formatRelativeTime';
 
 const MANAGER_ROLES = new Set(['OWNER', 'ADMIN']);
@@ -52,6 +58,26 @@ function messageFor(error: unknown, t: ReturnType<typeof useI18n>['t']): string 
   return error instanceof Error ? error.message : t('repository.requestFailed');
 }
 
+/** The server counts all repository actions of a user together. */
+const isRateLimited = (error: unknown) => error instanceof ApiError && error.status === 429;
+
+type RowAction = 'rotate' | 'test' | 'disconnect' | 'reload';
+
+/** Shown where the limited action was started, for as long as the server asks to wait. */
+function RateLimitNotice({ remaining }: { remaining: number }) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-3">
+      <FormAlert tone="warning">{t('repository.limited')}</FormAlert>
+      <p className="mt-1.5 text-xs text-[var(--df-ink-muted)]">{t('repository.limitedFor', { remaining })}</p>
+    </div>
+  );
+}
+
+/** Buttons inside a connection card. */
+const cardButtonClass =
+  'inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold text-[var(--df-ink)] hover:not-disabled:bg-[var(--df-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-60';
+
 function fieldErrorFor(error: unknown): string | null {
   if (!(error instanceof ApiError)) return null;
   return error.problem?.errors?.repository ?? null;
@@ -82,7 +108,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         type="button"
         onClick={() => void copy()}
         aria-live="polite"
-        className="min-h-9 rounded-lg border border-[var(--df-border)] px-2.5 py-1 text-xs font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+        className={cardButtonClass}
       >
         {status === 'copied' ? t('repository.copied') : label}
       </button>
@@ -159,69 +185,124 @@ function SecretPanel({ view, onDismiss }: { view: SecretView; onDismiss(): void 
   );
 }
 
-function ConnectionCard({ connection, boardName, canManage, busy, locked, onRotate }: {
+function CheckResult({ check }: { check: GitHubRepositoryCheck }) {
+  const { t, locale } = useI18n();
+  const time = (value: string) => new Date(value).toLocaleString(locale);
+  return (
+    <FormAlert tone={check.result === 'READY' ? 'success' : 'warning'} className="mt-3">
+      <p className="font-semibold">{t(`repository.check.${check.result}`)}</p>
+      <p className="text-xs leading-5">
+        {check.lastDeliveryEvent && check.lastDeliveryAt
+          && <>{t('repository.latestEvent', { event: check.lastDeliveryEvent, time: time(check.lastDeliveryAt) })}{' '}</>}
+        {t('repository.checkedAt', { time: time(check.checkedAt) })}
+      </p>
+    </FormAlert>
+  );
+}
+
+function ConnectionCard({ connection, boardName, canManage, isOwner, busy, locked, confirming, check, error, waitRemaining, onAsk, onCancel, onRotate, onTest, onDisconnect }: {
   connection: GitHubRepositoryConnection;
   boardName?: string;
   locked: boolean;
   canManage: boolean;
-  busy: boolean;
-  onRotate(trigger: HTMLButtonElement): void;
+  /** Testing and disconnecting are reserved for the owner by the API. */
+  isOwner: boolean;
+  busy: RowAction | null;
+  confirming: 'rotate' | 'disconnect' | null;
+  check: GitHubRepositoryCheck | null;
+  error: string | null;
+  /** Seconds left when this card's action was rate limited. */
+  waitRemaining: number;
+  onAsk(action: 'rotate' | 'disconnect'): void;
+  onCancel(): void;
+  onRotate(trigger: HTMLButtonElement | null): void;
+  onTest(): void;
+  onDisconnect(): void;
 }) {
   const { locale, t } = useI18n();
   const meta = Object.hasOwn(STATUS_META, connection.status) ? STATUS_META[connection.status as keyof typeof STATUS_META] : STATUS_META.PENDING;
+  const rotateButton = useRef<HTMLButtonElement>(null);
+  const disconnectButton = useRef<HTMLButtonElement>(null);
+  const name = connection.repository;
   return (
-    <article className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+    <article aria-busy={busy !== null || undefined} className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="break-all font-mono text-sm font-bold text-[var(--df-ink)]">{connection.repository}</h3>
-          <p className="mt-1 [overflow-wrap:anywhere] text-xs text-[var(--df-ink-muted)]">
+        <div className="min-w-0 flex-1 basis-60 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="min-w-0 break-all text-sm font-bold text-[var(--df-ink)]">{name}</h3>
+            <Badge tone={meta.tone}>{t(meta.label)}</Badge>
+          </div>
+          <p className="[overflow-wrap:anywhere] text-xs leading-5 text-[var(--df-ink-muted)]">
             Board {boardName ?? connection.boardId ?? '—'} · {connection.managedSecret ? t('repository.managed') : t('repository.external')}
           </p>
+          <p className="text-xs leading-5 text-[var(--df-ink-muted)]">
+            {t('repository.lastDelivery')}: {connection.lastDeliveryAt ? formatRelativeTime(connection.lastDeliveryAt, undefined, locale) : t('repository.none')}
+            {' · '}
+            <span className={clsx(connection.recentFailureCount > 0 && 'font-semibold text-[var(--destructive)]')}>
+              {t('repository.authFailures')}: {connection.recentFailureCount}
+            </span>
+          </p>
         </div>
-        <Badge tone={meta.tone}>{t(meta.label)}</Badge>
+        <div className="flex flex-wrap gap-2">
+          {isOwner && (
+            <button type="button" data-testid="repository-test" onClick={onTest} disabled={locked} className={cardButtonClass}>
+              {busy === 'test' ? t('repository.testing') : t('repository.test')}
+            </button>
+          )}
+          {canManage && connection.managedSecret && (
+            <button ref={rotateButton} type="button" onClick={() => onAsk('rotate')} disabled={locked} className={cardButtonClass}>
+              <KeyIcon className="size-3.5" />
+              {busy === 'rotate' ? t('repository.rotating') : t('repository.rotate')}
+            </button>
+          )}
+          {isOwner && (
+            <button
+              ref={disconnectButton}
+              type="button"
+              data-testid="repository-disconnect"
+              onClick={() => onAsk('disconnect')}
+              disabled={locked}
+              className={clsx(cardButtonClass, 'text-[var(--destructive)]!')}
+            >
+              {busy === 'disconnect' ? t('repository.disconnecting') : t('repository.disconnect')}
+            </button>
+          )}
+        </div>
       </div>
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[var(--df-border)] py-3 text-xs lg:grid-cols-[1fr_1fr_2fr]">
-        <div>
-          <dt className="text-[var(--df-ink-muted)]">{t('repository.lastDelivery')}</dt>
-          <dd className="font-semibold text-[var(--df-ink)]">
-            {connection.lastDeliveryAt ? formatRelativeTime(connection.lastDeliveryAt, undefined, locale) : t('repository.none')}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-[var(--df-ink-muted)]">{t('repository.authFailures')}</dt>
-          <dd className={clsx('font-semibold', connection.recentFailureCount > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--df-ink)]')}>
-            {connection.recentFailureCount}
-          </dd>
-        </div>
-        <div className="col-span-2 lg:col-span-1">
-          <dt className="text-[var(--df-ink-muted)]">Callback URL</dt>
-          <dd className="select-all break-all font-mono text-xs text-[var(--df-ink-secondary)]" title={connection.callbackUrl ?? undefined}>
-            {connection.callbackUrl ?? t('repository.noBase')}
-          </dd>
-        </div>
-      </dl>
+      {confirming === 'rotate' && (
+        <InlineConfirm
+          tone="warning"
+          title={t('repository.rotateTitle', { name })}
+          body={t('repository.rotateBody')}
+          confirmLabel={t('repository.rotateConfirm')}
+          disabled={locked}
+          onConfirm={() => onRotate(rotateButton.current)}
+          onCancel={() => { onCancel(); rotateButton.current?.focus(); }}
+        />
+      )}
+      {confirming === 'disconnect' && (
+        <InlineConfirm
+          tone="danger"
+          title={t('repository.disconnectTitle', { name })}
+          body={t('repository.disconnectBody')}
+          confirmLabel={t('repository.disconnectConfirm')}
+          disabled={locked}
+          onConfirm={onDisconnect}
+          onCancel={() => { onCancel(); disconnectButton.current?.focus(); }}
+        />
+      )}
+      {error && <FormAlert tone="error" className="mt-3">{error}</FormAlert>}
+      {waitRemaining > 0 && <RateLimitNotice remaining={waitRemaining} />}
+      {check && <CheckResult check={check} />}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {connection.callbackUrl && (
-          <CopyButton value={connection.callbackUrl} label={t('repository.copyUrl')} />
-        )}
-        {canManage && connection.managedSecret && (
-          <button
-            type="button"
-            onClick={(event) => onRotate(event.currentTarget)}
-            disabled={locked}
-            className="min-h-9 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            {busy ? t('repository.rotating') : t('repository.rotate')}
-          </button>
-        )}
-        <a
-          href={connection.repositoryUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className={`${linkClass} inline-flex min-h-9 items-center text-xs`}
-        >
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--df-border)] pt-3">
+        <div className="min-w-0 flex-1 basis-60 text-xs">
+          <p className="text-[var(--df-ink-muted)]">Callback URL</p>
+          <p className="select-all break-all font-mono text-[var(--df-ink-secondary)]">{connection.callbackUrl ?? t('repository.noBase')}</p>
+        </div>
+        {connection.callbackUrl && <CopyButton value={connection.callbackUrl} label={t('repository.copyUrl')} />}
+        <a href={connection.repositoryUrl} target="_blank" rel="noreferrer noopener" className={`${linkClass} inline-flex min-h-10 items-center text-xs`}>
           {t('repository.openRepo')}
         </a>
       </div>
@@ -253,10 +334,21 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [secretView, setSecretView] = useState<SecretView | null>(null);
-  const [rotatingId, setRotatingId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [running, setRunning] = useState<{ id: string; action: RowAction } | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string; action: 'rotate' | 'disconnect' } | null>(null);
+  const [check, setCheck] = useState<GitHubRepositoryCheck | null>(null);
+  const [cardError, setCardError] = useState<{ id: string; message: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
+  /** A disconnect may have been applied and the list was not read since. Stays until it has been. */
+  const [unverified, setUnverified] = useState(false);
+  const wait = useCountdown();
+  const [limitedAt, setLimitedAt] = useState<string | null>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
 
   const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
   const canManage = Boolean(activeWorkspace && MANAGER_ROLES.has(activeWorkspace.role));
+  const isOwner = activeWorkspace?.role === 'OWNER';
 
   const mutation = useRef<AbortController | null>(null);
   const secretTrigger = useRef<HTMLButtonElement | null>(null);
@@ -267,7 +359,9 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       secretTrigger.current = null;
     }
   }, [secretView]);
-  const locked = submitting || rotatingId !== null || secretView !== null;
+  const locked = submitting || running !== null || secretView !== null || wait.active;
+  // Without a connection the form is the only thing to do here.
+  const showForm = formOpen || connections.length === 0;
   useEffect(() => () => mutation.current?.abort(), []);
 
   const clearProtectedState = useCallback((message: string) => {
@@ -282,7 +376,12 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     setBoardId('');
     setFieldError(null);
     setFormError(null);
-    setRotatingId(null);
+    setRunning(null);
+    setConfirming(null);
+    setCheck(null);
+    setCardError(null);
+    setNotice(null);
+    setUnverified(false);
     setSubmitting(false);
     setAccessDenied(true);
     setLoadError(message);
@@ -297,6 +396,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     if (signal.aborted) return;
     setBoards(boardList.items.filter((board) => !board.archived));
     setConnections(connectionList);
+    setUnverified(false);
   }, [request, workspaceId]);
 
   const translate = useRef(t);
@@ -334,6 +434,11 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     return () => controller.abort();
   }, [listWorkspaces, ready, request, load, reloadKey, clearProtectedState, workspaceId]);
 
+  const startWait = (error: unknown, place: string) => {
+    wait.start(retryAfterSeconds(error) ?? 30);
+    setLimitedAt(place);
+  };
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (locked || mutation.current) return;
@@ -349,6 +454,8 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     }
     const controller = new AbortController();
     mutation.current = controller;
+    setFormOpen(true);
+    setNotice(null);
     setSubmitting(true);
     try {
       const created = await registerGitHubRepository(request, workspaceId, { repository: repository.trim(), boardId }, controller.signal);
@@ -369,6 +476,10 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         clearProtectedState(messageFor(error, t));
         return;
       }
+      if (isRateLimited(error)) {
+        startWait(error, 'form');
+        return;
+      }
       setFormError(messageFor(error, t));
       setFieldError(fieldErrorFor(error));
     } finally {
@@ -379,15 +490,41 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     }
   };
 
-  const rotate = async (connection: GitHubRepositoryConnection, trigger: HTMLButtonElement) => {
+  /** One change at a time per page; a result that arrives after leaving the workspace is dropped. */
+  const runOn = async (id: string, action: RowAction, work: (signal: AbortSignal) => Promise<void>) => {
     if (locked || mutation.current) return;
     const controller = new AbortController();
     mutation.current = controller;
-    setRotatingId(connection.id);
-    setFormError(null);
+    setRunning({ id, action });
+    setCheck(null);
+    setCardError(null);
+    setNotice(null);
     try {
-      const rotated = await rotateGitHubRepositorySecret(request, workspaceId, connection.id, controller.signal);
+      await work(controller.signal);
+    } catch (error) {
       if (controller.signal.aborted) return;
+      if (hasProblemCode(error, 'WORKSPACE_OWNER_REQUIRED')) {
+        setCardError({ id, message: t('repository.ownerOnly') });
+      } else if (isForbidden(error)) {
+        clearProtectedState(messageFor(error, t));
+      } else if (isRateLimited(error)) {
+        startWait(error, id);
+      } else {
+        setCardError({ id, message: messageFor(error, t) });
+      }
+    } finally {
+      if (mutation.current === controller) {
+        mutation.current = null;
+        setRunning(null);
+        setConfirming(null);
+      }
+    }
+  };
+
+  const rotate = (connection: GitHubRepositoryConnection, trigger: HTMLButtonElement | null) =>
+    runOn(connection.id, 'rotate', async (signal) => {
+      const rotated = await rotateGitHubRepositorySecret(request, workspaceId, connection.id, signal);
+      if (signal.aborted) return;
       secretTrigger.current = trigger;
       setSecretView({
         repository: rotated.repository,
@@ -397,20 +534,53 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       });
       setConnections((current) => current.map((item) =>
         item.id === rotated.repository.id ? rotated.repository : item));
+    });
+
+  const test = (connection: GitHubRepositoryConnection) =>
+    runOn(connection.id, 'test', async (signal) => {
+      const result = await testGitHubRepository(request, workspaceId, connection.id, signal);
+      if (!signal.aborted) setCheck(result);
+    });
+
+  /** The disconnect may have been applied: show what the server has now, or say that it could not be read. */
+  const reloadUncertain = async (signal: AbortSignal) => {
+    let reloaded = false;
+    try {
+      const list = await fetchGitHubRepositories(request, workspaceId, signal);
+      if (signal.aborted) return;
+      setConnections(list);
+      reloaded = true;
     } catch (error) {
-      if (controller.signal.aborted) return;
-      if (isForbidden(error)) {
-        clearProtectedState(messageFor(error, t));
-        return;
-      }
-      setFormError(messageFor(error, t));
-    } finally {
-      if (mutation.current === controller) {
-        mutation.current = null;
-        setRotatingId(null);
-      }
+      if (signal.aborted) return;
+      if (isForbidden(error)) throw error;
+      if (isRateLimited(error)) startWait(error, 'list');
     }
+    setUnverified(!reloaded);
+    setNotice(reloaded ? { tone: 'warning', text: t('repository.disconnectUnknown') } : null);
+    listHeading.current?.focus();
   };
+
+  const disconnect = (connection: GitHubRepositoryConnection) =>
+    runOn(connection.id, 'disconnect', async (signal) => {
+      let outcome: 'repository.disconnected' | 'repository.alreadyGone' = 'repository.disconnected';
+      try {
+        await disconnectGitHubRepository(request, workspaceId, connection.id, signal);
+      } catch (error) {
+        if (signal.aborted) return;
+        if (hasProblemCode(error, 'REPOSITORY_NOT_FOUND')) {
+          outcome = 'repository.alreadyGone';
+        } else if (error instanceof ApiError && error.uncertain) {
+          await reloadUncertain(signal);
+          return;
+        } else {
+          throw error;
+        }
+      }
+      if (signal.aborted) return;
+      setConnections((current) => current.filter((item) => item.id !== connection.id));
+      setNotice({ tone: 'success', text: t(outcome, { name: connection.repository }) });
+      listHeading.current?.focus();
+    });
 
   return (
     <SettingsPage
@@ -460,9 +630,26 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         )}
 
         {!loading && !loadError && canManage && (
-          <section className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
-            <h2 className="text-base font-bold text-[var(--df-ink)]">{t('repository.register')}</h2>
-            <form className="mt-3 grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => void submit(event)}>
+          <Panel
+            id="repository-register-heading"
+            icon={<GitBranchIcon />}
+            title={t('repository.register')}
+            description={t('repository.listHint')}
+            aside={connections.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showForm}
+                aria-controls="repository-form"
+                onClick={() => setFormOpen(!showForm)}
+                className={clsx(showForm ? secondaryButtonClass : primaryButtonClass, 'max-sm:w-full')}
+              >
+                {!showForm && <PlusIcon className="size-4" />}
+                {showForm ? t('repository.hideForm') : t('repository.add')}
+              </button>
+            )}
+          >
+            <div id="repository-form" hidden={!showForm}>
+            <form className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => void submit(event)}>
               <label className="block min-w-0 text-sm font-semibold text-[var(--df-ink)]">
                 Repository (owner/name)
                 <input
@@ -494,7 +681,7 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
                 ref={connectButton}
                 type="submit"
                 disabled={locked || boards.length === 0}
-                className="min-h-11 rounded-lg lg:mt-6 bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className={clsx(primaryButtonClass, 'lg:mt-6')}
               >
                 {submitting ? t('repository.creating') : t('repository.connect')}
               </button>
@@ -505,7 +692,9 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
             {formError && (
               <FormAlert tone="error" className="mt-3">{formError}</FormAlert>
             )}
-          </section>
+            {wait.active && limitedAt === 'form' && <RateLimitNotice remaining={wait.remaining} />}
+            </div>
+          </Panel>
         )}
 
         {canManage && !loading && !loadError && secretView && (
@@ -517,7 +706,17 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
 
         {!loading && !loadError && (
           <section aria-labelledby="repository-list-heading" className="space-y-3">
-            <h2 id="repository-list-heading" className="text-base font-bold">{t('repository.list')}</h2>
+            <h2 id="repository-list-heading" ref={listHeading} tabIndex={-1} className="scroll-mt-32 text-base font-bold outline-none sm:scroll-mt-24">{t('repository.list')}</h2>
+            {notice && <FormAlert tone={notice.tone}>{notice.text}</FormAlert>}
+            {unverified && (
+              <>
+                <FormAlert tone="warning">{t('repository.disconnectUnverified')}</FormAlert>
+                <button type="button" disabled={locked} onClick={() => void runOn('list', 'reload', reloadUncertain)} className={cardButtonClass}>
+                  {t('repository.retry')}
+                </button>
+              </>
+            )}
+            {wait.active && limitedAt === 'list' && <RateLimitNotice remaining={wait.remaining} />}
             {connections.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[var(--df-border)] bg-[var(--df-surface)] p-4 text-sm text-[var(--df-ink-secondary)]">
                 {t('repository.empty')}
@@ -530,8 +729,17 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
                   boardName={boards.find((board) => board.id === connection.boardId)?.name}
                   locked={locked}
                   canManage={canManage}
-                  busy={rotatingId === connection.id}
+                  isOwner={isOwner}
+                  busy={running?.id === connection.id ? running.action : null}
+                  confirming={confirming?.id === connection.id ? confirming.action : null}
+                  check={check?.repositoryId === connection.id ? check : null}
+                  error={cardError?.id === connection.id ? cardError.message : null}
+                  waitRemaining={wait.active && limitedAt === connection.id ? wait.remaining : 0}
+                  onAsk={(action) => { setCardError(null); setConfirming({ id: connection.id, action }); }}
+                  onCancel={() => setConfirming(null)}
                   onRotate={(trigger) => void rotate(connection, trigger)}
+                  onTest={() => { setConfirming(null); void test(connection); }}
+                  onDisconnect={() => void disconnect(connection)}
                 />
               ))
             )}

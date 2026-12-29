@@ -14,6 +14,7 @@ import io.devflow.auth.internal.workspace.DefaultBoardCheck;
 import io.devflow.split.auth.AsymmetricSplitJwtVerifier;
 import io.devflow.split.auth.LiveInternalAuthDecisionService;
 import io.devflow.split.auth.SplitAuthJdbcSessionVerifier;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,12 +24,14 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 import java.security.Principal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.slf4j.MDC;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -114,11 +117,25 @@ class AuthOwnerConfiguration {
         return new BoardReadsAuditSource(boardReads(env), AuthOwnerConfiguration::currentDeadline, metrics);
     }
 
+    /** {@link Management} stops the workers before the connection pool closes. */
+    @Bean(destroyMethod = "")
+    ErasureJobs erasureJobs(Environment env, DataSource data, Clock clock, MeterRegistry meters) {
+        var calls = new ErasureCalls(internalKey(env), readsUrl(env));
+        return new ErasureJobs(data, calls::erase, clock, env.getProperty("devflow.split.erasure.second-pass-delay",
+                Duration.class, ErasureJobs.SECOND_PASS_DELAY), meters).start();
+    }
+
     private static ScopedReads boardReads(Environment env) {
-        String keyFile = env.getProperty("devflow.split.internal-secret-file",
-                System.getenv("SPLIT_INTERNAL_SECRET_FILE"));
-        return new ScopedReads("auth", SplitRuntimeEndpoints.loadInternalHmacKey(keyFile), owner ->
-                env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083"));
+        return new ScopedReads("auth", internalKey(env), readsUrl(env));
+    }
+
+    private static byte[] internalKey(Environment env) {
+        return SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
+                System.getenv("SPLIT_INTERNAL_SECRET_FILE")));
+    }
+
+    private static Function<String, String> readsUrl(Environment env) {
+        return owner -> env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083");
     }
 
     private static Instant currentDeadline() {

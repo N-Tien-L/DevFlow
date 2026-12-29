@@ -198,6 +198,33 @@ describe('BoardCustomFieldsModal', () => {
     );
   });
 
+  it('does not add an option while an input method is composing', async () => {
+    mockAuth(async () => [{
+      id: 'cf-1', boardId: 'board-1', name: 'Môi trường', fieldType: 'SELECT', options: ['Thử nghiệm'], required: false, position: 0,
+      createdBy: 'user-1', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+    }]);
+    await act(async () => root?.render(
+      <BoardCustomFieldsModal boardId="board-1" isAdminOrOwner canManage onClose={vi.fn()} onChanged={vi.fn()} />,
+    ));
+    await settle();
+    const typeOption = async (find: () => HTMLInputElement) => {
+      const press = (isComposing: boolean) => act(async () => {
+        find().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing, bubbles: true, cancelable: true }));
+      });
+      await act(async () => setNativeValue(find(), 'Vận hành'));
+      await press(true);
+      expect(find().value).toBe('Vận hành');
+      await press(false);
+      expect(find().value).toBe('');
+    };
+
+    const newType = Array.from(container!.querySelectorAll('select')).find((select) => select.querySelector('option[value="SELECT"]'))!;
+    await act(async () => setNativeValue(newType, 'SELECT'));
+    await typeOption(() => container!.querySelector<HTMLInputElement>('input[aria-label="Giá trị lựa chọn mới"]')!);
+    await act(async () => container!.querySelector<HTMLButtonElement>('button[aria-label^="Sửa trường"]')!.click());
+    await typeOption(() => container!.querySelector<HTMLInputElement>('input[placeholder="Nhập lựa chọn mới…"]')!);
+  });
+
   it('renders read-only view for regular MEMBER without create/edit/delete controls', async () => {
     mockAuth(async () => [
       {

@@ -275,7 +275,7 @@ describe('Badge primitives', () => {
 
     const hostBlocked = render(<BlockedBadge blockedByCount={3} />);
     const blocked = hostBlocked.querySelector('[data-testid="task-blocked-badge"]');
-    expect(blocked?.textContent).toBe('Blocked (3)');
+    expect(blocked?.textContent).toBe('Bị chặn (3)');
     expect(blocked?.getAttribute('title')).toContain('3');
 
     const hostViRoles = render(

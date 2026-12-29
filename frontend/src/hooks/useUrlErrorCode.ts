@@ -9,14 +9,11 @@ import { errorCodeFromSearch, removeQueryParams } from '../auth/oauthUrl';
  */
 export function useUrlErrorMessage(): string | null {
   const location = useLocation();
-  const [message] = useState(() => {
-    const code = errorCodeFromSearch(location.search);
-    return code ? errorCodeMessage(code) : null;
-  });
+  const [code] = useState(() => errorCodeFromSearch(location.search));
 
   useEffect(() => {
     removeQueryParams('error');
   }, []);
 
-  return message;
+  return code ? errorCodeMessage(code) : null;
 }

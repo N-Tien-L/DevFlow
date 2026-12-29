@@ -15,6 +15,7 @@ import {
   updateSprint,
 } from '../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
+import { useBoardShell } from '../components/layout/useBoardShell';
 import { useAuth } from '../auth/AuthProvider';
 import { resolveTaskAssigneeIds } from '../board/boardValidation';
 import { AssigneeAvatarStack } from '../components/board/AssigneeAvatarStack';
@@ -148,6 +149,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
   const { user, ready: authReady, request, getValidAccessToken, sessionGeneration } = useAuth();
 
   const [board, setBoard] = useState<BoardResponse | null>(null);
+  useBoardShell(request, board);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [backlog, setBacklog] = useState<BacklogResponse | null>(null);
   const [sprints, setSprints] = useState<SprintResponse[]>([]);
@@ -664,16 +666,14 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         key={sprint.id}
         data-testid={`sprint-card-${sprint.id}`}
         className={clsx(
-          'rounded-xl border bg-white p-4',
-          sprint.status === 'ACTIVE'
-            ? 'border-indigo-300 border-l-4 border-l-indigo-500'
-            : 'border-slate-200/90',
+          'rounded-xl border bg-[var(--df-surface)] p-4 sm:p-5',
+          sprint.status === 'ACTIVE' ? 'border-[var(--df-brand)]' : 'border-[var(--df-border)]',
         )}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-extrabold break-words text-slate-950 sm:text-base">{sprint.name}</h3>
+              <h3 className="text-base font-extrabold break-words text-[var(--df-ink)]">{sprint.name}</h3>
               <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
               <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                 <CalendarIcon className="size-3.5" />
@@ -744,13 +744,13 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               : t('backlog.sprintEmpty')}
           </div>
         ) : (
-          <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/40">
+          <ul className="mt-3 divide-y divide-[var(--df-border)] rounded-lg border border-[var(--df-border)]">
             {sprint.tasks.map((task) => {
               const assigneeIds = resolveTaskAssigneeIds(task);
               return (
                 <li
                   key={task.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-white/80"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-[var(--df-surface-subtle)]"
                 >
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                     {task.taskKey && (
@@ -781,7 +781,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleRemoveFromSprint(sprint.id, task.id)}
-                        className="rounded-lg border border-slate-100 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 dark:hover:text-rose-200 disabled:opacity-50"
+                        className="rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 dark:hover:text-rose-200 disabled:opacity-50"
                       >
                         {t('backlog.toBacklog')}
                       </button>
@@ -804,7 +804,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
-      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+      <header className="pt-5 pb-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-end gap-2">
@@ -825,16 +825,29 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               )}
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void loadData(false)}
             disabled={loading || busy}
             aria-label={t('backlog.refreshData')}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
           >
             <RefreshIcon className="size-3.5" />
             <span>{t('backlog.refresh')}</span>
           </button>
+          {!readOnly && !error && backlog && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={openCreateSprint}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-sm font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <PlusIcon className="size-4" />
+              <span>{t('backlog.newSprint')}</span>
+            </button>
+          )}
+          </div>
         </div>
       </header>
 
@@ -905,17 +918,6 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 <h2 className="font-display text-lg font-extrabold tracking-tight text-slate-950">
                   {t('backlog.manage')}
                 </h2>
-                {!readOnly && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={openCreateSprint}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    <PlusIcon className="size-3.5" />
-                    <span>{t('backlog.newSprint')}</span>
-                  </button>
-                )}
               </div>
 
               {activeSprint && renderSprintCard(activeSprint)}
@@ -952,7 +954,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
             {/* Product Backlog Section */}
             <section
-              className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5"
+              className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5"
               aria-label="Product Backlog"
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -976,7 +978,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                   {t('backlog.backlogEmpty')}
                 </div>
               ) : (
-                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/80" data-testid="backlog-list">
+                <ul className="divide-y divide-[var(--df-border)] rounded-lg border border-[var(--df-border)]" data-testid="backlog-list">
                   {backlog.items.map((task: BacklogTaskItem, index: number) => {
                     const assigneeIds = resolveTaskAssigneeIds(task);
                     const isOver = dragOverTaskId === task.id && dragTaskId !== task.id;
@@ -990,7 +992,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                         onDrop={(e) => handleDrop(e, task.id)}
                         onDragEnd={handleDragEnd}
                         className={clsx(
-                          'flex flex-col gap-2.5 px-3 py-2.5 text-xs transition xl:flex-row xl:items-center xl:justify-between',
+                          'flex flex-col gap-2.5 px-3 py-2.5 text-sm transition xl:flex-row xl:items-center xl:justify-between',
                           dragTaskId === task.id && 'opacity-50',
                           isOver ? 'border-t-2 border-t-indigo-500 bg-indigo-50/40' : 'hover:bg-slate-50/80',
                         )}
@@ -1040,7 +1042,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                 onClick={() => void reorderBacklogByIndex(index, index - 1)}
                                 aria-label={t('backlog.moveUpTitle', { title: task.title })}
                                 title={t('backlog.moveUp')}
-                                className="grid size-8 place-items-center rounded-lg border border-slate-100 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+                                className="grid size-8 place-items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                               >
                                 <ChevronUpIcon className="size-3.5" />
                               </button>
@@ -1050,7 +1052,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                 onClick={() => void reorderBacklogByIndex(index, index + 1)}
                                 aria-label={t('backlog.moveDownTitle', { title: task.title })}
                                 title={t('backlog.moveDown')}
-                                className="grid size-8 place-items-center rounded-lg border border-slate-100 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+                                className="grid size-8 place-items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                               >
                                 <ChevronDownIcon className="size-3.5" />
                               </button>
@@ -1068,7 +1070,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                   void handleAssignToSprint(task.id, selected);
                                 }
                               }}
-                              className="max-w-full min-h-8 rounded-lg border border-slate-100 bg-white px-2 text-[11px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                              className="max-w-full min-h-8 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2 text-[11px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                             >
                               <option value="">{t('backlog.addToSprint')}</option>
                               {assignableSprints.map((s) => (

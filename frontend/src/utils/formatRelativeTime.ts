@@ -16,8 +16,8 @@ export function formatRelativeTime(
   const now = baseDate.getTime();
   const diffSeconds = Math.floor((now - time) / 1000);
 
-  // Negative diff (clock skew between client/server) or less than 45 seconds
-  if (diffSeconds < 45) {
+  // Negative diff (clock skew between client/server) or less than a minute
+  if (diffSeconds < 60) {
     return locale === 'en' ? 'Just now' : 'Vừa xong';
   }
 

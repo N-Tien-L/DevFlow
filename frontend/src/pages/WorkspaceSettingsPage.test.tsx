@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import { useTaskPullRequestCache } from '../stores/taskPullRequestCache';
 import { ApiError } from '../types/board';
+import { AccountMenu } from '../components/layout/AccountMenu';
 import WorkspaceSettingsPage from './WorkspaceSettingsPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -180,7 +181,7 @@ describe('WorkspaceSettingsPage', () => {
     expect(container?.textContent).not.toContain('Chủ sở hữu');
   });
 
-  it.each([['', true], ['true', false]])('offers the audit log, and deletion unless the split stack keeps it closed (%s)', async (split, offered) => {
+  it.each([['', false], ['true', true]])('offers the audit log and deletion, and names the later cleanup of the split stack (%s)', async (split, later) => {
     vi.stubEnv('VITE_SPLIT_STACK', split);
     mockAuthRequest(async (path) => {
       if (path === '/api/v1/auth/workspaces') return [{ id: WS_1, role: 'OWNER' }];
@@ -193,8 +194,9 @@ describe('WorkspaceSettingsPage', () => {
     mountContainer();
     await renderAt(`/workspaces/${WS_1}/settings`);
     expect(container?.textContent).toContain('Chủ sở hữu');
-    expect(container?.textContent?.includes('Xoá workspace vĩnh viễn')).toBe(offered);
-    expect(container?.textContent?.includes('quản lý vùng nguy hiểm')).toBe(offered);
+    expect(container?.textContent).toContain('Xoá workspace vĩnh viễn');
+    expect(container?.textContent).toContain('quản lý vùng nguy hiểm');
+    expect(container?.textContent?.includes('Dữ liệu ở các dịch vụ khác sẽ được xoá sau đó vài phút')).toBe(later);
     expect(container?.querySelector('a[href$="/audit-logs"]')).not.toBeNull();
   });
 
@@ -426,6 +428,52 @@ describe('WorkspaceSettingsPage', () => {
     expect(container?.textContent).toContain('Board không hợp lệ');
   });
 
+  it('asks before signing out from the shell header with unsaved changes', async () => {
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [{ id: WS_1, role: 'OWNER' }];
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return SETTINGS;
+      return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+    const header = document.createElement('div');
+    header.className = 'df-utilities';
+    document.body.appendChild(header);
+    const headerRoot = createRoot(header);
+    const onSignOut = vi.fn();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      await act(async () => headerRoot.render(
+        <MemoryRouter><AccountMenu user={null} workspaceId="" activeWorkspace={null} onSignOut={onSignOut} /></MemoryRouter>,
+      ));
+      await act(async () => setInputValue(container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!, 'Tên khác'));
+      await act(async () => header.querySelector<HTMLButtonElement>('button')!.click());
+      const signOut = () => header.querySelector<HTMLButtonElement>('[data-leaves-page]')!;
+      await act(async () => signOut().click());
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(onSignOut).not.toHaveBeenCalled();
+
+      // A modifier only matters on a link; the button signs out either way.
+      for (const modifier of ['ctrlKey', 'shiftKey', 'metaKey', 'altKey']) {
+        await act(async () => signOut().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true })));
+      }
+      expect(confirm).toHaveBeenCalledTimes(5);
+      expect(onSignOut).not.toHaveBeenCalled();
+      const newTab = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+      header.addEventListener('click', (event) => event.preventDefault(), { once: true });
+      await act(async () => header.querySelector('a[href="/account"]')!.dispatchEvent(newTab));
+      expect(confirm).toHaveBeenCalledTimes(5);
+
+      confirm.mockReturnValue(true);
+      if (!header.querySelector('[data-leaves-page]')) await act(async () => header.querySelector<HTMLButtonElement>('button')!.click());
+      await act(async () => signOut().click());
+      expect(onSignOut).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => headerRoot.unmount());
+      header.remove();
+    }
+  });
+
   it('requires exact NFC workspace name confirmation in an accessible dialog and guards duplicate deletes', async () => {
     const nfcName = 'Đội\u0302 ngũ';
     const normalized = nfcName.normalize('NFC');
@@ -453,6 +501,7 @@ describe('WorkspaceSettingsPage', () => {
       throw new Error(`Unexpected request ${method} ${path}`);
     });
     window.localStorage.setItem(WORKSPACE_PREFERENCE_KEY, WS_1);
+    window.localStorage.setItem(`${WORKSPACE_PREFERENCE_KEY}:u-1`, WS_1);
     useTaskPullRequestCache.setState({
       tasks: new Map([
         [JSON.stringify([1, 'u-1', WS_1, 'task-1']), {
@@ -527,6 +576,7 @@ describe('WorkspaceSettingsPage', () => {
 
     // Local workspace cache is cleared while other workspaces remain cached; deleted preference removed.
     expect(window.localStorage.getItem(WORKSPACE_PREFERENCE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(`${WORKSPACE_PREFERENCE_KEY}:u-1`)).toBeNull();
     const remaining = useTaskPullRequestCache.getState().tasks;
     expect(remaining.size).toBe(1);
     expect(Array.from(remaining.values())[0].key.workspaceId).toBe(WS_2);
