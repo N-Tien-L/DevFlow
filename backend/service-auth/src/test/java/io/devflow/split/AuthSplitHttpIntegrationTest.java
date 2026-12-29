@@ -3200,7 +3200,7 @@ class AuthSplitHttpIntegrationTest {
         assertNotEquals(200, access("board", kept, leaver).statusCode());
         assertEquals(java.util.Set.of("account_deletion_audit", "split_erasure_jobs"), authRows().naming(LEAVER));
         assertEquals(List.of(), naming(email), "the address is still there");
-        assertEquals(2, erasureSteps(LEAVER.toString()));
+        assertEquals(3, erasureSteps(LEAVER.toString()));
         for (String alone : List.of(second, filled.toString())) {
             assertEquals(java.util.Set.of("split_erasure_jobs"), authRows().naming(UUID.fromString(alone)));
             assertEquals(4, erasureSteps(alone));
@@ -3236,7 +3236,7 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(202, deleteAccount(person, Map.of("reauthToken", proof)).statusCode());
 
         assertEquals(0, identities(github));
-        assertEquals(2, erasureSteps(id.toString()));
+        assertEquals(3, erasureSteps(id.toString()));
     }
 
     @Test

@@ -109,12 +109,12 @@ class ErasureJobsTest {
     }
 
     @Test
-    void anAccountNeedsBoardAndNotificationAndLeavesNoReceipt() throws Exception {
+    void anAccountNeedsBoardGitCiAndNotificationAndLeavesNoReceipt() throws Exception {
         store(Subject.USER);
-        assertThat(runAll(jobs)).isEqualTo(2);
+        assertThat(runAll(jobs)).isEqualTo(3);
         clock.advance(DELAY);
-        assertThat(runAll(jobs)).isEqualTo(2);
-        assertThat(calls).containsExactly("board", "notification", "board", "notification");
+        assertThat(runAll(jobs)).isEqualTo(3);
+        assertThat(calls).containsExactly("board", "gitci", "notification", "board", "gitci", "notification");
         assertThat(count("split_erasure_jobs")).isZero();
         assertThat(count("workspace_erasure_receipts")).isZero();
     }

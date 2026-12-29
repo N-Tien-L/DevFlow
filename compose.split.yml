@@ -225,6 +225,8 @@ services:
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
       SPLIT_GITCI_KEY_FILE: /run/secrets/gitci_key
       GITCI_PUBLIC_BASE_URL: ${GITCI_PUBLIC_BASE_URL:-}
+      # Lets members write down how a CI failure was solved. Off unless set to true.
+      DEVFLOW_GITCI_RESOLUTIONS_ENABLED: ${DEVFLOW_GITCI_RESOLUTIONS_ENABLED:-false}
     secrets:
       - {source: gitci_runtime, target: db_password}
       - broker_password

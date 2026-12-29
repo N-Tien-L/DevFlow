@@ -115,7 +115,7 @@ final class ScopedReads {
                 case "workspace" -> "notification".equals(caller) || "ai".equals(caller) || "board".equals(caller)
                         || "gitci".equals(caller);
                 // Whether an account still exists, before its references are erased.
-                case "user" -> "board".equals(caller) || "notification".equals(caller);
+                case "user" -> "board".equals(caller) || "gitci".equals(caller) || "notification".equals(caller);
                 // Notification needs it so that nobody is alerted about their own pull request.
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;

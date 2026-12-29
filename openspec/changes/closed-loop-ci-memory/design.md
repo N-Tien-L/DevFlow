@@ -91,6 +91,10 @@ for such paths.
 - `source` is joined from the run and its repository. `taskId` is any one task of `ci_failed_task_links`, or null.
 - Names are not part of the answer, because GitCI has none. The web UI takes them from the member list and shows "former
   member" when it finds none.
+- A version is checked before the right to change the text, so whoever acts on an old view gets 409 and loads it again. This
+  includes a version for a text that is gone. `DELETE` without a version is 409 while a text exists.
+- An author who is neither owner nor admin and withdraws their approved text gets 403 `WORKSPACE_ADMIN_REQUIRED`.
+- Broken JSON and malformed IDs answer 400 `INVALID_REQUEST`, as on the other GitCI routes.
 - Repeating the current `PENDING` text of the same author returns 200 without a new version. Approving an approved text with
   its current version returns 200 as well. An approval raises the version by one.
 
@@ -165,7 +169,9 @@ If a later version puts the text into AI, it needs an outbox event then. Nothing
 **Accounts in the split.** Auth erases accounts today in Board and Notification only. GitCI must join:
 1. `GitCiRuntime.erasers` gets a `USER` entry with one `UPDATE` per column.
 2. `ErasureJobs.USER_PARTICIPANTS` gets `"gitci"`. The check in `split_erasure_steps` already allows it.
-3. `ErasureContract` then runs its account tests for GitCI by itself.
+3. `ScopedReads` lets GitCI ask Auth whether an account still exists, as Board and Notification may. Without it GitCI refuses
+   every erasure of an account, because it cannot confirm the deletion.
+4. `ErasureContract` then runs its account tests for GitCI by itself.
 
 Start GitCI before Auth when upgrading. An older GitCI answers 400 for an account, and Auth repeats the call until it is
 served. A confirmation that commits after the first pass is caught by the second one, at least three minutes later.

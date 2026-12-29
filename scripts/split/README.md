@@ -273,6 +273,26 @@ other host, a private address, an archive over 8 MiB, 200 files or 32 MiB unpack
 one that grows more than 100 times are refused. A download may take 20 seconds.
 Repositories without a line keep the local folder. Tried with a real failed GitHub Actions run.
 
+## Solved CI failures
+
+A member can write down how a failed run was solved. After an owner or admin has approved the text, tasks with the same
+failure show it. This is off by default. To show it on the demo stack without GitHub and without an AI key:
+
+```sh
+export DEVFLOW_CI_MEMORY=true               # keep it for every command below
+scripts/split/demo.sh up && scripts/split/demo.sh seed
+scripts/split/ci_memory_demo.sh first       # a run fails for a new task
+scripts/split/ci_memory_demo.sh second      # the same failure for another task. Can be repeated
+```
+
+The switch turns on `DEVFLOW_GITCI_RESOLUTIONS_ENABLED` and `DEVFLOW_AI_OUTCOMES_ENABLED`. Set either to `false` to keep it
+off. It also mounts `$SPLIT_SECRETS/logs` read-only into GitCI (`compose.split.local-logs.yml`). The script connects the
+made-up repository `acme/checkout`, signs its deliveries as GitHub does, and writes logs with an invented password, which
+GitCI removes. The webhook secret stays in `$SPLIT_SECRETS/ci_memory`, which only you can read.
+
+To run a second stack beside the demo, set `DEVFLOW_DEMO_PROJECT`, `DEVFLOW_DEMO_STATE`, `DEVFLOW_EDGE_PORT`,
+`DEVFLOW_STORAGE_PORT`, `DEVFLOW_INBOX_PORT` and `DEVFLOW_APPS_PREFIX` to unused values.
+
 ## Signed GitCI smoke
 
 After building the six archives, run `scripts/split/gate_a_smoke.sh`. It sources
@@ -369,6 +389,7 @@ persistent project.
 | `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
 | `MCP_APPROVED_USERS` | Auth only. Who may use MCP with a personal access token: user IDs separated by commas, or `*` for every active account. Empty by default, which lets nobody in. Auth does not start with a value that it cannot read. A change needs a restart of Auth |
 | `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
+| `DEVFLOW_GITCI_RESOLUTIONS_ENABLED` | GitCI only. `true` lets members write down how a CI failure was solved, and shows approved texts at similar failures. `false` by default. Turning it off keeps the stored texts and erasure goes on |
 | `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
