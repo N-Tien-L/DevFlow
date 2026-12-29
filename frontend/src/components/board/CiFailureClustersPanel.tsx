@@ -31,7 +31,7 @@ interface CiFailureClustersPanelProps {
   runs: TaskGitCiRunItem[];
   /** Heading of the failed runs; the default names the task that they belong to. */
   runsTitle?: string;
-  /** Inside a card that already names the repository: no frame or heading, and the failed runs after the groups. */
+  /** Inside a card that already names the repository: no frame or heading, a reload button only after an error, and the failed runs after the groups. */
   embedded?: boolean;
 }
 
@@ -189,12 +189,12 @@ export function CiFailureClustersPanel({ id, workspaceId, repositoryId, reposito
 
   return (
     <section id={id} aria-label={t('ciFailureClusters.ciFailureClustersOf') + repositoryName} className={clsx('min-w-0 space-y-3', !embedded && 'rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3')}>
-      <div className={clsx('flex flex-wrap items-center gap-2', embedded ? 'justify-end' : 'justify-between')}>
+      {(!embedded || list.state === 'error') && <div className="flex flex-wrap items-center justify-between gap-2">
         {!embedded && <h4 className="min-w-0 break-all font-semibold text-[var(--df-ink)]">{t('ciFailureClusters.ciFailureClusters', { repositoryName })}</h4>}
         <button type="button" className={actionStyle} onClick={() => void load(page)} disabled={loading || listWait.active}>
           {t('ciFailureClusters.reloadClusters')}
         </button>
-      </div>
+      </div>}
 
       {!embedded && failedRuns}
 

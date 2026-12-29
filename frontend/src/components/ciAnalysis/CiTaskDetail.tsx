@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getTaskDetail } from '../../api/boardApi';
+import { fetchTaskGitSummaries } from '../../api/gitciApi';
 import { useAuth } from '../../auth/AuthProvider';
 import { useI18n } from '../../i18n/I18nProvider';
 import { ApiError, type BoardResponse, type TaskDetail } from '../../types/board';
+import type { TaskGitSummary } from '../../types/gitci';
 import { TaskAiFixSection } from '../board/TaskAiFixSection';
 import { TaskGitActivitySection, type FailedCiState } from '../board/TaskGitActivitySection';
 import { ChevronLeftIcon, GitPullRequestIcon } from '../common/Icons';
@@ -16,6 +18,7 @@ export function CiTaskDetail({ board, taskId, backTo }: { board: BoardResponse; 
   const { t } = useI18n();
   const { request } = useAuth();
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+  const [summary, setSummary] = useState<TaskGitSummary>();
   const [attempt, setAttempt] = useState(0);
   const [failedCi, setFailedCi] = useState<FailedCiState>({ status: 'loading' });
 
@@ -31,8 +34,13 @@ export function CiTaskDetail({ board, taskId, backTo }: { board: BoardResponse; 
         setLoaded({ state: reason instanceof ApiError && (reason.status === 403 || reason.status === 404) ? 'missing' : 'error' });
       },
     );
+    // Only the heading uses it: the card below reads the runs itself and reports its own errors.
+    fetchTaskGitSummaries(request, board.workspaceId, [taskId], controller.signal).then(
+      (summaries) => { if (!controller.signal.aborted) setSummary(summaries.get(taskId)); },
+      () => undefined,
+    );
     return () => controller.abort();
-  }, [attempt, board.id, request, taskId]);
+  }, [attempt, board.id, board.workspaceId, request, taskId]);
 
   // A failed reload of the runs must not take away the analysis of a failure that is known.
   const reportFailedCi = useCallback((state: FailedCiState) => setFailedCi((current) => (
@@ -62,6 +70,8 @@ export function CiTaskDetail({ board, taskId, backTo }: { board: BoardResponse; 
   const facts = [
     board.columns.find((column) => column.id === task.columnId)?.name,
     task.dueDate ? t('ciAnalysis.due', { date: new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium' }).format(new Date(task.dueDate)) }) : undefined,
+    summary?.primaryPr?.sourceBranch,
+    summary?.ci?.commitSha.slice(0, 7),
   ].filter(Boolean);
   const analysed = failedCi.status === 'unavailable' || (failedCi.status === 'ready' && failedCi.runKey !== null);
 
@@ -70,7 +80,7 @@ export function CiTaskDetail({ board, taskId, backTo }: { board: BoardResponse; 
       {back}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="mb-2 flex items-center gap-2 text-sm font-bold text-[var(--df-brand)]"><GitPullRequestIcon className="size-4" />{task.taskKey}</p>
+          <p className="mb-2 flex items-center gap-2 text-sm font-bold text-[var(--df-brand)]"><GitPullRequestIcon className="size-4" />{task.taskKey}{summary?.primaryPr && ` / PR #${summary.primaryPr.prNumber}`}</p>
           <h1 className="text-2xl font-bold [overflow-wrap:anywhere]">{task.title}</h1>
           {facts.length > 0 && <p className="mt-1 text-sm text-[var(--df-ink-muted)]">{facts.join(' · ')}</p>}
         </div>

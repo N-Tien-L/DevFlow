@@ -48,11 +48,13 @@ describe('CiFailureClustersPanel', () => {
     await render({});
     expect(headings()).toEqual(['H4 Nhóm lỗi CI · devflow/web', 'H5 Lỗi CI liên kết với công việc', 'H5 TypeError']);
     expect(container.querySelector('section')?.className).toContain('border');
+    expect(container.textContent).toContain('Tải lại nhóm lỗi');
   });
 
   it('drops the frame and title inside a card and puts the failed runs last under their own heading', async () => {
     await render({ embedded: true, runsTitle: 'Lần chạy lỗi' });
     expect(headings()).toEqual(['H3 TypeError', 'H3 Lần chạy lỗi']);
+    expect(container.textContent).not.toContain('Tải lại nhóm lỗi');
     expect(container.querySelector('section')?.className).not.toContain('border');
     expect(container.querySelector('section')?.getAttribute('aria-label')).toBe('Nhóm lỗi CI của devflow/web');
   });
