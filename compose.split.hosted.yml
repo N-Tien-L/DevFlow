@@ -1,0 +1,82 @@
+# One public host. Use it last, on top of compose.split.yml, compose.split.web.yml and compose.split.smtp.yml, and only
+# through scripts/split/hosted.sh, which fills the DEVFLOW_ values below and runs verify_stack.py --hosted first.
+# It takes the demo parts away: no inbox, no second port, no plain HTTP, no locally tagged images.
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres: *restart
+  rabbitmq: *restart
+  redis: *restart
+
+  gateway:
+    <<: *restart
+    image: devflow-split-gateway:${DEVFLOW_RELEASE:?use scripts/split/hosted.sh}
+    pull_policy: never
+    environment:
+      DEVFLOW_ALLOWED_ORIGINS: ${DEVFLOW_PUBLIC_ORIGIN:?use scripts/split/hosted.sh}
+
+  migrate-auth: {image: "devflow-split-auth:${DEVFLOW_RELEASE}"}
+  migrate-board: {image: "devflow-split-board:${DEVFLOW_RELEASE}"}
+  migrate-gitci: {image: "devflow-split-gitci:${DEVFLOW_RELEASE}"}
+  migrate-ai: {image: "devflow-split-ai:${DEVFLOW_RELEASE}"}
+  migrate-notification: {image: "devflow-split-notification:${DEVFLOW_RELEASE}"}
+
+  auth:
+    <<: *restart
+    image: devflow-split-auth:${DEVFLOW_RELEASE}
+    pull_policy: never
+    networks: !override [apps, data, egress]
+    environment:
+      FRONTEND_BASE_URL: ${DEVFLOW_PUBLIC_ORIGIN}
+
+  board:
+    <<: *restart
+    image: devflow-split-board:${DEVFLOW_RELEASE}
+    pull_policy: never
+    environment:
+      STORAGE_PUBLIC_ENDPOINT: ${DEVFLOW_FILES_ORIGIN:?use scripts/split/hosted.sh}
+
+  gitci:
+    <<: *restart
+    image: devflow-split-gitci:${DEVFLOW_RELEASE}
+    pull_policy: never
+
+  ai:
+    <<: *restart
+    image: devflow-split-ai:${DEVFLOW_RELEASE}
+    pull_policy: never
+
+  notification:
+    <<: *restart
+    image: devflow-split-notification:${DEVFLOW_RELEASE}
+    pull_policy: never
+    networks: !override [apps, data, chat-egress, egress]
+    environment:
+      FRONTEND_BASE_URL: ${DEVFLOW_PUBLIC_ORIGIN}
+      # Expo push for the mobile app. Off until the app is built with push credentials.
+      NOTIFICATION_PUSH_ENABLED: ${NOTIFICATION_PUSH_ENABLED:-false}
+
+  web:
+    <<: *restart
+    image: devflow-split-web:${DEVFLOW_RELEASE}
+    pull_policy: never
+    # IPv4 only: Docker would pass IPv6 visitors on from one address, and the limits count by address.
+    ports: !override
+      - "${DEVFLOW_EDGE_BIND:?use scripts/split/hosted.sh}:${DEVFLOW_EDGE_PORT:-443}:443"
+    environment:
+      DEVFLOW_FILES_HOST: ${DEVFLOW_FILES_HOST:?the second host name}
+      DEVFLOW_STORAGE_ORIGIN: ${DEVFLOW_FILES_ORIGIN}
+    volumes:
+      - ./deploy/split/nginx-files.conf:/etc/nginx/templates/files.conf.template:ro
+
+  minio:
+    <<: *restart
+    image: devflow-split-minio:${DEVFLOW_RELEASE}
+    pull_policy: never
+    environment:
+      MINIO_API_CORS_ALLOW_ORIGIN: ${DEVFLOW_PUBLIC_ORIGIN}
+
+  # The demo inbox shows password links to everybody who can open it.
+  mailpit:
+    profiles: [never-on-a-host]

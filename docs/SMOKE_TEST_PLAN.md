@@ -287,6 +287,9 @@ using a pre-issued short-lived token from `SMOKE_ACCESS_TOKEN` (or
 are rejected on purpose. Writable smoke checks stay on isolated staging
 (`scripts/smoke/smoke-test.sh`).
 
+For the five-service stack use `scripts/split/hosted.sh probe`, which adds `--split`: the module health routes must then answer 404
+(see [DEPLOY_SPLIT.md](DEPLOY_SPLIT.md)).
+
 ---
 
 ## 6. Running the automated suite

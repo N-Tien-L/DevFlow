@@ -1,0 +1,4 @@
+# With compose.split.metrics.yml on a public host: both start again after a crash or a reboot. Their ports stay on loopback.
+services:
+  prometheus: {restart: unless-stopped}
+  grafana: {restart: unless-stopped}

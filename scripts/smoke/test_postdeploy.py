@@ -31,6 +31,7 @@ ALLOWED_GET = (
 class _Stub(BaseHTTPRequestHandler):
     requests = []
     set_cookie = False
+    split = False
 
     def log_message(self, *args):
         pass
@@ -57,6 +58,9 @@ class _Stub(BaseHTTPRequestHandler):
             return
         if self.path == "/api/v1/auth/providers":
             self._send(200, b'{"github":{"enabled":true}}')
+            return
+        if self.split and self.path.endswith("/health") and self.path != "/api/v1/ai/health":
+            self._send(404, b'{"code":"ROUTE_CLOSED"}')
             return
         if self.path.endswith("/health"):
             self._send(200, b'{"status":"UP"}')
@@ -98,11 +102,12 @@ class PostDeployCheckTests(unittest.TestCase):
     def setUp(self):
         _Stub.requests = []
         _Stub.set_cookie = False
+        _Stub.split = False
 
-    def run_script(self, **env):
+    def run_script(self, *options, **env):
         full = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/tmp")}
         full.update(env)
-        return subprocess.run(["bash", str(SCRIPT), "--api-url", self.url],
+        return subprocess.run(["bash", str(SCRIPT), "--api-url", self.url, *options],
                               env=full, text=True, capture_output=True, timeout=60)
 
     def test_only_get_requests_on_the_audited_allowlist(self):
@@ -121,6 +126,19 @@ class PostDeployCheckTests(unittest.TestCase):
                 else:
                     self.assertIn(path, ALLOWED_GET)
         self.assertNotIn("POST", {method for method, _, _ in _Stub.requests})
+
+    def test_split_stack_keeps_its_module_health_routes_private(self):
+        _Stub.split = True
+        run = self.run_script("--split", SMOKE_ACCESS_TOKEN="test-token")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        for method, path, _headers in _Stub.requests:
+            self.assertEqual(method, "GET")
+            self.assertTrue(path in ALLOWED_GET or path.startswith("/api/v1/workspaces/"), path)
+        self.assertNotEqual(self.run_script(SMOKE_ACCESS_TOKEN="test-token").returncode, 0)
+        _Stub.split = False
+        opened = self.run_script("--split", SMOKE_ACCESS_TOKEN="test-token")
+        self.assertNotEqual(opened.returncode, 0)
+        self.assertIn("P1-02", opened.stdout)
 
     def test_rejects_legacy_login_credentials(self):
         run = self.run_script(SMOKE_ACCESS_TOKEN="test-token",
