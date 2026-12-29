@@ -10,6 +10,8 @@ CREATE TABLE ci_failure_resolutions (
     confirmed_at TIMESTAMPTZ NOT NULL,
     approved_by UUID,
     approved_at TIMESTAMPTZ,
-    version INTEGER NOT NULL DEFAULT 0,
+    -- Every write takes the next number of one sequence. So a number that somebody has read never names another text of the
+    -- same failure, also after the text was deleted and written again.
+    version SERIAL,
     CONSTRAINT ck_ci_failure_resolutions_approval CHECK ((status = 'APPROVED') = (approved_at IS NOT NULL))
 );

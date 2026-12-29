@@ -7,5 +7,7 @@ the merge, replace this reference with `develop` references to the files below.
 |---|---|
 | Routes | `backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureResolutionController.java` |
 | Rules and storage | `backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureResolutionStore.java` |
+| Card on the page and in the task dialog | `frontend/src/components/ciAnalysis/CiResolutionCard.tsx` |
+| List of waiting texts | `frontend/src/components/ciAnalysis/CiWaitingResolutionsCard.tsx` |
 | Behaviour | `openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md` |
-| Tests | `backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java`, `backend/service-gitci/src/test/java/io/devflow/split/GitCiSplitHttpIntegrationTest.java` |
+| Tests | `backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java`, `backend/service-gitci/src/test/java/io/devflow/split/GitCiSplitHttpIntegrationTest.java`, `frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx` |

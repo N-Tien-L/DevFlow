@@ -29,10 +29,13 @@ final class CiLogSanitizer {
     private static final Pattern KEY = Pattern.compile("(?is)-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|\\z)");
     private static final Pattern HEADER = Pattern.compile("(?im)\\b(?:authorization|proxy-authorization|cookie|set-cookie)[^\\S\\n]*+:[^\\n]*+(?:\\n[ \\t]+[^\\n]*+)*");
     private static final Pattern AUTH = Pattern.compile("(?i)\\b(?:bearer|basic) +[A-Za-z0-9._~+/=-]{8,}+");
-    private static final Pattern TOKEN = Pattern.compile("(?i)\\b(?:github_pat_|gh[pousr]_|sk[-_]|xox[bpars]-|hf_|AKIA|ASIA)[a-z0-9_-]{12,}+|"
-            + "\\beyJ[a-z0-9_-]{8,}+\\.eyJ[a-z0-9_-]{8,}+\\.[a-z0-9_-]{8,}+");
-    private static final Pattern ASSIGNMENT = Pattern.compile("(?i)\\b[a-z0-9_.-]{0,64}(?:token|password|passwd|secret|api[_-]?key|credential|private[_-]?key)"
-            + "[a-z0-9_.-]{0,32}[\"']?[^\\S\\n]*+[:=][^\\S\\n]*+(?:\"[^\"\\n]*+\\\"?|'[^'\\n]*+'?|[^\\s,;]+)");
+    static final String TOKENS = "(?:(?:github_pat_|gh[pousr]_|sk[-_]|xox[bpars]-|hf_|AKIA|ASIA)[a-z0-9_-]{12,}+|"
+            + "eyJ[a-z0-9_-]{8,}+\\.eyJ[a-z0-9_-]{8,}+\\.[a-z0-9_-]{8,}+)";
+    static final String SECRET_NAME = "[a-z0-9_.-]{0,64}(?:token|password|passwd|secret|api[_-]?key|credential|private[_-]?key)"
+            + "[a-z0-9_.-]{0,32}";
+    private static final Pattern TOKEN = Pattern.compile("(?i)\\b" + TOKENS);
+    private static final Pattern ASSIGNMENT = Pattern.compile("(?i)\\b" + SECRET_NAME
+            + "[\"']?[^\\S\\n]*+[:=][^\\S\\n]*+(?:\"[^\"\\n]*+\\\"?|'[^'\\n]*+'?|[^\\s,;]+)");
     private static final Pattern URL = Pattern.compile("(?i)\\b[a-z][a-z0-9+.-]{0,15}://[^\\s<>\"']++");
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\\.[a-z]{2,24}\\b");
     private static final Pattern LABELED_PII = Pattern.compile(
@@ -124,8 +127,17 @@ final class CiLogSanitizer {
         return result;
     }
 
-    /** Also cleans what people write about a failure. */
-    static String redact(String input, List<Pattern> secrets) {
+    private static String redact(String input, List<Pattern> secrets) {
+        return redact(input, secrets, List.of());
+    }
+
+    /**
+     * Also cleans what people write about a failure.
+     *
+     * @param more further rules. Whole keys and credentials of a header are gone by then, so a rule for one word cannot cut
+     *     them into halves that nothing recognises
+     */
+    static String redact(String input, List<Pattern> secrets, List<Pattern> more) {
         String clean = ANSI.matcher(input).replaceAll("");
         clean = CONTROLS.matcher(clean.replace("\r\n", "\n").replace('\r', '\n')).replaceAll("");
         for (Pattern secret : secrets) clean = secret.matcher(clean).replaceAll(REDACTED);
@@ -133,6 +145,7 @@ final class CiLogSanitizer {
         clean = HEADER.matcher(clean).replaceAll(REDACTED);
         clean = AUTH.matcher(clean).replaceAll(REDACTED);
         clean = TOKEN.matcher(clean).replaceAll(REDACTED);
+        for (Pattern rule : more) clean = rule.matcher(clean).replaceAll(REDACTED);
         clean = ASSIGNMENT.matcher(clean).replaceAll(REDACTED);
         clean = LABELED_PII.matcher(clean).replaceAll(REDACTED);
         clean = URL.matcher(clean).replaceAll(result -> {

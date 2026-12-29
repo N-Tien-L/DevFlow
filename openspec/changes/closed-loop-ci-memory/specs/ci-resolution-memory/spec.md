@@ -5,11 +5,11 @@ A workspace member SHALL be able to store one text for a failed run that belongs
 
 #### Scenario: Member confirms
 - **WHEN** a member sends a text of 10 to 1,000 characters for a grouped failure of the workspace
-- **THEN** the answer holds the stored text with the state `PENDING`, its author, its time and version 0
+- **THEN** the answer holds the stored text with the state `PENDING`, its author, its time and its version
 
 #### Scenario: Correct a waiting text
 - **WHEN** the author, an owner or an admin sends a new text with the current version
-- **THEN** the text is replaced, the sender becomes its author, the version grows by one and it still waits for approval
+- **THEN** the text is replaced, the sender becomes its author, the version is higher and it still waits for approval
 
 #### Scenario: The same request arrives twice
 - **WHEN** the author sends the stored text again
@@ -31,12 +31,23 @@ A workspace member SHALL be able to store one text for a failed run that belongs
 - **WHEN** the text is missing, blank, too short, too long, or holds nothing but removed secrets
 - **THEN** the answer is 400 `VALIDATION_FAILED` and nothing is stored
 
+### Requirement: Act only on the text that was read
+Every write SHALL give the text a version that no earlier text of this failure has had, also after a text was deleted and a new one written. A request that names a version MUST NOT act on any other text than the one with that version.
+
+#### Scenario: Edit after another text was written
+- **WHEN** an admin has read a text, the text is deleted, another member writes a new one, and the admin sends an edit with the version they read
+- **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the new text stays
+
 ### Requirement: Clean the text before it is stored
-The system SHALL remove credentials, tokens, private keys, email addresses, signed URLs and control characters from the text with the rules used for CI logs, before it is stored, returned or logged. The web UI SHALL show the text as plain text.
+The system SHALL remove credentials, tokens, private keys, email addresses, signed URLs and control characters from the text with the rules used for CI logs, before it is stored, returned or logged. It SHALL also remove them when Markdown stands around the name or the value, after the Vietnamese "Mật khẩu:", and SHALL remove webhook addresses of Slack and Discord. The web UI SHALL show the text as plain text.
 
 #### Scenario: Pasted token
 - **WHEN** a member confirms with a text that holds a GitHub token and a password assignment
 - **THEN** the stored and the returned text hold a placeholder instead, and neither value is in the database or the logs
+
+#### Scenario: Password with Markdown or in Vietnamese
+- **WHEN** the text holds `**Password:** x`, `` `DB_PASSWORD`: x `` or `Mật khẩu: x`
+- **THEN** the stored text holds a placeholder instead of the value
 
 #### Scenario: Markup in the text
 - **WHEN** the text holds HTML, Markdown or a link
@@ -53,6 +64,14 @@ Only an owner or admin SHALL approve a text. The approval SHALL name the version
 - **WHEN** the approval names an older version
 - **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the text still waits
 
+#### Scenario: Text deleted and written again after reading
+- **WHEN** an admin has read a text, its author deletes it and writes another one, and the admin approves the version they read
+- **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the new text still waits
+
+#### Scenario: Text changes while it is approved
+- **WHEN** an edit and an approval of the same text arrive at once
+- **THEN** one waits for the other, and an approval that comes second answers 409 `CI_RESOLUTION_CHANGED`
+
 #### Scenario: Member tries to approve
 - **WHEN** a member without the role sends an approval
 - **THEN** the answer is 403 `WORKSPACE_ADMIN_REQUIRED` and nothing changes
@@ -67,6 +86,10 @@ The author SHALL be able to delete a waiting text. An owner or admin SHALL be ab
 #### Scenario: Admin withdraws an approved text
 - **WHEN** an admin withdraws it with the current version
 - **THEN** the answer is 204 and no similar failure shows it on the next read
+
+#### Scenario: Withdraw after another text was approved
+- **WHEN** an admin has read an approved text, another admin withdraws it and approves a new one, and the first admin withdraws the version they read
+- **THEN** the answer is 409 `CI_RESOLUTION_CHANGED` and the new text stays
 
 #### Scenario: Member withdraws the text of somebody else
 - **WHEN** a member without the role tries to delete another author's text
@@ -105,6 +128,10 @@ The card SHALL not depend on the AI service. A failed read or write of the card 
 #### Scenario: GitCI is down
 - **WHEN** GitCI does not answer
 - **THEN** the card shows an error with a retry, keeps a text that is being written, and the rest of the task stays usable
+
+#### Scenario: Leaving with a changed text
+- **WHEN** a person closes the task dialog, opens another task, leaves the detail of the page or reloads while a text is changed and not saved
+- **THEN** the UI asks first, and the text stays when the person goes on editing
 
 #### Scenario: Too many writes
 - **WHEN** a user sends more than 20 writes in a minute

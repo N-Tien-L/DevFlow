@@ -824,7 +824,7 @@ Cách một người nói rằng lỗi CI đã được sửa: mỗi lỗi một
 | `confirmed_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm của nội dung hiện tại |
 | `approved_by` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Auth). Đặt NULL khi tài khoản bị xoá |
 | `approved_at` | `TIMESTAMPTZ` | NULL | Khác NULL khi và chỉ khi `status = 'APPROVED'` |
-| `version` | `INTEGER` | NOT NULL, DEFAULT `0` | Tăng theo mỗi nội dung mới và khi được duyệt |
+| `version` | `SERIAL` | NOT NULL | Mỗi lần ghi lấy số tiếp theo của một sequence, nên một số không bao giờ chỉ hai nội dung khác nhau, kể cả sau khi xoá |
 
 ---
 

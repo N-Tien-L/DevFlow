@@ -39,14 +39,14 @@ Backend:
 
 Web UI:
 
-- [ ] 1.10 Vitest: flag off, no failure, no group, similar text with its source, former member, confirm, conflict keeps the text, approve only with the right, withdraw, archived, GitCI error with retry, markup shown as characters
-- [ ] 1.11 API functions with checked answers, `failureId` in `FailedCiState`, `CiResolutionCard`, mounted in `CiTaskDetail` and `TaskDetailModal`, texts in Vietnamese and English
-- [ ] 1.12 Screenshots of the page and the dialog, light and dark, desktop and phone, beside "Lịch sử CI và bản sửa" of the prototype, for the owner
+- [x] 1.10 Vitest: flag off, no failure, no group, similar text with its source, former member, confirm, conflict keeps the text, approve only with the right, withdraw, archived, GitCI error with retry, markup shown as characters
+- [x] 1.11 API functions with checked answers, `failureId` in `FailedCiState`, `CiResolutionCard`, mounted in `CiTaskDetail` and `TaskDetailModal`, texts in Vietnamese and English
+- [x] 1.12 Screenshots of the page and the dialog, light and dark, desktop and phone, beside "Lịch sử CI và bản sửa" of the prototype, for the owner
 
 Finish:
 
 - [x] 1.13 Route matrix with four rows, `SPLIT_STACK_LIMITATIONS.md` (data kept after an account is deleted, GitCI before Auth), database document, Product Registry record
-- [ ] 1.14 Demo scenario of section 4
+- [x] 1.14 Demo scenario of section 4
 
 ## 2. Slice 2: what became of an AI answer
 
@@ -67,9 +67,9 @@ Implementation:
 
 ## 3. Slice 3: list of waiting texts (drop first)
 
-- [ ] 3.1 Tests: order, limit of 50 and `hasMore`, member gets 403, other workspace, flag off. Vitest: only owners and admins ask, approve and withdraw from the list
+- [x] 3.1 Tests: order, limit of 50 and `hasMore`, member gets 403, other workspace, flag off. Vitest: only owners and admins ask, approve and withdraw from the list
 - [x] 3.2 `GET /failure-resolutions` in the controller of slice 1, with the read deadline
-- [ ] 3.3 Card "Cách sửa chờ duyệt" on the list of `BoardCiAnalysisPage`, reusing the entry of `CiResolutionCard`. Route matrix with one row
+- [x] 3.3 Card "Cách sửa chờ duyệt" on the list of `BoardCiAnalysisPage`, reusing the entry of `CiResolutionCard`. Route matrix with one row
 
 ## 4. Demo without GitHub and without an AI key
 
@@ -88,7 +88,7 @@ Implementation:
 | 8 | Owner | Withdraws the text | Task B shows none |
 | 9 | Outsider | Calls the read of task B's failure | 404 |
 
-- [ ] 4.3 Run it twice on a fresh demo stack through the stack lock, the second time with the flags off: no card, writes answer 404
+- [x] 4.3 Run it twice on a fresh demo stack through the stack lock, the second time with the flags off: no card, writes answer 404
 - [ ] 4.4 With slice 2: ask for the suggested fix of task B offline, choose "Đã sửa rồi dùng", and show the one row with its model name and without text
 
 ## 5. Verification of each slice

@@ -61,7 +61,7 @@
 | CAP-GITCI-002 | gitci | Pipeline evidence and PR checks | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
 | CAP-GITCI-003 | gitci | CI failure clustering | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | REUSE | SOURCE_VERIFIED |
 | CAP-GITCI-004 | gitci | GitHub webhook ingestion | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
-| CAP-GITCI-005 | gitci | How a CI failure was solved | IMPLEMENTED | NOT_IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | CONNECT | SOURCE_VERIFIED |
+| CAP-GITCI-005 | gitci | How a CI failure was solved | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | PRESERVE | SOURCE_VERIFIED |
 | CAP-FAIL-001 | gitci | CI failure ownership and handoff | PARTIAL | UNKNOWN | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | DEFER | SOURCE_VERIFIED |
 | CAP-AI-001 | ai | AI chat and project Q&A | IMPLEMENTED | IMPLEMENTED | PARTIAL | PARTIAL | IMPLEMENTED | 1 | 2 | REUSE | TEST_EXISTS |
 | CAP-AI-002 | ai | AI task breakdown and proposal creation | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
@@ -1500,14 +1500,14 @@
 - **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval`, `GET /api/v1/gitci/workspaces/{workspaceId}/failure-resolutions`
 - **Event contracts:** —
 - **Specs:** openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md
-- **Tests:** backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java
+- **Tests:** backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java; frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx
 - **Known limitations:** Solved failures from before the flag was turned on have no text.
-- **Next action:** CONNECT · **Verification:** SOURCE_VERIFIED
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
 | backend | IMPLEMENTED · SERVER_MANAGED | worktree:docs/product-registry/evidence/closed-loop-ci-memory/README.md |
-| productionFrontend | NOT_IMPLEMENTED · NOT_APPLICABLE | Built on feature/T-085-ci-memory-ui |
+| productionFrontend | IMPLEMENTED · API_CONNECTED | worktree:docs/product-registry/evidence/closed-loop-ci-memory/README.md |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Triage.tsx |

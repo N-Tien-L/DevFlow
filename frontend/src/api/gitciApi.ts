@@ -3,6 +3,9 @@ import { mapWithConcurrency } from '../board/boardSyncCoordinator';
 import {
   isGitCiId,
   parseCiFailureClusterPage,
+  parseCiFailureResolution,
+  parseCiResolution,
+  parseCiWaitingResolutions,
   parseCiFailureClusterSubmission,
   parseCreatedGitHubRepository,
   parseGitHubRepositoryCheck,
@@ -14,6 +17,7 @@ import {
   type CiFailureClusterRequest,
   type CiFailureClusterScope,
   type CiFailureClusterSubmission,
+  type CiResolution,
   type CreatedGitHubRepository,
   type GitHubRepositoryCheck,
   type GitHubRepositoryConnection,
@@ -198,4 +202,55 @@ export async function disconnectGitHubRepository(
     `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/repositories/${encodeURIComponent(repositoryId)}`,
     { method: 'DELETE', signal },
   );
+}
+
+const resolutionPath = (workspaceId: string, failureId: string) => {
+  if (!isGitCiId(workspaceId) || !isGitCiId(failureId)) throw new Error('Invalid CI failure.');
+  return `/api/v1/gitci/workspaces/${workspaceId}/failures/${failureId}/resolution`;
+};
+
+function checked<T>(parsed: T | null): T {
+  if (parsed === null) throw new Error('The server returned an invalid CI resolution.');
+  return parsed;
+}
+
+function checkedText(raw: unknown, failureId: string): CiResolution {
+  const parsed = checked(parseCiResolution(raw));
+  return checked(parsed.failureId.toLowerCase() === failureId.toLowerCase() ? parsed : null);
+}
+
+/** How this failure was solved, and up to three approved texts of the same failure group. */
+export async function fetchCiFailureResolution(request: ApiRequest, workspaceId: string, failureId: string, signal?: AbortSignal) {
+  return checked(parseCiFailureResolution(await request<unknown>(resolutionPath(workspaceId, failureId), { signal }), failureId));
+}
+
+/** Without a version the text is the first one of this failure. */
+export async function saveCiResolution(
+  request: ApiRequest, workspaceId: string, failureId: string, input: { summary: string; version?: number }, signal?: AbortSignal,
+): Promise<CiResolution> {
+  return checkedText(await request<unknown>(resolutionPath(workspaceId, failureId), {
+    method: 'PUT', body: JSON.stringify(input), signal,
+  }), failureId);
+}
+
+export async function approveCiResolution(
+  request: ApiRequest, workspaceId: string, failureId: string, version: number, signal?: AbortSignal,
+): Promise<CiResolution> {
+  return checkedText(await request<unknown>(`${resolutionPath(workspaceId, failureId)}/approval`, {
+    method: 'POST', body: JSON.stringify({ version }), signal,
+  }), failureId);
+}
+
+export async function withdrawCiResolution(
+  request: ApiRequest, workspaceId: string, failureId: string, version: number, signal?: AbortSignal,
+): Promise<void> {
+  await request<void>(`${resolutionPath(workspaceId, failureId)}?version=${version}`, { method: 'DELETE', signal });
+}
+
+/** Owners and admins only: the oldest texts of the workspace that wait for approval. */
+export async function fetchWaitingCiResolutions(request: ApiRequest, workspaceId: string, signal?: AbortSignal) {
+  if (!isGitCiId(workspaceId)) throw new Error('Invalid workspace.');
+  return checked(parseCiWaitingResolutions(
+    await request<unknown>(`/api/v1/gitci/workspaces/${workspaceId}/failure-resolutions`, { signal }),
+  ));
 }

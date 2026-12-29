@@ -56,9 +56,10 @@ sign_in_as_owner() {
     local email
     email=$(sql "SELECT email FROM public.users WHERE email LIKE 'owner+%@fixture.devflow.local'")
     [[ -n "$email" ]] || fail 'There are no demo users. Run first: scripts/split/demo.sh seed'
-    # The bot check of the demo accepts Cloudflare's published test answer, but it needs the internet.
+    # The bot check of the demo accepts Cloudflare's published test answer, but it needs the internet. Auth allows five
+    # sign-ins per minute and counts the failed ones, and the browser of the demo needs some of them.
     local access='' reason='' try
-    for try in 1 2 3 4 5 6; do
+    for try in 1 2 3; do
         python3 -c '
 import json, sys
 print(json.dumps({"email": sys.argv[1], "password": open(sys.argv[2]).read().strip(),
@@ -66,10 +67,14 @@ print(json.dumps({"email": sys.argv[1], "password": open(sys.argv[2]).read().str
             edge -X POST -H 'Content-Type: application/json' --data-binary @- "$origin/api/v1/auth/login" > "$work/login"
         access=$(value accessToken < "$work/login")
         reason=$(value code < "$work/login")
-        [[ -z "$access" && "$reason" == BOT_PROTECTION_UNAVAILABLE && $try != 6 ]] || break
+        [[ -z "$access" && "$reason" == BOT_PROTECTION_UNAVAILABLE && $try != 3 ]] || break
         sleep 5
     done
-    [[ -n "$access" ]] || fail "The demo owner cannot sign in: $reason"
+    case "$reason" in
+        RATE_LIMIT_EXCEEDED) fail 'Too many sign-ins in a short time. Wait a minute, then repeat this command.' ;;
+        BOT_PROTECTION_UNAVAILABLE) fail 'The bot check of the sign-in did not answer. It needs the internet. Wait a minute, then repeat this command.' ;;
+    esac
+    [[ -n "$access" ]] || fail "The demo owner cannot sign in: ${reason:-no answer}"
     echo "Authorization: Bearer $access" > "$work/session"
     rm "$work/login"
 }
@@ -118,7 +123,7 @@ grouped() {
     [[ "$count" == "$1" ]]
 }
 
-# title, then two line numbers of the stack
+# title, two line numbers of the stack, and what to do next
 fail_a_run() {
     local column task id key sha run now folder
     column=$(api GET "/boards/$board" < /dev/null | value columns.0.id)
@@ -146,8 +151,11 @@ fail_a_run() {
     echo "Task $key \"$1\": CI run $run failed. Its group has $count failure(s)."
     echo "  task $id"
     echo "  failure $failure"
-    [[ "$(api GET "/gitci/workspaces/$workspace/failures/$failure/resolution" < /dev/null | value enabled)" == True ]] ||
+    if [[ "$(api GET "/gitci/workspaces/$workspace/failures/$failure/resolution" < /dev/null | value enabled)" == True ]]; then
+        echo "Next: $4"
+    else
         echo "The memory of solved failures is off, so the page shows no card for it." >&2
+    fi
 }
 
 sign_in_as_owner
@@ -162,12 +170,12 @@ if [[ "$1" == first ]]; then
     [[ "$(<"$state/next_run")" == "$first_run" ]] || fail "$repository has failed before. Use: $0 second"
     repo=$(<"$state/repository")
     deliver ping "{\"zen\":\"Keep it simple.\",\"hook_id\":1,\"repository\":{\"id\":$remote_id,\"full_name\":\"$repository\"}}"
-    fail_a_run 'Checkout fails on the build server' 41 12
-    echo "Next: sign in as member, open the task under CI analysis and save how it was solved."
+    fail_a_run 'Checkout fails on the build server' 41 12 \
+        'sign in as member, open the task under CI analysis and save how it was solved.'
 else
     [[ -s "$state/next_run" && "$(<"$state/next_run")" != "$first_run" ]] || fail "Run first: $0 first"
     repo=$(<"$state/repository")
     run=$(<"$state/next_run")
-    fail_a_run "Invoice export fails on the build server" $((run - first_run + 56)) $((run - first_run + 17))
-    echo "Next: the task shows the saved text as soon as an owner or admin has approved it."
+    fail_a_run "Invoice export fails on the build server" $((run - first_run + 56)) $((run - first_run + 17)) \
+        'the task shows the saved text as soon as an owner or admin has approved it.'
 fi

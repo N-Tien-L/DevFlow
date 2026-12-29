@@ -73,9 +73,9 @@
 
 | Status | Count |
 |---|---|
-| IMPLEMENTED | 65 |
+| IMPLEMENTED | 66 |
 | NOT_APPLICABLE | 2 |
-| NOT_IMPLEMENTED | 2 |
+| NOT_IMPLEMENTED | 1 |
 | PARTIAL | 4 |
 | UNKNOWN | 1 |
 

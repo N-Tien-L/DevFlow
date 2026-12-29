@@ -2,7 +2,10 @@ package io.devflow.gitci.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -27,6 +30,66 @@ class CiResolutionTextTest {
 
         assertThat(clean).startsWith("Set Java 21 in the workflow.\n[redacted")
                 .doesNotContain("canary-value", "a1B2c3D4e5", "PRIVATE KEY", "signature", "user:");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "**password**: canary-value",
+            "**password** : canary-value",
+            "`DB_PASSWORD`: canary-value",
+            "**Password:** canary-value",
+            "__password__ = canary-value",
+            "_password_: _canary-value_",
+            "**password: canary-value**",
+            "`password: canary-value`",
+            "password: `canary-value with spaces`",
+            "password: **\"canary-value with spaces\"**",
+            "***api_key***: **canary-value**",
+            "\"password\": \"canary-value\"",
+            "**token**: Bearer canary-value-123456",
+            "**Cookie**: session=canary-value; other=canary-value",
+            "**private_key**: -----BEGIN PRIVATE KEY-----\ncanary-value\n-----END PRIVATE KEY-----",
+            "_ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5_",
+            "**ghp_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5**",
+            "__eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJjYW5hcnkifQ.a1B2c3D4e5a1B2c3D4e5",
+            "Mật khẩu: canary-value",
+            "**Mật khẩu**: canary-value",
+            "MẬT KHẨU của máy chủ = canary-value",
+            "Ma\u0302\u0323t kha\u0302\u0309u: canary-value",
+            "mat khau DB: canary-value",
+            "https://hooks.slack.com/services/T0/B0/canary-value",
+            "hooks.slack.com/services/T0/B0/canary-value",
+            "https://discord.com/api/webhooks/123/canary-value",
+            "https://ptb.discordapp.com/api/v10/webhooks/123/canary-value"})
+    void removesWhatPeopleWriteWithMarkupInVietnameseAndAsWebhook(String secret) {
+        assertThat(CiResolutionText.clean("Set Java 21 in the workflow.\n" + secret + "\nRun it again."))
+                .startsWith("Set Java 21 in the workflow.\n").endsWith("\nRun it again.").contains("[redacted")
+                .doesNotContain("canary-value", "a1B2c3D4e5", "PRIVATE KEY", "with spaces", "session");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "**Note:** the password had expired, so I made a new one.",
+            "Đổi mật khẩu rồi chạy lại, xem `README.md`: mục 3.",
+            "The file `setup-java`: use version **21**.",
+            "See https://discord.com/channels/1/2 and https://slack.com/help",
+            "Mật khẩu đã hết hạn. Cách sửa: tạo mật khẩu mới"})
+    void keepsTextsWithoutASecret(String text) {
+        assertThat(CiResolutionText.clean(text)).isEqualTo(text);
+    }
+
+    @Test
+    void staysFastOnHostileInput() {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            for (String part : List.of("a.", "password", "**password", "`", "*_", "Mật khẩu ", "Mật khẩu a b c ", "password=`",
+                    "hooks.slack.com", "discord.com/api/", "cookie*", "ghp_", "eyJaaaaaaaa.")) {
+                try {
+                    CiResolutionText.clean(part.repeat(8_000 / part.length()));
+                } catch (GitCiReadException ignored) {
+                    // Too long or empty after cleaning. Only the time counts.
+                }
+            }
+        });
     }
 
     @Test

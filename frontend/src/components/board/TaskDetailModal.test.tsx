@@ -1672,4 +1672,111 @@ describe('TaskDetailModal', () => {
       opener.remove();
     }
   });
+
+  describe('with a written fix of a CI failure', () => {
+    const [ws, id, failureId, repositoryId, nextId] = [1, 2, 3, 4, 5].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+    const onClose = vi.fn();
+    const onSelectTask = vi.fn();
+    const field = () => container!.querySelector<HTMLTextAreaElement>('[data-testid="ci-resolution-card"] textarea')!;
+    const question = () => container!.querySelector('#discard-title');
+    const press = async (label: string) => {
+      await act(async () => Array.from(container!.querySelectorAll('button')).find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label)!.click());
+      await settle();
+    };
+    const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    const open = async (value: string) => {
+      onClose.mockClear();
+      onSelectTask.mockClear();
+      mockAuth(async (path) => {
+        if (path === `/api/v1/tasks/${id}`) return { ...baseTask, id, workspaceId: ws };
+        if (path.endsWith('/resolution')) return { enabled: true, grouped: true, canApprove: false, own: null, similar: [] };
+        if (path.includes(`/tasks/${id}/activity?commitsLimit`)) {
+          return {
+            workspaceId: ws, taskId: id, summary: null, totalCommits: 0, commits: [], totalPullRequests: 0, pullRequests: [], totalCiRuns: 1,
+            ciRuns: [{ status: 'FAILED', providerConclusion: null, runId: '7', runAttempt: 1, commitSha: 'a'.repeat(40), repositoryId, repositoryName: 'org/api', failureId, url: null, startedAt: null, finishedAt: null }],
+          };
+        }
+        return { items: [], page: 0, totalPages: 0, totalElements: 0 };
+      });
+      await act(async () => root?.render(<TaskDetailModal taskId={id} canEdit onClose={onClose} onSaved={vi.fn()} onSelectTask={onSelectTask} taskOrder={[id, nextId]} />));
+      await settle();
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field(), value);
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const ways: [string, () => Promise<void>, () => void][] = [
+      ['Escape', async () => {
+        await act(async () => { container!.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+      }, () => expect(onClose).toHaveBeenCalledTimes(1)],
+      ['the close button', () => press('Đóng cửa sổ chi tiết'), () => expect(onClose).toHaveBeenCalledTimes(1)],
+      ['the next task', () => press('Công việc sau'), () => expect(onSelectTask).toHaveBeenCalledWith(nextId)],
+    ];
+
+    it.each(ways)('asks before %s drops it', async (_way, leave, left) => {
+      await open('Set Java 21');
+      await leave();
+      expect(question()).not.toBeNull();
+      await press('Tiếp tục sửa');
+      expect(question()).toBeNull();
+      expect(field().value).toBe('Set Java 21');
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onSelectTask).not.toHaveBeenCalled();
+      await leave();
+      await press('Bỏ thay đổi');
+      left();
+      // Given up: nothing is left to ask about.
+      expect(field().value).toBe('');
+      expect(unload()).toBe(false);
+    });
+
+    it('asks before the browser leaves, and not without a text', async () => {
+      await open('Set Java 21');
+      expect(unload()).toBe(true);
+      await open('');
+      expect(unload()).toBe(false);
+      await press('Đóng cửa sổ chi tiết');
+      expect(question()).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('saves how a CI failure was solved without saving the task or nesting a form', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const [ws, id, failureId, repositoryId] = [1, 2, 3, 4].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+    const writes: string[] = [];
+    mockAuth(async (path, init) => {
+      if (init?.method && init.method !== 'GET' && !path.endsWith('/suggested-fix')) writes.push(`${init.method} ${path}`);
+      if (path === `/api/v1/tasks/${id}`) return { ...baseTask, id, workspaceId: ws };
+      if (path.endsWith('/resolution')) {
+        if (init?.method !== 'PUT') return { enabled: true, grouped: true, canApprove: false, own: null, similar: [] };
+        return {
+          failureId, ...(JSON.parse(String(init.body)) as object), status: 'PENDING', version: 0, confirmedBy: null,
+          confirmedAt: '2026-12-27T08:00:00Z', approvedBy: null, approvedAt: null,
+          source: { repositoryName: 'org/api', runId: '7', runAttempt: 1, commitSha: 'a'.repeat(40), url: null, occurredAt: '2026-12-27T08:00:00Z', taskId: null },
+        };
+      }
+      if (path.includes(`/tasks/${id}/activity?commitsLimit`)) {
+        return {
+          workspaceId: ws, taskId: id, summary: null, totalCommits: 0, commits: [], totalPullRequests: 0, pullRequests: [], totalCiRuns: 1,
+          ciRuns: [{ status: 'FAILED', providerConclusion: null, runId: '7', runAttempt: 1, commitSha: 'a'.repeat(40), repositoryId, repositoryName: 'org/api', failureId, url: null, startedAt: null, finishedAt: null }],
+        };
+      }
+      return { items: [], page: 0, totalPages: 0, totalElements: 0 };
+    });
+    await act(async () => root?.render(<TaskDetailModal taskId={id} canEdit onClose={vi.fn()} onSaved={vi.fn()} />));
+    await settle();
+    const card = container!.querySelector('[data-testid="ci-resolution-card"]')!;
+    const field = card.querySelector('textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, 'Set Java 21 in the workflow.');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => Array.from(card.querySelectorAll('button')).find((item) => item.textContent === 'Lưu cách sửa')?.click());
+    await settle();
+    expect(writes).toEqual([`PUT /api/v1/gitci/workspaces/${ws}/failures/${failureId}/resolution`]);
+    expect(card.textContent).toContain('Chờ duyệt');
+    expect(consoleError.mock.calls.filter(([message]) => String(message).includes('descendant') || String(message).includes('nested'))).toEqual([]);
+  });
+
 });

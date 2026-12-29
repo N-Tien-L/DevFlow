@@ -10,6 +10,8 @@ import type { TaskGitSummary } from '../../types/gitci';
 import { TaskGitActivitySection, type FailedCiState } from '../board/TaskGitActivitySection';
 import { ChevronLeftIcon, GitPullRequestIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { LeaveDraftGuard } from '../sprint/LeaveDraftGuard';
+import { CiResolutionCard } from './CiResolutionCard';
 import { CiTaskAnalysis } from './CiTaskAnalysis';
 
 type Loaded = { state: 'loading' } | { state: 'ready'; task: TaskDetail } | { state: 'missing' } | { state: 'error' };
@@ -30,6 +32,14 @@ export function CiTaskDetail({ board, taskId, backTo, focusHeading, onMissing }:
   const [summary, setSummary] = useState<TaskGitSummary>();
   const [attempt, setAttempt] = useState(0);
   const [failedCi, setFailedCi] = useState<FailedCiState>({ status: 'loading' });
+
+  const [fixDirty, setFixDirty] = useState(false);
+  useEffect(() => {
+    if (!fixDirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [fixDirty]);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const ready = loaded.state === 'ready';
@@ -99,6 +109,7 @@ export function CiTaskDetail({ board, taskId, backTo, focusHeading, onMissing }:
 
   return (
     <div className="space-y-4">
+      <LeaveDraftGuard draft={fixDirty} param="task" />
       {back}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -113,7 +124,7 @@ export function CiTaskDetail({ board, taskId, backTo, focusHeading, onMissing }:
         <TaskGitActivitySection workspaceId={board.workspaceId} taskId={task.id} onFailedCi={reportFailedCi} readOnly={readOnly} />
         <div className="grid min-w-0 gap-4">
           <CiTaskAnalysis workspaceId={board.workspaceId} taskId={task.id} canEdit={!readOnly} failedCi={failedCi} />
-          {/* Later: how a similar failure was solved before. It needs a backend and shows nothing until then. */}
+          <CiResolutionCard workspaceId={board.workspaceId} taskId={task.id} canEdit={!readOnly} failedCi={failedCi} onDirtyChange={setFixDirty} />
         </div>
       </div>
     </div>
