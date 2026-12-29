@@ -264,7 +264,7 @@ def reviewed_value(project, name, key, value):
         return value == fixed_values.get((name, key))
     if key == 'AI_PROVIDER':
         return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
-    if key == 'AI_RISK_SCAN_ENABLED':
+    if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED'):
         return name == 'ai' and value in ('true', 'false')
     if key == 'AI_RISK_SCAN_CRON':
         return name == 'ai' and scan_cron.fullmatch(str(value)) is not None

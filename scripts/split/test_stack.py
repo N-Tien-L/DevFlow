@@ -495,6 +495,14 @@ class WebPolicyTests(unittest.TestCase):
                 self.reject(f'Unreviewed setting: {service} AI_PROVIDER',
                             lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
 
+    def test_the_record_of_ai_answers_is_off_and_only_ai_can_turn_it_on(self):
+        key = 'DEVFLOW_AI_OUTCOMES_ENABLED'
+        self.assertEqual('false', self.config['services']['ai']['environment'][key])
+        for service, value in (('ai', 'yes'), ('ai', ''), ('gitci', 'true'), ('gateway', 'false')):
+            with self.subTest(service=service, value=value):
+                self.reject(f'Unreviewed setting: {service} {key}',
+                            lambda config: config['services'][service]['environment'].update({key: value}))
+
     def test_the_deadline_scan_has_only_the_two_settings_of_the_monolith(self):
         environment = self.config['services']['ai']['environment']
         self.assertEqual(('true', '0 15 * * * *'),

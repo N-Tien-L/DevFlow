@@ -916,6 +916,25 @@ De-duplication of `risk.deadline_flagged`: the highest severity already publishe
 
 ---
 
+#### Table `ai_answer_outcomes` *(V81 in `app`, V82 in `service-ai`)*
+What became of one suggested fix or AI checklist. Filled only while `devflow.ai.outcomes.enabled` is true (off by default). It holds no prompt, answer, task, failure or user.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL | Random `answerId`, given only to the person who asked |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `feature` | `VARCHAR(32)` | NOT NULL | `suggested_fix` or `ai_checklist` |
+| `model` | `VARCHAR(255)` | NOT NULL | Name of the model that answered |
+| `outcome` | `VARCHAR(16)` | NOT NULL, DEFAULT `'SHOWN'` | `SHOWN`, then the latest report: `ACCEPTED`, `CHANGED` or `REJECTED` |
+| `shown_at` | `TIMESTAMPTZ` | NOT NULL | When the answer was given |
+| `reported_at` | `TIMESTAMPTZ` | NULL | Set exactly when the outcome is not `SHOWN` (`ck_ai_answer_outcomes_reported`) |
+
+- **Indexes:** `idx_ai_answer_outcomes_shown` on `(shown_at)` (daily purge).
+- **Retention:** 90 days, also while the record is off. Rows are deleted with their workspace.
+- The outcome is what a person reported. It does not prove that a fix worked.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 #### Table `notifications` *(V11, T-040A)*

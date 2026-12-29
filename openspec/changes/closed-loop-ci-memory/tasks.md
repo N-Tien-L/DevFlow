@@ -52,18 +52,18 @@ Finish:
 
 Tests first:
 
-- [ ] 2.1 `app` tests: an answer has an ID and a row without text, a refused output has none, a failed insert keeps the answer, reports, repeat, unknown value, foreign and expired ID, own limit that spends no AI quota, flag off
-- [ ] 2.2 `AiSplitHttpIntegrationTest`: report through HTTP, no session, outsider, Auth unavailable. AI erasure test: the workspace removes the rows
-- [ ] 2.3 Vitest: choices only with an `answerId`, choice kept after a report, retry after an error, checklist complete, edited, in part, and refused by Board
+- [x] 2.1 `app` tests: an answer has an ID and a row without text, a refused output has none, a failed insert keeps the answer, reports, repeat, unknown value, foreign and expired ID, own limit that spends no AI quota, flag off
+- [x] 2.2 `AiTaskFeaturesSplitIntegrationTest` (it has the database and both features): report through HTTP, no session, outsider, Auth unavailable. AI erasure test: the workspace removes the rows
+- [x] 2.3 Vitest: choices only with an `answerId`, choice kept after a report, retry after an error, checklist complete, edited, in part, and refused by Board
 
 Implementation:
 
-- [ ] 2.4 Two migrations with the next free numbers (`app`, `service-ai`) and the JPA entity for H2
-- [ ] 2.5 One class that stores, reports and deletes with `JdbcTemplate`. Call it from `SuggestedFixService` and `AiChecklistService` after validation
-- [ ] 2.6 Controller and limiter, added to `AiRestConfiguration`. It calls no model, so it stays out of `CONTROLLERS` in `AiOwnerConfiguration`
-- [ ] 2.7 Workspace cleanup in `AiWorkspaceErasure` and in the monolith. Deletion after 90 days in the daily AI purge of both
-- [ ] 2.8 `answerId` in the types, the three choices below the suggested fix, and the report after the checklist is saved
-- [ ] 2.9 Route matrix with one row, flag in `compose.split.yml`, `verify_stack.py` and `test_stack.py`, database document
+- [x] 2.4 Two migrations with the next free numbers (`app`, `service-ai`) and the JPA entity for H2
+- [x] 2.5 One class that stores, reports and deletes with `JdbcTemplate`. Call it from `SuggestedFixService` and `AiChecklistService` after validation
+- [x] 2.6 Controller and limiter, added to `AiRestConfiguration`. It calls no model, so it stays out of `CONTROLLERS` in `AiOwnerConfiguration`
+- [x] 2.7 Workspace cleanup in `AiWorkspaceErasure` and in the monolith. Deletion after 90 days in the daily AI purge of both
+- [x] 2.8 `answerId` in the types, the three choices below the suggested fix, and the report after the checklist is saved
+- [x] 2.9 Route matrix with one row, flag in `compose.split.yml`, `verify_stack.py` and `test_stack.py`, database document
 
 ## 3. Slice 3: list of waiting texts (drop first)
 

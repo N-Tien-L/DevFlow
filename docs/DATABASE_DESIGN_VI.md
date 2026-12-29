@@ -869,6 +869,25 @@ Chống trùng `risk.deadline_flagged`: mức độ cao nhất đã publish cho 
 
 ---
 
+#### Bảng `ai_answer_outcomes` *(V81 ở `app`, V82 ở `service-ai`)*
+Kết quả của một gợi ý sửa lỗi hoặc checklist AI. Chỉ ghi khi `devflow.ai.outcomes.enabled` là true (mặc định tắt). Bảng không giữ prompt, câu trả lời, công việc, lỗi CI hay người dùng.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL | `answerId` ngẫu nhiên, chỉ đưa cho người đã hỏi |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** tới `workspaces.id` (Auth) |
+| `feature` | `VARCHAR(32)` | NOT NULL | `suggested_fix` hoặc `ai_checklist` |
+| `model` | `VARCHAR(255)` | NOT NULL | Tên model đã trả lời |
+| `outcome` | `VARCHAR(16)` | NOT NULL, DEFAULT `'SHOWN'` | `SHOWN`, sau đó là lần báo mới nhất: `ACCEPTED`, `CHANGED` hoặc `REJECTED` |
+| `shown_at` | `TIMESTAMPTZ` | NOT NULL | Lúc đưa câu trả lời |
+| `reported_at` | `TIMESTAMPTZ` | NULL | Có giá trị khi và chỉ khi outcome khác `SHOWN` (`ck_ai_answer_outcomes_reported`) |
+
+- **Chỉ mục:** `idx_ai_answer_outcomes_shown` trên `(shown_at)` (dọn hằng ngày).
+- **Lưu giữ:** 90 ngày, kể cả khi đã tắt ghi. Các dòng bị xoá cùng workspace.
+- Đây là điều một người đã báo, không phải bằng chứng rằng bản sửa có tác dụng.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 Hàng đợi thông báo và lịch sử cảnh báo gửi tới người dùng.

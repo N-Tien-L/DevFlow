@@ -8,8 +8,8 @@ import java.util.List;
  */
 public final class AppendixDRouteMatrix {
 
-    public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 191;
+    public static final int EXPECTED_TOTAL = 198;
+    public static final int EXPECTED_REQUIRED = 192;
     public static final int EXPECTED_OPTIONAL = 0;
     public static final int EXPECTED_CLOSED = 6;
 
@@ -21,6 +21,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/checklist", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/suggested-fix", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/summary", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "PUT", "/api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/identities/github", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me/sessions", RouteDisposition.REQUIRED),

@@ -186,6 +186,11 @@ Give a task in a "To do" column an assignee and a due date within 24 hours. The 
 alert. A second one follows only for another assignee, another due date or a higher severity.
 `AI_RISK_SCAN_ENABLED=false` turns the scan off.
 
+## What became of an AI answer
+
+`DEVFLOW_AI_OUTCOMES_ENABLED=true` (off by default) shows three choices below a suggested fix and records what the
+person did with it and with an AI checklist. Turning it off keeps the records, and they still expire after 90 days.
+
 ## Chat webhooks
 
 Off by default. A workspace admin can then list and delete webhooks, but storing an address
