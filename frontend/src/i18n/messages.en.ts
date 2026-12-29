@@ -118,7 +118,7 @@ export const messagesEn = {
   'board.emptyNoColumnsDesc': 'Once this board has status columns (To Do, In Progress, Done…), tasks will appear here. Start with one column or create 4 standard Kanban columns.',
 
   'board.filters.ariaLabel': 'Task filters',
-  'board.filters.searchLabel': 'Search tasks by key or title',
+  'board.filters.searchLabel': 'Search tasks by key, title or label',
   'board.filters.searchPlaceholder': 'Search board  /',
   'board.filters.clearSearch': 'Clear search query',
   'board.filters.mobileToggle': 'Filters',

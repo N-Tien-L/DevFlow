@@ -126,6 +126,7 @@ import {
 import { type Translate } from '../utils/translate';
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+const VIEW_TITLE = { list: 'boardViews.list', timeline: 'boardViews.timeline', calendar: 'boardViews.calendar' } as const;
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 
 type UndoEntry = UndoToastItem & (
@@ -2296,16 +2297,17 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   });
 
   const searchField = (
-    <div className="flex w-full items-center gap-2 sm:w-auto">
-      <SearchIcon className="size-4 shrink-0" />
-      <div className="relative min-w-0 flex-1 sm:w-49">
+    <div className={clsx('flex w-full items-center gap-2', viewMode !== 'list' && 'sm:w-auto')}>
+      {viewMode !== 'list' && <SearchIcon className="size-4 shrink-0" />}
+      <div className={clsx('relative min-w-0 flex-1', viewMode !== 'list' && 'sm:w-49')}>
+        {viewMode === 'list' && <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--df-ink-muted)]" />}
         <label className="sr-only" htmlFor="board-task-search">{t('board.filters.searchLabel')}</label>
         <input
           ref={boardSearchInputRef}
           id="board-task-search"
           type="search"
-          className="df-field min-h-11 w-full pr-8 sm:min-h-8"
-          placeholder={t('board.filters.searchPlaceholder')}
+          className={clsx('df-field min-h-11 w-full pr-8 sm:min-h-8', viewMode === 'list' && 'pl-8!')}
+          placeholder={t(viewMode === 'list' ? 'boardList.filter' : 'board.filters.searchPlaceholder')}
           value={filterText}
           onChange={(event) => setFilterText(event.target.value)}
         />
@@ -2605,7 +2607,19 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 }}
               />
             )}
-            <section className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            {viewMode !== 'kanban' && (
+              <header className="space-y-4">
+                <div className="lg:hidden"><BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} /></div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-bold">{t(VIEW_TITLE[viewMode])}</h1>
+                    {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />{t('common.archivedReadOnly')}</Badge>}
+                  </div>
+                  {viewMode !== 'list' && <div className="flex flex-wrap items-center gap-2 max-sm:w-full">{searchField}{filterButton}</div>}
+                </div>
+              </header>
+            )}
+            {viewMode === 'kanban' && <section className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-2xl font-bold wrap-anywhere">{board.name}</h1>
@@ -2640,14 +2654,16 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 </button>
                 {createTaskButton}
               </div>
-            </section>
+            </section>}
 
             <section className="mb-2 mt-4 space-y-4" aria-label={t('board.filters.ariaLabel')}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
-                {searchField}
-              </div>
-              {toolRow}
+              {viewMode === 'kanban' && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
+                  {searchField}
+                </div>
+              )}
+              {(viewMode === 'kanban' || viewMode === 'list') && toolRow}
                 {/* Extra filters expand on demand at every width */}
                 <div
                   id="board-secondary-filters"
@@ -2809,7 +2825,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 />
 
               </div>
-              {(filtersActive || (viewMode === 'kanban' && !allTasksComplete)) && (
+              {((filtersActive && viewMode !== 'list') || (viewMode === 'kanban' && !allTasksComplete)) && (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs font-medium">
                   {filtersActive && boardMetrics && (
                     <span className="text-indigo-700">
@@ -2826,7 +2842,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               )}
             </section>
 
-            {insightsOpen && (
+            {insightsOpen && (viewMode === 'kanban' || viewMode === 'list') && (
               <div id="board-insights-panel-region">
                 <BoardInsightsPanel
                   boardId={board.id}
@@ -2916,20 +2932,6 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               {connectionStatus === 'connected' && !syncBlocked ? t('boardPage.realtimeSyncIsActiveData') : ''}
             </p>
 
-            {viewMode === 'list' && board.columns.length > 0 && (
-              <BulkActionToolbar
-                selectedCount={selectedTaskIds.size}
-                columns={board.columns}
-                members={workspaceMembers}
-                busy={bulkBusy}
-                disabled={board.archived || pending || syncBlocked || connectionStatus !== 'connected'}
-                feedback={bulkFeedback}
-                onExecute={(submission) => void handleExecuteBulkAction(submission)}
-                onClearSelection={() => setSelectedTaskIds(new Set())}
-                onDismissFeedback={() => setBulkFeedback(null)}
-              />
-            )}
-
             {board.columns.length === 0 ? (
               board.archived ? (
                 <EmptyStatePanel
@@ -2971,7 +2973,23 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               )
             ) : viewMode === 'list' ? (
               <BoardListView
-                request={request}
+                key={board.id}
+                search={searchField}
+                filterKey={JSON.stringify(filterState)}
+                bulkActions={(
+                  <BulkActionToolbar
+                    selectedCount={selectedTaskIds.size}
+                    selectedKeys={activeColumns.flatMap((column) => column.visibleTasks).filter((task) => selectedTaskIds.has(task.id)).map((task) => task.taskKey)}
+                    columns={board.columns}
+                    members={workspaceMembers}
+                    busy={bulkBusy}
+                    disabled={board.archived || pending || syncBlocked || connectionStatus !== 'connected'}
+                    feedback={bulkFeedback}
+                    onExecute={(submission) => void handleExecuteBulkAction(submission)}
+                    onDismissFeedback={() => setBulkFeedback(null)}
+                  />
+                )}
+                onClearSelection={() => setSelectedTaskIds(new Set())}
                 gitSummariesByTaskId={gitSummaries.summariesByTaskId}
                 columns={activeColumns}
                 membersById={membersById}

@@ -117,7 +117,7 @@ export const messagesVi = {
   'board.emptyNoColumnsDesc': 'Khi board có các cột trạng thái (Cần làm, Đang làm, Hoàn thành…), công việc sẽ xuất hiện tại đây. Bắt đầu bằng một cột riêng hoặc tạo nhanh bộ 4 cột Kanban tiêu chuẩn.',
 
   'board.filters.ariaLabel': 'Bộ lọc công việc',
-  'board.filters.searchLabel': 'Tìm công việc theo mã hoặc tiêu đề',
+  'board.filters.searchLabel': 'Tìm công việc theo mã, tiêu đề hoặc nhãn',
   'board.filters.searchPlaceholder': 'Tìm trên bảng  /',
   'board.filters.clearSearch': 'Xóa từ khóa tìm kiếm',
   'board.filters.mobileToggle': 'Bộ lọc',
