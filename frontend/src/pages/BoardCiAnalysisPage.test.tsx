@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import { clearSuggestedFixCache } from '../components/board/TaskAiFixSection';
@@ -497,6 +497,42 @@ describe('BoardCiAnalysisPage', () => {
     expect(count(`/failures/${FAILURE}/resolution`)).toBe(1);
     expect(text()).toContain('Lỗi cùng nhóm đã được sửa thế nào');
     expect(container.querySelector('textarea')).toBeNull();
+  });
+
+  it.each([
+    ['the link back to the list', '', async () => click(Array.from(container.querySelectorAll('a')).find((link) => link.textContent === 'Danh sách PR và CI')!)],
+    ['Back to the list', '', async (router: ReturnType<typeof createMemoryRouter>) => { await act(async () => { await router.navigate(-1); }); await settle(); }],
+    ['the link to the card', `?task=${id(201)}`, async () => click(Array.from(container.querySelectorAll('a')).find((link) => link.textContent === 'Xem công việc')!)],
+  ])('asks before %s drops a written fix', async (_way, target, leave) => {
+    HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+    HTMLDialogElement.prototype.close = function close() { this.open = false; };
+    world.answer = (path) => (path.endsWith('/resolution') ? { enabled: true, grouped: true, canApprove: false, own: null, similar: [] } : undefined);
+    const page = `/boards/${BOARD}/ci-analysis`;
+    const router = createMemoryRouter([
+      { path: '/boards/:boardId/ci-analysis', element: <BoardCiAnalysisPage /> }, { path: '/boards/:boardId', element: <p>board</p> },
+    ], { initialEntries: [page, `${page}?task=${id(201)}`], initialIndex: 1 });
+    await act(async () => root.render(<RouterProvider router={router} />));
+    await settle();
+    const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+    const question = () => container.querySelector('[role="alertdialog"]');
+    expect(unload()).toBe(false);
+    const field = container.querySelector('textarea')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, 'Set Java 21');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(unload()).toBe(true);
+    await leave(router);
+    expect(question()).not.toBeNull();
+    await click(button('Tiếp tục sửa'));
+    expect(question()).toBeNull();
+    expect(container.querySelector('textarea')!.value).toBe('Set Java 21');
+    expect(router.state.location.search).toBe(`?task=${id(201)}`);
+    await leave(router);
+    await click(button('Bỏ thay đổi'));
+    expect(container.querySelector('textarea')).toBeNull();
+    expect(router.state.location.search).toBe(target);
+    expect(unload()).toBe(false);
   });
 
 });

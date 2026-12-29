@@ -128,6 +128,10 @@ The card SHALL not depend on the AI service. A failed read or write of the card 
 - **WHEN** GitCI does not answer
 - **THEN** the card shows an error with a retry, keeps a text that is being written, and the rest of the task stays usable
 
+#### Scenario: Leaving with a changed text
+- **WHEN** a person closes the task dialog, opens another task, leaves the detail of the page or reloads while a text is changed and not saved
+- **THEN** the UI asks first, and the text stays when the person goes on editing
+
 #### Scenario: Too many writes
 - **WHEN** a user sends more than 20 writes in a minute
 - **THEN** the answer is 429 with `Retry-After` and nothing is stored
