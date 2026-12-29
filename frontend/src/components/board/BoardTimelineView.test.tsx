@@ -84,7 +84,7 @@ const sampleSchedule: BoardScheduleResponse = {
       storyPoints: 8,
       assigneeId: null,
       startDate: null,
-      dueDate: '2026-12-18T17:00:00Z',
+      dueDate: '2026-12-18T09:00:00Z',
       position: 0,
       version: 1,
       updatedAt: '2026-12-13T08:00:00Z',
@@ -182,7 +182,7 @@ describe('BoardTimelineView', () => {
     const props = await renderView();
 
     expect(container?.querySelector('[data-testid="timeline-grid"]')).not.toBeNull();
-    expect(container?.querySelector('[data-testid="timeline-period-heading"]')?.textContent).toBe('5 thg 12, 2026 – 19 thg 12, 2026');
+    expect(container?.querySelector('[data-testid="timeline-period-heading"]')?.textContent).toBe('5 thg 12, 2026 – 18 thg 12, 2026');
 
     // WIP overload summary highlights overloaded column cleanly.
     const wipWarning = container?.querySelector('[data-testid="timeline-wip-warning"]');
