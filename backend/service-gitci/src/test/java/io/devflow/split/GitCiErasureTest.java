@@ -1,9 +1,12 @@
 package io.devflow.split;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -65,7 +68,8 @@ class GitCiErasureTest extends ErasureContract {
 
     @Override
     Set<String> notPeople() {
-        return Set.of("event_id", "aggregate_id", "correlation_id", "causation_id");
+        return Set.of("event_id", "aggregate_id", "correlation_id", "causation_id", "task_id", "related_task_id",
+                "board_id", "claim_token", "log_event_id", "pipeline_id", "repository_id", "resource_id");
     }
 
     @Override
@@ -76,5 +80,19 @@ class GitCiErasureTest extends ErasureContract {
     @Override
     Set<String> alsoOfWorkspace() {
         return Set.of("split_transport_deliveries");
+    }
+
+    @Test
+    void aTextAboutASolvedFailureStaysWithoutTheDeletedAccount() {
+        fill(workspace, user);
+        jdbc.update("UPDATE ci_failure_resolutions SET summary='Set Java 21', status='APPROVED', approved_at=now()");
+        fill(otherWorkspace, otherUser);
+
+        eraseCompletely(ErasureCalls.Subject.USER, user);
+
+        assertThat(jdbc.queryForList("SELECT summary || '|' || status || '|' || coalesce(confirmed_by::text, '-') || '|'"
+                + " || coalesce(approved_by::text, '-') FROM ci_failure_resolutions WHERE summary='Set Java 21'", String.class))
+                .containsExactly("Set Java 21|APPROVED|-|-");
+        assertThat(rows.naming(otherUser)).containsExactly("ci_failure_resolutions");
     }
 }

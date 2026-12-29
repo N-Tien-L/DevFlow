@@ -5,7 +5,8 @@ import java.util.UUID;
 
 /**
  * {@code user.account_deleted} - published by Auth when a user erases their account (GDPR right to erasure,
- * T-009). Consumed by Board (unassign tasks, anonymise comment/audit authors) - ARCHITECTURE.md Section 4.
+ * T-009). Consumed by Board (unassign tasks, anonymise comment/audit authors) and GitCI (authors of the texts about solved
+ * CI failures) - ARCHITECTURE.md Section 4.
  * Notification rows go with the user through a foreign key cascade; AI service will subscribe once it stores
  * per-user conversation history.
  *
