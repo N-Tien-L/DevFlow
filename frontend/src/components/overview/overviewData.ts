@@ -70,17 +70,22 @@ export function assignments(tasks: BacklogTaskItem[]): Assignment[] {
     || b.open - a.open || b.all - a.all || a.person.localeCompare(b.person));
 }
 
-/** Tasks whose newest commit failed CI, latest first. The board shows a result of an earlier commit in grey, not in red. */
+/**
+ * Tasks whose newest commit failed CI, latest first. The board shows a result of an earlier commit in grey, not in red,
+ * but the tab "failed" of the CI analysis lists it too, so those are counted apart.
+ */
 export function failedCi(tasks: BacklogTaskItem[], summaries: ReadonlyMap<string, TaskGitSummary>) {
+  let superseded = 0;
   const failed: { task: BacklogTaskItem; ci: TaskGitCiSummary; prNumber: number | null }[] = [];
   for (const task of tasks) {
     const summary = summaries.get(task.id);
-    if (summary?.ci?.status === 'FAILED' && !summary.ci.staleForLatestCommit) {
-      failed.push({ task, ci: summary.ci, prNumber: summary.primaryPr?.prNumber ?? null });
-    }
+    if (summary?.ci?.status !== 'FAILED') continue;
+    if (summary.ci.staleForLatestCommit) superseded += 1;
+    else failed.push({ task, ci: summary.ci, prNumber: summary.primaryPr?.prNumber ?? null });
   }
   const time = (value: string | null) => (value ? Date.parse(value) : 0);
-  return failed.sort((a, b) => time(b.ci.finishedAt) - time(a.ci.finishedAt));
+  failed.sort((a, b) => time(b.ci.finishedAt) - time(a.ci.finishedAt));
+  return { failed, superseded };
 }
 
 /** The dates of a sprint are calendar days without a time zone, so they are read and shown in UTC. */

@@ -7,7 +7,7 @@ import { ApiError, type BacklogTaskItem, type BoardActivityItem, type ColumnStat
 import type { TaskGitSummary } from '../../types/gitci';
 import { describeActivityAction, resolveActivityActorName } from '../../utils/activityFormat';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
-import { AlertCircleIcon, CalendarIcon, RefreshIcon, UsersIcon } from '../common/Icons';
+import { AlertCircleIcon, CalendarIcon, RefreshIcon, SparklesIcon, UsersIcon } from '../common/Icons';
 import { Avatar, LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
 import {
   assigneesOf, assignments, byDueDate, dueState, failedCi, formatActivityTime, formatSprintDates, isDueByToday, isOpen,
@@ -370,7 +370,7 @@ export function CiFailureBar({ boardId, tasks, summaries }: {
 }) {
   const { t, locale } = useI18n();
   const id = useId();
-  const failed = failedCi(tasks, summaries);
+  const { failed, superseded } = failedCi(tasks, summaries);
   if (failed.length === 0) return null;
   const [{ task, ci, prNumber }] = failed;
   const details = [ci.repositoryName, prNumber && `PR #${prNumber}`, formatRelativeTime(ci.finishedAt, undefined, locale)].filter(Boolean);
@@ -388,10 +388,19 @@ export function CiFailureBar({ boardId, tasks, summaries }: {
           {failed.length === 1 ? task.title : t('overview.ciLatest', { title: task.title })}
         </p>
         <p className={clsx(LABEL, 'mt-1 wrap-anywhere')}>{details.join(' · ')}</p>
+        {superseded > 0 && <p className={clsx(LABEL, 'mt-1')}>{t('overview.ciSuperseded', { count: superseded })}</p>}
       </div>
-      <Link to={taskHref(boardId, task.id)} aria-label={t('overview.openTask', { key: task.taskKey ?? '', title: task.title })} className={OUTLINE_BUTTON}>
-        {task.taskKey}<ArrowUpRightIcon />
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link to={taskHref(boardId, task.id)} aria-label={t('overview.openTask', { key: task.taskKey ?? '', title: task.title })} className={OUTLINE_BUTTON}>
+          {task.taskKey}<ArrowUpRightIcon />
+        </Link>
+        <Link
+          to={`/boards/${boardId}/ci-analysis${failed.length === 1 ? `?task=${encodeURIComponent(task.id)}` : ''}`}
+          className={`inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--df-brand)] px-2.5 text-sm font-medium text-[var(--df-on-brand)] transition-colors hover:bg-[var(--df-brand-hover)] focus-visible:outline-offset-2 ${FOCUS}`}
+        >
+          <SparklesIcon className="size-4" />{t('overview.ciAnalyse')}
+        </Link>
+      </div>
     </section>
   );
 }

@@ -44,7 +44,9 @@ describe('overview data', () => {
       ['3', summary('FAILED', '2026-12-16T10:00:00Z', true)], ['4', summary('SUCCESS', '2026-12-16T11:00:00Z')],
       ['gone', summary('FAILED', '2026-12-16T12:00:00Z')],
     ]);
-    expect(failedCi(['1', '2', '3', '4', '5'].map((id) => task(id)), summaries).map((item) => item.task.id)).toEqual(['2', '1']);
+    const { failed, superseded } = failedCi(['1', '2', '3', '4', '5'].map((id) => task(id)), summaries);
+    expect(failed.map((item) => item.task.id)).toEqual(['2', '1']);
+    expect(superseded).toBe(1);
   });
 
   it('writes sprint dates without moving them to another day', () => {

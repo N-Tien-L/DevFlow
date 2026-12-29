@@ -41,6 +41,14 @@ The page SHALL show a red bar only while the Git summary of a task of the board 
 - **WHEN** more than one task has failed CI
 - **THEN** the bar shows how many and links to the task with the latest failure
 
+#### Scenario: Open the analysis
+- **WHEN** the user chooses "Phân tích bằng AI"
+- **THEN** the CI analysis page opens at the task with one failure, and at its list of failed runs with several
+
+#### Scenario: Failure of an earlier commit
+- **WHEN** the bar is shown and another task has a failed run of an earlier commit only
+- **THEN** the bar leaves that task out of its count and says that the list of failed runs includes it
+
 #### Scenario: Unknown CI status
 - **WHEN** the Git summaries cannot be loaded
 - **THEN** the page says that the CI status is unknown and offers a retry
