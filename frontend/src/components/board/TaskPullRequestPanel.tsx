@@ -48,7 +48,7 @@ function CheckAndReviewResults({ details, pr, reviewsNeedRetry, checksNeedRetry 
 }) {
   const { t } = useI18n();
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+    <div className="grid gap-4">
       <section aria-label={t('taskPullRequest.reviews')} className={`space-y-2.5 ${taskPanelClass}`}>
         <h3 className="font-semibold text-slate-900">{t('taskPullRequest.reviews')}</h3>
         {reviewsNeedRetry && details.reviewAvailability === 'AVAILABLE' && (

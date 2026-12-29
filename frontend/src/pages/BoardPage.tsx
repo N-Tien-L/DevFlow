@@ -51,6 +51,7 @@ import { AiBoardDraftModal } from '../components/board/AiBoardDraftModal';
 import { CreateBoardModal } from '../components/board/CreateBoardModal';
 import { CreateTaskModal } from '../components/board/CreateTaskModal';
 import { FilterPresetsBar } from '../components/board/FilterPresetsBar';
+import { ToolDialog } from '../components/board/ToolDialog';
 import { KeyboardShortcutsHelpModal } from '../components/board/KeyboardShortcutsHelpModal';
 import { UndoToast, type UndoToastItem } from '../components/board/UndoToast';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
@@ -304,6 +305,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [linksRefreshVersion, setLinksRefreshVersion] = useState(0);
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
   const [insightsOpen, setInsightsOpen] = useState(false);
+  const insightsButtonRef = useRef<HTMLButtonElement>(null);
   const [insightsRefreshVersion, setInsightsRefreshVersion] = useState(0);
   const [scheduleRefreshVersion, setScheduleRefreshVersion] = useState(0);
   const [selectedTaskDeleted, setSelectedTaskDeleted] = useState(false);
@@ -2338,9 +2340,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const filterButton = (
     <button
       type="button"
-      onClick={() => setFiltersOpen((open) => !open)}
-      aria-expanded={filtersOpen}
-      aria-controls="board-secondary-filters"
+      onClick={() => setFiltersOpen(true)}
+      aria-haspopup="dialog"
       className="df-tool"
     >
       {t('board.filters.mobileToggle')}
@@ -2359,7 +2360,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         {t('board.settings')}
       </button>
       {filterButton}
-      <button type="button" onClick={() => setInsightsOpen((open) => !open)} aria-expanded={insightsOpen} aria-controls="board-insights-panel-region" className="df-tool">
+      <button ref={insightsButtonRef} type="button" onClick={() => setInsightsOpen(true)} aria-haspopup="dialog" className="df-tool">
         {t('board.insights')}
       </button>
       <button type="button" onClick={() => setCustomFieldsOpen(true)} disabled={connectionStatus === 'offline'} title={t('board.customFieldsTitle')} className="df-tool">
@@ -2684,14 +2685,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 </div>
               )}
               {(viewMode === 'kanban' || viewMode === 'list') && toolRow}
-                {/* Extra filters expand on demand at every width */}
-                <div
-                  id="board-secondary-filters"
-                  className={clsx(
-                    'min-w-0 flex-wrap items-center gap-2',
-                    filtersOpen ? 'grid grid-cols-1 sm:grid-cols-2 md:flex' : 'hidden',
-                  )}
-                >
+              <ToolDialog open={filtersOpen} title={t('board.filters.mobileToggle')} onClose={() => setFiltersOpen(false)}>
+                <div id="board-secondary-filters" className="grid min-w-0 grid-cols-1 items-center gap-2 sm:grid-cols-2">
                   {user && (
                     <button
                       type="button"
@@ -2712,7 +2707,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <label className="min-w-0">
                     <span className="sr-only">{t('board.filters.assigneeLabel')}</span>
                     <select
-                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-48"
+                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
                       value={assigneeFilter}
                       onChange={(event) => setAssigneeFilter(event.target.value)}
                     >
@@ -2731,7 +2726,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <label className="min-w-0">
                     <span className="sr-only">{t('board.filters.priorityLabel')}</span>
                     <select
-                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-40"
+                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
                       value={priorityFilter}
                       onChange={(event) => setPriorityFilter(event.target.value)}
                     >
@@ -2745,7 +2740,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <label className="min-w-0">
                     <span className="sr-only">{t('board.filters.dueLabel')}</span>
                     <select
-                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-44"
+                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
                       value={dueFilter}
                       onChange={(event) => setDueFilter(event.target.value as DueFilter)}
                     >
@@ -2759,7 +2754,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <label className="min-w-0">
                     <span className="sr-only">{t('board.filters.issueTypeLabel')}</span>
                     <select
-                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-36"
+                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
                       value={issueTypeFilter}
                       onChange={(event) => setIssueTypeFilter(event.target.value as '' | TaskIssueType)}
                     >
@@ -2785,7 +2780,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   </button>
 
                   {boardLabels.length > 0 && (
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:basis-full" role="group" aria-label={t('board.filters.labelsGroup')}>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:col-span-2" role="group" aria-label={t('board.filters.labelsGroup')}>
                       {boardLabels.map((label) => {
                         const selected = labelFilterIds.includes(label.id);
                         return (
@@ -2827,7 +2822,6 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   )}
                 </div>
 
-              <div hidden={!filtersOpen}>
                 <FilterPresetsBar
                   key={board.id}
                   presets={filterPresets}
@@ -2843,8 +2837,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   onDeletePreset={handleDeleteFilterPreset}
                   onRetryLoad={() => setPresetsRefreshVersion((version) => version + 1)}
                 />
-
-              </div>
+              </ToolDialog>
               {((filtersActive && viewMode !== 'list') || (viewMode === 'kanban' && !allTasksComplete)) && (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs font-medium">
                   {filtersActive && boardMetrics && (
@@ -2862,18 +2855,21 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
               )}
             </section>
 
-            {insightsOpen && (viewMode === 'kanban' || viewMode === 'list') && (
-              <div id="board-insights-panel-region">
+            {/* Mounted only while open, because it reads the progress and the history of the board. */}
+            <ToolDialog open={insightsOpen} title={t('board.insights')} className="max-w-3xl" onClose={() => setInsightsOpen(false)}>
+              {insightsOpen && (
                 <BoardInsightsPanel
                   boardId={board.id}
                   boardName={board.name}
                   membersById={membersById}
                   refreshVersion={insightsRefreshVersion}
-                  onSelectTask={(taskId) => openTaskModal(taskId)}
-                  onClose={() => setInsightsOpen(false)}
+                  onSelectTask={(taskId) => {
+                    setInsightsOpen(false);
+                    openTaskModal(taskId, insightsButtonRef.current);
+                  }}
                 />
-              </div>
-            )}
+              )}
+            </ToolDialog>
 
             {/* Unified Contextual Sync / Offline / Retry Bar (zero duplicate banners) */}
             {showUnifiedStatusBar && (

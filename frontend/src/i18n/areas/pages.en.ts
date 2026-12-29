@@ -903,7 +903,6 @@ export const pagesEn: Record<keyof typeof pagesVi, string> = {
   'insights.activity': 'Activity history',
   'insights.days': '{days} days',
   'insights.refresh': 'Refresh data',
-  'insights.close': 'Close the progress and activity panel',
   'insights.loading': 'Compiling board progress…',
   'insights.doing': 'In progress',
   'insights.doingSplit': '{inProgressTasks} in progress · {inReviewTasks} review',

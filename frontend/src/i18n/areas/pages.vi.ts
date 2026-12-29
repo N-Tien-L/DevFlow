@@ -901,7 +901,6 @@ export const pagesVi = {
   'insights.activity': 'Lịch sử hoạt động',
   'insights.days': '{days} ngày',
   'insights.refresh': 'Làm mới dữ liệu',
-  'insights.close': 'Đóng bảng tiến độ và hoạt động',
   'insights.loading': 'Đang tổng hợp tiến độ bảng…',
   'insights.doing': 'Đang thực hiện',
   'insights.doingSplit': '{inProgressTasks} làm · {inReviewTasks} review',

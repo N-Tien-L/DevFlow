@@ -155,6 +155,19 @@ describe('BoardPage address and header', () => {
   const selected = () => container?.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
   const button = (text: string) => Array.from(container!.querySelectorAll('button')).find((item) => item.textContent?.trim() === text);
 
+  it('opens the filters and the progress in a dialog over the board', async () => {
+    await open(`/boards/${BOARD_ID}`);
+    const dialog = (name: string) => Array.from(document.querySelectorAll('dialog')).find((node) => node.querySelector('h2')?.textContent === name)!;
+    const tool = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')).find((node) => node.textContent === name)!;
+    for (const name of ['Bộ lọc', 'Tiến độ và lịch sử']) {
+      expect(dialog(name).open).toBe(false);
+      await act(async () => tool(name).click());
+      expect(dialog(name).open).toBe(true);
+      await act(async () => dialog(name).querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')!.click());
+      expect(dialog(name).open).toBe(false);
+    }
+  });
+
   it('leads back to the workspace that was open last when the link names none', async () => {
     otherWorkspaces = [{ id: '99999999-9999-4999-8999-999999999999', name: 'Other', slug: 'other', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
     window.localStorage.setItem('devflow.workspace.v1', WS_ID);
@@ -201,7 +214,7 @@ describe('BoardPage address and header', () => {
       'Cài đặt board', 'Bộ lọc', 'Tiến độ và lịch sử', 'Trường tùy chỉnh', 'Xuất board', 'Nhãn', 'Đã lưu trữ (7)', 'Thông báo bảng', 'Thêm cột',
     ]);
     await act(async () => button('Thêm cột')?.click());
-    expect(document.querySelector('dialog, [role="dialog"]')?.textContent).toContain('cột');
+    expect(document.querySelector('dialog[open], [role="dialog"]')?.textContent).toContain('cột');
   });
 
   it('filters by one of the people with tasks and back', async () => {
