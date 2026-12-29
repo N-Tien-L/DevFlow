@@ -24,6 +24,7 @@
 18. **The timeline and the calendar plan tasks without a due date.** The loaded board already has these tasks, so no new endpoint is needed. The calendar counts the tasks due on each day, and its upcoming deadlines look 92 days ahead through the existing schedule endpoint.
 19. **Sidebar entries for what exists.** The groups are work, planning and operations. The prototype's overview dashboard and AI triage page have no backend and get no entry. Backlog and sprint are one page and one entry. Without an open board the sidebar lists the workspace pages.
 20. **`/boards` returns to the last workspace** when the address names none, so the board entries on other pages do not lead to a different workspace.
+21. **The board decides where a card lands, not the drag library (owner, 29 December 2026).** The library lifts the card, scrolls at the edges and handles the sensors. `useCardDrag` compares the middle of the card with the layout of the other cards and names one place. The block, the outline and the saved position all use that place. Board data does not change before the drop. A save or a sync that goes well shows only in the header, because a bar above the board would push the columns down at every drop.
 
 ## Risks
 

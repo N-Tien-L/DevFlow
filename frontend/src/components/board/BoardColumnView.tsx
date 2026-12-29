@@ -1,6 +1,6 @@
-import { useDroppable } from '@dnd-kit/react';
 import { useSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
+import { Fragment } from 'react';
 import type { BoardColumn, ColumnStatusCategory, TaskListItem, WorkspaceMember } from '../../types/board';
 import type { TaskGitSummary } from '../../types/gitci';
 import {
@@ -28,6 +28,8 @@ export interface BoardColumnViewProps {
   gitSummariesByTaskId?: ReadonlyMap<string, TaskGitSummary>;
   currentUserId?: string;
   index: number;
+  /** Set while a dragged card would land in this column: before the named card, or at the end. */
+  landing?: { height: number; beforeTaskId?: string };
   activeFilters: boolean;
   canReorder: boolean;
   canMoveCards: boolean;
@@ -38,6 +40,8 @@ export interface BoardColumnViewProps {
   onLoadMore(): void;
   /** Active-board members can edit/delete the column and add tasks from the lane footer. */
   canManage?: boolean;
+  /** A move is being saved: the column keeps its buttons, but they wait. */
+  saving?: boolean;
   onAddTask?(columnId: string): void;
   onEditColumn?(column: BoardColumn): void;
 }
@@ -50,6 +54,7 @@ export function BoardColumnView({
   gitSummariesByTaskId,
   currentUserId,
   index,
+  landing,
   activeFilters,
   canReorder,
   canMoveCards,
@@ -59,16 +64,16 @@ export function BoardColumnView({
   onRetry,
   onLoadMore,
   canManage = false,
+  saving = false,
   onAddTask,
   onEditColumn,
 }: BoardColumnViewProps) {
   const { t } = useI18n();
-  const accepts = column.complete ? ['column', 'task'] : ['column'];
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
     id: `column:${column.id}`,
     index,
     type: 'column',
-    accept: accepts,
+    accept: 'column',
     group: 'board-columns',
     disabled: !canReorder,
     data: { kind: 'column', columnId: column.id },
@@ -84,6 +89,10 @@ export function BoardColumnView({
       ? String(column.totalElements)
       : `${column.tasks.length}/${column.totalElements}`;
 
+  const dropSlot = landing && (
+    <div data-drop-slot aria-hidden="true" className="shrink-0 rounded-lg bg-neutral-500/20 dark:bg-neutral-400/25" style={{ height: landing.height }} />
+  );
+
   return (
     <section
       ref={ref}
@@ -92,11 +101,13 @@ export function BoardColumnView({
       className={clsx(
         'group/column relative flex min-h-44 min-w-0 snap-start flex-col rounded-xl border bg-[var(--df-surface-subtle)]/60 p-2.5',
         isDragging && 'opacity-50',
-        isDropTarget
-          ? 'border-indigo-400 ring-2 ring-indigo-500/20'
-          : wipExceeded
-            ? 'border-amber-300/95 ring-1 ring-amber-300/50'
-            : 'border-[var(--df-border)]',
+        landing
+          ? 'border-transparent ring-2 ring-[var(--df-brand)]'
+          : isDropTarget
+            ? 'border-indigo-400 ring-2 ring-indigo-500/20'
+            : wipExceeded
+              ? 'border-amber-300/95 ring-1 ring-amber-300/50'
+              : 'border-[var(--df-border)]',
       )}
       aria-label={t('boardColumn.column', { name: column.name })}
     >
@@ -150,6 +161,7 @@ export function BoardColumnView({
           {canManage && onEditColumn && (
             <button
               type="button"
+              disabled={saving}
               onClick={() => onEditColumn(column)}
               className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               aria-label={t('boardColumn.editColumn', { name: column.name })}
@@ -162,7 +174,7 @@ export function BoardColumnView({
             ref={handleRef}
             type="button"
             disabled={!canReorder}
-            className="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
+            className="grid size-8 shrink-0 df-grip cursor-grab touch-none place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default"
             aria-label={t('boardColumn.reorderColumn', { name: column.name })}
             title={canReorder ? t('boardColumn.dragToReorderTheColumn') : t('boardColumn.theColumnCannotBeReordered')}
           >
@@ -217,7 +229,7 @@ export function BoardColumnView({
           </div>
         )}
 
-        {!column.loading && !column.error && visibleTasks.length === 0 && (
+        {!column.loading && !column.error && visibleTasks.length === 0 && !landing && (
           <EmptyTaskTarget
             column={column}
             canMoveCards={canMoveCards}
@@ -226,27 +238,29 @@ export function BoardColumnView({
           />
         )}
 
-        {visibleTasks.map((task, taskIndex) => {
+        {visibleTasks.map((task) => {
           const taskAssigneeIds = resolveTaskAssigneeIds(task);
           const primaryId = taskAssigneeIds[0];
           return (
-            <TaskCard
-              key={task.id}
-              task={task}
-              column={column}
-              columns={availableColumns}
-              member={primaryId ? membersById.get(primaryId) : undefined}
-              membersById={membersById}
-              currentUserId={currentUserId}
-              gitSummary={gitSummariesByTaskId?.get(task.id)}
-              isAssignedToMe={Boolean(currentUserId && taskAssigneeIds.includes(currentUserId))}
-              index={taskIndex}
-              disabled={!canMoveCards}
-              onMoveTask={onMoveTask}
-              onOpenTask={onOpenTask}
-            />
+            <Fragment key={task.id}>
+              {landing?.beforeTaskId === task.id && dropSlot}
+              <TaskCard
+                task={task}
+                column={column}
+                columns={availableColumns}
+                member={primaryId ? membersById.get(primaryId) : undefined}
+                membersById={membersById}
+                currentUserId={currentUserId}
+                gitSummary={gitSummariesByTaskId?.get(task.id)}
+                isAssignedToMe={Boolean(currentUserId && taskAssigneeIds.includes(currentUserId))}
+                disabled={!canMoveCards}
+                onMoveTask={onMoveTask}
+                onOpenTask={onOpenTask}
+              />
+            </Fragment>
           );
         })}
+        {landing && !visibleTasks.some((task) => task.id === landing.beforeTaskId) && dropSlot}
 
         {!column.error && !column.complete && remaining > 0 && (
           <button
@@ -271,6 +285,7 @@ export function BoardColumnView({
         <footer className="pt-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/column:opacity-100 [@media(hover:none)]:opacity-100">
           <button
             type="button"
+            disabled={saving}
             onClick={() => onAddTask(column.id)}
             aria-label={t('boardColumn.addATaskToColumn', { name: column.name })}
             title={t('boardColumn.addATaskToColumn', { name: column.name })}
@@ -297,26 +312,13 @@ function EmptyTaskTarget({
   onClearFilters(): void;
 }) {
   const { t } = useI18n();
-  const { ref, isDropTarget } = useDroppable({
-    id: `empty:${column.id}`,
-    type: 'task',
-    accept: 'task',
-    disabled: !canMoveCards,
-    data: { kind: 'column', columnId: column.id },
-  });
 
   const filteredOutExisting = activeFilters && column.tasks.length > 0;
   const incompleteWithFilters = activeFilters && !column.complete;
 
   return (
     <div
-      ref={ref}
-      className={clsx(
-        'flex min-h-28 flex-1 flex-col items-center justify-center rounded-lg border border-dashed px-3 py-6 text-center transition',
-        isDropTarget
-          ? 'border-[var(--df-brand)] bg-[var(--df-tint)] text-[var(--df-on-tint)]'
-          : 'border-[var(--df-border)] bg-[var(--df-canvas)]/40 text-[var(--df-ink-muted)]',
-      )}
+      className="flex min-h-28 flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--df-border)] bg-[var(--df-canvas)]/40 px-3 py-6 text-center text-[var(--df-ink-muted)]"
     >
       {incompleteWithFilters ? (
         <>

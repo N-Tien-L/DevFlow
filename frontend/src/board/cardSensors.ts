@@ -1,4 +1,4 @@
-import { KeyboardSensor, PointerActivationConstraints, PointerSensor, type Sensors } from '@dnd-kit/dom';
+import { Feedback, KeyboardSensor, PointerActivationConstraints, PointerSensor, type Sensors } from '@dnd-kit/dom';
 
 /**
  * A card is picked up by its body or its handle. A mouse has to move first, so that a click still opens the task;
@@ -14,3 +14,6 @@ export const cardSensors: Sensors = [
   }),
   KeyboardSensor,
 ];
+
+/** The card itself follows the pointer and stands at its new place at once; the board marks that place. */
+export const cardFeedback = [Feedback.configure({ feedback: 'move', dropAnimation: null })];

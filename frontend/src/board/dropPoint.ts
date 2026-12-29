@@ -9,11 +9,8 @@ export function isOverBoard(board: Element, x: number, y: number): boolean {
   return Boolean(top) && board.contains(top);
 }
 
-/** The card or column at this point, or null between two columns. */
-export function dropTargetAt(board: Element, x: number, y: number): { kind: 'task' | 'column'; columnId: string; taskId?: string } | null {
+/** The column at this point, or null between two columns. */
+export function columnAt(board: Element, x: number, y: number): HTMLElement | null {
   const [top] = layersAt(x, y);
-  const columnId = top && board.contains(top) ? top.closest<HTMLElement>('[data-column-id]')?.dataset.columnId : undefined;
-  if (!columnId) return null;
-  const taskId = top.closest('article[id^="task-drop-"]')?.id.slice('task-drop-'.length);
-  return taskId ? { kind: 'task', columnId, taskId } : { kind: 'column', columnId };
+  return top && board.contains(top) ? top.closest<HTMLElement>('[data-column-id]') : null;
 }

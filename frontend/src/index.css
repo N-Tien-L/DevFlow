@@ -190,10 +190,18 @@ h1, h2, h3, .font-display {
   .df-tool-primary { min-height: 1.875rem; }
 }
 
-/* A lifted card tilts; its old place stays as a quiet gap. */
-.df-card[data-dnd-dragging] { rotate: 3deg; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
-.df-card[data-dnd-placeholder] { border-color: transparent; background: rgb(115 115 115 / 0.2); box-shadow: none; }
-.df-card[data-dnd-placeholder] > * { visibility: hidden; }
+/* A grip only fades when it stays locked, so a short save does not make the whole board blink. */
+.df-grip:disabled { animation: df-grip-locked 0s 1s forwards; }
+@keyframes df-grip-locked { to { opacity: 0.4; } }
+
+/* Snapping would pull the board back while it scrolls under a card that is held at its edge. */
+.df-lanes:has([data-dnd-dragging]) { scroll-snap-type: none; }
+
+/* The buttons that float over the corner of the board do not cover the place below them. */
+body:has([data-dnd-dragging]) :is(.df-chat-trigger, .df-draft-trigger) { pointer-events: none; }
+
+/* A lifted card tilts around the point where it is held. */
+.df-card[data-dnd-dragging] { rotate: 3deg; transform-origin: var(--dnd-transform-origin, center); box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
 
 .devflow-scroll {
   scrollbar-width: thin;

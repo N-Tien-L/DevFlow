@@ -117,6 +117,13 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **THEN** the card moves and no text is selected
 - **AND** a click without movement opens the task
 
+#### Scenario: The landing place is visible
+- **WHEN** a person lifts a card and moves it over the board
+- **THEN** a block as high as the card marks the place where the card lands, from the moment it is lifted, and the column below it is outlined
+- **AND** the middle of the dragged card decides the place
+- **AND** after the drop the card stands exactly there at once, and nothing else on the board moves while the server answers
+- **AND** the block returns to the card's own place when the card cannot land or the board changed in the meantime
+
 #### Scenario: Card signals
 - **WHEN** a task has points, a checklist, a pull request or a CI result
 - **THEN** its card shows a small mark whose full words are in the tooltip and the accessible name
