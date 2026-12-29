@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { getTaskDetail, patchTaskSchedule } from '../../api/boardApi';
+import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
+import { useAuth } from '../../auth/AuthProvider';
+import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
+import { toDateTimeLocalInput } from '../../board/scheduleDateUtils';
+import { instantFromInput } from '../../board/sprintSchedule';
+import { useCountdown } from '../../hooks/useCountdown';
+import { ApiError, type BacklogTaskItem, type TaskDetail } from '../../types/board';
+import { useStableT } from '../../utils/useStableT';
+import { LoadingSpinner } from '../common/UiPrimitives';
+
+interface SprintDatesFormProps {
+  task: BacklogTaskItem;
+  name: string;
+  canEdit: boolean;
+  /** Counts the refusals to leave an unsaved change; each one shows the reason and moves the focus here. */
+  refusals: number;
+  onDirtyChange(dirty: boolean): void;
+  /** The task or the board is not what the page shows. */
+  onStale(): void;
+  onSaved(task: TaskDetail): void;
+  onCancel(): void;
+}
+
+interface Dates {
+  startDate: string | null;
+  dueDate: string | null;
+}
+
+/** The dates of one task. The sprint has no task version, so the form reads the task before it can save. */
+export function SprintDatesForm({ task, name, canEdit, refusals, onDirtyChange, onStale, onSaved, onCancel }: SprintDatesFormProps) {
+  const t = useStableT();
+  const { request } = useAuth();
+  const id = useId();
+  const [saved, setSaved] = useState<Dates>({ startDate: task.startDate ?? null, dueDate: task.dueDate });
+  const [version, setVersion] = useState<number | null>(null);
+  const [start, setStart] = useState(() => toDateTimeLocalInput(saved.startDate));
+  const [due, setDue] = useState(() => toDateTimeLocalInput(saved.dueDate));
+  const [error, setError] = useState<string | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const wait = useCountdown();
+  const startWait = wait.start;
+  const startRef = useRef<HTMLInputElement>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+  const savingRef = useRef(false);
+  const savedRef = useRef(saved);
+  const staleRef = useRef(onStale);
+  staleRef.current = onStale;
+  // A new session must not read again under the user's hands or cancel a save.
+  const requestRef = useRef(request);
+  requestRef.current = request;
+
+  const dirty = start !== toDateTimeLocalInput(saved.startDate) || due !== toDateTimeLocalInput(saved.dueDate);
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+
+  /** Takes the version and the dates of the server. A field that the user changed stays as typed. */
+  const adopt = useCallback((detail: TaskDetail) => {
+    const next = { startDate: detail.startDate ?? null, dueDate: detail.dueDate };
+    const before = savedRef.current;
+    savedRef.current = next;
+    setStart((typed) => (typed === toDateTimeLocalInput(before.startDate) ? toDateTimeLocalInput(next.startDate) : typed));
+    setDue((typed) => (typed === toDateTimeLocalInput(before.dueDate) ? toDateTimeLocalInput(next.dueDate) : typed));
+    setSaved(next);
+    setVersion(detail.version);
+  }, []);
+
+  const noteFailure = useCallback((reason: unknown, fallback: string) => {
+    if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
+      startWait(retryAfterSeconds(reason) ?? 5);
+    }
+    if (reason instanceof ApiError && [403, 404, 409].includes(reason.status)) staleRef.current();
+    setError(boardCrudErrorMessage(reason, fallback, t));
+  }, [startWait, t]);
+
+  const read = useCallback(async (controller: AbortController) => {
+    setReadFailed(false);
+    try {
+      const detail = await getTaskDetail(requestRef.current, task.id, controller.signal);
+      if (controller.signal.aborted) return null;
+      adopt(detail);
+      return detail;
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setReadFailed(true);
+        noteFailure(reason, t('sprint.readFailed'));
+      }
+      return null;
+    }
+  }, [adopt, noteFailure, t, task.id]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    void read(controller);
+    startRef.current?.focus();
+    return () => controllerRef.current?.abort();
+  }, [read]);
+
+  useEffect(() => {
+    if (refusals === 0) return;
+    setError(t('sprint.finishFirst'));
+    startRef.current?.focus();
+  }, [refusals, t]);
+
+  const retryRead = () => {
+    setError(null);
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    void read(controller);
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (version === null || !dirty || !canEdit || savingRef.current || wait.active) return;
+    setError(null);
+    const startDate = instantFromInput(start, saved.startDate);
+    const dueDate = instantFromInput(due, saved.dueDate);
+    if (startDate === undefined) return setError(t('boardTimeline.theStartTimeDoesNot'));
+    if (dueDate === undefined) return setError(t('boardTimeline.theDueTimeDoesNot'));
+    const rangeError = validateScheduleRange(startDate, dueDate, t);
+    if (rangeError) return setError(rangeError);
+
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const updated = await patchTaskSchedule(request, { id: task.id, version }, { startDate, dueDate }, controller.signal);
+      if (!controller.signal.aborted) onSaved(updated);
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      noteFailure(reason, t('sprint.saveFailed'));
+      if (reason instanceof ApiError && reason.status === 412) {
+        // Until the new version is read, another save could only fail again.
+        setVersion(null);
+        const detail = await read(controller);
+        if (detail) {
+          const locale = t('board.numberLocale');
+          const dates = [detail.startDate, detail.dueDate]
+            .map((value) => (value ? new Date(value).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : '—')).join(' – ');
+          setError(t('sprint.conflict', { dates }));
+          onStale();
+        }
+      }
+    } finally {
+      savingRef.current = false;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  };
+
+  const field = (key: 'start' | 'due', value: string, set: (next: string) => void) => (
+    <div className="grid gap-1 max-sm:w-full">
+      <span className="flex items-center justify-between gap-3">
+        <label htmlFor={`${id}-${key}`}>{t(`sprint.${key}`)}</label>
+        {value && canEdit && !saving && (
+          <button type="button" onClick={() => { set(''); setError(null); }}
+            className="rounded-sm text-[var(--df-ink-muted)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+            {t(key === 'start' ? 'boardTimeline.clearDate' : 'boardTimeline.clearDueDate')}
+          </button>
+        )}
+      </span>
+      <input id={`${id}-${key}`} ref={key === 'start' ? startRef : undefined} type="datetime-local" value={value}
+        disabled={saving || !canEdit} aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => { set(event.target.value); setError(null); }}
+        className="df-field h-8 w-full bg-[var(--df-surface)] disabled:opacity-50 pointer-coarse:min-h-11" />
+    </div>
+  );
+
+  return (
+    <form aria-label={t('sprint.editDatesOf', { name })} onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onCancel(); }}
+      className="flex flex-wrap items-end gap-2 border-t border-[var(--df-border)] bg-[var(--df-surface-subtle)]/40 px-4 py-2 text-xs">
+      {field('start', start, setStart)}
+      {field('due', due, setDue)}
+      <button type="submit" disabled={version === null || !dirty || !canEdit || saving || wait.active} className="df-tool df-tool-primary">
+        {saving && <LoadingSpinner className="size-3.5" />}
+        {wait.active ? t('sprint.retryIn', { remaining: wait.remaining }) : t(saving ? 'sprint.saving' : 'sprint.save')}
+      </button>
+      {readFailed && (
+        <button type="button" disabled={wait.active} onClick={retryRead} className="df-tool">{t('common.retry')}</button>
+      )}
+      <button type="button" disabled={saving} onClick={onCancel} className="df-tool border-transparent! bg-transparent!">{t('sprint.cancel')}</button>
+      {version === null && !readFailed && !error && <span role="status" className="self-center text-[var(--df-ink-muted)]">{t('sprint.reading')}</span>}
+      {error && <p id={`${id}-error`} role="alert" className="w-full text-[var(--destructive)]">{error}</p>}
+    </form>
+  );
+}

@@ -14,6 +14,7 @@ const workspacePages: Record<string, MessageKey> = {
 };
 const boardPages: Record<string, MessageKey> = {
   backlog: 'subnav.backlog',
+  sprint: 'subnav.sprint',
   reports: 'subnav.reports',
   automation: 'subnav.automation',
 };

@@ -1,12 +1,14 @@
 import { boardEn } from './areas/board.en';
 import { pagesEn } from './areas/pages.en';
 import { shellEn } from './areas/shell.en';
+import { sprintEn } from './areas/sprint.en';
 import type { MessageKey } from './messages.vi';
 
 export const messagesEn = {
   ...boardEn,
   ...pagesEn,
   ...shellEn,
+  ...sprintEn,
   'shell.closeNav': 'Close navigation',
   'shell.mainNav': 'Main navigation',
   'shell.openNav': 'Open navigation',
