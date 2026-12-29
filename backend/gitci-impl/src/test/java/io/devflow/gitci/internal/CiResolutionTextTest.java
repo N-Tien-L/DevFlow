@@ -73,7 +73,14 @@ class CiResolutionTextTest {
             "Đổi mật khẩu rồi chạy lại, xem `README.md`: mục 3.",
             "The file `setup-java`: use version **21**.",
             "See https://discord.com/channels/1/2 and https://slack.com/help",
-            "Mật khẩu đã hết hạn. Cách sửa: tạo mật khẩu mới"})
+            "Mật khẩu đã hết hạn. Cách sửa: tạo mật khẩu mới",
+            "Lỗi do mật khẩu hết hạn: đổi secret trong GitHub rồi chạy lại.",
+            "Sai mật khẩu database: sửa biến môi trường DB_HOST cho đúng.",
+            "Màn hình đổi mật khẩu: thêm data-testid cho nút Lưu.",
+            "Fix in `TokenService`: increase the clock skew to 60 seconds.",
+            "**Secrets**: add JAVA_HOME in the repository settings.",
+            "Call use_hf_hub_download_with_retry before the build.",
+            "Run my_task_sk_partition_migration once."})
     void keepsTextsWithoutASecret(String text) {
         assertThat(CiResolutionText.clean(text)).isEqualTo(text);
     }

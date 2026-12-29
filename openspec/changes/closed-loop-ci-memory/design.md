@@ -197,6 +197,8 @@ The text may name a person if somebody types a name. The hint below the field as
 
 - Text cleaning: make the redaction of `CiLogSanitizer` a package-private static method and use it. `CiResolutionText` adds
   rules for what only people write: Markdown around a name or value, "Mật khẩu:", webhook addresses of Slack and Discord.
+  With Markdown or in Vietnamese a value counts only with a digit or a symbol, so that sentences stay whole; a password of
+  letters alone stays there, and the hint and the approving admin are the guard.
   They run inside the same order and not on logs, because a log cleaned in another way would change the group of a failure.
   Strip and count characters after cleaning. The answer shows the stored text, so the author sees what was removed.
 - Access: role from Auth on each request, workspace and failure in one SQL condition, 404 for anything foreign.

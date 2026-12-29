@@ -46,8 +46,12 @@ The system SHALL remove credentials, tokens, private keys, email addresses, sign
 - **THEN** the stored and the returned text hold a placeholder instead, and neither value is in the database or the logs
 
 #### Scenario: Password with Markdown or in Vietnamese
-- **WHEN** the text holds `**Password:** x`, `` `DB_PASSWORD`: x `` or `Mật khẩu: x`
+- **WHEN** the text holds `**Password:** x1`, `` `DB_PASSWORD`: x1 `` or `Mật khẩu: x1`, and the value has a digit or a symbol
 - **THEN** the stored text holds a placeholder instead of the value
+
+#### Scenario: Ordinary sentence about a password
+- **WHEN** the text holds `Lỗi do mật khẩu hết hạn: đổi secret trong GitHub`
+- **THEN** the stored text is the same
 
 #### Scenario: Markup in the text
 - **WHEN** the text holds HTML, Markdown or a link
