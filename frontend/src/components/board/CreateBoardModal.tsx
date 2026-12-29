@@ -173,7 +173,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
             )}
 
             <label className="block">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('ai.boardDraft.boardNameLabel')}{' '}<span className="text-rose-600" aria-hidden="true">*</span>
               </span>
               <input
@@ -212,7 +212,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
             </label>
 
             <label className="block">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{t('boardSettings.description')}</span>
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">{t('boardSettings.description')}</span>
               <textarea
                 id="create-board-description"
                 rows={4}
@@ -249,7 +249,7 @@ export function CreateBoardModal({ workspaceId, workspaceName, onClose, onCreate
             </label>
 
             <fieldset disabled={busy} className="space-y-2.5">
-              <legend className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <legend className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('createBoard.startingColumns')}
               </legend>
 

@@ -7,7 +7,7 @@ import {
   type TaskCustomFieldEntry,
   type TaskCustomFieldValueSubmission,
 } from '../../types/board';
-import { AlertCircleIcon, CheckCircleIcon, ListIcon, RefreshIcon } from '../common/Icons';
+import { AlertCircleIcon, CheckCircleIcon, RefreshIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
@@ -22,6 +22,8 @@ export interface TaskCustomFieldsSectionProps {
   refreshVersion?: number;
   /** Reports unsaved drafts so the owner can warn before discarding them. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** The saved values, for those who show them as text. */
+  onFieldsChange?: (fields: TaskCustomFieldEntry[]) => void;
 }
 
 function toDraftString(entry: TaskCustomFieldEntry): string {
@@ -159,6 +161,7 @@ export function TaskCustomFieldsSection({
   canEdit,
   refreshVersion = 0,
   onDirtyChange,
+  onFieldsChange,
 }: TaskCustomFieldsSectionProps) {
   const t = useStableT();
   const { request } = useAuth();
@@ -267,6 +270,8 @@ export function TaskCustomFieldsSection({
 
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  useEffect(() => { onFieldsChange?.(fields); }, [fields, onFieldsChange]);
+
   const handleSave = async () => {
     if (!canEdit || !isDirty || savingRef.current) return;
     const requestedTaskId = taskId;
@@ -355,8 +360,7 @@ export function TaskCustomFieldsSection({
   return (
     <section className="space-y-2.5 border-t border-slate-200/80 pt-3.5" aria-label={t('board.customFields')}>
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <ListIcon className="size-3.5 text-indigo-600" />
+        <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--df-ink)]">
           <span>{t('board.customFields')}</span>
         </h4>
         {canEdit && isDirty && (
@@ -385,7 +389,7 @@ export function TaskCustomFieldsSection({
         </p>
       )}
 
-      <div className="space-y-2.5">
+      <div className="grid gap-3 sm:grid-cols-3">
         {fields.map((entry) => {
           const inputId = `task-custom-field-${entry.fieldId}`;
           const draftValue = drafts[entry.fieldId] ?? '';
@@ -400,7 +404,7 @@ export function TaskCustomFieldsSection({
           };
 
           return (
-            <div key={entry.fieldId} className="space-y-1">
+            <div key={entry.fieldId} className="min-w-0 space-y-1">
               <label htmlFor={inputId} className="flex items-center justify-between gap-1 text-xs font-semibold text-slate-700">
                 <span className="truncate">{entry.name}</span>
                 {entry.required && <span className="text-[10px] font-semibold text-amber-700">{t('taskCustomFields.required')}</span>}
@@ -415,7 +419,7 @@ export function TaskCustomFieldsSection({
                   value={draftValue}
                   placeholder={t('taskCustomFields.typeSomething')}
                   onChange={(event) => updateDraft(event.target.value)}
-                  className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               )}
 
@@ -428,7 +432,7 @@ export function TaskCustomFieldsSection({
                   value={draftValue}
                   placeholder={t('taskCustomFields.enterANumber')}
                   onChange={(event) => updateDraft(event.target.value)}
-                  className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               )}
 
@@ -438,7 +442,7 @@ export function TaskCustomFieldsSection({
                   disabled={!canEdit || saving}
                   value={draftValue}
                   onChange={(event) => updateDraft(event.target.value)}
-                  className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <option value="">{t('taskCustomFields.notSelected')}</option>
                   {legacySelectValue && (
@@ -459,7 +463,7 @@ export function TaskCustomFieldsSection({
                   disabled={!canEdit || saving}
                   value={draftValue}
                   onChange={(event) => updateDraft(event.target.value)}
-                  className="min-h-9 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  className="df-field min-h-9 w-full bg-[var(--df-surface)] text-sm pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               )}
             </div>

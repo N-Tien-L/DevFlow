@@ -202,4 +202,145 @@ describe('notificationStore', () => {
     store.setDropdownOpen(true);
     expect(useNotificationStore.getState().isDropdownOpen).toBe(true);
   });
+
+  describe('answers that arrive late', () => {
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (reason: unknown) => void;
+      const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; });
+      return { promise, resolve, reject };
+    };
+    const page = (...content: NotificationResponse[]) => ({ content, page: 0, size: 20, hasNext: false });
+    const live = { ...sampleItem2, id: 'n-live', eventId: 'e-live' };
+    const store = () => useNotificationStore.getState();
+    const ids = () => store().notifications.map((item) => item.id);
+
+    it.each(['markAsRead', 'markAllAsRead'] as const)('a failed %s of one account does not reach the next one', async (action) => {
+      const answer = deferred<never>();
+      vi.mocked(api[action]).mockReturnValueOnce(answer.promise);
+      useNotificationStore.setState({ notifications: [sampleItem1], unreadCount: 1, hasLoaded: true });
+      const pending = store()[action](dummyRequest, 'n-1');
+      store().reset();
+      useNotificationStore.setState({ notifications: [sampleItem2], unreadCount: 1, hasLoaded: true });
+      answer.reject(new Error('session changed'));
+      await expect(pending).resolves.toBeUndefined();
+      expect(ids()).toEqual(['n-2']);
+      expect(store().unreadCount).toBe(1);
+    });
+
+    it('a list or count of one account does not reach the next one', async () => {
+      const list = deferred<ReturnType<typeof page>>();
+      const failing = deferred<never>();
+      const count = deferred<{ count: number }>();
+      vi.mocked(api.listNotifications).mockReturnValueOnce(list.promise).mockReturnValueOnce(failing.promise);
+      vi.mocked(api.getUnreadCount).mockReturnValueOnce(count.promise);
+      const pending = [store().fetchNotifications(dummyRequest), store().fetchNotifications(dummyRequest, 1), store().fetchUnreadCount(dummyRequest)];
+      store().reset();
+      list.resolve(page(sampleItem1));
+      failing.reject(new Error('session changed'));
+      count.resolve({ count: 9 });
+      await Promise.all(pending);
+      expect(store()).toMatchObject({ notifications: [], unreadCount: 0, hasLoaded: false, error: null });
+    });
+
+    it('a failed read takes back only its own flag', async () => {
+      const one = deferred<never>();
+      vi.mocked(api.markAsRead).mockReturnValueOnce(one.promise);
+      vi.mocked(api.listNotifications).mockResolvedValueOnce({ ...page({ ...sampleItem2, id: 'n-3', eventId: 'e-3' }), page: 1 });
+      useNotificationStore.setState({ notifications: [sampleItem1], unreadCount: 2, hasLoaded: true, hasMore: true });
+      const pending = store().markAsRead(dummyRequest, 'n-1');
+      store().addRealtimeNotification(live);
+      await store().loadMore(dummyRequest);
+      one.reject(new Error('offline'));
+      await expect(pending).rejects.toThrow('offline');
+      expect(ids()).toEqual(['n-live', 'n-1', 'n-3']);
+      expect(store().notifications[1]).toMatchObject({ isRead: false, readAt: null });
+      expect(store()).toMatchObject({ unreadCount: 3, currentPage: 1 });
+    });
+
+    it('a failed read of everything keeps arrivals and the reads that succeeded', async () => {
+      const all = deferred<never>();
+      vi.mocked(api.markAllAsRead).mockReturnValueOnce(all.promise);
+      useNotificationStore.setState({ notifications: [sampleItem1, sampleItem2], unreadCount: 5 });
+      const pending = store().markAllAsRead(dummyRequest);
+      store().addRealtimeNotification(live);
+      vi.mocked(api.markAsRead).mockResolvedValueOnce(live);
+      await store().markAsRead(dummyRequest, 'n-live');
+      store().addRealtimeNotification({ ...sampleItem2, isRead: true, readAt: '2026-11-11T01:00:00Z' });
+      all.reject(new Error('offline'));
+      await expect(pending).rejects.toThrow('offline');
+      expect(store().notifications.map((item) => [item.id, item.isRead])).toEqual([['n-live', true], ['n-1', false], ['n-2', true]]);
+      expect(store().unreadCount).toBe(4);
+    });
+
+    it.each(['an open list', 'a list that was not loaded yet'] as const)('a read of everything leaves a newer row unread that a reload brought meanwhile, with %s', async (start) => {
+      const newer = { ...sampleItem2, id: 'n-new', eventId: 'e-new', createdAt: '2026-11-11T00:01:00.5Z' };
+      const older = { ...sampleItem1, id: 'n-0', eventId: 'e-0', createdAt: '2026-11-10T00:00:00Z' };
+      const all = deferred<never>();
+      vi.mocked(api.markAllAsRead).mockReturnValueOnce(all.promise);
+      vi.mocked(api.getUnreadCount).mockResolvedValue({ count: 1 });
+      const server = page(newer, { ...sampleItem2, isRead: true }, start === 'an open list' ? older : { ...older, isRead: true });
+      vi.mocked(api.listNotifications).mockResolvedValue(server);
+      useNotificationStore.setState({ notifications: start === 'an open list' ? [sampleItem2] : [], unreadCount: 2, hasLoaded: true });
+      const pending = store().markAllAsRead(dummyRequest);
+      await store().fetchUnreadCount(dummyRequest);
+      await store().fetchNotifications(dummyRequest);
+      all.resolve(undefined as never);
+      await pending;
+      await vi.waitFor(() => expect(store().isLoading).toBe(false));
+      expect(store().notifications.map((item) => [item.id, item.isRead])).toEqual([['n-new', false], ['n-2', true], ['n-0', true]]);
+      expect(store().unreadCount).toBe(1);
+      await store().fetchNotifications(dummyRequest);
+      expect(store().notifications[0].isRead).toBe(false);
+    });
+
+    it('a failed read does not undo a later successful read of everything', async () => {
+      const one = deferred<never>();
+      vi.mocked(api.markAsRead).mockReturnValueOnce(one.promise);
+      vi.mocked(api.markAllAsRead).mockResolvedValueOnce(undefined as never);
+      useNotificationStore.setState({ notifications: [sampleItem1, sampleItem2], unreadCount: 2 });
+      const pending = store().markAsRead(dummyRequest, 'n-1');
+      await store().markAllAsRead(dummyRequest);
+      one.reject(new Error('offline'));
+      await pending.catch(() => undefined);
+      expect(store().notifications.every((item) => item.isRead)).toBe(true);
+      expect(store().unreadCount).toBe(0);
+    });
+
+    it('keeps an arrival that the older list does not know, once', async () => {
+      const list = deferred<ReturnType<typeof page>>();
+      vi.mocked(api.listNotifications).mockReturnValueOnce(list.promise);
+      const pending = store().fetchNotifications(dummyRequest);
+      store().addRealtimeNotification(live);
+      store().addRealtimeNotification(sampleItem2);
+      list.resolve(page(sampleItem2, sampleItem1));
+      await pending;
+      expect(ids()).toEqual(['n-live', 'n-2', 'n-1']);
+      // A list asked for later is complete, so nothing older is carried over.
+      vi.mocked(api.listNotifications).mockResolvedValueOnce(page(sampleItem1));
+      await store().fetchNotifications(dummyRequest);
+      expect(ids()).toEqual(['n-1']);
+    });
+
+    it('ignores an unread copy of an item that is already read', async () => {
+      useNotificationStore.setState({ notifications: [sampleItem1, sampleItem2], unreadCount: 2 });
+      vi.mocked(api.markAsRead).mockResolvedValueOnce(sampleItem1);
+      await store().markAsRead(dummyRequest, 'n-1');
+      store().addRealtimeNotification(sampleItem1);
+      vi.mocked(api.listNotifications).mockResolvedValueOnce(page(sampleItem1, sampleItem2));
+      await store().fetchNotifications(dummyRequest);
+      expect(store().notifications.map((item) => item.isRead)).toEqual([true, false]);
+      expect(store().unreadCount).toBe(1);
+    });
+
+    it('asks for the count again when an arrival crossed the answer', async () => {
+      const count = deferred<{ count: number }>();
+      vi.mocked(api.getUnreadCount).mockReturnValueOnce(count.promise).mockResolvedValueOnce({ count: 4 });
+      const pending = store().fetchUnreadCount(dummyRequest);
+      store().addRealtimeNotification(live);
+      count.resolve({ count: 3 });
+      await pending;
+      expect(store().unreadCount).toBe(4);
+    });
+  });
 });

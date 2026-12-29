@@ -533,7 +533,7 @@ export function BoardCustomFieldsModal({
                               placeholder={t('boardCustomFields.typeANewOption')}
                               onChange={(event) => setEditOptionInput(event.target.value)}
                               onKeyDown={(event) => {
-                                if (event.key === 'Enter') {
+                                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                                   event.preventDefault();
                                   addEditOption();
                                 }
@@ -669,7 +669,7 @@ export function BoardCustomFieldsModal({
           )}
 
           <fieldset disabled={busy} className="space-y-3">
-            <legend className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <legend className="text-xs font-semibold text-[var(--df-ink-secondary)]">
               {t('boardCustomFields.addAField', { count: fields.length, maxCustomFields: MAX_CUSTOM_FIELDS })}
             </legend>
 
@@ -743,7 +743,7 @@ export function BoardCustomFieldsModal({
                     placeholder={t('boardCustomFields.forExampleProductionStaging')}
                     onChange={(event) => setNewOptionInput(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                         event.preventDefault();
                         addCreateOption();
                       }

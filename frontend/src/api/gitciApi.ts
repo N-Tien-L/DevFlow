@@ -5,6 +5,7 @@ import {
   parseCiFailureClusterPage,
   parseCiFailureClusterSubmission,
   parseCreatedGitHubRepository,
+  parseGitHubRepositoryCheck,
   parseGitHubRepositoryList,
   parseRotatedGitHubRepositorySecret,
   parseTaskGitActivity,
@@ -14,6 +15,7 @@ import {
   type CiFailureClusterScope,
   type CiFailureClusterSubmission,
   type CreatedGitHubRepository,
+  type GitHubRepositoryCheck,
   type GitHubRepositoryConnection,
   type RotatedGitHubRepositorySecret,
   type TaskGitActivityResponse,
@@ -70,10 +72,11 @@ export async function fetchTaskGitActivity(
   workspaceId: string,
   taskId: string,
   signal?: AbortSignal,
+  commitsLimit = 20,
 ): Promise<TaskGitActivityResponse | null> {
   if (!workspaceId || !taskId) return null;
   const raw = await request<unknown>(
-    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(taskId)}/activity?commitsLimit=20&prsLimit=20&ciRunsLimit=10`,
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/tasks/${encodeURIComponent(taskId)}/activity?commitsLimit=${commitsLimit}&prsLimit=20&ciRunsLimit=10`,
     { signal },
   );
   return parseTaskGitActivity(raw, workspaceId, taskId);
@@ -166,4 +169,33 @@ export async function rotateGitHubRepositorySecret(
   const parsed = parseRotatedGitHubRepositorySecret(raw);
   if (!parsed) throw new Error('The server returned an invalid rotated secret.');
   return parsed;
+}
+
+/** Owner only. Checks the server setup, the stored secret and the latest delivery; it cannot trigger one. */
+export async function testGitHubRepository(
+  request: ApiRequest,
+  workspaceId: string,
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<GitHubRepositoryCheck> {
+  const raw = await request<unknown>(
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/repositories/${encodeURIComponent(repositoryId)}/test`,
+    { method: 'POST', signal },
+  );
+  const parsed = parseGitHubRepositoryCheck(raw);
+  if (!parsed || parsed.repositoryId !== repositoryId) throw new Error('The server returned an invalid connection check.');
+  return parsed;
+}
+
+/** Owner only. Erases the secrets and stops deliveries; commits, pull requests and CI history stay on tasks. */
+export async function disconnectGitHubRepository(
+  request: ApiRequest,
+  workspaceId: string,
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request<void>(
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/repositories/${encodeURIComponent(repositoryId)}`,
+    { method: 'DELETE', signal },
+  );
 }

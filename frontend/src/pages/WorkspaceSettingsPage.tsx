@@ -12,7 +12,9 @@ import { useAuth } from '../auth/AuthProvider';
 import { clearWorkspacePreference } from '../board/workspacePreference';
 import { removeWorkspacePullRequests } from '../stores/taskPullRequestCache';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, SubmitButton, linkClass } from '../components/auth/FormControls';
+import { FormAlert, SubmitButton, dangerButtonClass, linkClass, secondaryButtonClass } from '../components/auth/FormControls';
+import { TrashIcon } from '../components/common/Icons';
+import { Panel } from '../components/common/Panel';
 import { LoadingSpinner, RoleBadge } from '../components/common/UiPrimitives';
 import { useI18n } from '../i18n/I18nProvider';
 import { activeBoardsOf } from '../board/workspaceDefaultBoard';
@@ -206,9 +208,12 @@ export default function WorkspaceSettingsPage() {
     };
     // Shell links live outside the form, including the portalled mobile drawer.
     const guardShell = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.df-navigation a, .df-utilities a') : null;
-      if (!link || link.href === window.location.href || link.target === '_blank') return;
+      if (event.defaultPrevented || event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target.closest('.df-navigation a, .df-utilities a, .df-utilities [data-leaves-page]') : null;
+      if (!target) return;
+      // Only a link opens elsewhere with a modifier or stays here; the sign-out button always leaves.
+      if (target instanceof HTMLAnchorElement
+        && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || target.href === window.location.href || target.target === '_blank')) return;
       if (!window.confirm(t('workspaceSettings.leavePrompt'))) {
         event.preventDefault();
         event.stopPropagation();
@@ -323,7 +328,7 @@ export default function WorkspaceSettingsPage() {
     try {
       await deleteWorkspace(request, targetWorkspaceId, confirmationName, controller.signal);
       if (controller.signal.aborted || currentScope.current !== scope) return;
-      clearWorkspacePreference();
+      clearWorkspacePreference(user?.id);
       removeWorkspacePullRequests(targetWorkspaceId);
       dialogRef.current?.close();
       setDialogOpen(false);
@@ -408,9 +413,8 @@ export default function WorkspaceSettingsPage() {
           {formError && <FormAlert tone="error">{formError}</FormAlert>}
           {success && <FormAlert tone="success">{success}</FormAlert>}
 
-          <section aria-labelledby="workspace-settings-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
-            <h2 id="workspace-settings-heading" className="text-base font-bold">{t('workspaceSettings.title')}</h2>
-            <form onSubmit={submit} className="mt-4 grid gap-5">
+          <section aria-label={t('workspaceSettings.title')} className="rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 shadow-xs sm:p-5">
+            <form onSubmit={submit} className="grid gap-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block min-w-0 text-sm font-semibold">
                   {t('workspaceSettings.nameLabel')}
@@ -456,13 +460,13 @@ export default function WorkspaceSettingsPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 border-t border-[var(--df-border)] pt-4">
-                <SubmitButton busy={saving} busyLabel={t('workspaceSettings.saving')} disabled={!hasChanges}>
+                <SubmitButton fit busy={saving} busyLabel={t('workspaceSettings.saving')} disabled={!hasChanges}>
                   {t('workspaceSettings.save')}
                 </SubmitButton>
                 <button
                   type="button"
                   onClick={() => requestLeave('/workspaces')}
-                  className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                  className={`${secondaryButtonClass} max-sm:w-full`}
                 >
                   {t('workspaceSettings.back')}
                 </button>
@@ -503,28 +507,24 @@ export default function WorkspaceSettingsPage() {
           </section>
 
           {canDelete && (
-            <section aria-labelledby="workspace-danger-heading" className="rounded-xl border border-rose-300 bg-rose-50/60 p-4 sm:p-5 dark:border-rose-500/40 dark:bg-rose-500/10">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 id="workspace-danger-heading" className="text-base font-bold text-rose-800 dark:text-rose-200">
-                    {t('workspaceSettings.dangerTitle')}
-                  </h2>
-                  <p className="mt-1.5 text-sm leading-6 text-[var(--df-ink)]">
-                    {t('workspaceSettings.dangerDescription')}
-                    {isSplitStack() && ` ${t('workspaceSettings.dangerCleanup')}`}
-                  </p>
-                </div>
+            <Panel
+              id="workspace-danger-heading"
+              tone="danger"
+              icon={<TrashIcon />}
+              title={t('workspaceSettings.dangerTitle')}
+              description={`${t('workspaceSettings.dangerDescription')}${isSplitStack() ? ` ${t('workspaceSettings.dangerCleanup')}` : ''}`}
+              aside={(
                 <button
                   ref={deleteTriggerRef}
                   type="button"
                   onClick={openDeleteDialog}
                   disabled={deleting || hasChanges}
-                  className="min-h-10 shrink-0 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  className={`${dangerButtonClass} max-sm:w-full`}
                 >
                   {t('workspaceSettings.dangerDeleteButton')}
                 </button>
-              </div>
-            </section>
+              )}
+            />
           )}
         </div>
       )}

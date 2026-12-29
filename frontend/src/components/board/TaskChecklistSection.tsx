@@ -12,7 +12,6 @@ import { useCountdown } from '../../hooks/useCountdown';
 import type { TaskChecklistItem } from '../../types/board';
 import {
   AlertCircleIcon,
-  CheckSquareIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   EditPencilIcon,
@@ -31,6 +30,8 @@ export interface TaskChecklistSectionProps {
   canEdit: boolean;
   refreshVersion?: number;
   onProgressChange?(completed: number, total: number): void;
+  /** Whether there is typed text that is not saved yet. */
+  onDirtyChange?(dirty: boolean): void;
 }
 
 function checklistErrorMessage(reason: unknown, t: Translate): string {
@@ -66,6 +67,7 @@ export function TaskChecklistSection({
   canEdit,
   refreshVersion = 0,
   onProgressChange,
+  onDirtyChange,
 }: TaskChecklistSectionProps) {
   const t = useStableT();
   const { request } = useAuth();
@@ -133,10 +135,13 @@ export function TaskChecklistSection({
     return () => controller.abort();
   }, [refreshVersion, request, taskId, t]);
 
+  const dirty = newTitle.trim() !== ''
+    || items.some((item) => item.id === editingId && item.title !== editDraft);
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+
   const completedCount = items.filter((item) => item.completed).length;
   const totalCount = items.length;
   const atCapacity = totalCount >= MAX_CHECKLIST_ITEMS;
-  const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   const handleError = (reason: unknown) => {
     if (problemCode(reason) === 'RATE_LIMIT_EXCEEDED') {
@@ -333,44 +338,19 @@ export function TaskChecklistSection({
 
   return (
     <section
-      className="min-w-0 border-t border-slate-200 pt-5"
+      className="min-w-0"
       aria-label={t('taskChecklist.subtaskList')}
       data-testid="task-checklist-section"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <CheckSquareIcon className="size-4 text-indigo-600" />
-          <h3 className="text-sm font-bold text-slate-900">{t('taskChecklist.subtaskList')}</h3>
-          <span
-            data-testid="checklist-progress-count"
-            className={clsx(
-              'tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold',
-              totalCount > 0 && completedCount === totalCount
-                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
-                : 'bg-slate-100 text-slate-600',
-            )}
-          >
-            {completedCount}/{totalCount}
-          </span>
-        </div>
-        {totalCount > 0 && (
-          <span className="tabular-nums text-[11px] font-semibold text-slate-500">
-            {progressPercent}%
-          </span>
-        )}
+      <div className="flex items-center gap-2 after:h-px after:flex-1 after:bg-[var(--df-border)]">
+        <h3 className="text-sm font-semibold">{t('taskChecklist.subtaskList')}</h3>
+        <span
+          data-testid="checklist-progress-count"
+          className={totalCount > 0 ? 'text-xs tabular-nums text-[var(--df-ink-secondary)]' : 'sr-only'}
+        >
+          {completedCount}/{totalCount}
+        </span>
       </div>
-
-      {totalCount > 0 && (
-        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-          <div
-            className={clsx(
-              'h-full rounded-full transition-all duration-200',
-              completedCount === totalCount ? 'bg-emerald-500' : 'bg-indigo-600',
-            )}
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      )}
 
       {loading && items.length === 0 && (
         <div className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
@@ -387,13 +367,13 @@ export function TaskChecklistSection({
       )}
 
       {!loading && !loadError && items.length === 0 && (
-        <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-3 text-center text-xs text-slate-500">
+        <p className="mt-2 text-xs text-[var(--df-ink-secondary)]">
           {t('taskChecklist.noChecklistItemsYetBreak')}
         </p>
       )}
 
       {items.length > 0 && (
-        <ul className="mt-3 space-y-1.5" aria-label={t('taskChecklist.checklistItems')}>
+        <ul className="mt-1.5" aria-label={t('taskChecklist.checklistItems')}>
           {items.map((item, index) => {
             // The editor hides while read-only and returns with its draft, e.g. after a save or a connection loss.
             const isEditing = canEdit && editingId === item.id;
@@ -402,7 +382,7 @@ export function TaskChecklistSection({
               <li
                 key={item.id}
                 data-testid={`checklist-item-${item.id}`}
-                className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/75 px-2.5 py-2 transition hover:border-slate-200"
+                className="group flex min-h-7 items-center gap-2 pointer-coarse:min-h-11"
               >
                 <input
                   type="checkbox"
@@ -410,7 +390,7 @@ export function TaskChecklistSection({
                   disabled={!canEdit || busyId !== null || adding || rateWait.active}
                   onChange={() => void handleToggle(item)}
                   aria-label={t('taskChecklist.markAsDone', { title: item.title })}
-                  className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="size-3.5 shrink-0 cursor-pointer accent-[var(--df-brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--df-brand)] disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:size-5"
                 />
 
                 <div className="min-w-0 flex-1">
@@ -457,7 +437,7 @@ export function TaskChecklistSection({
                     <span
                       className={clsx(
                         'block break-words text-sm leading-5',
-                        item.completed ? 'text-slate-400 line-through' : 'text-slate-800',
+                        item.completed && 'text-[var(--df-ink-secondary)]',
                       )}
                     >
                       {item.title}
@@ -466,7 +446,7 @@ export function TaskChecklistSection({
                 </div>
 
                 {canEdit && !isEditing && (
-                  <div className="flex shrink-0 items-center gap-0.5">
+                  <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                     <button
                       type="button"
                       disabled={index === 0 || busyId !== null || adding || rateWait.active}
@@ -519,7 +499,7 @@ export function TaskChecklistSection({
       )}
 
       {canEdit && (
-        <div className="mt-3 border-t border-slate-100 pt-3">
+        <div className="mt-1.5">
           {atCapacity ? (
             <p className="text-xs font-medium text-amber-800" role="status">
               {t('taskChecklist.theLimitOfChecklistItems', { maxChecklistItems: MAX_CHECKLIST_ITEMS })}
@@ -540,15 +520,15 @@ export function TaskChecklistSection({
                 }}
                 aria-label={t('taskChecklist.addANewChecklistItem')}
                 placeholder={t('taskChecklist.addANewChecklistItem2')}
-                className="min-h-9 min-w-0 flex-1 rounded-xl border border-slate-300/90 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                className="df-field min-h-8 min-w-0 max-w-md flex-1 text-sm"
               />
               <button
                 type="button"
                 disabled={adding || busyId !== null || rateWait.active || !newTitle.trim()}
                 onClick={() => void handleAdd()}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="df-tool shrink-0"
               >
-                {adding ? <LoadingSpinner className="size-3.5 text-white" /> : <PlusIcon className="size-3.5" />}
+                {adding ? <LoadingSpinner className="size-3.5" /> : <PlusIcon className="size-3.5" />}
                 <span>{rateWait.active ? t('boardCalendar.waitS', { remaining: rateWait.remaining }) : t('ai.summary.addItem')}</span>
               </button>
             </div>

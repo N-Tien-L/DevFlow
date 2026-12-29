@@ -1,25 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { getBoardSchedule, patchTaskSchedule } from '../../api/boardApi';
+import { getBoardSchedule, getTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { activeFilterCount, addLocalDays, startOfLocalDay, type BoardFilterState } from '../../board/boardFilters';
-import { boardCrudErrorMessage, resolveTaskAssigneeIds, validateScheduleRange } from '../../board/boardValidation';
-import { AssigneeAvatarStack } from './AssigneeAvatarStack';
+import { boardCrudErrorMessage, resolveTaskAssigneeIds } from '../../board/boardValidation';
+import type { ScheduleTask } from '../../board/scheduleDraft';
+import { ScheduleEditor } from './ScheduleEditor';
+import { UndatedTasksSection } from './UndatedTasksSection';
 import {
   diffCalendarDays,
   formatIsoDate,
-  formatPeriodHeading,
-  formatShortDayMonth,
-  getTimelineWindow,
-  isSameLocalDay,
+  getTimelineMonths,
   isScheduleTaskOverdue,
   matchesScheduleFilters,
-  shiftTimelineAnchor,
   taskDaySpan,
-  toDateTimeLocalInput,
-  type TimelineZoom,
+  timelineOffset,
 } from '../../board/scheduleDateUtils';
 import { useCountdown } from '../../hooks/useCountdown';
 import {
@@ -28,22 +24,20 @@ import {
   type BoardScheduleTaskItem,
   type ColumnStatusCategory,
   type TaskDetail,
+  type TaskListItem,
   type WorkspaceMember,
 } from '../../types/board';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
   BanIcon,
-  CalendarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  EditPencilIcon,
   GanttChartIcon,
   RefreshIcon,
   XIcon,
 } from '../common/Icons';
-import { EmptyStatePanel, LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
-import { useI18n } from '../../i18n/I18nProvider';
+import { EmptyStatePanel, LoadingSpinner } from '../common/UiPrimitives';
 import { useStableT } from '../../utils/useStableT';
 
 export interface BoardTimelineViewProps {
@@ -52,6 +46,10 @@ export interface BoardTimelineViewProps {
   canEdit: boolean;
   filters: BoardFilterState;
   membersById: ReadonlyMap<string, WorkspaceMember>;
+  /** Tasks of the board without a due date, after the filters. */
+  undatedTasks?: readonly TaskListItem[];
+  /** Some columns still have tasks that the page did not load. */
+  tasksIncomplete?: boolean;
   refreshVersion: number;
   now: Date;
   onOpenTask(taskId: string, trigger?: HTMLElement | null): void;
@@ -60,22 +58,23 @@ export interface BoardTimelineViewProps {
   initialAnchorDate?: Date;
 }
 
-const BAR_TONE_BY_STATUS: Record<ColumnStatusCategory, string> = {
-  TODO: 'border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200/80',
-  IN_PROGRESS: 'border-sky-300 bg-sky-100/95 text-sky-950 hover:bg-sky-200/80',
-  IN_REVIEW: 'border-violet-300 bg-violet-100/95 text-violet-950 hover:bg-violet-200/80',
-  DONE: 'border-emerald-300 bg-emerald-100/95 text-emerald-950 hover:bg-emerald-200/80',
+const STATUS_TONE: Record<ColumnStatusCategory, string> = {
+  TODO: 'var(--df-ink-secondary)',
+  IN_PROGRESS: 'var(--df-brand)',
+  IN_REVIEW: 'var(--color-amber-700)',
+  DONE: 'var(--color-emerald-700)',
 };
-
-interface EditingScheduleState {
-  task: BoardScheduleTaskItem;
-  startLocal: string;
-  dueLocal: string;
-  originalStartLocal: string;
-  originalDueLocal: string;
-  originalStartIso: string | null;
-  originalDueIso: string | null;
-}
+/** Width of a month at 100%, as in the prototype. */
+const MONTH_WIDTH = 150;
+const ZOOMS = [150, 250, 400, 900];
+/** From here on a day is wide enough for its number. */
+const DAY_ZOOM = 900;
+const SIDEBAR_WIDTH = 144;
+/** Room between the task column and the day that the chart jumps to. */
+const LEAD = 70;
+const BAR_MARGIN = 8;
+const HEADER_HEIGHT = 60;
+const ROW_HEIGHT = 36;
 
 export function BoardTimelineView({
   boardId,
@@ -83,6 +82,8 @@ export function BoardTimelineView({
   canEdit,
   filters,
   membersById,
+  undatedTasks = [],
+  tasksIncomplete = false,
   refreshVersion,
   now,
   onOpenTask,
@@ -91,16 +92,22 @@ export function BoardTimelineView({
   initialAnchorDate,
 }: BoardTimelineViewProps) {
   const t = useStableT();
-  const { t: renderT } = useI18n();
   const { request } = useAuth();
-  const [zoom, setZoom] = useState<TimelineZoom>('month');
-  const [anchorDate, setAnchorDate] = useState<Date>(() => startOfLocalDay(initialAnchorDate ?? now));
+  const [zoom, setZoom] = useState(() => (window.matchMedia?.('(max-width: 639px)').matches ? 150 : 250));
+  // Where the chart stands. A new object scrolls there again, also when the day is the same.
+  // With `whole`, the bars that run through that day are shown from their start.
+  const [focus, setFocus] = useState<{ day: Date; taskId?: string; whole?: boolean }>(() => ({ day: startOfLocalDay(initialAnchorDate ?? now), whole: true }));
+  const [anchorMonth, setAnchorMonth] = useState(() => new Date(focus.day.getFullYear(), focus.day.getMonth(), 1));
+  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [openingUndated, setOpeningUndated] = useState(false);
   const [schedule, setSchedule] = useState<BoardScheduleResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const [editing, setEditing] = useState<EditingScheduleState | null>(null);
+  const [editing, setEditing] = useState<ScheduleTask | null>(null);
+  const [editDirty, setEditDirty] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorSuccess, setEditorSuccess] = useState<string | null>(null);
@@ -108,27 +115,14 @@ export function BoardTimelineView({
 
   const loadWait = useCountdown();
   const startLoadWait = loadWait.start;
-  const saveWait = useCountdown();
   const fetchSequenceRef = useRef(0);
-  const savingScheduleRef = useRef(false);
-  const mutationControllerRef = useRef<AbortController | null>(null);
   const activeBoardIdRef = useRef(boardId);
   activeBoardIdRef.current = boardId;
 
-  const timelineWindow = useMemo(() => getTimelineWindow(anchorDate, zoom), [anchorDate, zoom]);
+  const timelineWindow = useMemo(() => getTimelineMonths(anchorMonth), [anchorMonth]);
   // Pad API query by +/- 1 day so local-vs-UTC timezone offsets never clip boundary tasks.
   const queryFrom = useMemo(() => formatIsoDate(addLocalDays(timelineWindow.start, -1)), [timelineWindow.start]);
   const queryTo = useMemo(() => formatIsoDate(addLocalDays(timelineWindow.end, 1)), [timelineWindow.end]);
-  const periodHeading = useMemo(
-    () => formatPeriodHeading(timelineWindow.start, timelineWindow.end, zoom === 'month', anchorDate, renderT),
-    [anchorDate, timelineWindow.end, timelineWindow.start, zoom, renderT],
-  );
-
-  useEffect(() => () => {
-    mutationControllerRef.current?.abort();
-    mutationControllerRef.current = null;
-    savingScheduleRef.current = false;
-  }, [boardId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -165,188 +159,245 @@ export function BoardTimelineView({
     const rawTasks = schedule?.tasks ?? [];
     const windowStart = timelineWindow.start;
     const windowEnd = timelineWindow.end;
+    const columnOrder = new Map((schedule?.columns ?? []).map((column, index) => [column.columnId, index]));
     return rawTasks.filter((task) => {
       if (!matchesScheduleFilters(task, filters, now)) return false;
       const span = taskDaySpan(task);
       if (!span) return false;
       return diffCalendarDays(windowStart, span.endDay) >= 0
         && diffCalendarDays(span.startDay, windowEnd) >= 0;
-    });
-  }, [filters, now, schedule?.tasks, timelineWindow.end, timelineWindow.start]);
+    }).sort((left, right) => (columnOrder.get(left.columnId) ?? 0) - (columnOrder.get(right.columnId) ?? 0) || left.position - right.position);
+  }, [filters, now, schedule?.columns, schedule?.tasks, timelineWindow.end, timelineWindow.start]);
 
   const tasksById = useMemo(
     () => new Map((schedule?.tasks ?? []).map((task) => [task.id, task])),
     [schedule?.tasks],
   );
 
-  // Reconcile an open quick schedule editor whenever the board schedule refreshes (e.g., STOMP or 412 recovery).
+  // Reconcile the open editor whenever the board schedule refreshes (e.g., STOMP or 412 recovery).
+  const editedTaskIdRef = useRef<string | undefined>(undefined);
+  editedTaskIdRef.current = editing?.id;
   useEffect(() => {
-    if (!editing || !schedule || savingSchedule) return;
-    const refreshed = schedule.tasks.find((item) => item.id === editing.task.id);
-    if (!refreshed) {
-      setEditing(null);
+    const taskId = editedTaskIdRef.current;
+    if (!taskId || !schedule || savingSchedule) return undefined;
+    const refreshed = schedule.tasks.find((item) => item.id === taskId);
+    const adopt = (task: ScheduleTask) => setEditing((current) => (current?.id === task.id ? task : current));
+    if (refreshed) {
+      adopt(refreshed);
+      return undefined;
+    }
+    // Without dates, or outside the months on screen, the task is not part of the schedule.
+    const controller = new AbortController();
+    const close = () => {
+      setEditing((current) => (current?.id === taskId ? null : current));
       setEditorError(null);
       setEditorNotice(t('boardTimeline.theTaskBeingRescheduledIs'));
-      return;
-    }
-    if (
-      refreshed.version === editing.task.version
-      && refreshed.title === editing.task.title
-      && refreshed.startDate === editing.task.startDate
-      && refreshed.dueDate === editing.task.dueDate
-    ) {
-      return;
-    }
-    const nextOriginalStartLocal = toDateTimeLocalInput(refreshed.startDate);
-    const nextOriginalDueLocal = toDateTimeLocalInput(refreshed.dueDate);
-    setEditing((current) => {
-      if (!current || current.task.id !== refreshed.id) return current;
-      const startUnedited = current.startLocal === current.originalStartLocal;
-      const dueUnedited = current.dueLocal === current.originalDueLocal;
-      return {
-        task: refreshed,
-        startLocal: startUnedited ? nextOriginalStartLocal : current.startLocal,
-        dueLocal: dueUnedited ? nextOriginalDueLocal : current.dueLocal,
-        originalStartLocal: nextOriginalStartLocal,
-        originalDueLocal: nextOriginalDueLocal,
-        originalStartIso: refreshed.startDate,
-        originalDueIso: refreshed.dueDate,
-      };
-    });
-  }, [editing, savingSchedule, schedule, t]);
+    };
+    void getTaskDetail(request, taskId, controller.signal)
+      .then((task) => {
+        if (controller.signal.aborted) return;
+        if (task.archived || task.boardId !== boardId) close();
+        else adopt({ ...task, startDate: task.startDate ?? null });
+      })
+      .catch((reason: unknown) => {
+        // Anything but "not found" keeps the draft. Saving still checks the version.
+        if (!controller.signal.aborted && reason instanceof ApiError && reason.status === 404) close();
+      });
+    return () => controller.abort();
+  }, [boardId, request, savingSchedule, schedule, t]);
 
-  const editTriggerRef = useRef<HTMLButtonElement>(null);
-  const editStartRef = useRef<HTMLInputElement>(null);
-  const editingTaskId = editing?.task.id;
+  const editTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [editorFocus, setEditorFocus] = useState<'startDate' | 'dueDate' | null>(null);
+  const editingName = editing?.taskKey ?? editing?.title ?? '';
+  const editingTaskId = editing?.id;
   useEffect(() => {
-    if (editingTaskId) editStartRef.current?.focus();
-    else if (editTriggerRef.current) {
-      editTriggerRef.current.focus();
-      editTriggerRef.current = null;
-    }
+    if (editingTaskId || !editTriggerRef.current) return;
+    editTriggerRef.current.focus();
+    editTriggerRef.current = null;
   }, [editingTaskId]);
-  const openEditor = useCallback((task: BoardScheduleTaskItem, trigger: HTMLButtonElement) => {
-    if (!canEdit || boardArchived || savingScheduleRef.current) return;
+
+  // Reading the version of a task without dates takes a moment. Whatever the person does meanwhile comes first.
+  const undatedControllerRef = useRef<AbortController | null>(null);
+  const stopOpeningUndated = useCallback(() => {
+    undatedControllerRef.current?.abort();
+    undatedControllerRef.current = null;
+    setOpeningUndated(false);
+  }, []);
+  useEffect(() => () => undatedControllerRef.current?.abort(), [boardId]);
+
+  const openEditor = (task: ScheduleTask, trigger: HTMLButtonElement | null, dueFirst = false) => {
+    stopOpeningUndated();
+    if (!canEdit || boardArchived || savingSchedule) return;
+    const focusInput = (index: number) => editorRef.current?.querySelectorAll<HTMLInputElement>('input')[index]?.focus();
     if (editingTaskId === task.id) {
-      editStartRef.current?.focus();
+      if (trigger) {
+        editTriggerRef.current = trigger;
+        focusInput(dueFirst ? 1 : 0);
+      }
       return;
     }
+    if (editDirty) {
+      setEditorError(t('boardTimeline.finishEditFirst', { value: editingName }));
+      focusInput(0);
+      return;
+    }
+    // Choosing in the select keeps the focus there.
+    setEditorFocus(!trigger ? null : dueFirst ? 'dueDate' : 'startDate');
     editTriggerRef.current = trigger;
     setEditorError(null);
     setEditorSuccess(null);
     setEditorNotice(null);
-    const startLocal = toDateTimeLocalInput(task.startDate);
-    const dueLocal = toDateTimeLocalInput(task.dueDate);
-    setEditing({
-      task,
-      startLocal,
-      dueLocal,
-      originalStartLocal: startLocal,
-      originalDueLocal: dueLocal,
-      originalStartIso: task.startDate,
-      originalDueIso: task.dueDate,
-    });
-  }, [boardArchived, canEdit, editingTaskId]);
+    setEditing(task);
+  };
 
-  const closeEditor = useCallback(() => {
-    if (savingScheduleRef.current) return;
+  const closeEditor = () => {
     setEditing(null);
+    setSelectedId(null);
     setEditorError(null);
-  }, []);
+  };
 
-  const submitScheduleEdit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!editing || savingScheduleRef.current || saveWait.active || !canEdit || boardArchived) return;
-    setEditorError(null);
-    setEditorSuccess(null);
-    setEditorNotice(null);
-
-    const targetTask = editing.task;
-    let nextStart: string | null;
-    if (editing.startLocal === editing.originalStartLocal) {
-      nextStart = editing.originalStartIso;
-    } else if (!editing.startLocal.trim()) {
-      nextStart = null;
-    } else {
-      const parsed = new Date(editing.startLocal);
-      if (!Number.isFinite(parsed.getTime())) {
-        setEditorError(t('boardTimeline.theStartDateIsNot'));
-        return;
-      }
-      if (toDateTimeLocalInput(parsed.toISOString()) !== editing.startLocal) {
-        setEditorError(t('boardTimeline.theStartTimeDoesNot'));
-        return;
-      }
-      nextStart = parsed.toISOString();
-    }
-
-    let nextDue: string | null;
-    if (editing.dueLocal === editing.originalDueLocal) {
-      nextDue = editing.originalDueIso;
-    } else if (!editing.dueLocal.trim()) {
-      nextDue = null;
-    } else {
-      const parsed = new Date(editing.dueLocal);
-      if (!Number.isFinite(parsed.getTime())) {
-        setEditorError(t('boardTimeline.theDueDateIsNot'));
-        return;
-      }
-      if (toDateTimeLocalInput(parsed.toISOString()) !== editing.dueLocal) {
-        setEditorError(t('boardTimeline.theDueTimeDoesNot'));
-        return;
-      }
-      nextDue = parsed.toISOString();
-    }
-
-    const rangeError = validateScheduleRange(nextStart, nextDue, t);
-    if (rangeError) {
-      setEditorError(rangeError);
+  // The chart opens with a task chosen, so that its dates are at hand.
+  const preselected = useRef<string | null>(null);
+  const preselectionDone = useRef(false);
+  useEffect(() => {
+    if (preselectionDone.current || visibleTasks.length === 0) return;
+    if (editingTaskId || (selectedId && selectedId !== preselected.current)) {
+      preselectionDone.current = true;
       return;
     }
+    const first = visibleTasks.find((task) => task.id === preselected.current)
+      ?? visibleTasks.find((task) => task.dueDate && task.statusCategory !== 'DONE') ?? visibleTasks[0];
+    preselected.current = first.id;
+    setSelectedId(first.id);
+    // Editing waits for the realtime connection, which can be later than the tasks.
+    if (canEdit && !boardArchived) {
+      preselectionDone.current = true;
+      setEditorFocus(null);
+      setEditing(first);
+    }
+  }, [boardArchived, canEdit, editingTaskId, selectedId, visibleTasks]);
 
+  /** Selects the task, scrolls to its bar and offers its dates below the chart. */
+  const chooseTask = (task: BoardScheduleTaskItem, trigger: HTMLButtonElement | null) => {
+    if (editDirty && editing?.id !== task.id) {
+      openEditor(task, trigger);
+      return;
+    }
+    const span = taskDaySpan(task);
+    setSelectedId(task.id);
+    if (span) setFocus({ day: span.startDay, taskId: task.id });
+    openEditor(task, trigger);
+  };
+
+  const setDueFor = async (task: TaskListItem, trigger: HTMLButtonElement) => {
+    // The list of the board has no version, and a save needs the current one.
+    const known = tasksById.get(task.id);
+    if (known || editDirty || editing?.id === task.id) {
+      setSelectedId(editDirty ? editing?.id ?? null : task.id);
+      openEditor(known ?? { ...task, startDate: task.startDate ?? null, version: 0 }, trigger, true);
+      return;
+    }
+    stopOpeningUndated();
     const controller = new AbortController();
-    mutationControllerRef.current = controller;
-    savingScheduleRef.current = true;
-    setSavingSchedule(true);
-    const targetBoardId = boardId;
+    undatedControllerRef.current = controller;
+    setOpeningUndated(true);
+    setEditorNotice(null);
     try {
-      const updated = await patchTaskSchedule(
-        request,
-        { id: targetTask.id, version: targetTask.version },
-        { startDate: nextStart, dueDate: nextDue },
-        controller.signal,
-      );
-      if (controller.signal.aborted || activeBoardIdRef.current !== targetBoardId) return;
-      setEditing(null);
-      setEditorSuccess(t('boardTimeline.updatedTheScheduleFor', { value: updated.taskKey || updated.title }));
-      onScheduleUpdated?.(updated);
-      setReloadNonce((n) => n + 1);
+      const detail = await getTaskDetail(request, task.id, controller.signal);
+      if (controller.signal.aborted) return;
+      if (detail.archived || detail.boardId !== boardId) {
+        setEditorNotice(t('boardTimeline.theTaskBeingRescheduledIs'));
+        return;
+      }
+      setSelectedId(task.id);
+      openEditor({ ...detail, startDate: detail.startDate ?? null }, trigger, true);
     } catch (reason) {
-      if (controller.signal.aborted || activeBoardIdRef.current !== targetBoardId) return;
-      if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
-        saveWait.start(retryAfterSeconds(reason) ?? 5);
-      }
-      if (reason instanceof ApiError && (reason.status === 412 || reason.status === 409)) {
-        setReloadNonce((n) => n + 1);
-      }
-      setEditorError(boardCrudErrorMessage(reason, t('boardTimeline.couldNotUpdateTheTask'), t));
+      if (!controller.signal.aborted) setEditorNotice(boardCrudErrorMessage(reason, t('boardTimeline.couldNotUpdateTheTask'), t));
     } finally {
-      if (mutationControllerRef.current === controller) {
-        mutationControllerRef.current = null;
-      }
-      savingScheduleRef.current = false;
-      if (!controller.signal.aborted && activeBoardIdRef.current === targetBoardId) {
-        setSavingSchedule(false);
-      }
+      if (!controller.signal.aborted) setOpeningUndated(false);
     }
   };
 
-  const editorReadOnly = !canEdit || boardArchived;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const sidebarId = useId();
+  const jumpId = useId();
+  const zoomId = useId();
+  const editable = canEdit && !boardArchived;
+  const monthWidth = (MONTH_WIDTH * zoom) / 100;
+  const chartWidth = monthWidth * timelineWindow.months.length;
+  const chartReady = visibleTasks.length > 0;
+  const locale = t('board.numberLocale');
+  const formatDay = (day: Date) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(day);
+  const showDays = zoom >= DAY_ZOOM;
+  const years = [...new Set(timelineWindow.months.map((month) => month.getFullYear()))];
+  const todayVisible = now >= timelineWindow.start && diffCalendarDays(now, timelineWindow.end) >= 0;
+  const selected = visibleTasks.find((task) => task.id === selectedId);
+  const spans = visibleTasks.flatMap((task) => taskDaySpan(task) ?? []);
+  const periodStart = spans.reduce((first, span) => (span.startDay < first ? span.startDay : first), spans[0]?.startDay ?? timelineWindow.start);
+  const periodEnd = spans.reduce((last, span) => (span.endDay > last ? span.endDay : last), spans[0]?.endDay ?? timelineWindow.end);
 
-  const totalDays = timelineWindow.days.length;
-  const todayIndex = timelineWindow.days.findIndex((day) => isSameLocalDay(day, now));
+  const focusRow = focus.taskId ? visibleTasks.findIndex((task) => task.id === focus.taskId) : -1;
+  const focusRowRef = useRef(focusRow);
+  focusRowRef.current = focusRow;
+  const spansRef = useRef(spans);
+  spansRef.current = spans;
+  /** Where the chart came to rest after the last jump. At the end of the chart that is not where the day stands. */
+  const restingScroll = useRef(0);
+  useLayoutEffect(() => {
+    const scroller = gridRef.current;
+    if (!scroller || !chartReady) return;
+    const offset = (day: Date) => timelineOffset(day, timelineWindow.start, monthWidth);
+    let left = offset(focus.day) - LEAD;
+    if (focus.whole) {
+      // Not so far back that the day itself leaves the view.
+      const earliest = offset(focus.day) - Math.max(LEAD, (scroller.clientWidth - SIDEBAR_WIDTH) * 0.6);
+      const starts = spansRef.current
+        .filter((span) => offset(addLocalDays(span.endDay, 1)) > left)
+        .map((span) => offset(span.startDay) - BAR_MARGIN)
+        .filter((start) => start >= earliest);
+      left = Math.min(left, ...starts);
+    }
+    scroller.scrollLeft = Math.max(0, left);
+    restingScroll.current = scroller.scrollLeft;
+    const row = focusRowRef.current;
+    if (row < 0) return;
+    const top = row * ROW_HEIGHT;
+    const room = scroller.clientHeight - HEADER_HEIGHT - ROW_HEIGHT;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (top > scroller.scrollTop + room) scroller.scrollTop = top - room;
+  }, [chartReady, focus, monthWidth, timelineWindow.start]);
+
+  /** Loads other months only when the day is outside the ones on screen. */
+  const goTo = (day: Date, whole = false) => {
+    if (day < timelineWindow.start || day > timelineWindow.end) setAnchorMonth(new Date(day.getFullYear(), day.getMonth(), 1));
+    setFocus({ day, whole });
+  };
+  const stepMonth = (direction: -1 | 1) => {
+    const scroller = gridRef.current;
+    const scrolledAway = scroller && chartReady && Math.abs(scroller.scrollLeft - restingScroll.current) > 1;
+    const month = scrolledAway ? Math.floor((scroller.scrollLeft + LEAD + 1) / monthWidth) : -1;
+    const base = timelineWindow.months[Math.min(month, timelineWindow.months.length - 1)] ?? focus.day;
+    goTo(new Date(base.getFullYear(), base.getMonth() + direction, 1));
+  };
+
+  const describe = (task: BoardScheduleTaskItem) => {
+    const people = resolveTaskAssigneeIds(task).map((id) => membersById.get(id)?.fullName).filter(Boolean).join(', ');
+    const blockerKeys = task.blockedByTaskIds
+      .map((id) => tasksById.get(id)?.taskKey)
+      .filter((key): key is string => Boolean(key));
+    const remainingBlockers = Math.max(0, task.blockedByCount - blockerKeys.length);
+    const blockers = !task.blocked ? '' : blockerKeys.length > 0
+      ? remainingBlockers > 0
+        ? t('boardTimeline.blockedByMoreTasks', { value: blockerKeys.join(', '), remainingBlockers })
+        : t('boardTimeline.blockedBy', { value: blockerKeys.join(', ') })
+      : t('boardTimeline.blockedByUnfinishedTasks', { blockedByCount: task.blockedByCount });
+    const dates = [task.startDate, task.dueDate].flatMap((iso) => (iso ? formatDay(new Date(iso)) : [])).join(' – ');
+    const overdue = isScheduleTaskOverdue(task, now) ? t('boardCalendar.overdue') : '';
+    return { blockers, details: [task.columnName, people, `${dates}${overdue}`, blockers].filter(Boolean).join(' · ') };
+  };
+
   const columns = schedule?.columns ?? [];
-  const overloadedColumns = columns.filter((col) => col.wipExceeded);
   const displayError = loadWait.active
     ? t('boardCalendar.youAreDoingThatToo', { remaining: loadWait.remaining })
     : error;
@@ -355,152 +406,27 @@ export function BoardTimelineView({
     <section
       aria-label={t('boardTimeline.timelineGanttView')}
       data-testid="board-timeline-view"
-      className="space-y-3.5"
+      className="space-y-4"
     >
-      {/* Top Timeline Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label={t('boardTimeline.timePeriodNavigation')}
-            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
-          >
-            <button
-              type="button"
-              data-testid="timeline-prev"
-              aria-label={t('boardCalendar.previousPeriod')}
-              onClick={() => setAnchorDate((current) => shiftTimelineAnchor(current, zoom, -1))}
-              className="grid size-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              <ChevronLeftIcon className="size-4" />
-            </button>
-            <button
-              type="button"
-              data-testid="timeline-today"
-              onClick={() => setAnchorDate(startOfLocalDay(now))}
-              className="min-h-8 rounded-lg px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              {t('board.filters.dueToday')}
-            </button>
-            <button
-              type="button"
-              data-testid="timeline-next"
-              aria-label={t('boardCalendar.nextPeriod')}
-              onClick={() => setAnchorDate((current) => shiftTimelineAnchor(current, zoom, 1))}
-              className="grid size-8 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              <ChevronRightIcon className="size-4" />
-            </button>
-          </div>
-
-          <h2
-            data-testid="timeline-period-heading"
-            className="text-sm font-bold tracking-tight text-slate-900 sm:text-base"
-          >
-            {periodHeading}
-          </h2>
-
-          {loading && schedule && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500" role="status">
-              <LoadingSpinner className="size-3.5 text-indigo-600" />
-              <span>{t('boardCalendar.updating')}</span>
-            </span>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {schedule && schedule.unscheduledCount > 0 && (
-            <span
-              data-testid="timeline-unscheduled-notice"
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200/90"
-            >
-              <CalendarIcon className="size-3.5 text-slate-500" />
-              <span className="tabular-nums">{t('boardCalendar.unscheduledTasks', { unscheduledCount: schedule.unscheduledCount })}</span>
-            </span>
-          )}
-
-          <div
-            role="group"
-            aria-label={t('boardTimeline.timelineZoomLevel')}
-            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-50/70 p-0.5"
-          >
-            <button
-              type="button"
-              data-testid="timeline-zoom-week"
-              aria-pressed={zoom === 'week'}
-              onClick={() => setZoom('week')}
-              className={clsx(
-                'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                zoom === 'week'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900',
-              )}
-            >
-              {t('boardCalendar.week')}
-            </button>
-            <button
-              type="button"
-              data-testid="timeline-zoom-month"
-              aria-pressed={zoom === 'month'}
-              onClick={() => setZoom('month')}
-              className={clsx(
-                'min-h-8 rounded-lg px-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                zoom === 'month'
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900',
-              )}
-            >
-              {t('boardCalendar.month')}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Column WIP Summary Strip */}
       {columns.length > 0 && (
-        <div
-          data-testid="timeline-wip-summary"
-          className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs"
-          aria-label={t('boardTimeline.wipLimitSummaryByColumn')}
-        >
-          <span className="font-bold uppercase tracking-wider text-slate-500">{t('boardTimeline.columnWip')}</span>
-          {columns.map((col) => {
-            const meta = STATUS_CATEGORY_META[col.statusCategory] ?? STATUS_CATEGORY_META.TODO;
-            return (
-              <span
-                key={col.columnId}
-                role={col.wipExceeded ? 'status' : undefined}
-                data-testid={col.wipExceeded ? 'timeline-wip-warning' : 'timeline-wip-pill'}
-                aria-label={
-                  col.wipExceeded
-                    ? t('boardTimeline.columnIsOverItsWip', { name: col.name, activeTaskCount: col.activeTaskCount, wipLimit: col.wipLimit })
-                    : t('boardTimeline.tasks', { name: col.name, count: col.wipLimit !== null ? `${col.activeTaskCount}/${col.wipLimit}` : col.activeTaskCount })
-                }
-                className={clsx(
-                  'tabular-nums inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset',
-                  col.wipExceeded
-                    ? 'bg-rose-50 text-rose-800 ring-rose-300'
-                    : 'bg-slate-50 text-slate-700 ring-slate-200/90',
-                )}
-              >
-                {col.wipExceeded ? (
-                  <AlertTriangleIcon className="size-3.5 shrink-0 text-rose-600" />
-                ) : (
-                  <span className={clsx('size-2 rounded-full', meta.dot)} aria-hidden="true" />
-                )}
-                <span>{col.name}</span>
-                <span className="font-bold">
-                  {col.wipLimit !== null ? `${col.activeTaskCount}/${col.wipLimit}` : col.activeTaskCount}
-                </span>
-              </span>
-            );
-          })}
-          {overloadedColumns.length > 0 && (
-            <span className="text-[11px] font-semibold text-rose-700">
-              {t('boardTimeline.columnsOverTheirWipLimit', { count: overloadedColumns.length })}
-            </span>
-          )}
-        </div>
+        <ul data-testid="timeline-wip-summary" aria-label={t('boardTimeline.wipLimitSummaryByColumn')} className="flex flex-wrap gap-2 text-xs">
+          {columns.map((col) => (
+            <li
+              key={col.columnId}
+              role={col.wipExceeded ? 'status' : undefined}
+              data-testid={col.wipExceeded ? 'timeline-wip-warning' : 'timeline-wip-pill'}
+              title={col.wipExceeded
+                ? t('boardTimeline.columnIsOverItsWip', { name: col.name, activeTaskCount: col.activeTaskCount, wipLimit: col.wipLimit })
+                : t('boardTimeline.tasks', { name: col.name, count: col.activeTaskCount })}
+              className={clsx('tabular-nums inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium',
+                col.wipExceeded ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-[var(--df-border)]')}
+            >
+              {col.wipExceeded && <AlertTriangleIcon className="size-3 shrink-0" />}
+              {col.name} {col.wipLimit !== null ? `${col.activeTaskCount}/${col.wipLimit}` : col.activeTaskCount}
+              {col.wipExceeded && <span className="sr-only">{t('boardTimeline.columnIsOverItsWip', { name: col.name, activeTaskCount: col.activeTaskCount, wipLimit: col.wipLimit })}</span>}
+            </li>
+          ))}
+        </ul>
       )}
 
       {/* Feedback & Error Banners */}
@@ -570,144 +496,68 @@ export function BoardTimelineView({
         </div>
       )}
 
-      {/* Inline Quick Schedule Editor */}
-      {editing && (
-        <form
-          onSubmit={(event) => void submitScheduleEdit(event)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.defaultPrevented) return;
-            event.preventDefault();
-            closeEditor();
-          }}
-          noValidate
-          data-testid="timeline-schedule-editor"
-          className="rounded-2xl border border-indigo-200/90 bg-indigo-50/45 p-3.5 shadow-2xs"
-          aria-label={t('boardTimeline.editScheduleOfTask', { value: editing.task.taskKey ?? editing.task.title })}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-                {t('boardTimeline.quickReschedule')}
-              </p>
-              <p className="truncate text-sm font-bold text-slate-900">
-                {editing.task.taskKey ? `${editing.task.taskKey} · ` : ''}{editing.task.title}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={closeEditor}
-              disabled={savingSchedule}
-              aria-label={t('boardTimeline.closeScheduleEditor')}
-              className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-white hover:text-slate-900 disabled:opacity-50"
-            >
-              <XIcon className="size-4" />
-            </button>
-          </div>
-
-          {editorError && (
-            <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
-              {editorError}
-            </p>
+      <div className="min-w-0 space-y-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-2">
+        <div className="flex min-h-5 flex-wrap items-center gap-2 text-sm text-[var(--df-ink-secondary)]">
+          <p data-testid="timeline-period-heading">{formatDay(periodStart)} – {formatDay(periodEnd)}</p>
+          {loading && schedule && (
+            <span className="inline-flex items-center gap-1.5 text-xs" role="status">
+              <LoadingSpinner className="size-3.5" />{t('boardCalendar.updating')}
+            </span>
           )}
-
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0">
-              <div className="mb-1 flex items-center justify-between">
-                <label htmlFor="timeline-edit-start" className="text-xs font-semibold text-slate-700">{t('boardTimeline.startDate')}</label>
-                {editing.startLocal && !savingSchedule && !editorReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => setEditing((current) => current ? { ...current, startLocal: '' } : current)}
-                    className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
-                  >
-                    {t('boardTimeline.clearDate')}
-                  </button>
-                )}
-              </div>
-              <input
-                id="timeline-edit-start"
-                ref={editStartRef}
-                type="datetime-local"
-                disabled={savingSchedule || editorReadOnly}
-                value={editing.startLocal}
-                onChange={(event) => {
-                  setEditing((current) => current ? { ...current, startLocal: event.target.value } : current);
-                  setEditorError(null);
-                }}
-                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
-              />
-            </div>
-
-            <div className="min-w-0">
-              <div className="mb-1 flex items-center justify-between">
-                <label htmlFor="timeline-edit-due" className="text-xs font-semibold text-slate-700">{t('boardTaskPreview.dueDate')}</label>
-                {editing.dueLocal && !savingSchedule && !editorReadOnly && (
-                  <button
-                    type="button"
-                    onClick={() => setEditing((current) => current ? { ...current, dueLocal: '' } : current)}
-                    className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
-                  >
-                    {t('boardTimeline.clearDueDate')}
-                  </button>
-                )}
-              </div>
-              <input
-                id="timeline-edit-due"
-                type="datetime-local"
-                disabled={savingSchedule || editorReadOnly}
-                value={editing.dueLocal}
-                onChange={(event) => {
-                  setEditing((current) => current ? { ...current, dueLocal: event.target.value } : current);
-                  setEditorError(null);
-                }}
-                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
-              />
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={closeEditor}
-              disabled={savingSchedule}
-              className="inline-flex min-h-9 items-center rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={savingSchedule || saveWait.active || editorReadOnly}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {savingSchedule && <LoadingSpinner className="size-3.5 text-white" />}
-              <span>
-                {savingSchedule
-                  ? t('workspaceSettings.saving')
-                  : saveWait.active
-                    ? t('boardTimeline.retryInS', { remaining: saveWait.remaining })
-                    : t('boardTimeline.saveSchedule')}
-              </span>
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Initial Loading Skeleton */}
-      {loading && !schedule ? (
-        <div
-          role="status"
-          aria-label={t('boardTimeline.loadingTaskTimeline')}
-          className="space-y-2.5 rounded-2xl border border-slate-200/90 bg-white p-5"
-        >
-          <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
-            <LoadingSpinner className="size-4 text-indigo-600" />
-            <span>{t('boardTimeline.loadingTimelineData')}</span>
-          </div>
-          {[0, 1, 2, 3].map((row) => (
-            <div key={row} className="h-10 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" aria-hidden="true" />
-          ))}
         </div>
-      ) : !schedule && displayError ? null : visibleTasks.length === 0 ? (
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
+          <div className="flex w-full min-w-0 flex-col gap-1 text-xs sm:max-w-64">
+            <label htmlFor={jumpId}>{t('boardTimeline.jumpLabel')}</label>
+            <select
+              id={jumpId}
+              data-testid="timeline-jump"
+              value={selected?.id ?? ''}
+              disabled={visibleTasks.length === 0 || savingSchedule}
+              onChange={(event) => {
+                const task = visibleTasks.find((item) => item.id === event.target.value);
+                if (task) chooseTask(task, null);
+              }}
+              className={SELECT}
+            >
+              <option value="" disabled>{t('boardTimeline.chooseTask')}</option>
+              {visibleTasks.map((task) => (
+                <option key={task.id} value={task.id}>{task.taskKey ? `${task.taskKey} · ` : ''}{task.title}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1 text-xs">
+            <label htmlFor={zoomId}>{t('boardTimeline.zoom')}</label>
+            <select id={zoomId} data-testid="timeline-zoom" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} className={SELECT}>
+              {ZOOMS.map((value) => <option key={value} value={value}>{value}%</option>)}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
+            <button type="button" aria-expanded={sidebarVisible} aria-controls={sidebarVisible ? sidebarId : undefined}
+              onClick={() => setSidebarVisible((shown) => !shown)} className={clsx('df-tool', CHART_TOOL, 'aria-expanded:bg-[var(--df-surface-subtle)]! aria-expanded:text-[var(--df-ink)]!')}>
+              {t(sidebarVisible ? 'boardTimeline.hideTasks' : 'boardTimeline.showTasks')}
+            </button>
+            <button type="button" data-testid="timeline-today" onClick={() => goTo(startOfLocalDay(now), true)} className={clsx('df-tool', CHART_TOOL)}>
+              {t('board.filters.dueToday')}
+            </button>
+            <div role="group" aria-label={t('boardTimeline.timePeriodNavigation')} className="flex gap-1">
+              <button type="button" data-testid="timeline-prev" aria-label={t('boardCalendar.previousPeriod')} title={t('boardCalendar.previousPeriod')} onClick={() => stepMonth(-1)} className={clsx('df-tool', CHART_TOOL)}>
+                <ChevronLeftIcon className="size-4" />
+              </button>
+              <button type="button" data-testid="timeline-next" aria-label={t('boardCalendar.nextPeriod')} title={t('boardCalendar.nextPeriod')} onClick={() => stepMonth(1)} className={clsx('df-tool', CHART_TOOL)}>
+                <ChevronRightIcon className="size-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {loading && !schedule ? (
+          <div aria-busy="true" aria-label={t('boardTimeline.loadingTaskTimeline')} className="space-y-3 p-2">
+            <div className="flex items-center gap-2 text-sm text-[var(--df-ink-secondary)]"><LoadingSpinner className="size-4" />{t('boardTimeline.loadingTimelineData')}</div>
+            {[0, 1, 2, 3].map((row) => (
+              <div key={row} className="h-7 animate-pulse rounded-md bg-[var(--df-surface-subtle)] motion-reduce:animate-none" aria-hidden="true" />
+            ))}
+          </div>
+        ) : !schedule && displayError ? null : visibleTasks.length === 0 ? (
         <EmptyStatePanel
           icon={<GanttChartIcon className="size-6" />}
           title={
@@ -734,212 +584,182 @@ export function BoardTimelineView({
             ) : undefined
           }
         />
-      ) : (
-        /* Responsive Gantt Timeline Grid */
-        <div
-          data-testid="timeline-grid"
-          aria-label={t('boardTimeline.taskScheduleByDay')}
-          role="region"
-          tabIndex={0}
-          className="devflow-scroll overflow-x-auto rounded-xl border border-slate-200 bg-white"
-        >
-          <div className={zoom === 'month' ? 'min-w-[1040px]' : 'min-w-[640px] md:min-w-[820px]'}>
-            {/* Day Header Row */}
-            <div className="grid grid-cols-[140px_minmax(0,1fr)] sm:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] border-b border-slate-200/90 bg-slate-50/90">
-              <div className="sticky left-0 z-30 flex items-center border-r border-slate-200 bg-slate-50 px-2 py-2.5 text-xs font-bold text-slate-600 sm:px-3.5">
-                {t('boardTimeline.tasks2', { count: visibleTasks.length })}
-              </div>
-              <div
-                className="grid border-l border-slate-200/80"
-                style={{ gridTemplateColumns: `repeat(${totalDays}, minmax(0, 1fr))` }}
-              >
-                {timelineWindow.days.map((day) => {
-                  const isToday = isSameLocalDay(day, now);
-                  const isWeekend = day.getDay() === 0 || day.getDay() === 6;
-                  return (
-                    <div
-                      key={formatIsoDate(day)}
-                      className={clsx(
-                        'border-r border-slate-100 py-2 text-center text-[11px] last:border-r-0',
-                        isToday
-                          ? 'bg-indigo-50 font-extrabold text-indigo-700'
-                          : isWeekend
-                            ? 'bg-slate-100/70 font-medium text-slate-600'
-                            : 'font-semibold text-slate-600',
-                      )}
-                    >
-                      <span className="tabular-nums block leading-none">{day.getDate()}</span>
-                      {zoom === 'week' && (
-                        <span className="mt-0.5 block text-[10px] font-medium">
-                          {formatShortDayMonth(day)}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Task Rows */}
-            <div className="divide-y divide-slate-100">
-              {visibleTasks.map((task) => {
-                const span = taskDaySpan(task);
-                if (!span) return null;
-                const rawStartOffset = diffCalendarDays(timelineWindow.start, span.startDay);
-                const rawEndOffset = diffCalendarDays(timelineWindow.start, span.endDay);
-                const clampedStart = Math.max(0, rawStartOffset);
-                const clampedEnd = Math.min(totalDays - 1, rawEndOffset);
-                const spanCols = Math.max(1, clampedEnd - clampedStart + 1);
-                const leftPct = (clampedStart / totalDays) * 100;
-                const widthPct = (spanCols / totalDays) * 100;
-                const continuesLeft = rawStartOffset < 0;
-                const continuesRight = rawEndOffset >= totalDays;
-                const overdue = isScheduleTaskOverdue(task, now);
-                const assigneeIds = resolveTaskAssigneeIds(task);
-                const blockerKeys = task.blockedByTaskIds
-                  .map((id) => tasksById.get(id)?.taskKey)
-                  .filter((key): key is string => Boolean(key));
-                const remainingBlockers = Math.max(0, task.blockedByCount - blockerKeys.length);
-                const blockerTooltip = blockerKeys.length > 0
-                  ? remainingBlockers > 0
-                    ? t('boardTimeline.blockedByMoreTasks', { value: blockerKeys.join(', '), remainingBlockers })
-                    : t('boardTimeline.blockedBy', { value: blockerKeys.join(', ') })
-                  : t('boardTimeline.blockedByUnfinishedTasks', { blockedByCount: task.blockedByCount });
-
-                return (
-                  <div
-                    key={task.id}
-                    data-testid={`timeline-row-${task.id}`}
-                    className="grid grid-cols-[140px_minmax(0,1fr)] sm:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] items-center transition hover:bg-slate-50/70"
-                  >
-                    {/* Task Meta Column */}
-                    <div className="sticky left-0 z-30 flex min-w-0 self-stretch items-center justify-between gap-1 border-r border-slate-200 bg-white px-2 py-2.5 sm:gap-2 sm:px-3.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          {task.taskKey && (
-                            <span className="font-mono-code shrink-0 text-[11px] font-semibold text-indigo-700">
-                              {task.taskKey}
-                            </span>
-                          )}
-                          <span className="truncate text-[11px] font-medium text-slate-500">
-                            {task.columnName}
-                          </span>
-                          {task.blocked && (
-                            <span
-                              title={blockerTooltip}
-                              data-testid="timeline-blocked-badge"
-                              className="inline-flex shrink-0 items-center gap-0.5 rounded bg-rose-100 px-1 py-0.5 text-[10px] font-bold text-rose-700"
-                            >
-                              <BanIcon className="size-2.5" />
-                              <span>{task.blockedByCount}</span>
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                          className="mt-0.5 block w-full line-clamp-2 wrap-anywhere text-left text-xs sm:line-clamp-1 font-semibold text-slate-900 hover:text-indigo-700 focus:outline-none focus-visible:underline"
-                          title={task.title}
-                        >
-                          {task.title}
-                        </button>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        <AssigneeAvatarStack
-                          assigneeIds={assigneeIds}
-                          membersById={membersById}
-                          compact
-                          hideEmpty
-                        />
-                        {canEdit && !boardArchived && (
+        ) : (
+          <div
+            ref={gridRef}
+            data-testid="timeline-grid"
+            role="region"
+            aria-label={t('boardTimeline.taskScheduleByDay')}
+            tabIndex={0}
+            className="devflow-scroll relative max-h-[326px] overflow-auto rounded-sm bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]"
+          >
+            <div className="flex w-max">
+              {sidebarVisible && (
+                <div id={sidebarId} className="sticky left-0 z-30 shrink-0 border-r border-[var(--df-border)] bg-[var(--df-canvas)]" style={{ width: SIDEBAR_WIDTH }}>
+                  <div className="sticky top-0 z-10 flex items-end border-b border-[var(--df-border)] bg-[var(--df-surface)] px-2 py-1 text-xs font-medium text-[var(--df-ink-secondary)]" style={{ height: HEADER_HEIGHT }}>
+                    {t('boardTimeline.tasksHead')}
+                  </div>
+                  <ul>
+                    {visibleTasks.map((task) => {
+                      const { blockers } = describe(task);
+                      const name = `${task.taskKey ? `${task.taskKey} · ` : ''}${task.title}`;
+                      return (
+                        <li key={task.id} data-testid={`timeline-row-${task.id}`}>
                           <button
                             type="button"
                             data-testid={`timeline-edit-schedule-${task.id}`}
-                            aria-label={t('boardTimeline.reschedule', { value: task.taskKey ?? task.title })}
-                            title={t('boardTimeline.editStartDueDate')}
+                            aria-pressed={selectedId === task.id}
+                            title={blockers ? `${name} · ${blockers}` : name}
                             disabled={savingSchedule}
-                            onClick={(event) => openEditor(task, event.currentTarget)}
-                            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                            onClick={(event) => chooseTask(task, event.currentTarget)}
+                            style={{ height: ROW_HEIGHT }}
+                            className={clsx('flex w-full items-center gap-2 px-2 text-left text-xs hover:bg-[var(--df-tint)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--df-brand)]',
+                              selectedId === task.id && 'bg-[var(--df-tint)] font-semibold')}
                           >
-                            <EditPencilIcon className="size-3.5" />
+                            <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: STATUS_TONE[task.statusCategory] }} />
+                            <span className="min-w-0 flex-1 truncate">{name}</span>
+                            {task.blocked && (
+                              <span title={blockers} data-testid="timeline-blocked-badge" className="tabular-nums inline-flex shrink-0 items-center gap-0.5 text-[10px] text-rose-700">
+                                <BanIcon className="size-3" />{task.blockedByCount}
+                              </span>
+                            )}
                           </button>
-                        )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              <div className="relative overflow-clip" style={{ width: chartWidth }}>
+                {timelineWindow.months.map((month, index) => (
+                  <div key={formatIsoDate(month)} aria-hidden="true" className="absolute inset-y-0 border-r border-[var(--df-border)]" style={{ left: index * monthWidth, width: monthWidth }} />
+                ))}
+                <div aria-hidden="true" className="sticky top-0 z-20 border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] text-xs" style={{ height: HEADER_HEIGHT }}>
+                  <div className="flex">
+                    {years.map((year) => (
+                      <div key={year} style={{ width: timelineWindow.months.filter((month) => month.getFullYear() === year).length * monthWidth }}>
+                        <span className="tabular-nums sticky inline-block px-3 py-2 text-[var(--df-ink-secondary)]" style={{ left: sidebarVisible ? SIDEBAR_WIDTH : 0 }}>{year}</span>
                       </div>
-                    </div>
-
-                    {/* Gantt Bar Track */}
-                    <div className="relative h-12 border-l border-slate-200/80">
-                      {/* Background day column grid lines */}
-                      <div
-                        className="pointer-events-none absolute inset-0 grid"
-                        style={{ gridTemplateColumns: `repeat(${totalDays}, minmax(0, 1fr))` }}
-                        aria-hidden="true"
-                      >
-                        {timelineWindow.days.map((day) => {
-                          const isWeekend = day.getDay() === 0 || day.getDay() === 6;
-                          return (
-                            <div
-                              key={formatIsoDate(day)}
-                              className={clsx(
-                                'border-r border-slate-100 last:border-r-0',
-                                isWeekend && 'bg-slate-50/70',
-                              )}
-                            />
-                          );
-                        })}
-                      </div>
-
-                      {/* Vertical Today Marker */}
-                      {todayIndex >= 0 && (
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-indigo-500/75"
-                          style={{ left: `${((todayIndex + 0.5) / totalDays) * 100}%` }}
-                        />
-                      )}
-
-                      {/* Positioned Task Bar */}
-                      <button
-                        type="button"
-                        data-testid={`timeline-bar-${task.id}`}
-                        onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                        style={{
-                          left: `${leftPct}%`,
-                          width: `${widthPct}%`,
-                        }}
-                        title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title} (${formatShortDayMonth(span.startDay)} → ${formatShortDayMonth(span.endDay)})${overdue ? t('boardCalendar.overdue') : ''}${task.blocked ? ` · ${blockerTooltip}` : ''}`}
-                        className={clsx(
-                          'absolute top-2 z-20 flex h-8 min-w-[26px] items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                          continuesLeft ? 'rounded-l-none [border-left-style:dashed]' : 'rounded-l-lg',
-                          continuesRight ? 'rounded-r-none [border-right-style:dashed]' : 'rounded-r-lg',
-                          overdue
-                            ? 'border-rose-400 bg-rose-100/95 text-rose-950 hover:bg-rose-200/80'
-                            : BAR_TONE_BY_STATUS[task.statusCategory] ?? BAR_TONE_BY_STATUS.TODO,
-                        )}
-                      >
-                        {span.isMilestone && (
-                          <span className="size-1.5 shrink-0 rotate-45 bg-current" aria-hidden="true" />
-                        )}
-                        {overdue && (
-                          <span
-                            data-testid="timeline-overdue-dot"
-                            className="size-1.5 shrink-0 rounded-full bg-rose-600"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="truncate">
-                          {task.taskKey ? `${task.taskKey} ` : ''}{task.title}
-                        </span>
-                      </button>
-                    </div>
+                    ))}
                   </div>
-                );
-              })}
+                  <div className={clsx('absolute inset-x-0 flex text-center', showDays ? 'top-2' : 'bottom-0')}>
+                    {timelineWindow.months.map((month) => (
+                      <div key={formatIsoDate(month)} className="shrink-0 py-1" style={{ width: monthWidth }}>
+                        <span className={clsx(showDays && 'sticky inline-block px-14')} style={showDays ? { left: sidebarVisible ? SIDEBAR_WIDTH : 0 } : undefined}>
+                          {new Intl.DateTimeFormat(locale, { month: 'long' }).format(month).replace(/^./u, (letter) => letter.toLocaleUpperCase(locale))}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {showDays && (
+                    <div className="absolute inset-x-0 bottom-0 flex">
+                      {timelineWindow.months.flatMap((month) => {
+                        const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+                        return Array.from({ length: count }, (_, index) => {
+                          const weekday = new Date(month.getFullYear(), month.getMonth(), index + 1).getDay();
+                          return (
+                            <span key={`${formatIsoDate(month)}-${index}`} data-day={index + 1}
+                              className={clsx('tabular-nums shrink-0 pb-1 text-center', (weekday === 0 || weekday === 6) && 'text-[var(--df-ink-muted)]')}
+                              style={{ width: monthWidth / count }}>{index + 1}</span>
+                          );
+                        });
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <ul>
+                  {visibleTasks.map((task) => {
+                    const span = taskDaySpan(task);
+                    const { details } = describe(task);
+                    const name = `${task.taskKey ? `${task.taskKey} · ` : ''}${task.title}`;
+                    // A bar would invent a deadline, so an open-ended task keeps an empty row.
+                    if (!span || !task.dueDate) return <li key={task.id} style={{ height: ROW_HEIGHT }} />;
+                    const left = Math.max(0, timelineOffset(span.startDay, timelineWindow.start, monthWidth));
+                    const right = Math.min(chartWidth, timelineOffset(addLocalDays(span.endDay, 1), timelineWindow.start, monthWidth));
+                    const overdue = isScheduleTaskOverdue(task, now);
+                    return (
+                      <li key={task.id} className="relative" style={{ height: ROW_HEIGHT }}>
+                        <button
+                          type="button"
+                          data-testid={`timeline-bar-${task.id}`}
+                          onClick={(event) => onOpenTask(task.id, event.currentTarget)}
+                          title={`${name} · ${details}`}
+                          aria-label={`${name} · ${details}`}
+                          style={{ left, width: Math.max(24, right - left), borderLeftColor: STATUS_TONE[task.statusCategory] }}
+                          className={clsx('absolute inset-y-1 flex min-w-0 items-center gap-1 overflow-visible rounded-md border border-l-4 border-[var(--df-border)] bg-[var(--df-surface)] px-1 text-xs hover:bg-[var(--df-tint)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]',
+                            selectedId === task.id && 'ring-2 ring-[var(--df-brand)]')}
+                        >
+                          <span className="font-mono-code whitespace-nowrap rounded bg-[var(--df-surface)] px-1">{task.taskKey ?? task.title}</span>
+                          {overdue && <span data-testid="timeline-overdue-dot" aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-rose-600" />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {todayVisible && (
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-20 flex w-0 flex-col items-center"
+                    style={{ left: timelineOffset(now, timelineWindow.start, monthWidth) }}>
+                    <span className="sticky top-0 whitespace-nowrap rounded-b-md bg-[var(--df-surface)] px-6 py-1 text-xs">{t('board.filters.dueToday')}</span>
+                    <span className="w-px flex-1 bg-[var(--df-brand)]" />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
+        )}
+        {selected && (
+          <p className="text-sm text-[var(--df-ink-secondary)] wrap-anywhere">
+            <button type="button" onClick={(event) => onOpenTask(selected.id, event.currentTarget)} aria-label={t('boardTimeline.openTask', { value: selected.taskKey ?? selected.title })}
+              className="rounded-sm text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
+              {selected.taskKey ? `${selected.taskKey} · ` : ''}{selected.title}
+            </button>
+            {' · '}{describe(selected).details}
+          </p>
+        )}
+      </div>
+
+      {editing ? (
+        <div ref={editorRef} onInput={() => { stopOpeningUndated(); setEditorError(null); }}>
+          <ScheduleEditor
+            key={`${boardId}-${editing.id}`}
+            task={editing}
+            editable={editable}
+            focusField={editorFocus}
+            warning={editDirty ? editorError : null}
+            onDirtyChange={(dirty) => {
+              setEditDirty(dirty);
+              if (dirty) stopOpeningUndated();
+            }}
+            onSavingChange={setSavingSchedule}
+            onStale={() => setReloadNonce((n) => n + 1)}
+            onSaved={(updated) => {
+              setEditing(null);
+              setEditorError(null);
+              setEditorSuccess(t('boardTimeline.updatedTheScheduleFor', { value: updated.taskKey || updated.title }));
+              onScheduleUpdated?.(updated);
+              setReloadNonce((n) => n + 1);
+            }}
+            onCancel={closeEditor}
+          />
         </div>
+      ) : editable && chartReady && (
+        <p className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 text-sm text-[var(--df-ink-secondary)]">{t('boardTimeline.pickTask')}</p>
       )}
+
+      <UndatedTasksSection
+        tasks={undatedTasks}
+        filtersActive={filtersActive}
+        incomplete={tasksIncomplete}
+        busy={savingSchedule || openingUndated}
+        onOpenTask={onOpenTask}
+        onSetDue={editable ? (task, trigger) => void setDueFor(task, trigger) : undefined}
+      />
     </section>
   );
 }
+
+const SELECT = 'min-h-9 min-w-0 max-w-full rounded-md border border-[var(--df-input)] bg-[var(--df-canvas)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] disabled:opacity-50 pointer-coarse:min-h-11';
+const CHART_TOOL = 'min-h-8! text-sm! max-sm:px-1.5! max-sm:text-[13px]! pointer-coarse:min-h-11!';

@@ -20,6 +20,7 @@ import {
   updateBoardRecurringTask,
   updateBoardTaskTemplate,
 } from '../api/boardApi';
+import { useBoardShell } from '../components/layout/useBoardShell';
 import { useAuth } from '../auth/AuthProvider';
 import { boardCrudErrorMessage } from '../board/boardValidation';
 import {
@@ -39,7 +40,7 @@ import {
 import {
   Badge,
   EmptyStatePanel,
-  ISSUE_TYPE_LABEL,
+  ISSUE_TYPE_KEY,
   LoadingSpinner,
   PRIORITY_LABEL,
   STATUS_CATEGORY_META,
@@ -66,7 +67,7 @@ import {
 import { translate } from '../i18n/translate';
 import { useI18n, type I18nContextValue, type Locale, type MessageKey } from '../i18n/I18nProvider';
 
-type AutomationTab = 'rules' | 'templates' | 'recurring';
+type AutomationTab = 'rules' | 'templates' | 'recurring' | 'history';
 
 const TRIGGER_LABELS: Record<AutomationTriggerType, MessageKey> = {
   TASK_CREATED: 'automation.triggerCreated',
@@ -209,6 +210,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
 
   const [activeTab, setActiveTab] = useState<AutomationTab>('rules');
   const [board, setBoard] = useState<BoardResponse | null>(null);
+  useBoardShell(request, board);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [labels, setLabels] = useState<BoardLabel[]>([]);
@@ -316,6 +318,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     { id: 'rules', label: t('automation.tabRules'), count: rules.length, icon: SparklesIcon },
     { id: 'templates', label: t('automation.tabTemplates'), count: templates.length, icon: CheckSquareIcon },
     { id: 'recurring', label: t('automation.tabRecurring'), count: recurringTasks.length, icon: ClockIcon },
+    { id: 'history', label: t('automation.tabHistory'), count: executions.length, icon: HistoryIcon },
   ] as const;
 
   const isAdmin = userRole === 'ADMIN' || userRole === 'OWNER';
@@ -877,13 +880,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
   };
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
-      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-3 py-5 text-[var(--df-ink)] sm:px-6 sm:py-7 lg:pb-20">
+      <header className="mb-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="min-w-0 font-display text-2xl font-extrabold tracking-tight break-words text-slate-950 sm:text-3xl">
+          <h1 className="min-w-0 flex flex-col-reverse text-2xl leading-tight font-bold tracking-tight break-words sm:text-[1.75rem]">
             {board && (
               <>
-                <span className="mb-1 block text-sm font-semibold tracking-normal text-slate-600">{board.name}</span>
+                <span className="mt-1 block text-sm font-medium tracking-normal text-[var(--df-ink-muted)]">{board.name}</span>
                 <span className="sr-only">{' · '}</span>
               </>
             )}
@@ -949,7 +952,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
         <div
           role="tablist"
           aria-label={t('automation.sections')}
-          className="flex flex-wrap items-center gap-1 border-b border-slate-100"
+          className="grid w-full grid-cols-2 gap-1 rounded-xl bg-[var(--df-surface-subtle)] p-1 sm:flex sm:w-fit"
         >
           {automationTabs.map((tab, index) => {
             const Icon = tab.icon;
@@ -980,10 +983,10 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   document.getElementById(`automation-tab-${next}`)?.focus();
                 }}
                 className={clsx(
-                  '-mb-px inline-flex min-h-10 items-center gap-1.5 rounded-t-lg border-b-2 px-2.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset',
+                  'inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold',
                   selected
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                    : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950',
+                    ? 'bg-[var(--df-surface)] text-[var(--df-ink)] shadow-xs'
+                    : 'text-[var(--df-ink-secondary)] hover:text-[var(--df-ink)]',
                 )}
               >
                 <Icon className="size-3.5 shrink-0" />
@@ -1019,7 +1022,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
           />
         ) : (
           <>
-            {/* TAB 1: AUTOMATION RULES & EXECUTION LOG */}
+            {/* TAB 1: AUTOMATION RULES */}
             {activeTab === 'rules' && (
               <div
                 id="automation-panel-rules"
@@ -1376,8 +1379,12 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                     </ul>
                   )}
                 </section>
+              </div>
+            )}
 
-                {/* Recent Execution History */}
+            {/* TAB 4: EXECUTION HISTORY */}
+            {activeTab === 'history' && (
+              <div id="automation-panel-history" role="tabpanel" aria-labelledby="automation-tab-history">
                 <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1533,7 +1540,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
                             {ISSUE_TYPES.map((type) => (
-                              <option key={type} value={type}>{ISSUE_TYPE_LABEL[type]}</option>
+                              <option key={type} value={type}>{t(ISSUE_TYPE_KEY[type])}</option>
                             ))}
                           </select>
                         </label>
@@ -1660,7 +1667,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </div>
 
                           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                            <span>{t('automation.type')}{' '}<strong>{ISSUE_TYPE_LABEL[tpl.defaultIssueType]}</strong></span>
+                            <span>{t('automation.type')}{' '}<strong>{t(ISSUE_TYPE_KEY[tpl.defaultIssueType])}</strong></span>
                             <span>·</span>
                             <span>{t('automation.priority')}{' '}<strong>{PRIORITY_LABEL[tpl.defaultPriority]}</strong></span>
                             {tpl.defaultStoryPoints !== null && (
@@ -1871,7 +1878,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
                             {ISSUE_TYPES.map((type) => (
-                              <option key={type} value={type}>{ISSUE_TYPE_LABEL[type]}</option>
+                              <option key={type} value={type}>{t(ISSUE_TYPE_KEY[type])}</option>
                             ))}
                           </select>
                         </label>

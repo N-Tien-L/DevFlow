@@ -79,7 +79,8 @@ export function matchesBoardFilters(task: TaskListItem, filters: BoardFilterStat
   if (task.archived) return false;
   const term = filters.text.trim().toLocaleLowerCase();
   if (term && !task.title.toLocaleLowerCase().includes(term)
-    && !task.taskKey.toLocaleLowerCase().includes(term)) {
+    && !task.taskKey.toLocaleLowerCase().includes(term)
+    && !(task.labels ?? []).some((label) => label.name.toLocaleLowerCase().includes(term))) {
     return false;
   }
   const taskAssignees = resolveTaskAssigneeIds(task);

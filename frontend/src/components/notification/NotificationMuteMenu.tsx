@@ -7,10 +7,14 @@ import { useAuth } from '../../auth/AuthProvider';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError } from '../../types/board';
 import type { NotificationMuteState, NotificationMuteTarget } from '../../types/notification';
-import { ChevronDownIcon } from '../common/Icons';
+import { BellOffIcon, ChevronDownIcon } from '../common/Icons';
 
 interface NotificationMuteMenuProps extends NotificationMuteTarget {
   align?: 'start' | 'end';
+  /** Opens the panel below the button in the page flow, for places that would clip an overlay. */
+  inFlow?: boolean;
+  /** Drawn as one of the board tools. */
+  tool?: boolean;
 }
 
 export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
@@ -20,7 +24,7 @@ export function NotificationMuteMenu(props: NotificationMuteMenuProps) {
   return <MuteMenu key={key} {...props} />;
 }
 
-function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: NotificationMuteMenuProps) {
+function MuteMenu({ workspaceId, scope, targetId, align = 'start', inFlow = false, tool = false }: NotificationMuteMenuProps) {
   const { t } = useI18n();
   const { request } = useAuth();
   const triggerId = useId();
@@ -102,7 +106,7 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
   return (
     <div
       ref={containerRef}
-      className="relative inline-flex"
+      className={inFlow ? 'flex basis-full flex-col items-start' : 'relative inline-flex'}
       onKeyDown={(event) => {
         if (!open || event.key !== 'Escape') return;
         event.preventDefault();
@@ -128,13 +132,14 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
             }
           }
         }}
-        className={clsx(
+        className={tool ? 'df-tool' : clsx(
           'inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] shadow-2xs transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)]',
           open && 'border-[var(--df-brand)] bg-[var(--df-tint)] text-[var(--df-brand)]',
         )}
       >
+        {tool && <BellOffIcon className="size-3.5" />}
         {title}
-        <ChevronDownIcon className="size-3 text-[var(--df-ink-muted)]" aria-hidden="true" />
+        {!tool && <ChevronDownIcon className="size-3 text-[var(--df-ink-muted)]" aria-hidden="true" />}
       </button>
       {open && (
         <div
@@ -142,8 +147,9 @@ function MuteMenu({ workspaceId, scope, targetId, align = 'start' }: Notificatio
           role="region"
           aria-labelledby={triggerId}
           className={clsx(
-            'absolute top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] space-y-3 leading-5 rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-3 text-left text-xs text-[var(--df-ink-secondary)] shadow-xl shadow-slate-900/15',
-            align === 'end' ? 'right-0' : 'left-0',
+            'mt-1.5 space-y-3 leading-5 rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-3 text-left text-xs text-[var(--df-ink-secondary)]',
+            inFlow ? 'w-full' : 'absolute top-full z-40 w-72 max-w-[calc(100vw-2rem)] shadow-xl shadow-slate-900/15',
+            !inFlow && (align === 'end' ? 'right-0' : 'left-0'),
           )}
         >
           {busy && <p role="status">{t(state ? 'mute.updating' : 'mute.loading')}</p>}

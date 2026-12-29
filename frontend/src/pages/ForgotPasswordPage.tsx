@@ -1,27 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { forgotPassword } from '../api/authApi';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { forgotPasswordFailure } from '../auth/passwordReset';
-import { emailFromState } from '../auth/routerState';
+import { useHandedEmail } from '../auth/routerState';
 import { EMAIL_MAX_LENGTH, validateForgotPassword } from '../auth/validation';
+import { ArrowRightIcon, MailIcon } from '../components/common/Icons';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
 import { TurnstileField } from '../components/auth/TurnstileField';
 import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
 import { useI18n } from '../i18n/I18nProvider';
+import { translate } from '../i18n/translate';
+import { useMessage, type Message } from '../i18n/useMessage';
 
 function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; onSent(email: string): void }) {
   const { t } = useI18n();
   const [email, setEmail] = useState(initialEmail);
   const [touched, setTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [serverEmailError, setServerEmailError] = useState<string | null>(null);
+  const [serverEmailError, setServerEmailError] = useMessage();
   // `missing` hides itself once the widget produces a token; server rejections stay until the next submit.
-  const [botMessage, setBotMessage] = useState<{ text: string; missing?: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [botMessage, setBotMessage] = useState<{ text: Message; missing?: boolean } | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   const wait = useCountdown();
   const turnstile = useTurnstile('forgot_password');
@@ -42,8 +45,8 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
     }
     if (!turnstile.satisfied) {
       setBotMessage(turnstile.status === 'misconfigured'
-        ? { text: t('forgot.noBotConfig') }
-        : { text: t('forgot.completeCheck'), missing: true });
+        ? { text: () => translate('forgot.noBotConfig') }
+        : { text: () => translate('forgot.completeCheck'), missing: true });
       return;
     }
     setBusy(true);
@@ -54,18 +57,18 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
       const failure = forgotPasswordFailure(reason);
       switch (failure.kind) {
         case 'email':
-          setServerEmailError(t('forgot.emailFormat'));
+          setServerEmailError(() => translate('forgot.emailFormat'));
           emailRef.current?.focus();
           break;
         case 'botChallenge':
-          setBotMessage({ text: t('forgot.botFailed') });
+          setBotMessage({ text: () => translate('forgot.botFailed') });
           break;
         case 'wait':
           wait.start(failure.retryAfterSeconds);
-          setError(authErrorMessage(reason));
+          setError(() => authErrorMessage(reason));
           break;
         case 'failed':
-          setError(authErrorMessage(reason, t('forgot.failed')));
+          setError(() => authErrorMessage(reason, translate('forgot.failed')));
           break;
       }
     } finally {
@@ -98,12 +101,12 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
       />
 
       <TurnstileField turnstile={turnstile} />
-      {botMessage && !(botMessage.missing && turnstile.satisfied) && <FormAlert tone="error">{botMessage.text}</FormAlert>}
+      {botMessage && !(botMessage.missing && turnstile.satisfied) && <FormAlert tone="error">{botMessage.text()}</FormAlert>}
 
       {error && <FormAlert tone="error">{error}</FormAlert>}
 
       <SubmitButton busy={busy} busyLabel={t('forgot.sending')} disabled={wait.active || turnstile.status === 'misconfigured'}>
-        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('forgot.submit')}
+        {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : <>{t('forgot.submit')}<ArrowRightIcon className="size-4" /></>}
       </SubmitButton>
     </form>
   );
@@ -111,9 +114,8 @@ function ForgotPasswordForm({ initialEmail, onSent }: { initialEmail: string; on
 
 export default function ForgotPasswordPage() {
   const { t } = useI18n();
-  const location = useLocation();
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [lastEmail, setLastEmail] = useState(() => emailFromState(location.state));
+  const [lastEmail, setLastEmail] = useState(useHandedEmail());
   const [formKey, setFormKey] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -127,9 +129,10 @@ export default function ForgotPasswordPage() {
     return (
       <AuthLayout
         headingRef={headingRef}
+        icon={<MailIcon />}
         title={t('forgot.checkInbox')}
         // Identical whether or not the address has an account: the page must not reveal which emails are registered.
-        description={<>{t('forgot.sentStart')}{' '}<strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{sentTo}</strong>{' '}{t('forgot.sentEnd')}</>}
+        description={<>{t('forgot.sentStart')}{' '}<strong className="break-all font-semibold text-[var(--df-ink)]">{sentTo}</strong>{' '}{t('forgot.sentEnd')}</>}
         footer={backToLogin}
       >
         <div className="space-y-4">
@@ -147,6 +150,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout
       headingRef={headingRef}
+      icon={<MailIcon />}
       title={t('forgot.title')}
       description={t('forgot.subtitle')}
       footer={(

@@ -14,6 +14,8 @@ import {
   type NotificationPreferences,
 } from '../../types/notification';
 import { FormAlert, SecondaryButton, SubmitButton, TextField } from '../auth/FormControls';
+import { BellIcon } from '../common/Icons';
+import { Panel } from '../common/Panel';
 import { Badge } from '../common/UiPrimitives';
 
 const labels = {
@@ -259,16 +261,14 @@ function NotificationSettingsForm() {
   );
 
   return (
-    <section aria-labelledby={sectionId} className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <h2 id={sectionId} className="text-base font-bold text-[var(--df-ink)]">{t('preferences.title')}</h2>
-          <p className="text-xs leading-5 text-[var(--df-ink-muted)]">
-            {t('preferences.scope')}
-          </p>
-        </div>
-        <Badge tone="neutral">{t('preferences.personal')}</Badge>
-      </div>
+    <Panel
+      id="account-notifications-heading"
+      icon={<BellIcon />}
+      title={t('preferences.title')}
+      description={t('preferences.scope')}
+      aside={<Badge tone="neutral">{t('preferences.personal')}</Badge>}
+    >
+      <div className="space-y-4">
       {loading && <p role="status" className="text-sm text-[var(--df-ink-secondary)]">{t('preferences.loading')}</p>}
       {message && <FormAlert tone={message.tone}>
         {message.text}
@@ -366,7 +366,7 @@ function NotificationSettingsForm() {
               </label>
             </fieldset>
             <div className="flex flex-wrap items-center gap-3">
-              <SubmitButton busy={saving} busyLabel={t('preferences.saving')} disabled={loading || reloadRequired || saveWait.active}>
+              <SubmitButton fit busy={saving} busyLabel={t('preferences.saving')} disabled={loading || reloadRequired || saveWait.active}>
                 {t('preferences.save')}
               </SubmitButton>
               {hasUnsavedChanges && (
@@ -393,7 +393,8 @@ function NotificationSettingsForm() {
           </div>
         </>
       )}
-    </section>
+      </div>
+    </Panel>
   );
 }
 

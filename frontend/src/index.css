@@ -31,10 +31,11 @@
   --font-sans: Manrope, system-ui, sans-serif;
   --font-display: var(--font-sans);
   --font-mono: ui-monospace, "Liberation Mono", monospace;
-  --radius-lg: 0.4rem;
-  --radius-xl: 0.55rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 1rem;
+  --radius-md: 0.44rem;
+  --radius-lg: 0.55rem;
+  --radius-xl: 0.77rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.2rem;
   --color-slate-50: #faf9f6;
   --color-slate-100: #f1efeb;
   --color-slate-200: #e5e2da;
@@ -70,6 +71,10 @@
   --df-brand: #ad370d;
   --df-brand-hover: #962d0c;
   --df-tint: #ffeadc;
+  --df-on-brand: #fffaf3;
+  --df-on-tint: #7d290e;
+  --df-input: #d0ccc4;
+  --df-rail: #faf9f6;
   --success: #116452;
   --warning: #884400;
   --destructive: #b42318;
@@ -92,6 +97,10 @@
   --df-brand: #ff9d70;
   --df-brand-hover: #ffb289;
   --df-tint: #462b20;
+  --df-on-brand: #2b1206;
+  --df-on-tint: #ffb289;
+  --df-input: #4c4740;
+  --df-rail: #1d1b18;
   --success: #7bdfb7;
   --warning: #ffc46f;
   --destructive: #ff968c;
@@ -105,7 +114,8 @@
 @layer base {
   body { color: var(--df-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
   button:enabled, summary, select:enabled { cursor: pointer; }
-  h1, h2 { text-wrap: pretty; overflow-wrap: anywhere; letter-spacing: -.03em; }
+  h1, h2 { text-wrap: pretty; overflow-wrap: anywhere; }
+  h1, h2, h3 { letter-spacing: -.03em; }
   button, a, input, select, textarea { transition-duration: 140ms; transition-property: background-color, color, border-color; }
   ::selection { background: var(--df-brand); color: var(--df-canvas); }
 }
@@ -145,6 +155,60 @@ h1, h2, h3, .font-display {
 }
 
 /* Clean custom scrollbars for Kanban track and columns */
+/* The quiet outline buttons of the board tools; a finger gets a larger target than a mouse. */
+.df-tool {
+  position: relative;
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--df-border);
+  border-radius: var(--radius-md);
+  background: var(--df-surface);
+  padding: 0 0.5rem;
+  color: var(--df-ink);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.df-tool:hover:not(:disabled) { background: var(--df-surface-subtle); }
+.df-tool[aria-expanded="true"] { background: var(--df-tint); color: var(--df-on-tint); }
+.df-tool:disabled { opacity: 0.5; }
+.df-tool:focus-visible { outline: 2px solid var(--df-brand); outline-offset: 1px; }
+.df-tool-primary { border-color: transparent; background: var(--df-brand); color: var(--df-on-brand); }
+.df-tool-primary:hover:not(:disabled) { background: var(--df-brand-hover); }
+.df-field {
+  border: 1px solid var(--df-input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  padding: 0 0.625rem;
+  font-size: 0.875rem;
+}
+.df-field::placeholder { color: var(--df-ink-muted); }
+.df-field:focus { outline: 2px solid var(--df-brand); outline-offset: -1px; }
+/* As low as in the prototype, while a finger can also hit the space around a button. */
+@media (pointer: coarse) {
+  .df-tool::after { content: ""; position: absolute; inset: -4px; }
+}
+@media (min-width: 40rem) { .df-tool { padding: 0 0.625rem; } }
+@media (min-width: 40rem) and (hover: hover) {
+  .df-tool { min-height: 1.75rem; }
+  .df-tool-primary { min-height: 1.875rem; }
+}
+
+/* A grip only fades when it stays locked, so a short save does not make the whole board blink. */
+.df-grip:disabled { animation: df-grip-locked 0s 1s forwards; }
+@keyframes df-grip-locked { to { opacity: 0.4; } }
+
+/* Snapping would pull the board back while it scrolls under a card that is held at its edge. */
+.df-lanes:has([data-dnd-dragging]) { scroll-snap-type: none; }
+
+/* The buttons that float over the corner of the board do not cover the place below them. */
+body:has([data-dnd-dragging]) :is(.df-chat-trigger, .df-draft-trigger) { pointer-events: none; }
+
+/* A lifted card tilts around the point where it is held. */
+.df-card[data-dnd-dragging] { rotate: 3deg; transform-origin: var(--dnd-transform-origin, center); box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+
 .devflow-scroll {
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
@@ -166,7 +230,7 @@ h1, h2, h3, .font-display {
 
 /* Refined native dialog backdrop */
 dialog.devflow-dialog::backdrop {
-  background: rgba(15, 23, 42, 0.52);
+  background: rgba(0, 0, 0, 0.1);
   backdrop-filter: blur(4px);
 }
 
@@ -331,6 +395,11 @@ dialog.devflow-dialog::backdrop {
 .dark :is(.dark\:text-emerald-100, .dark\:text-emerald-200, .text-emerald-600, .text-emerald-950) { color: var(--color-emerald-800); }
 .dark :is(.dark\:text-violet-100, .dark\:text-violet-200, .text-violet-600, .text-violet-950) { color: var(--color-violet-800); }
 .dark .text-indigo-950 { color: var(--df-brand); }
+
+/* Primary actions use the lighter brand with dark text, as in the approved dark theme. */
+.dark .text-white:is(.bg-indigo-600, .bg-indigo-700) { background-color: var(--df-brand); color: var(--df-on-brand); }
+.dark .text-white:is(.hover\:bg-indigo-700, .hover\:bg-indigo-800):hover:not(:disabled) { background-color: var(--df-brand-hover); }
+.dark :is(.bg-indigo-600, .bg-indigo-700) .text-white { color: inherit; }
 
 /* Destructive buttons need a dark fill even when the text palette is inverted. */
 .dark .text-white:is(.bg-rose-600, .bg-rose-700) { background-color: #b91c40; }

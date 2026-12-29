@@ -47,7 +47,7 @@ describe('board screens in English', () => {
   it('renders the task details in English', async () => {
     await render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
 
-    for (const text of ['Markdown description', 'Subtask list', 'Dependencies', 'Drag files here', 'Git & CI activity',
+    for (const text of ['Description', 'Edit title', 'Configure', 'Acceptance criteria', 'Dependencies', 'Drag files here', 'Git and CI',
       'Suggested CI fix', 'This task has no change history yet.']) {
       expect(document.body.textContent).toContain(text);
     }

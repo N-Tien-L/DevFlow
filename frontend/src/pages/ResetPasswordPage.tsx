@@ -13,6 +13,7 @@ import {
   type FieldErrors,
   type ResetPasswordField,
 } from '../auth/validation';
+import { KeyIcon } from '../components/common/Icons';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import {
   FormAlert,
@@ -152,7 +153,7 @@ export default function ResetPasswordPage() {
   if (failure && isFinalResetFailure(failure)) {
     if (failure.kind === 'unconfirmed') {
       return (
-        <AuthLayout headingRef={headingRef} title={t(finalTitles.unconfirmed)}>
+        <AuthLayout icon={<KeyIcon />} headingRef={headingRef} title={t(finalTitles.unconfirmed)}>
           <div className="space-y-4">
             <FormAlert tone="warning">{failureMessage(failure, t)}</FormAlert>
             <div className="space-y-2.5">
@@ -164,7 +165,7 @@ export default function ResetPasswordPage() {
       );
     }
     return (
-      <AuthLayout headingRef={headingRef} title={t(finalTitles[failure.kind])} footer={footer}>
+      <AuthLayout icon={<KeyIcon />} headingRef={headingRef} title={t(finalTitles[failure.kind])} footer={footer}>
         <div className="space-y-4">
           <FormAlert tone="error">
             {failureMessage(failure, t)}
@@ -178,7 +179,7 @@ export default function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <AuthLayout title={t('reset.notFound')} footer={footer}>
+      <AuthLayout icon={<KeyIcon />} title={t('reset.notFound')} footer={footer}>
         <div className="space-y-4">
           <FormAlert tone="error">
             {t('reset.notFoundBody')}
@@ -191,6 +192,7 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthLayout
+      icon={<KeyIcon />}
       headingRef={headingRef}
       title={t('reset.title')}
       description={t('reset.subtitle')}

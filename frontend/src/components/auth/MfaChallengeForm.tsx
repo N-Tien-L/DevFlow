@@ -5,21 +5,23 @@ import { useAuth } from '../../auth/AuthProvider';
 import { authErrorMessage } from '../../auth/authErrorMessage';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError } from '../../types/board';
+import { KeyIcon, ShieldCheckIcon } from '../common/Icons';
 import { AuthLayout } from './AuthLayout';
 import { SubmitButton, TextField, linkClass } from './FormControls';
 import { translate } from '../../i18n/translate';
 import { useI18n } from '../../i18n/I18nProvider';
+import { useMessage, type Message } from '../../i18n/useMessage';
 
 export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   challenge: MfaChallenge;
   onComplete?: () => void;
-  onRestart: (message?: string) => void;
+  onRestart: (message?: Message) => void;
 }) {
   const { t } = useI18n();
   const { completeOAuthLogin } = useAuth();
   const [factor, setFactor] = useState<MfaFactor>('TOTP');
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useMessage();
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -30,7 +32,7 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   useLayoutEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      if (!request.current) onRestart(translate('mfaChallenge.expired'));
+      if (!request.current) onRestart(() => translate('mfaChallenge.expired'));
     }, Math.max(0, deadline - performance.now()));
     return () => window.clearTimeout(timeout);
   }, [deadline, onRestart]);
@@ -40,12 +42,12 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
     event.preventDefault();
     if (request.current || wait.active) return;
     if (performance.now() >= deadline) {
-      onRestart(t('mfaChallenge.expired'));
+      onRestart(() => translate('mfaChallenge.expired'));
       return;
     }
     const submittedCode = code.trim();
     if (recovery ? !submittedCode : !/^\d{6}$/.test(submittedCode)) {
-      setError(recovery ? t('mfaChallenge.needRecovery') : t('mfaChallenge.needCode'));
+      setError(() => translate(recovery ? 'mfaChallenge.needRecovery' : 'mfaChallenge.needCode'));
       input.current?.focus();
       return;
     }
@@ -64,20 +66,20 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
       const kind = problemCode(reason);
       const status = reason instanceof ApiError ? reason.status : 0;
       if (kind === AuthErrorCode.MfaChallengeInvalid || performance.now() >= deadline) {
-        onRestart(t('mfaChallenge.expired'));
+        onRestart(() => translate('mfaChallenge.expired'));
       } else if (kind === AuthErrorCode.InvalidMfaCode) {
-        setError(t('mfaChallenge.wrongCode'));
+        setError(() => translate('mfaChallenge.wrongCode'));
         input.current?.focus();
       } else if ((status === 503 && kind === AuthErrorCode.DatabaseBusy)
         || (status === 429 && kind === AuthErrorCode.RateLimitExceeded)) {
         wait.start(retryAfterSeconds(reason) ?? 30);
-        setError(authErrorMessage(reason));
+        setError(() => authErrorMessage(reason));
       } else if (kind === AuthErrorCode.MfaUnavailable) {
-        setError(authErrorMessage(reason));
+        setError(() => authErrorMessage(reason));
       } else if (status < 300 || status === 401 || status >= 500) {
-        onRestart(t('mfaChallenge.unknownResult'));
+        onRestart(() => translate('mfaChallenge.unknownResult'));
       } else {
-        setError(t('mfaChallenge.failed'));
+        setError(() => translate('mfaChallenge.failed'));
       }
     } finally {
       if (!abort.signal.aborted) {
@@ -88,7 +90,19 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
   }
 
   return (
-    <AuthLayout title={t('mfaChallenge.title')}>
+    <AuthLayout
+      icon={recovery ? <KeyIcon /> : <ShieldCheckIcon />}
+      title={t('mfaChallenge.title')}
+      description={recovery ? t('mfaChallenge.recoveryIntro') : t('mfaChallenge.appIntro')}
+      footer={(
+        <button type="button" className={linkClass} onClick={() => {
+          request.current?.abort();
+          onRestart();
+        }}>
+          {t('mfaChallenge.back')}
+        </button>
+      )}
+    >
       <form className="space-y-4" onSubmit={submit} noValidate>
         <TextField
           label={recovery ? t('mfaChallenge.recoveryLabel') : t('mfaChallenge.appLabel')}
@@ -113,12 +127,6 @@ export function MfaChallengeForm({ challenge, onComplete, onRestart }: {
           setError(null);
         }}>
           {recovery ? t('mfaChallenge.useApp') : t('mfaChallenge.useRecovery')}
-        </button>
-        <button type="button" className={`${linkClass} block`} onClick={() => {
-          request.current?.abort();
-          onRestart();
-        }}>
-          {t('mfaChallenge.back')}
         </button>
       </form>
     </AuthLayout>

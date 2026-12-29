@@ -469,6 +469,20 @@ export interface RotatedGitHubRepositorySecret {
   previousSecretValidUntil: string | null;
 }
 
+export const GITHUB_CHECK_RESULTS = [
+  'RECEIVER_DISABLED', 'CALLBACK_URL_MISSING', 'SECRET_UNREADABLE', 'WAITING_FOR_PING', 'LAST_DELIVERY_FAILED', 'READY',
+] as const;
+export type GitHubCheckResult = typeof GITHUB_CHECK_RESULTS[number];
+
+/** What the server can prove about a connection: its own setup and the latest delivery GitHub made. */
+export interface GitHubRepositoryCheck {
+  repositoryId: string;
+  result: GitHubCheckResult;
+  lastDeliveryAt: string | null;
+  lastDeliveryEvent: string | null;
+  checkedAt: string;
+}
+
 function isConnectionStatus(value: unknown): value is GitHubConnectionStatus {
   return typeof value === 'string' && GITHUB_CONNECTION_STATUSES.includes(value as GitHubConnectionStatus);
 }
@@ -542,5 +556,23 @@ export function parseRotatedGitHubRepositorySecret(raw: unknown): RotatedGitHubR
     repository,
     webhookSecret: secret,
     previousSecretValidUntil: typeof raw.previousSecretValidUntil === 'string' ? raw.previousSecretValidUntil : null,
+  };
+}
+
+export function parseGitHubRepositoryCheck(raw: unknown): GitHubRepositoryCheck | null {
+  if (!isRecord(raw)) return null;
+  if (
+    typeof raw.repositoryId !== 'string' || !UUID_RE.test(raw.repositoryId) ||
+    !GITHUB_CHECK_RESULTS.includes(raw.result as GitHubCheckResult) ||
+    typeof raw.checkedAt !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    repositoryId: raw.repositoryId,
+    result: raw.result as GitHubCheckResult,
+    lastDeliveryAt: typeof raw.lastDeliveryAt === 'string' ? raw.lastDeliveryAt : null,
+    lastDeliveryEvent: typeof raw.lastDeliveryEvent === 'string' ? raw.lastDeliveryEvent : null,
+    checkedAt: raw.checkedAt,
   };
 }

@@ -9,9 +9,9 @@ export function TurnstileField({ turnstile }: { turnstile: ReturnType<typeof use
   const { t } = useI18n();
   if (!turnstile.enabled) return null;
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-slate-50/75 p-3 dark:border-slate-800 dark:bg-slate-950/60">
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
-        <ShieldCheckIcon className="size-3.5 text-indigo-600 dark:text-indigo-400" />
+    <div className="rounded-lg border border-[var(--df-input)] bg-[var(--df-canvas)] p-3">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--df-ink-muted)]">
+        <ShieldCheckIcon className="size-3.5" />
         <span>{t('turnstile.label')}</span>
       </div>
       <div ref={turnstile.hostRef} className="min-h-[65px] overflow-x-auto" />

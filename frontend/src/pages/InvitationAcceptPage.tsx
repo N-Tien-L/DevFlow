@@ -13,7 +13,7 @@ import {
   primaryLinkClass,
   secondaryLinkClass,
 } from '../components/auth/FormControls';
-import { ArrowRightIcon } from '../components/common/Icons';
+import { AlertCircleIcon, ArrowRightIcon, CheckCircleIcon, MailIcon } from '../components/common/Icons';
 import { Avatar, LoadingSpinner, RoleBadge } from '../components/common/UiPrimitives';
 import { useCountdown } from '../hooks/useCountdown';
 import type { WorkspaceSummary } from '../types/board';
@@ -87,8 +87,8 @@ export default function InvitationAcceptPage() {
 
   if (!ready) {
     return (
-      <AuthLayout title={t('invite.title')}>
-        <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 px-4 py-4 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300" role="status">
+      <AuthLayout icon={<MailIcon />} title={t('invite.title')}>
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/75 px-4 py-4 text-sm text-slate-600" role="status">
           <LoadingSpinner className="size-5 shrink-0 text-indigo-600" />
           <span>{t('common.checkingSession')}</span>
         </div>
@@ -101,6 +101,7 @@ export default function InvitationAcceptPage() {
     return (
       <AuthLayout
         headingRef={headingRef}
+        icon={<CheckCircleIcon />}
         title={alreadyMember ? t('invite.alreadyMember') : t('invite.joined')}
         footer={<Link className={linkClass} to="/workspaces">{t('invite.allWorkspaces')}</Link>}
       >
@@ -110,12 +111,12 @@ export default function InvitationAcceptPage() {
               ? <>{t('invite.alreadyMemberBody')}</>
               : <>{t('invite.joinedBody')}</>}
           </FormAlert>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 text-sm dark:border-slate-800 dark:bg-slate-950/60">
-            <dt className="text-slate-500 dark:text-slate-400">Workspace</dt>
-            <dd className="min-w-0 break-words font-semibold text-slate-950 dark:text-white">{workspace.name}</dd>
-            <dt className="text-slate-500 dark:text-slate-400">{t('invite.slug')}</dt>
-            <dd className="font-mono-code min-w-0 truncate text-xs text-slate-600 dark:text-slate-300">{workspace.slug}</dd>
-            <dt className="text-slate-500 dark:text-slate-400">{t('invite.role')}</dt>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 rounded-xl border border-[var(--df-border)] bg-[color-mix(in_srgb,var(--df-surface-subtle)_40%,transparent)] p-4 text-sm">
+            <dt className="text-[var(--df-ink-muted)]">Workspace</dt>
+            <dd className="min-w-0 break-words font-semibold text-[var(--df-ink)]">{workspace.name}</dd>
+            <dt className="text-[var(--df-ink-muted)]">{t('invite.slug')}</dt>
+            <dd className="font-mono-code min-w-0 truncate text-xs text-[var(--df-ink-muted)]">{workspace.slug}</dd>
+            <dt className="text-[var(--df-ink-muted)]">{t('invite.role')}</dt>
             <dd><RoleBadge role={workspace.role} /></dd>
           </dl>
           <Link className={primaryLinkClass} to={`/boards?workspace=${encodeURIComponent(workspace.id)}`}>
@@ -130,6 +131,7 @@ export default function InvitationAcceptPage() {
   if (!token) {
     return (
       <AuthLayout
+        icon={<MailIcon />}
         title={t('invite.notFound')}
         footer={<Link className={linkClass} to={user ? '/workspaces' : '/login'}>{user ? t('invite.viewList') : t('forgot.back')}</Link>}
       >
@@ -148,6 +150,7 @@ export default function InvitationAcceptPage() {
   if (!user) {
     return (
       <AuthLayout
+        icon={<MailIcon />}
         title={t('invite.invitedTitle')}
         description={t('invite.invitedBody')}
       >
@@ -169,6 +172,7 @@ export default function InvitationAcceptPage() {
   return (
     <AuthLayout
       headingRef={headingRef}
+      icon={final ? <AlertCircleIcon /> : <MailIcon />}
       title={final ? t('invite.cantAccept') : t('invite.accept')}
       description={final ? undefined : t('invite.confirmBody')}
       footer={<Link className={linkClass} to="/workspaces">{t('invite.viewList')}</Link>}
@@ -178,7 +182,7 @@ export default function InvitationAcceptPage() {
           <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3.5">
             <Avatar seed={user.id} name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="md" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{user.fullName || t('topbar.defaultAccountName')}</p>
+              <p className="truncate text-sm font-semibold text-[var(--df-ink)]">{user.fullName || t('topbar.defaultAccountName')}</p>
               <p className="break-all text-xs text-[var(--df-ink-secondary)]">{user.email}</p>
             </div>
           </div>
@@ -206,7 +210,7 @@ export default function InvitationAcceptPage() {
             aria-busy={busy || undefined}
             onClick={() => void handleAccept()}
           >
-            {busy && <LoadingSpinner className="size-4 text-white" />}
+            {busy && <LoadingSpinner className="size-4" />}
             <span>{busy ? t('invite.accepting') : wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : failure ? t('common.retry') : t('invite.accept')}</span>
           </button>
         )}

@@ -318,6 +318,7 @@ describe('TaskDetailModal estimation controls & dependencies', () => {
     expect(linksFetches).toBe(1);
 
     // Edit title to create unsaved draft
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="task-edit-title"]')?.click());
     const titleInput = container?.querySelector('input[required]') as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     await act(async () => {
@@ -390,6 +391,7 @@ describe('TaskDetailModal estimation controls & dependencies', () => {
     await settle();
 
     // Create a dirty title draft
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="task-edit-title"]')?.click());
     const titleInput = container?.querySelector('input[required]') as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     await act(async () => {

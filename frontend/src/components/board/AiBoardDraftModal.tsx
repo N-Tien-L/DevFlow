@@ -593,7 +593,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
           <div className="devflow-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
             {/* Prompt input section */}
             <section className="space-y-2">
-              <label htmlFor="ai-board-draft-prompt" className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label htmlFor="ai-board-draft-prompt" className="block text-xs font-semibold text-[var(--df-ink-secondary)]">
                 {t('ai.boardDraft.promptLabel')} <span className="text-rose-600" aria-hidden="true">*</span>
               </label>
               <textarea
@@ -736,7 +736,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
 
                 {/* Board name */}
                 <label className="block">
-                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <span className="mb-1.5 block text-xs font-semibold text-[var(--df-ink-secondary)]">
                     {t('ai.boardDraft.boardNameLabel')} <span className="text-rose-600" aria-hidden="true">*</span>
                   </span>
                   <input
@@ -755,7 +755,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                 {/* Columns editor (2..6) */}
                 <section className="space-y-2.5" data-testid="ai-board-draft-columns">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <h3 className="text-xs font-semibold text-[var(--df-ink-secondary)]">
                       {t('ai.boardDraft.columnsLabel', { count: draft.columns.length })}
                     </h3>
                     <button
@@ -852,7 +852,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                 {/* Starter tasks editor (1..12) */}
                 <section className="space-y-2.5" data-testid="ai-board-draft-tasks">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <h3 className="text-xs font-semibold text-[var(--df-ink-secondary)]">
                       {t('ai.boardDraft.tasksLabel', { count: draft.tasks.length })}
                     </h3>
                     <button

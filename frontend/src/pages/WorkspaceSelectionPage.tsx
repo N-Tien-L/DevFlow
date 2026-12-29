@@ -4,10 +4,10 @@ import { listWorkspaces } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, SecondaryButton, linkClass } from '../components/auth/FormControls';
+import { FormAlert, SecondaryButton, linkClass, primaryButtonClass } from '../components/auth/FormControls';
 import {
   ArrowRightIcon,
-  LayoutGridIcon,
+  BuildingIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
@@ -16,6 +16,9 @@ import { Avatar, EmptyStatePanel, RoleBadge } from '../components/common/UiPrimi
 import type { WorkspaceSummary } from '../types/board';
 import { translate } from '../i18n/translate';
 import { useI18n } from '../i18n/I18nProvider';
+
+const chipClass =
+  'inline-flex min-h-8 items-center rounded-md border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2 text-xs font-medium text-[var(--df-ink-muted)] hover:border-[var(--df-ink-muted)] hover:text-[var(--df-ink)]';
 
 type State =
   | { kind: 'loading' }
@@ -28,7 +31,7 @@ function workspaceBoardsPath(workspaceId: string) {
 
 export default function WorkspaceSelectionPage() {
   const { t } = useI18n();
-  const { request, user } = useAuth();
+  const { request } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
@@ -65,19 +68,16 @@ export default function WorkspaceSelectionPage() {
 
   return (
     <SettingsPage
+      section="workspaces"
       title={t('wsSelect.title')}
-      description={user ? (
-        <div className="mt-1 inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-300">
-          <Avatar seed={user.id} name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="xs" />
-          <span className="truncate font-medium text-slate-800 dark:text-slate-100">{user.fullName || user.email}</span>
-          {user.fullName && <span className="hidden truncate text-slate-500 sm:inline">· {user.email}</span>}
-        </div>
-      ) : undefined}
+      badge={state.kind === 'ready' && state.workspaces.length > 0 && (
+        <span className="rounded-full border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[var(--df-ink-muted)]">
+          {state.workspaces.length}
+        </span>
+      )}
+      description={t('wsSelect.subtitle')}
       action={(
-        <Link
-          to="/workspaces/new"
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:text-sm"
-        >
+        <Link to="/workspaces/new" className={primaryButtonClass}>
           <PlusIcon className="size-4" />
           <span>{t('wsCreate.submit')}</span>
         </Link>
@@ -85,9 +85,9 @@ export default function WorkspaceSelectionPage() {
     >
       {state.kind === 'loading' && (
         <div role="status" aria-label={t('wsSelect.loading')}>
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
+          <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2" aria-hidden="true">
             {[0, 1, 2, 3].map((item) => (
-              <li key={item} className="h-[88px] animate-pulse rounded-2xl border border-slate-200/80 bg-slate-100/80 motion-reduce:animate-none dark:border-slate-800 dark:bg-slate-800/70" />
+              <li key={item} className="h-[88px] animate-pulse rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] motion-reduce:animate-none" />
             ))}
           </ul>
         </div>
@@ -105,13 +105,13 @@ export default function WorkspaceSelectionPage() {
 
       {state.kind === 'ready' && state.workspaces.length === 0 && (
         <EmptyStatePanel
-          icon={<LayoutGridIcon className="size-6" />}
+          icon={<BuildingIcon className="size-5" />}
           title={t('wsSelect.emptyTitle')}
           description={t('wsSelect.emptyBody')}
           actions={(
             <Link
               to="/workspaces/new"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
+              className={primaryButtonClass}
             >
               <PlusIcon className="size-4" />
               <span>{t('wsSelect.createFirst')}</span>
@@ -122,64 +122,66 @@ export default function WorkspaceSelectionPage() {
 
       {state.kind === 'ready' && state.workspaces.length > 0 && (
         <div className="space-y-4">
-          {state.workspaces.length >= 4 && (
+          {state.workspaces.length > 1 && (
             <label className="relative block">
               <span className="sr-only">{t('wsSelect.searchLabel')}</span>
-              <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[var(--df-ink-muted)]" />
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t('wsSelect.searchPlaceholder')}
-                className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-10 pr-4 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 sm:text-sm dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+                className="min-h-11 w-full rounded-lg border border-[var(--df-input)] bg-[var(--df-surface)] py-2 pl-10 pr-4 text-base text-[var(--df-ink)] placeholder:text-[var(--df-ink-muted)] hover:border-[var(--df-ink-muted)] sm:text-sm"
               />
             </label>
           )}
 
           {filteredWorkspaces.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400">
+            <div className="rounded-2xl border border-dashed border-[var(--df-input)] bg-[var(--df-surface)] px-4 py-10 text-center text-sm text-[var(--df-ink-muted)]">
               <p className="[overflow-wrap:anywhere]">{t('wsSelect.noMatch', { value: query.trim() })}</p>
               <button type="button" onClick={() => setQuery('')} className={`${linkClass} mt-2 inline-block text-xs`}>
                 {t('board.filters.clearSearch')}
               </button>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               {filteredWorkspaces.map((workspace) => (
                 <li key={workspace.id} className="min-w-0">
-                  <div className="h-full rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] transition hover:border-indigo-400">
+                  <div className="flex h-full flex-col rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] shadow-[0_1px_2px_rgba(35,30,25,0.05)] transition hover:border-[color-mix(in_srgb,var(--df-brand)_45%,transparent)] hover:shadow-[0_6px_18px_rgba(35,30,25,0.08)]">
                     <Link
                       to={workspaceBoardsPath(workspace.id)}
-                      className="group flex min-w-0 items-center gap-3.5 rounded-t-xl p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
+                      className="group flex min-w-0 flex-1 items-start gap-3.5 rounded-t-2xl p-4 focus-visible:-outline-offset-2 sm:p-5"
                     >
                       <Avatar seed={workspace.id} name={workspace.name} size="lg" className="rounded-xl" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold text-slate-950 group-hover:text-indigo-700 dark:text-white dark:group-hover:text-indigo-300">
+                        <span className="block text-base leading-snug font-semibold text-[var(--df-ink)] [overflow-wrap:anywhere]">
                           {workspace.name}
                         </span>
                         <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono-code max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          <span className="font-mono-code max-w-full truncate text-xs text-[var(--df-ink-muted)]">
                             {workspace.slug}
                           </span>
                           <RoleBadge role={workspace.role} />
                         </span>
                       </span>
-                      <ArrowRightIcon className="size-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 motion-reduce:group-hover:translate-x-0 dark:text-slate-500 dark:group-hover:text-indigo-400" />
+                      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] transition group-hover:bg-[var(--df-tint)] group-hover:text-[var(--df-on-tint)]">
+                        <ArrowRightIcon className="size-4" />
+                      </span>
                     </Link>
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-[var(--df-border)] px-4 py-2">
-                      <div className="flex flex-wrap items-center gap-x-3">
-                        <Link to={`/workspaces/${workspace.id}/members`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                    <div className="mx-4 border-t border-[var(--df-border)] py-2.5 sm:mx-5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link to={`/workspaces/${workspace.id}/members`} className={chipClass}>
                           {t('wsSelect.members')}
                         </Link>
-                        <Link to={`/workspaces/${workspace.id}/repositories`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                        <Link to={`/workspaces/${workspace.id}/repositories`} className={chipClass}>
                           {t('shell.repositories')}
                         </Link>
                         {(workspace.role === 'OWNER' || workspace.role === 'ADMIN') && (
                           <>
-                            <Link to={`/workspaces/${workspace.id}/settings`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                            <Link to={`/workspaces/${workspace.id}/settings`} className={chipClass}>
                               {t('workspaceSettings.title')}
                             </Link>
-                            <Link to={`/workspaces/${workspace.id}/audit-logs`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                            <Link to={`/workspaces/${workspace.id}/audit-logs`} className={chipClass}>
                               {t('workspaceSettings.navAudit')}
                             </Link>
                           </>

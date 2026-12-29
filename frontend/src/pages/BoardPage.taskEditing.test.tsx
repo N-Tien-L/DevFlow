@@ -10,7 +10,7 @@ import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
   DragDropProvider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  useDroppable: () => ({ ref: () => undefined, isDropTarget: false }),
+  useDraggable: () => ({ ref: () => undefined, handleRef: () => undefined, isDragging: false }),
 }));
 vi.mock('@dnd-kit/react/sortable', () => ({
   isSortable: () => false,
@@ -123,6 +123,7 @@ describe('BoardPage task editing during background sync', () => {
     });
     await settle();
 
+    await act(async () => container?.querySelector<HTMLButtonElement>('[data-testid="task-edit-title"]')?.click());
     const title = container.querySelector<HTMLInputElement>('dialog input[required]');
     if (!title) throw new Error('The task dialog did not open');
     title.focus();

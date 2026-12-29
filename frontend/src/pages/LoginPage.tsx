@@ -7,7 +7,7 @@ import { RecoveryCodes } from '../components/account/RecoveryCodes';
 import { useAccountSecurity, useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { returnToFromSearch } from '../auth/returnTo';
-import { emailFromState, loginNoticeFromState } from '../auth/routerState';
+import { useHandedEmail, loginNoticeFromState } from '../auth/routerState';
 import { EMAIL_MAX_LENGTH, validateLogin, type FieldErrors } from '../auth/validation';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
@@ -16,12 +16,14 @@ import { MfaChallengeForm } from '../components/auth/MfaChallengeForm';
 import { TurnstileField } from '../components/auth/TurnstileField';
 import { useTurnstile } from '../hooks/useTurnstile';
 import { ResendVerification } from '../components/auth/ResendVerification';
-import { LockIcon } from '../components/common/Icons';
+import { ArrowRightIcon, KeyIcon, LockIcon, ShieldCheckIcon } from '../components/common/Icons';
 import { useCountdown } from '../hooks/useCountdown';
 import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import { ApiError } from '../types/board';
 import { useI18n } from '../i18n/I18nProvider';
+import { translate } from '../i18n/translate';
+import { useMessage, type Message } from '../i18n/useMessage';
 
 type LoginField = 'email' | 'password';
 
@@ -29,10 +31,10 @@ export default function LoginPage() {
   const { t } = useI18n();
   const { mfaEnrollmentResult, dismissMfaEnrollment } = useAccountSecurity();
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
-  const [restartMessage, setRestartMessage] = useState<string>();
-  const restart = useCallback((message?: string) => {
+  const [restartReason, setRestartReason] = useState<{ message?: Message }>({});
+  const restart = useCallback((message?: Message) => {
     setChallenge(null);
-    setRestartMessage(message);
+    setRestartReason({ message });
   }, []);
   usePageLifecycle(() => {
     setChallenge(null);
@@ -40,7 +42,7 @@ export default function LoginPage() {
 
   if (mfaEnrollmentResult && mfaEnrollmentResult !== 'responseLost') {
     return (
-      <AuthLayout title={t('login.mfaEnabled')}>
+      <AuthLayout icon={<ShieldCheckIcon />} title={t('login.mfaEnabled')}>
         <RecoveryCodes codes={mfaEnrollmentResult.recoveryCodes} onDone={dismissMfaEnrollment} />
       </AuthLayout>
     );
@@ -49,7 +51,7 @@ export default function LoginPage() {
   return (
     <PasswordLoginForm
       onChallenge={setChallenge}
-      restartMessage={restartMessage}
+      restartMessage={restartReason.message}
       enrollmentInterrupted={mfaEnrollmentResult === 'responseLost'}
     />
   );
@@ -57,19 +59,20 @@ export default function LoginPage() {
 
 function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted }: {
   onChallenge: (challenge: MfaChallenge) => void;
-  restartMessage?: string;
+  restartMessage?: Message;
   enrollmentInterrupted: boolean;
 }) {
   const { t } = useI18n();
   const { signIn, sessionEnd } = useAuth();
   const location = useLocation();
   // Handed over through router state ("check your inbox", forgot password); never storage or the URL.
-  const [email, setEmail] = useState(() => emailFromState(location.state));
+  const handedEmail = useHandedEmail();
+  const [email, setEmail] = useState(handedEmail);
   const [notice] = useState(() => loginNoticeFromState(location.state));
   const [password, setPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(restartMessage ?? null);
+  const [error, setError] = useMessage(restartMessage);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const wait = useCountdown();
   const turnstile = useTurnstile('login');
@@ -100,8 +103,8 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
     }
     if (!turnstile.satisfied) {
       setError(turnstile.status === 'misconfigured'
-        ? t('login.botLoadFailed')
-        : t('login.completeCheck'));
+        ? () => translate('login.botLoadFailed')
+        : () => translate('login.completeCheck'));
       return;
     }
     const abort = new AbortController();
@@ -123,8 +126,8 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
       } else {
         if (code === AuthErrorCode.RateLimitExceeded || code === AuthErrorCode.DatabaseBusy) wait.start(retryAfterSeconds(reason) ?? 30);
         setError(reason instanceof ApiError && reason.status === 401 && !code
-          ? t('login.badCredentials')
-          : authErrorMessage(reason, t('login.failed')));
+          ? () => translate('login.badCredentials')
+          : () => authErrorMessage(reason, translate('login.failed')));
       }
     } finally {
       if (!abort.signal.aborted) {
@@ -138,8 +141,10 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
   return (
     <AuthLayout
       illustrated
-      title={t('verifyEmail.signIn')}
-      description={<>{t('login.noAccount')}{' '}<Link className={linkClass} to="/register">{t('invite.createAccount')}</Link></>}
+      icon={<KeyIcon />}
+      title={t('login.title')}
+      description={t('login.subtitle')}
+      footer={<>{t('login.noAccount')}{' '}<Link className={linkClass} to="/register">{t('invite.createAccount')}</Link></>}
     >
       {notice === 'passwordReset' && (
         <FormAlert tone="success" className="mb-5">
@@ -173,7 +178,7 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
 
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         <TextField
-          label="Email"
+          label={t('register.workEmail')}
           type="email"
           placeholder={t('auth.emailExample')}
           inputMode="email"
@@ -189,6 +194,11 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
         />
         <PasswordField
           label={t('login.password')}
+          aside={(
+            <Link className={`${linkClass} text-sm`} to="/forgot-password" state={{ email: email.trim().toLowerCase() }}>
+              {t('login.forgot')}
+            </Link>
+          )}
           placeholder={t('login.passwordPlaceholder')}
           autoComplete="current-password"
           value={password}
@@ -197,22 +207,16 @@ function PasswordLoginForm({ onChallenge, restartMessage, enrollmentInterrupted 
           onChange={(event) => setPassword(event.target.value)}
           required
         />
-        <div className="flex justify-end">
-          <Link className={`${linkClass} text-sm`} to="/forgot-password" state={{ email: email.trim().toLowerCase() }}>
-            {t('login.forgot')}
-          </Link>
-        </div>
-
         <TurnstileField turnstile={turnstile} />
         {error && <FormAlert tone="error">{error}</FormAlert>}
 
         <SubmitButton busy={busy} busyLabel={t('login.signingIn')} disabled={wait.active}>
-          {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('verifyEmail.signIn')}
+          {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : <>{t('verifyEmail.signIn')}<ArrowRightIcon className="size-4" /></>}
         </SubmitButton>
       </form>
 
       {unverifiedEmail && (
-        <div className="mt-5 space-y-3 border-t border-slate-200/80 pt-5 dark:border-slate-800">
+        <div className="mt-5 space-y-3 border-t border-[var(--df-border)] pt-5">
           <FormAlert tone="warning">
             Email <strong className="break-all font-semibold">{unverifiedEmail}</strong>{' '}{t('login.unverified')}
           </FormAlert>

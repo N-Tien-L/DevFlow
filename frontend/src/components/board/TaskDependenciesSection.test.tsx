@@ -122,7 +122,7 @@ describe('TaskDependenciesSection', () => {
     });
     await settle();
 
-    expect(container?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toContain('Blocked');
+    expect(container?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toContain('Bị chặn');
     expect(container?.querySelector('[data-testid="task-links-blocked-by"]')?.textContent).toContain('T-002');
     expect(onBlockedStateChange).toHaveBeenCalledWith(1, true);
 
