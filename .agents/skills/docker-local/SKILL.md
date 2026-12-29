@@ -5,7 +5,7 @@ description: Operational guidance for managing, inspecting, and troubleshooting 
 
 # Docker Local Stack Skill — DevFlow
 
-This skill provides instructions, commands, and troubleshooting techniques for managing the local containerized environment defined in `docker-compose.yml`.
+This skill provides instructions, commands, and troubleshooting techniques for managing the local containerized environment defined in `docker-compose.yml`. That file runs the monolith. The five-service stack is separate, see section 7.
 
 ---
 
@@ -13,8 +13,10 @@ This skill provides instructions, commands, and troubleshooting techniques for m
 
 | Service | Container Image / Build | Port Mapping | Healthcheck / Access |
 |---|---|---|---|
-| **`db`** | `postgres:17-alpine` | `5432:5432` | `pg_isready -U devflow` |
-| **`backend`** | `./backend/Dockerfile` | `8080:8080` | `http://localhost:8080/actuator/health` |
+| **`db`** | `pgvector/pgvector:pg17` | `5432:5432` | `pg_isready -U devflow` |
+| **`backend`** | `./backend/Dockerfile` | `8080:8080` (8081, actuator, is not published) | `docker compose exec backend curl -s localhost:8081/actuator/health` |
+| **`mailpit`** | `axllent/mailpit:v1.21` | `1025:1025`, `8025:8025` | Captured mail: `http://localhost:8025` |
+| **`minio`** | see `docker-compose.yml` (`minio-init` prepares it) | `9000:9000`, `9001:9001` | Console: `http://localhost:9001` |
 | **`frontend`** | `./frontend/Dockerfile` | `3000:80` | `http://localhost:3000` |
 | **`prometheus`** | `prom/prometheus:v2.54.1` | `9090:9090` | `http://localhost:9090` |
 | **`grafana`** | `grafana/grafana:11.2.2` | `3001:3000` | `http://localhost:3001` (admin / admin) |
@@ -42,7 +44,7 @@ docker compose logs -f db
 # 5. Stop all running containers (preserving database volume)
 docker compose down
 
-# 6. Stop all containers and delete volumes (complete database reset)
+# 6. DESTRUCTIVE: also deletes the database, attachments and Grafana data. Ask the user first.
 docker compose down -v
 ```
 
@@ -105,7 +107,7 @@ docker compose exec -T db psql -U devflow -d devflow < backup.sql
 
 ## 5. Metrics & Monitoring Access
 
-- **Prometheus UI:** Navigate to [http://localhost:9090](http://localhost:9090). Check targets under `Status -> Targets` to ensure the Spring Boot actuator scrape target (`backend:8080/actuator/prometheus`) is `UP`.
+- **Prometheus UI:** Navigate to [http://localhost:9090](http://localhost:9090). Check targets under `Status -> Targets` to ensure the Spring Boot actuator scrape target (`backend:8081/actuator/prometheus`, the internal management port) is `UP`.
 - **Grafana Dashboards:** Navigate to [http://localhost:3001](http://localhost:3001) (Credentials: `admin` / `admin`). Provisioned datasource points directly to Prometheus.
 
 ---
@@ -122,8 +124,24 @@ docker compose exec -T db psql -U devflow -d devflow < backup.sql
 3. Check memory/heap: Ensure Docker daemon has at least 4GB of RAM allocated.
 
 ### Reset Everything to Clean State
-If you encounter persistent corrupted volume or state issues:
+This deletes all local data (database, attachments, Grafana). Ask the user first, and offer the `pg_dump` backup from section 4.
 ```bash
 docker compose down -v --remove-orphans
 docker compose up -d --build
 ```
+
+---
+
+## 7. Five-Service Stack (T-085)
+
+`compose.split.yml` runs the gateway, five services, one PostgreSQL server with five databases, RabbitMQ and Redis on private networks. It publishes no host ports and needs generated secrets, so do not start it with a plain `docker compose up`.
+
+```bash
+# Full check: builds the archives, then runs disposable stacks with and without pgvector
+scripts/split/check.sh
+
+# Signed end-to-end smoke, after ./gradlew :splitBootJars in backend/
+scripts/split/gate_a_smoke.sh
+```
+
+The scripts create a unique project with its own volume and remove both at the end. Run only one stack at a time. Bootstrap, backup, restore and replay are described in `scripts/split/README.md`.

@@ -1,0 +1,19 @@
+page: fe76eb0d-53f7-4b05-b9ee-6eb2c7414385
+DevFlow · Sprint 14 — http://127.0.0.1:4180/#product/backlog
+- generic
+  - generic [ref=e1] clickable [onclick]
+    - main
+      - region "Task table" [ref=e304]
+        - navigation "Task table pagination" [ref=e308]
+          - StaticText "Page 1/3"
+    - region "Notifications alt+T" [ref=e3]
+  - dialog "Preview bulk action"
+    - heading "Preview bulk action" [level=2, ref=e493]
+    - paragraph
+      - StaticText "Platform · 1 · archive"
+    - paragraph
+      - StaticText "T-198"
+    - checkbox "Simulate one task failing" [checked=false, ref=e494]
+    - button "Confirm" [ref=e495]
+    - button "Close" [ref=e496]
+      - StaticText "Close"

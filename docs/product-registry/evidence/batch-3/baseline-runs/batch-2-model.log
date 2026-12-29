@@ -1,0 +1,13 @@
+✔ GAP-011 checks the current workspace role at the adapter boundary (1.666411ms)
+✔ GAP-012 validates invites and keeps exactly one owner after transfer (0.705875ms)
+✔ GAP-013 validates ownership, workspace board and exact name before mock erasure (0.298284ms)
+✔ GAP-014 exports the whole filtered sample and denies unauthorized or failed requests (5.186056ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15.717318
+exit=0

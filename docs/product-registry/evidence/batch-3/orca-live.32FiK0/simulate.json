@@ -1,0 +1,21 @@
+{
+  "id": "1c465f6d-1a00-4736-8d74-6c1cc434a28e",
+  "ok": true,
+  "result": {
+    "clicked": "@e431",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "    - checkbox \"Simulate one task failing\" [checked=true, ref=e431]"
+        ],
+        "removedLines": 1,
+        "full": false,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

@@ -1,0 +1,2 @@
+yes | sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+echo no | avdmanager create avd -n DevFlow_QA -k 'system-images;android-35;google_apis;x86_64' -d pixel_6

@@ -1,0 +1,34 @@
+# Layered Docker Compose override for local AI load testing (T-050).
+# Usage from repository root (layers onto root docker-compose.yml without duplicating db/prometheus/grafana):
+#   docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up -d
+#
+# To verify merged config:
+#   docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml config -q
+
+services:
+  wiremock:
+    image: wiremock/wiremock:3.13.0
+    command:
+      - "--async-response-enabled=true"
+      - "--async-response-threads=400"
+      - "--container-threads=400"
+      - "--disable-http2-plain"
+    volumes:
+      - ./loadtest/wiremock/mappings:/home/wiremock/mappings:ro
+    ports:
+      - "${WIREMOCK_PORT:-8089}:8080"
+
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: loadtest
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:-}
+      # Unconditionally override any local .env values so load tests never call a real LLM API.
+      AI_PROVIDER: openai
+      AI_REQUIRE_PROVIDER: "true"
+      OPENAI_API_KEY: loadtest-stub-key
+      OPENAI_MODEL: loadtest-stub-model
+      OPENAI_BASE_URL: http://wiremock:8080
+      AI_RATE_LIMIT_CAPACITY: "10000"
+    depends_on:
+      wiremock:
+        condition: service_started

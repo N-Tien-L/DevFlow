@@ -1,0 +1,13 @@
+# Local load-testing profile (T-050).
+# Never active by default; activate explicitly with SPRING_PROFILES_ACTIVE=loadtest
+# (e.g., via `docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up -d`).
+devflow:
+  ai:
+    provider: openai
+    require-provider: true
+    openai:
+      api-key: loadtest-stub-key
+      model: loadtest-stub-model
+      base-url: ${OPENAI_BASE_URL:http://wiremock:8080}
+    rate-limit:
+      capacity: ${AI_RATE_LIMIT_CAPACITY:10000}

@@ -1,0 +1,8 @@
+networks:
+  edge: {ipam: {config: [{subnet: 10.213.110.0/24}]}}
+  egress: {ipam: {config: [{subnet: 10.213.111.0/24}]}}
+  ai-egress: {ipam: {config: [{subnet: 10.213.112.0/24}]}}
+  chat-egress: {ipam: {config: [{subnet: 10.213.113.0/24}]}}
+  storage: {ipam: {config: [{subnet: 10.213.114.0/24}]}}
+  mail: {ipam: {config: [{subnet: 10.213.115.0/24}]}}
+  data: {ipam: {config: [{subnet: 10.213.116.0/24}]}}

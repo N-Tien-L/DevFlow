@@ -1,0 +1,25 @@
+PASS invalid nested binding
+PASS missing required surface
+PASS duplicate ID
+PASS broken reference
+PASS missing canonical route
+PASS approval evidence
+PASS runtime evidence
+PASS recorded test result
+PASS gap verification
+PASS duplicate search evidence
+PASS migration blocker
+PASS calendar mapped to chat
+PASS one-sided blocker removal
+PASS unrelated Kanban approval for chat
+PASS gap lookup across modules
+PASS shared BoardDemo and onboarding evidence
+PASS baseline in sync with historical evidence stale
+PASS changed fingerprint
+PASS Gallery source drift affects its asset
+PASS Markdown drift
+PASS revision-only drift with identical source
+PASS production source drift affects ChatPanel records
+PASS untracked implementation becoming tracked with identical content
+23 registry regression scenarios passed
+exit=0

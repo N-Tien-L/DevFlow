@@ -1,0 +1,15 @@
+apiVersion: 1
+
+providers:
+  - name: DevFlow Dashboards
+    orgId: 1
+    folder: DevFlow
+    folderUid: devflow
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

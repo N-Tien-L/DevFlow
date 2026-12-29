@@ -1,0 +1,11 @@
+import sys,re,pathlib as p
+for a in sys.argv[1:]:
+ n,_,sel=a.partition(':')
+ for i,f in enumerate(open(n+'/files'),1):
+  s=(p.Path(n)/str(i)).read_text(); b=f.strip().split('/')[-1]
+  if not sel:
+   if not re.search('test|Test|md$|specs/',f):print(n,i,b,len(s.splitlines()))
+  elif str(i) in sel.split(',') or sel=='all':
+   print(n,i,b)
+   for l in s.splitlines():
+    if re.match(r'^[+-](?![+-])',l.strip()) and not re.match(r'^[+-]\s*(import |package |//|\*|/\*|[{}]*$)',l.strip()):print(l.strip()[0]+l.strip()[1:].strip())

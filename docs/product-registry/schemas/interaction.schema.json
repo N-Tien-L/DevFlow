@@ -1,0 +1,186 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry interaction record",
+  "type": "object",
+  "required": [
+    "id",
+    "capabilityId",
+    "screenId",
+    "label",
+    "trigger",
+    "preconditions",
+    "allowedRoles",
+    "sourceState",
+    "expectedResult",
+    "stateTransition",
+    "navigationTarget",
+    "implementationBySurface",
+    "connectedDataSource",
+    "implementedStates",
+    "missingStates",
+    "errorHandling",
+    "keyboardSupport",
+    "mobileSupport",
+    "evidence",
+    "verificationStatus",
+    "nextAction"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^INT-[A-Z0-9]+-[0-9]{3}$"
+    },
+    "capabilityId": {
+      "type": "string"
+    },
+    "screenId": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "trigger": {
+      "type": "string"
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "allowedRoles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sourceState": {
+      "type": "string"
+    },
+    "expectedResult": {
+      "type": "string"
+    },
+    "stateTransition": {
+      "type": "string"
+    },
+    "navigationTarget": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "implementationBySurface": {
+      "$ref": "common.schema.json#/$defs/surfaces"
+    },
+    "connectedDataSource": {
+      "type": "string",
+      "enum": [
+        "STATIC",
+        "FIXTURE",
+        "LOCAL_STATE",
+        "COMPOSED",
+        "API_CONNECTED",
+        "REALTIME_CONNECTED",
+        "UNKNOWN",
+        "NOT_APPLICABLE",
+        "SERVER_MANAGED"
+      ]
+    },
+    "implementedStates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "missingStates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errorHandling": {
+      "type": "string"
+    },
+    "keyboardSupport": {
+      "type": "string"
+    },
+    "mobileSupport": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "verificationStatus": {
+      "type": "string",
+      "enum": [
+        "SOURCE_VERIFIED",
+        "TEST_EXISTS",
+        "TEST_PASSED",
+        "RUNTIME_VERIFIED",
+        "NOT_VERIFIED",
+        "STALE_EVIDENCE",
+        "FAILED"
+      ]
+    },
+    "nextAction": {
+      "type": "string",
+      "enum": [
+        "PRESERVE",
+        "REUSE",
+        "RESTORE",
+        "CONNECT",
+        "MERGE",
+        "EXTEND",
+        "ALIGN",
+        "NEW",
+        "DEFER",
+        "INVESTIGATE"
+      ]
+    },
+    "verificationEvidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/verification"
+      }
+    },
+    "requirement": {
+      "type": "string"
+    },
+    "duplicateCheck": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "surface",
+          "ref",
+          "path",
+          "note"
+        ],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": [
+              "productionFrontend",
+              "prototype",
+              "gallery",
+              "wireframes",
+              "designDecisions"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { resetPassword } from '../api/authApi';
+import { useAuth } from '../auth/AuthProvider';
+import { isFinalResetFailure, resetPasswordFailure, type ResetPasswordFailure } from '../auth/passwordReset';
+import type { LoginNotice } from '../auth/routerState';
+import { removeTokenFromAddressBar, tokenFromSearch } from '../auth/urlToken';
+import {
+  PASSWORD_MAX_LENGTH,
+  validateNewPassword,
+  validateResetPassword,
+  type FieldErrors,
+  type ResetPasswordField,
+} from '../auth/validation';
+import { KeyIcon } from '../components/common/Icons';
+import { AuthLayout } from '../components/auth/AuthLayout';
+import {
+  FormAlert,
+  PasswordField,
+  SubmitButton,
+  linkClass,
+  primaryLinkClass,
+  secondaryLinkClass,
+} from '../components/auth/FormControls';
+import { PasswordChecklist } from '../components/auth/PasswordChecklist';
+import { useCountdown } from '../hooks/useCountdown';
+import { useI18n, type MessageKey, type I18nContextValue } from '../i18n/I18nProvider';
+
+type Values = Record<ResetPasswordField, string>;
+
+const FIELD_ORDER: ResetPasswordField[] = ['newPassword', 'confirmPassword'];
+
+const finalTitles: Record<'invalid' | 'expired' | 'unconfirmed', MessageKey> = {
+  invalid: 'verifyEmail.titleInvalid',
+  expired: 'verifyEmail.titleExpired',
+  unconfirmed: 'reset.unconfirmed',
+};
+
+function failureMessage(failure: ResetPasswordFailure, t: I18nContextValue['t']) {
+  switch (failure.kind) {
+    case 'invalid':
+      return t('reset.invalid');
+    case 'expired':
+      return t('reset.expired');
+    case 'password':
+      return t('reset.requirements');
+    case 'rateLimited':
+      return t('invite.rateLimited');
+    case 'uncertain':
+      return t('reset.unknownResult');
+    case 'unconfirmed':
+      return t('reset.unreadable');
+    case 'failed':
+      return t('reset.failed');
+  }
+}
+
+export default function ResetPasswordPage() {
+  const { t } = useI18n();
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+  // A one-time credential: read once from the address bar, then kept only in this component's state.
+  // Never stored, logged or put back into a URL; a reload loses it and the user reopens the email link.
+  const [token, setToken] = useState(() => tokenFromSearch(window.location.search));
+  const [values, setValues] = useState<Values>({ newPassword: '', confirmPassword: '' });
+  const [touched, setTouched] = useState<Partial<Record<ResetPasswordField, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [serverPasswordError, setServerPasswordError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ResetPasswordFailure | null>(null);
+  // After an unanswered attempt, "link already used" may just mean that attempt went through.
+  const [hadUncertainAttempt, setHadUncertainAttempt] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const wait = useCountdown();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const inputs = useRef<Partial<Record<ResetPasswordField, HTMLInputElement | null>>>({});
+  // The in-flight reset. Aborted on unmount: an answer that arrives after the user has left must not sign out
+  // or redirect whoever is using the app by then (possibly a different account).
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    // Strip the token from the address bar and this history entry before anything else can see it.
+    removeTokenFromAddressBar();
+  }, []);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  const final = failure !== null && isFinalResetFailure(failure);
+  useEffect(() => {
+    if (final) headingRef.current?.focus();
+  }, [final]);
+
+  const clientErrors = validateResetPassword(values);
+  const visibleError = (field: ResetPasswordField) => {
+    if (field === 'newPassword' && serverPasswordError) return serverPasswordError;
+    return (submitted || touched[field]) ? clientErrors[field] : undefined;
+  };
+
+  function update(field: ResetPasswordField, value: string) {
+    setValues((current) => ({ ...current, [field]: value }));
+    if (field === 'newPassword') setServerPasswordError(null);
+  }
+
+  function focusFirst(errors: FieldErrors<ResetPasswordField>) {
+    const field = FIELD_ORDER.find((name) => errors[name]);
+    if (field) inputs.current[field]?.focus();
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || busy || wait.active) return;
+    setSubmitted(true);
+    if (Object.keys(clientErrors).length > 0) {
+      focusFirst(clientErrors);
+      return;
+    }
+    // The previous message stays until the new outcome replaces it, so the button does not jump under a double-click.
+    setBusy(true);
+    const controller = new AbortController();
+    pending.current = controller;
+    try {
+      await resetPassword(token, values.newPassword, controller.signal);
+      if (controller.signal.aborted) return;
+      setToken(null);
+      // The server has revoked every session of the account; drop any session this tab still holds.
+      signOut();
+      const notice: LoginNotice = 'passwordReset';
+      navigate('/login', { replace: true, state: { notice } });
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      const next = resetPasswordFailure(reason);
+      if (isFinalResetFailure(next)) setToken(null);
+      // The password may have changed, which revokes every session; a stale one here would only fail later.
+      if (next.kind === 'unconfirmed') signOut();
+      if (next.kind === 'uncertain') setHadUncertainAttempt(true);
+      if (next.kind === 'rateLimited') wait.start(next.retryAfterSeconds);
+      if (next.kind === 'password') {
+        setServerPasswordError(validateNewPassword(values.newPassword) ?? t('reset.weak'));
+        inputs.current.newPassword?.focus();
+        setFailure(null);
+      } else {
+        setFailure(next);
+      }
+    } finally {
+      if (pending.current === controller) pending.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  const footer = <Link className={linkClass} to="/login">{t('forgot.back')}</Link>;
+  const requestNewLink = <Link className={primaryLinkClass} to="/forgot-password">{t('reset.requestNew')}</Link>;
+
+  if (failure && isFinalResetFailure(failure)) {
+    if (failure.kind === 'unconfirmed') {
+      return (
+        <AuthLayout icon={<KeyIcon />} headingRef={headingRef} title={t(finalTitles.unconfirmed)}>
+          <div className="space-y-4">
+            <FormAlert tone="warning">{failureMessage(failure, t)}</FormAlert>
+            <div className="space-y-2.5">
+              <Link className={primaryLinkClass} to="/login">{t('reset.signInNew')}</Link>
+              <Link className={secondaryLinkClass} to="/forgot-password">{t('reset.requestNew')}</Link>
+            </div>
+          </div>
+        </AuthLayout>
+      );
+    }
+    return (
+      <AuthLayout icon={<KeyIcon />} headingRef={headingRef} title={t(finalTitles[failure.kind])} footer={footer}>
+        <div className="space-y-4">
+          <FormAlert tone="error">
+            {failureMessage(failure, t)}
+            {hadUncertainAttempt && <>{' '}{t('reset.ifSucceeded')}{' '}<Link className={linkClass} to="/login">{t('reset.signInNewLower')}</Link>.</>}
+          </FormAlert>
+          {requestNewLink}
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  if (!token) {
+    return (
+      <AuthLayout icon={<KeyIcon />} title={t('reset.notFound')} footer={footer}>
+        <div className="space-y-4">
+          <FormAlert tone="error">
+            {t('reset.notFoundBody')}
+          </FormAlert>
+          {requestNewLink}
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout
+      icon={<KeyIcon />}
+      headingRef={headingRef}
+      title={t('reset.title')}
+      description={t('reset.subtitle')}
+      footer={footer}
+    >
+      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+        <PasswordField
+          label={t('reset.newLabel')}
+          placeholder={t('reset.newPlaceholder')}
+          autoComplete="new-password"
+          maxLength={PASSWORD_MAX_LENGTH}
+          value={values.newPassword}
+          inputRef={(element) => { inputs.current.newPassword = element; }}
+          error={visibleError('newPassword')}
+          hint={<PasswordChecklist password={values.newPassword} />}
+          onBlur={() => setTouched((current) => ({ ...current, newPassword: true }))}
+          onChange={(event) => update('newPassword', event.target.value)}
+          required
+        />
+        <PasswordField
+          label={t('reset.confirmLabel')}
+          placeholder={t('reset.confirmPlaceholder')}
+          autoComplete="new-password"
+          maxLength={PASSWORD_MAX_LENGTH}
+          value={values.confirmPassword}
+          inputRef={(element) => { inputs.current.confirmPassword = element; }}
+          error={visibleError('confirmPassword')}
+          onBlur={() => setTouched((current) => ({ ...current, confirmPassword: true }))}
+          onChange={(event) => update('confirmPassword', event.target.value)}
+          required
+        />
+
+        {failure && <FormAlert tone="error">{failureMessage(failure, t)}</FormAlert>}
+
+        <SubmitButton busy={busy} busyLabel={t('reset.resetting')} disabled={wait.active}>
+          {wait.active ? t('verifyEmail.retryIn', { remaining: wait.remaining }) : t('reset.submit')}
+        </SubmitButton>
+      </form>
+    </AuthLayout>
+  );
+}

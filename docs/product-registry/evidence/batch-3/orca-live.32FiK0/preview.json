@@ -1,0 +1,37 @@
+{
+  "id": "18efb5ad-f97f-42e1-9cfc-4db5587d3003",
+  "ok": true,
+  "result": {
+    "clicked": "@e414",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "- generic",
+          "  - generic [ref=e1] clickable [onclick]",
+          "    - main",
+          "      - region \"Task table\" [ref=e304]",
+          "        - navigation \"Task table pagination\" [ref=e308]",
+          "          - StaticText \"Page 1/1\"",
+          "    - region \"Notifications alt+T\" [ref=e3]",
+          "  - dialog \"Preview bulk action\"",
+          "    - heading \"Preview bulk action\" [level=2, ref=e430]",
+          "    - paragraph",
+          "      - StaticText \"Platform · 2 · archive\"",
+          "    - paragraph",
+          "      - StaticText \"T-201, T-198\"",
+          "    - checkbox \"Simulate one task failing\" [checked=false, ref=e431]",
+          "    - button \"Confirm\" [ref=e432]",
+          "    - button \"Close\" [ref=e433]",
+          "      - StaticText \"Close\""
+        ],
+        "removedLines": 0,
+        "full": true,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

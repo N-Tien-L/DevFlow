@@ -1,0 +1,13 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/node_modules/.tmp/batch-3-prototype.peQHor
+
+src/product/workspace/search.ts(16,77): error TS2345: Argument of type '(this: undefined, task: Task) => { task: Task; scope: "studio"; }[] | { task: Task; scope: "mobile" | "core"; }[]' is not assignable to parameter of type '(this: undefined, value: Task, index: number, array: Task[]) => { task: Task; scope: "studio"; } | readonly { task: Task; scope: "studio"; }[]'.
+  Type '{ task: Task; scope: "studio"; }[] | { task: Task; scope: "mobile" | "core"; }[]' is not assignable to type '{ task: Task; scope: "studio"; } | readonly { task: Task; scope: "studio"; }[]'.
+    Type '{ task: Task; scope: "mobile" | "core"; }[]' is not assignable to type '{ task: Task; scope: "studio"; } | readonly { task: Task; scope: "studio"; }[]'.
+      Type '{ task: Task; scope: "mobile" | "core"; }[]' is not assignable to type 'readonly { task: Task; scope: "studio"; }[]'.
+        Type '{ task: Task; scope: "mobile" | "core"; }' is not assignable to type '{ task: Task; scope: "studio"; }'.
+          Types of property 'scope' are incompatible.
+            Type '"mobile" | "core"' is not assignable to type '"studio"'.
+              Type '"mobile"' is not assignable to type '"studio"'.
+exit=1

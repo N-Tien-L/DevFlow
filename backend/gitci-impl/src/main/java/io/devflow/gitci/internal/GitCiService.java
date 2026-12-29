@@ -2,38 +2,173 @@ package io.devflow.gitci.internal;
 
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
+import io.devflow.gitci.api.TaskFailedCiAttempt;
+import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
-import org.springframework.context.ApplicationEventPublisher;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Git &amp; CI module core service. Owns: Git webhook ingestion, commit/PR → task linking,
- * CI log ingestion (ARCHITECTURE.md Section 3). Does NOT own task display logic or AI
- * summarization — it publishes events and lets Board / AI service react (Section 4).
+ * Retains the legacy interface while CI excerpts are served by CiFailureLogReader.
  *
- * <p>TODO(PRODUCT_SPEC Section 5.2a — Git &amp; CI/CD Integration):
+ * <p>{@link #findLatestFailedAttemptForTask} and {@link #findLinkedFailedAttemptForTask} are
+ * metadata-only reads over GitCI-owned tables (ARCHITECTURE.md Section 10). Raw CI log text stays
+ * strictly on the {@code CiFailureLogReadRequestedEvent} contract.
+ *
+ * <p>Two rules from the T-060 design are load-bearing here:
  * <ul>
- *   <li>Task ↔ commit/PR linking via the task-ID naming convention in branch/commit names
- *       → publish {@code GitCommitLinkedEvent}</li>
- *   <li>PR opened/merged webhooks → publish {@code GitPrOpenedEvent} /
- *       {@code GitPrMergedEvent}</li>
- *   <li>CI failure ingestion (store raw log, keep a reference) → publish
- *       {@code CiFailureDetectedEvent}</li>
- *   <li>Failure clustering and failure-to-task/PR linking build on top of these.</li>
+ *   <li><b>B4:</b> {@code ci_failed_task_links} (V39) is the only authoritative task link.
+ *       {@code ci_failures.related_task_id} is NULL in webhook ingestion and is never joined or
+ *       filtered on.</li>
+ *   <li><b>B5/O2:</b> the winning attempt is selected by
+ *       {@code COALESCE(finished_at, started_at, created_at) DESC, run_attempt DESC, id DESC}
+ *       first; {@code log_status} is only read off that row afterwards. It is never a filter, so a
+ *       newer in-flight or terminally failed attempt always wins over an older {@code READY} one.</li>
  * </ul>
  */
 @Service
 public class GitCiService implements GitCiApi {
 
-    private final ApplicationEventPublisher eventPublisher;
+    /**
+     * Selects exactly one linked failed attempt. The {@code pipelineId} predicate is appended only
+     * for {@link #findLinkedFailedAttemptForTask} and is always a bound parameter, never
+     * interpolated.
+     */
+    private static final String ATTEMPT_SELECT = """
+            SELECT p.id            AS pipeline_id,
+                   p.pipeline_id   AS provider_run_id,
+                   p.run_attempt   AS run_attempt,
+                   f.id            AS failure_id,
+                   f.log_status    AS log_status,
+                   f.log_error_code AS log_error_code,
+                   p.commit_sha    AS commit_sha,
+                   r.name          AS repo_name,
+                   COALESCE(p.finished_at, p.started_at, p.created_at) AS occurred_at
+            FROM ci_failed_task_links l
+            JOIN ci_pipelines p ON p.id = l.pipeline_id
+            JOIN repositories r ON r.id = p.repository_id
+            LEFT JOIN ci_failures f ON f.pipeline_id = p.id AND f.failure_key = 'workflow-run'
+            WHERE r.workspace_id = :workspaceId
+              AND l.task_id = :taskId
+            """;
 
-    public GitCiService(ApplicationEventPublisher eventPublisher) {
-        this.eventPublisher = eventPublisher;
+    /** O5: a provider run id addresses every attempt of that run; chronology still picks the newest. */
+    private static final String PIPELINE_PREDICATE =
+            "  AND (CAST(p.id AS text) = :pipelineId OR p.pipeline_id = :pipelineId)\n";
+
+    private static final String ORDER_AND_LIMIT = """
+            ORDER BY COALESCE(p.finished_at, p.started_at, p.created_at) DESC,
+                     p.run_attempt DESC,
+                     p.id DESC
+            LIMIT 1
+            """;
+
+    private final NamedParameterJdbcTemplate namedJdbc;
+    private final TransactionTemplate readTx;
+    private final GitCiTaskSummaryQuery taskSummaryQuery;
+
+    /** The workspace-scoped task reads alone, for a process that serves them outside the module's own context. */
+    public static GitCiApi taskReads(DataSource data) {
+        var jdbc = new JdbcTemplate(data);
+        jdbc.setQueryTimeout(2);
+        // Without Spring's proxy the query has no transaction of its own, so its counts could disagree and its
+        // statement timeout would not last.
+        var transactions = new DataSourceTransactionManager(data);
+        var snapshot = new TransactionTemplate(transactions);
+        snapshot.setReadOnly(true);
+        snapshot.setIsolationLevel(TransactionTemplate.ISOLATION_REPEATABLE_READ);
+        snapshot.setTimeout(2);
+        return new GitCiService(jdbc, transactions) {
+            @Override
+            public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+                return snapshot.execute(status -> super.findTaskGitSummaries(workspaceId, taskIds));
+            }
+        };
+    }
+
+    GitCiService(JdbcTemplate jdbc, PlatformTransactionManager txManager) {
+        this(jdbc, txManager, new GitCiTaskSummaryQuery(jdbc));
+    }
+
+    @Autowired
+    GitCiService(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager txManager,
+            GitCiTaskSummaryQuery taskSummaryQuery) {
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setReadOnly(true);
+        this.readTx = template;
+        this.taskSummaryQuery = taskSummaryQuery;
     }
 
     @Override
+    @Deprecated
     public Optional<CiFailureInfo> findFailure(String pipelineId) {
-        // TODO(PRODUCT_SPEC 5.2a): look up the recorded failure and map it to CiFailureInfo.
-        throw new UnsupportedOperationException("Not implemented yet — scaffold stub");
+        throw new UnsupportedOperationException("CI log reads require the typed, workspace-scoped event");
+    }
+
+    @Override
+    public Optional<TaskFailedCiAttempt> findLatestFailedAttemptForTask(UUID workspaceId, UUID taskId) {
+        if (workspaceId == null || taskId == null) {
+            return Optional.empty();
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("workspaceId", workspaceId)
+                .addValue("taskId", taskId);
+        return readAttempt(ATTEMPT_SELECT + ORDER_AND_LIMIT, params);
+    }
+
+    @Override
+    public Optional<TaskFailedCiAttempt> findLinkedFailedAttemptForTask(
+            UUID workspaceId, UUID taskId, String pipelineId) {
+        if (workspaceId == null || taskId == null || pipelineId == null || pipelineId.isBlank()) {
+            return Optional.empty();
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("workspaceId", workspaceId)
+                .addValue("taskId", taskId)
+                .addValue("pipelineId", pipelineId);
+        return readAttempt(ATTEMPT_SELECT + PIPELINE_PREDICATE + ORDER_AND_LIMIT, params);
+    }
+
+    @Override
+    public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+        return taskSummaryQuery.queryTaskSummaries(workspaceId, taskIds);
+    }
+
+    private Optional<TaskFailedCiAttempt> readAttempt(String sql, MapSqlParameterSource params) {
+        return readTx.execute(status -> namedJdbc.query(sql, params, rs -> {
+            if (!rs.next()) {
+                return Optional.<TaskFailedCiAttempt>empty();
+            }
+            return Optional.of(toAttempt(rs));
+        }));
+    }
+
+    private static TaskFailedCiAttempt toAttempt(ResultSet rs) throws SQLException {
+        UUID failureId = rs.getObject("failure_id", UUID.class);
+        java.sql.Timestamp occurredAt = rs.getTimestamp("occurred_at");
+        return new TaskFailedCiAttempt(
+                rs.getObject("pipeline_id", UUID.class),
+                rs.getString("provider_run_id"),
+                rs.getInt("run_attempt"),
+                failureId,
+                rs.getString("log_status"),
+                rs.getString("log_error_code"),
+                rs.getString("commit_sha"),
+                rs.getString("repo_name"),
+                occurredAt == null ? null : occurredAt.toInstant());
     }
 }

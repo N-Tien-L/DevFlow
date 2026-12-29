@@ -1,17 +1,43 @@
 package io.devflow.gitci.api;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Public interface of the Git &amp; CI module (ARCHITECTURE.md Section 3: owns Git webhook
- * ingestion, commit/PR → task linking, CI log ingestion). This is the ONLY way other
- * modules may query Git/CI state synchronously — e.g. the AI service needs it for
- * in-editor CI failure lookup (PRODUCT_SPEC.md Section 5.2c).
- *
- * <p>Implementations live in {@code gitci-impl} and are never imported directly.
+ * Legacy Git/CI scaffold. CI excerpts are served through the authorized
+ * {@code CiFailureLogReadRequestedEvent} contract in common.
  */
 public interface GitCiApi {
 
-    /** Looks up a recorded CI failure by pipeline id. */
+    /** Unsupported legacy lookup. Use the typed event with workspace context. */
+    @Deprecated
     Optional<CiFailureInfo> findFailure(String pipelineId);
+
+    /**
+     * Returns the task's newest linked failed CI attempt by chronology
+     * ({@code COALESCE(finished_at, started_at, created_at) DESC, run_attempt DESC, id DESC}),
+     * strictly scoped to {@code workspaceId} and resolved through {@code ci_failed_task_links}.
+     * The winning attempt is selected before its {@code log_status} is inspected, so a pending or
+     * terminally failed newest attempt is never replaced by an older ready one. Empty when the task
+     * has no linked failure (attempts recorded before that link table are not backfilled).
+     */
+    Optional<TaskFailedCiAttempt> findLatestFailedAttemptForTask(UUID workspaceId, UUID taskId);
+
+    /**
+     * Returns the linked failed attempt identified by {@code pipelineId}, matching either the
+     * internal attempt UUID or the provider run id, but only when {@code ci_failed_task_links} links
+     * it to {@code taskId} inside {@code workspaceId}. A run belonging to another task or another
+     * workspace matches nothing. Blank or null {@code pipelineId} yields {@link Optional#empty()}.
+     */
+    Optional<TaskFailedCiAttempt> findLinkedFailedAttemptForTask(UUID workspaceId, UUID taskId, String pipelineId);
+
+    /**
+     * Read-only workspace-and-task-scoped Git &amp; CI summary lookup for internal callers (T-073).
+     * Never reads {@code SecurityContextHolder} or consumes HTTP GitCI rate-limit quota; enforces the
+     * existing 50-task batch ceiling and returns an empty list when no records match the workspace/task scope.
+     */
+    default TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+        return new TaskGitSummaryBatchResponse(workspaceId, List.of());
+    }
 }

@@ -1,0 +1,4 @@
+from api import *
+env=dict(os.environ,VITE_SPLIT_STACK='true',VITE_TURNSTILE_REQUIRED='true',VITE_TURNSTILE_SITE_KEY=vals['VITE_TURNSTILE_SITE_KEY'])
+for cmd in [['npm','ci','--no-audit','--no-fund'],['npm','run','build']]:
+ sp.run(cmd,env=env,cwd='stack/frontend',check=True)

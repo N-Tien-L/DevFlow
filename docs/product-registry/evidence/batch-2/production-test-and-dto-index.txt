@@ -1,0 +1,85 @@
+
+frontend/src/pages/WorkspaceManagementPage.test.tsx
+128:  it('loads the member roster independently when a member cannot list invitations', async () => {
+138:  it('keeps owner controls and role scoped to the workspace while paging and filtering the roster', async () => {
+162:  it('validates and submits an invitation while preserving its input on conflict', async () => {
+183:  it('explains invitation quota conflicts', async () => {
+199:  it('resets invite role to MEMBER after owner rights are lost', async () => {
+221:  it('limits an admin to member invitations and revokes an invitation after confirmation', async () => {
+245:  it('sends no role, removal, transfer, or revoke mutation when each confirmation is cancelled', async () => {
+268:  it('keeps the active confirmation and roster when a management mutation fails', async () => {
+
+frontend/src/pages/WorkspaceSettingsPage.test.tsx
+166:  it('renders the owner badge and settings in English together', async () => {
+182:  it('lets an OWNER rename the workspace and save a default board with only changed fields', async () => {
+245:  it('sends explicit null when clearing the default board and only name for a rename', async () => {
+306:  it('renders an access denied state for a non-admin 403 without showing forms', async () => {
+323:  it('maps validation field errors on both name and defaultBoardId from PATCH', async () => {
+361:  it('requires exact NFC workspace name confirmation in an accessible dialog and guards duplicate deletes', async () => {
+468:  it('shows delete errors from 409/403/503/429 without closing the dialog', async () => {
+534:  it('aborts the in-flight settings load when switching workspace', async () => {
+583:  it('aborts a pending delete when the page unmounts', async () => {
+
+frontend/src/pages/WorkspaceAuditLogPage.test.tsx
+145:  it('renders inert audit rows, the data-until cutoff with UTC tooltip, and the page-limit banner', async () => {
+190:  it('preserves the cutoff and hidden workspaceId on page flip, reload, and source/action filters reset page and cutoff', async () => {
+276:  it('restores filters, page, and cutoff from a shared URL deep link', async () => {
+306:  it('shows a validation error for malformed URL filter values instead of fetching an unfiltered feed', async () => {
+320:  it('maps 400/403/429 list errors to ProblemDetail messages and permission state', async () => {
+360:  it('downloads CSV and JSON exports without page, preserving active filters and cutoff, and guards duplicate clicks', async () => {
+504:  it('aborts an in-flight export and revokes its blob URL when the workspace changes', async () => {
+579:  it('switching workspace updates requests with the new workspaceId', async () => {
+
+frontend/src/pages/BoardPage.timelineCalendarWip.test.tsx
+104:  it('switches seamlessly across kanban, list, timeline, and calendar with WIP warning and live STOMP refresh', async () => {
+
+frontend/src/components/search/GlobalSearch.test.tsx
+127:  it('does not open behind a modal that owns keyboard focus', async () => {
+142:  it('opens from the on-screen control and from Ctrl/Cmd+K', async () => {
+158:  it('wraps Tab in the search dialog and returns focus to its trigger', async () => {
+174:  it('shows a workspace load failure before typing and preserves retry when typing', async () => {
+186:  it('keeps a pending request when whitespace does not change its query', async () => {
+197:  it('debounces, ignores queries under three characters and guards against stale responses', async () => {
+221:  it('invalidates an in-flight response as soon as the query changes, before the debounce fires', async () => {
+253:  it('reloads results when the workspace changes and pages forward', async () => {
+280:  it('selects a result with the keyboard and opens the board deep link', async () => {
+292:  it('closes on Escape and shows a recoverable error with retry', async () => {
+
+frontend/src/hooks/useBoardShortcuts.test.tsx
+80:  it('triggers n, /, 1-4, ?, and Escape outside form controls and renders localized help modal', async () => {
+134:  it('strictly ignores shortcuts inside input, textarea, select, contenteditable, combobox, modifiers, IME composition, or open modals', async () => {
+208:  it('does not trigger new task when board is archived (canCreateTask=false) or another modal flag is true', async () => {
+
+backend/auth-api/src/main/java/io/devflow/auth/api/WorkspaceMemberPageResponse.java
+6:public record WorkspaceMemberPageResponse(
+7:        List<WorkspaceMemberSummary> items,
+8:        int page,
+9:        int size,
+11:        int totalPages) {
+
+backend/auth-api/src/main/java/io/devflow/auth/api/PatchWorkspaceSettingsRequest.java
+14:    private String name;
+15:    private boolean hasName;
+16:    private UUID defaultBoardId;
+17:    private boolean hasDefaultBoardId;
+19:    public String getName() {
+23:    public void setName(String name) {
+28:    public boolean hasName() {
+32:    public UUID getDefaultBoardId() {
+36:    public void setDefaultBoardId(UUID defaultBoardId) {
+41:    public boolean hasDefaultBoardId() {
+
+backend/auth-api/src/main/java/io/devflow/auth/api/AuditLogPageResponse.java
+17:public record AuditLogPageResponse(
+18:        List<AuditLogItem> items,
+19:        int page,
+20:        int size,
+21:        boolean hasNext,
+22:        boolean pageLimitReached,
+
+backend/board-api/src/main/java/io/devflow/board/api/WorkspaceTaskSearchPageResponse.java
+6:public record WorkspaceTaskSearchPageResponse(
+7:        List<WorkspaceTaskSearchItem> items,
+8:        int page,
+9:        int size,
+11:        int totalPages) {

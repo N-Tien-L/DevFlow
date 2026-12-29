@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^RTE-[0-9]+$"
+    },
+    "surface": {
+      "type": "string",
+      "enum": [
+        "productionFrontend",
+        "prototype",
+        "frontendDemo",
+        "gallery",
+        "designReview"
+      ]
+    },
+    "routeType": {
+      "type": "string",
+      "enum": [
+        "PAGE",
+        "CALLBACK",
+        "REDIRECT",
+        "WILDCARD",
+        "LAYOUT",
+        "OVERLAY",
+        "STATE",
+        "DEEP_LINK",
+        "FALLBACK",
+        "LIBRARY",
+        "VARIANT",
+        "FLOW",
+        "COMPARE",
+        "API_FIXTURE",
+        "EXTERNAL_REFERENCE"
+      ]
+    },
+    "addressable": {
+      "type": "boolean"
+    },
+    "pattern": {
+      "type": "string"
+    },
+    "screenId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "relatedScreenIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "guard": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "note": {
+      "type": "string"
+    },
+    "source": {
+      "$ref": "common.schema.json#/$defs/evidence"
+    },
+    "unmappedReason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "surface",
+    "routeType",
+    "addressable",
+    "pattern",
+    "screenId",
+    "relatedScreenIds",
+    "variants",
+    "guard",
+    "note",
+    "source"
+  ]
+}

@@ -48,4 +48,10 @@ public abstract class BaseEntity {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    protected void touchUpdatedAt(Instant timestamp) {
+        if (timestamp != null) {
+            this.updatedAt = timestamp;
+        }
+    }
 }

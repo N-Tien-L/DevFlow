@@ -1,0 +1,2 @@
+PASS desktop 1440x900: sprints, calendar, timeline, custom-fields, automation, reports, export (CSV/PDF), mobile & studio scopes
+PASS mobile 390x844: sprints, calendar, reports, automation (no horizontal overflow, 0 page errors)

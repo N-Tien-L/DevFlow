@@ -1,0 +1,13 @@
+import json,urllib.request as req,urllib.parse as url,base64,pathlib
+def call(path,admin=False):
+ r=req.Request("http://127.0.0.1:"+("39180" if admin else "39179")+path)
+ if admin:r.add_header('Authorization','Basic '+base64.b64encode(b'admin:'+pathlib.Path('secrets/grafana_admin_password').read_bytes().strip()).decode())
+ return json.load(req.urlopen(r,timeout=8))
+d=call('/api/dashboards/uid/devflow-split',True)['dashboard']
+print('panels',len(d['panels']),'datasource',call('/api/datasources/uid/prometheus/health',True)['status'])
+expr=[t['expr'] for p in d['panels'] for t in p.get('targets',[]) if 'expr' in t]
+print('targets',len(call('/api/v1/targets')['data']['activeTargets']))
+for e in expr:
+ q=e.replace('$job','.*').replace('$__rate_interval','1m')
+ assert call('/api/v1/query?'+url.urlencode(dict(query=q)))['status']=='success'
+print(len(expr),'valid')

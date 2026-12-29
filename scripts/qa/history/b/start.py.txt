@@ -1,0 +1,13 @@
+from api import *
+w,uid=login()
+bid=sql('select id from boards','board')
+col=sql("select id from public.columns where status_category='TODO'",'board')
+task=call('/columns/'+col+'/tasks',dict(title='DevFlow QA signed CI',assigneeIds=[uid]))
+print('task',task.get('taskNumber'),task.get('taskKey'))
+repo='OWNER/QA-SANDBOX'
+r=call('/gitci/workspaces/'+w+'/repositories',dict(repository=repo,boardId=bid))
+P('key').write_text(r['webhookSecret']);P('key').chmod(0o600)
+rid=r['repository']['id'];P('rid').write_text(rid)
+t=vals['GITHUB_TEST_ACTIONS_TOKEN']
+remote=requests.get('https://api.github.com/repos/'+repo,headers={'Authorization':'Bearer '+t}).json()['id']
+p=P('stack/state/secrets/gitci_github_logs');p.chmod(0o600);p.write_text(f'{rid} {remote} {t}\n');p.chmod(0o444)

@@ -1,0 +1,19 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(await task("T-181").isVisible())
+
+    at file:///home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/tests/batch-3-gallery.mjs:54:12 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v26.14.0
+exit=1

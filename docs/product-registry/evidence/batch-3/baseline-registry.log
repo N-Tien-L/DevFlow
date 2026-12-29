@@ -1,0 +1,158 @@
+Baseline IN_SYNC · revision fields changed 0
+Production paths changed 0 · preview paths changed 0
+Evidence STALE_EVIDENCE · affected evidence records 44
+Affected: {"screens":0,"capabilities":0,"interactions":0,"decisions":0,"gaps":0,"routes":0,"uiAssets":0}
+stale-exit=0
+# Module: dashboard
+
+Screens (2)
+- SCR-BOARD-006 · My tasks · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+- SCR-DASH-001 · Workspace dashboard overview · prod:NOT_IMPLEMENTED/NOT_APPLICABLE proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:CONNECT
+
+Capabilities (3)
+- CAP-DASH-001 · Workspace dashboard overview · backend:PARTIAL prod:NOT_IMPLEMENTED proto:IMPLEMENTED next:DEFER
+- CAP-DASH-002 · My tasks · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-DASH-003 · Board progress and insights · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:CONNECT
+
+Interactions (6)
+- INT-SHELL-006 · Open deep link and handle invalid/unknown route · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-DASH-001 · Switch dashboard persona · proto:IMPLEMENTED/LOCAL_STATE prod:UNKNOWN/UNKNOWN next:DEFER
+- INT-DASH-002 · Filter dashboard work by status/owner/date and open task · proto:IMPLEMENTED/LOCAL_STATE prod:PARTIAL/API_CONNECTED next:DEFER
+- INT-DASH-003 · Pin or hide dashboard widgets · proto:IMPLEMENTED/LOCAL_STATE prod:UNKNOWN/UNKNOWN next:DEFER
+- INT-DASH-004 · Open task from dashboard/My Tasks · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:PRESERVE
+- INT-DASH-005 · Load more board activity / view progress · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:CONNECT
+
+Decisions (2)
+- DEC-004 · Choose Direction C hybrid workspace dashboard · APPROVED · DRIFT
+- DEC-014 · Unified Gallery → Prototype → Production workflow · APPROVED · DRIFT
+
+Gaps (9)
+- GAP-019 [P0] Quản lý cấu trúc board · undefined · next:undefined
+- GAP-051 [P0] Đặt đúng phạm vi số liệu và hàng đợi · undefined · next:undefined
+- GAP-017 [P1] Xem việc được giao trên nhiều board · undefined · next:undefined
+- GAP-018 [P1] Đọc tiến độ và lịch sử board · undefined · next:undefined
+- GAP-021 [P1] Dùng cùng điều kiện lọc và preset · undefined · next:undefined
+- GAP-022 [P1] Preview và thực hiện thao tác hàng loạt · undefined · next:undefined
+- GAP-024 [P1] Điều chỉnh lịch theo khoảng ngày · undefined · next:undefined
+- GAP-028 [P1] Xuất board theo phạm vi · undefined · next:undefined
+- GAP-052 [P2] Chốt phạm vi lưu tuỳ biến · undefined · next:undefined
+# Module: board
+
+Screens (10)
+- SCR-BOARD-001 · Boards index / chooser · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:MERGE
+- SCR-BOARD-002 · Board workspace (Kanban, List, Timeline, Calendar) · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:MERGE
+- SCR-BOARD-003 · Backlog and Sprint · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:NEEDS_REVIEW next:EXTEND
+- SCR-BOARD-004 · Board reports · prod:IMPLEMENTED/API_CONNECTED proto:NOT_IMPLEMENTED/NOT_APPLICABLE design:PROPOSED next:REUSE
+- SCR-BOARD-005 · Board automation · prod:IMPLEMENTED/API_CONNECTED proto:NOT_IMPLEMENTED/NOT_APPLICABLE design:PROPOSED next:REUSE
+- SCR-BOARD-009 · Create board dialog · prod:IMPLEMENTED/API_CONNECTED proto:IMPLEMENTED/LOCAL_STATE design:NEEDS_REVIEW next:PRESERVE
+- SCR-BOARD-011 · Board settings dialog · prod:IMPLEMENTED/API_CONNECTED proto:UNKNOWN/UNKNOWN design:PROPOSED next:REUSE
+- SCR-BOARD-012 · Column settings dialog · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:PROPOSED next:REUSE
+- SCR-BOARD-014 · Board labels dialog · prod:IMPLEMENTED/API_CONNECTED proto:PARTIAL/LOCAL_STATE design:PROPOSED next:EXTEND
+- SCR-BOARD-015 · Board custom fields dialog · prod:IMPLEMENTED/API_CONNECTED proto:UNKNOWN/UNKNOWN design:PROPOSED next:REUSE
+
+Capabilities (12)
+- CAP-BOARD-001 · Board lifecycle and column management · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:REUSE
+- CAP-BOARD-002 · Kanban board and drag/move · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:MERGE
+- CAP-BOARD-003 · List view · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-BOARD-004 · Board filters and saved presets · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-BOARD-005 · Bulk actions and undo · backend:IMPLEMENTED prod:IMPLEMENTED proto:NOT_IMPLEMENTED next:EXTEND
+- CAP-BOARD-006 · Backlog and sprint operations · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-BOARD-007 · Timeline and calendar scheduling · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-BOARD-008 · Board analytics reports · backend:IMPLEMENTED prod:IMPLEMENTED proto:NOT_IMPLEMENTED next:REUSE
+- CAP-BOARD-009 · Board automation, templates and recurring tasks · backend:IMPLEMENTED prod:IMPLEMENTED proto:NOT_IMPLEMENTED next:REUSE
+- CAP-BOARD-010 · Labels · backend:IMPLEMENTED prod:IMPLEMENTED proto:PARTIAL next:EXTEND
+- CAP-BOARD-011 · Custom fields · backend:IMPLEMENTED prod:IMPLEMENTED proto:UNKNOWN next:REUSE
+- CAP-BOARD-012 · Board export · backend:IMPLEMENTED prod:IMPLEMENTED proto:UNKNOWN next:REUSE
+
+Interactions (15)
+- INT-BOARD-001 · Create board · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:MERGE
+- INT-BOARD-002 · Edit board settings and lifecycle · proto:UNKNOWN/UNKNOWN prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-BOARD-003 · Manage board columns and WIP · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-004 · Switch board views · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:MERGE
+- INT-BOARD-006 · Move card between columns (drag/pointer/touch/keyboard) · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/REALTIME_CONNECTED next:MERGE
+- INT-BOARD-007 · Search and filter board · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-008 · Select rows and run bulk actions with undo · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-010 · Manage labels and assign to task · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-011 · Define custom fields and edit task values · proto:UNKNOWN/UNKNOWN prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-BOARD-012 · Export board CSV/PDF · proto:UNKNOWN/UNKNOWN prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-BOARD-013 · Rank backlog and run sprint lifecycle · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-014 · Navigate calendar and open/edit task schedule · proto:IMPLEMENTED/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-015 · Inspect timeline/sprint roadmap · proto:PARTIAL/LOCAL_STATE prod:IMPLEMENTED/API_CONNECTED next:EXTEND
+- INT-BOARD-016 · View board analytics reports · proto:NOT_IMPLEMENTED/NOT_APPLICABLE prod:IMPLEMENTED/API_CONNECTED next:REUSE
+- INT-BOARD-017 · Manage automation, templates and recurring tasks · proto:NOT_IMPLEMENTED/NOT_APPLICABLE prod:IMPLEMENTED/API_CONNECTED next:REUSE
+
+Decisions (10)
+- DEC-001 · Choose Direction C hybrid (sidebar A + B voice/list/illustration) · APPROVED · DRIFT
+- DEC-003 · Sidebar navigation from Direction A with workspace/board switchers · APPROVED · DRIFT
+- DEC-004 · Choose Direction C hybrid workspace dashboard · APPROVED · DRIFT
+- DEC-005 · Choose Kanban A (card due date, menu move) · APPROVED · DRIFT
+- DEC-007 · Choose Backlog/List A full-column table · APPROVED · DRIFT
+- DEC-008 · Choose Calendar month A and Sprint Timeline B (fit sprint) · APPROVED · DRIFT
+- DEC-012 · Warm Manrope/terracotta token system (--df-*) · APPROVED · DRIFT
+- DEC-013 · Use shared primitives (UiPrimitives + shadcn/Radix wrappers), Kibo reference, optional TanStack/Mantine/DnD decisions by slice · NEEDS_REVIEW · DRIFT
+- DEC-018 · Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity · NEEDS_REVIEW · DRIFT
+- DEC-022 · Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core · NEEDS_REVIEW · DRIFT
+
+Gaps (14)
+- GAP-009 [P0] Vào workspace và board đầu tiên · undefined · next:undefined
+- GAP-019 [P0] Quản lý cấu trúc board · undefined · next:undefined
+- GAP-023 [P0] Xếp hạng và điều hành sprint · undefined · next:undefined
+- GAP-030 [P0] Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời · undefined · next:undefined
+- GAP-018 [P1] Đọc tiến độ và lịch sử board · undefined · next:undefined
+- GAP-020 [P1] Quản lý vòng đời board · undefined · next:undefined
+- GAP-021 [P1] Dùng cùng điều kiện lọc và preset · undefined · next:undefined
+- GAP-022 [P1] Preview và thực hiện thao tác hàng loạt · undefined · next:undefined
+- GAP-024 [P1] Điều chỉnh lịch theo khoảng ngày · undefined · next:undefined
+- GAP-025 [P1] Phân tích hiệu suất và tải · undefined · next:undefined
+- GAP-026 [P1] Quản trị quy tắc, mẫu và lịch lặp · undefined · next:undefined
+- GAP-027 [P1] Dùng custom fields đúng kiểu · undefined · next:undefined
+- GAP-028 [P1] Xuất board theo phạm vi · undefined · next:undefined
+- GAP-032 [P1] Quản lý và gán nhiều nhãn · undefined · next:undefined
+GAP-013 [P1] Cấu hình và xóa workspace có kiểm soát · RESOLVED · next:REUSE
+Finding: Cấu hình và xóa workspace có kiểm soát. — Bốn tab không có tên và board mặc định hoặc xóa. Hệ quả — Sai điểm vào mặc định, thiếu đường xóa.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm form tên/default board và trạng thái chưa lưu, O nhập đúng tên mới xóa, erasure unavailable ở lại và thử lại, thành công ra picker.
+Verification: Scoped Chromium runtime evidence recorded in Prototype.
+Screens: SCR-WORK-004 · Caps: CAP-WORK-002, CAP-WORK-008
+GAP-017 [P1] Xem việc được giao trên nhiều board · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Xem việc được giao trên nhiều board. — Lọc theo initials mẫu, bỏ done, hạn so với ngày cố định. Hệ quả — Bỏ sót việc và đánh giá sai tải.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Giữ My Tasks có workspace, priority, status, due range, sort, page và link board. Hai board, overdue, done và không được giao cho đúng kết quả.
+Verification: Cao · Playwright một phần (probe) + source.
+Screens: SCR-BOARD-006 · Caps: CAP-DASH-002, CAP-SEARCH-001
+GAP-018 [P1] Đọc tiến độ và lịch sử board · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Đọc tiến độ và lịch sử board. — Đếm mảng hiện có, feed tĩnh, không có cửa sổ dữ liệu và tải thêm. Hệ quả — Số liệu cục bộ dễ bị hiểu là toàn board.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dùng progress theo cửa sổ, activity phân trang, hiện phạm vi và thời điểm, thiếu một nguồn không biến thành 0, drill-down đúng task.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-DASH-001, SCR-BOARD-002 · Caps: CAP-WORK-008, CAP-DASH-001, CAP-DASH-002, CAP-DASH-003, CAP-DASH-004, CAP-BOARD-001
+GAP-019 [P0] Quản lý cấu trúc board · PARTIALLY_RESOLVED · next:EXTEND
+Finding: Quản lý cấu trúc board. — Cột đóng sẵn, không có CRUD, reorder hoặc WIP. Hệ quả — Không thể tổ chức quy trình thực tế.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng sửa board, thêm sửa xóa và kéo cột, category và WIP mềm. Vượt ngưỡng cảnh báo vẫn cho di chuyển, lỗi xóa không mất task.
+Verification: Cao · Playwright một phần (planning) + source.
+Screens: SCR-BOARD-002, SCR-BOARD-012 · Caps: CAP-WORK-008, CAP-DASH-003, CAP-DASH-004, CAP-BOARD-001, CAP-BOARD-002, CAP-BOARD-003
+GAP-020 [P1] Quản lý vòng đời board · NEEDS_REVERIFICATION · next:REUSE
+Finding: Quản lý vòng đời board. — Không có board archive, restore, delete. Hệ quả — Có thể cho sửa board đã khóa.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Dựng archived read-only, restore chỉ đổi cờ, delete yêu cầu tên chính xác, khi xóa chọn đích còn quyền.
+Verification: Cao về source · runtime NOT_VERIFIED.
+Screens: SCR-BOARD-011 · Caps: CAP-BOARD-001
+GAP-021 [P1] Dùng cùng điều kiện lọc và preset · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Dùng cùng điều kiện lọc và preset. — Ô tìm riêng, có sort và ẩn cột nhưng thiếu predicate chung, type và point. Hệ quả — Kết quả khác khi đổi view.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Đồng bộ text, assignee, priority, label, due, type, blocked và sort key/title/column/priority/assignee/type/points/due. M preset cá nhân, A thêm/xóa preset board. STOMP giữ sort.
+Verification: Cao · Playwright một phần (extra, planning) + source.
+Screens: SCR-BOARD-002 · Caps: CAP-WORK-008, CAP-DASH-003, CAP-DASH-004, CAP-BOARD-001, CAP-BOARD-002, CAP-BOARD-003
+GAP-022 [P1] Preview và thực hiện thao tác hàng loạt · NEEDS_REVERIFICATION · next:EXTEND
+Finding: Preview và thực hiện thao tác hàng loạt. — Chọn dòng và bỏ chọn, không có toolbar thực thi hoặc preview tương đương. Hệ quả — Không thể xử lý danh sách lớn.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Thêm preview, chọn theo trang, move/assign/priority/archive, xác nhận phạm vi, xử lý lỗi từng kết quả và giữ chọn hợp lệ.
+Verification: Cao · Playwright một phần (extra) + source.
+Screens: SCR-BOARD-002, SCR-BOARD-003 · Caps: CAP-WORK-008, CAP-DASH-003, CAP-DASH-004, CAP-BOARD-001, CAP-BOARD-002, CAP-BOARD-003
+GAP-051 [P0] Đặt đúng phạm vi số liệu và hàng đợi · DEFERRED · next:DEFER
+Finding: Bộ đếm và drill-down cùng phạm vi, không suy ra lời mời review từ reviewer. — Hôm nay, team feed, PR chờ tôi, CI và tổng sprint dựa trên seed và danh sách gán cứng. Hệ quả — Quyết định sai khi thiếu trang hoặc provider lỗi.
+Reusable: production:See related capabilities productionFrontend/backend evidence
+Acceptance: Chốt phạm vi board đã tải, công thức và độ mới. Khi thiếu nguồn hiển thị chưa đủ dữ liệu, drill-down khớp tập đếm, không xưng toàn workspace hoặc chờ tôi nếu thiếu căn cứ.
+Verification: Owner decision/OpenSpec before implementation; verification required before closing.
+Screens: SCR-DASH-001 · Caps: CAP-DASH-001, CAP-DASH-002, CAP-DASH-003

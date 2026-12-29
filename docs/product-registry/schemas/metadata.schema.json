@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry metadata",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "registry",
+    "authorityHierarchy",
+    "baseline",
+    "surfaces",
+    "taxonomy",
+    "previousBaseline",
+    "lifecycle"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "number"
+    },
+    "registry": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "authorityHierarchy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "surface",
+          "role"
+        ]
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "properties": {
+        "capturedAt": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "originDevelop": {
+          "type": "string"
+        },
+        "mergeBase": {
+          "type": "string"
+        },
+        "ahead": {
+          "type": "integer"
+        },
+        "behind": {
+          "type": "integer"
+        },
+        "workingTreeFingerprints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "evidenceRevision": {
+          "type": "object",
+          "properties": {
+            "production": {
+              "type": "string"
+            },
+            "prototype": {
+              "type": "string"
+            },
+            "historicalRuntime": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "production",
+            "prototype",
+            "historicalRuntime"
+          ]
+        }
+      },
+      "required": [
+        "capturedAt",
+        "branch",
+        "head",
+        "originDevelop",
+        "mergeBase",
+        "ahead",
+        "behind",
+        "workingTreeFingerprints",
+        "evidenceRevision"
+      ]
+    },
+    "surfaces": {
+      "type": "object"
+    },
+    "taxonomy": {
+      "type": "object",
+      "required": [
+        "implementationStatus",
+        "dataBinding",
+        "verificationStatus",
+        "designStatus",
+        "nextAction",
+        "gapLifecycle"
+      ]
+    },
+    "excludedRuntimeChecks": {
+      "type": "array"
+    },
+    "previousBaseline": {
+      "type": "object"
+    },
+    "lifecycle": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

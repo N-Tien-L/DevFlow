@@ -1,0 +1,20 @@
+morning Claim failure, request help and hand off to another actor locator.waitFor: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByRole('dialog').locator('[data-detail]').locator('dt').filter({ hasText: 'Phụ trách' }).locator('+ dd').getByText('Tien Lam', { exact: true }) to be visible
+
+FAIL morning (1 steps)
+planning Open from card body, set deadline and find the same card in filtered backlog locator.click: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByRole('dialog').locator('[data-detail]').getByRole('button', { name: /Hạn chót|Due date/ })
+
+FAIL planning (1 steps)
+keyboard-search-settings Keyboard command search, focus trap, input shortcut and IME guard locator.focus: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByRole('dialog').locator('[data-detail]').getByRole('textbox', { name: 'New comment' })
+
+FAIL keyboard-search-settings (0 steps)
+PASS keyboard-reduced-motion (1 steps)
+PASS touch (2 steps)
+PASS recovery (2 steps)
+PASS deep-links (1 steps)
+/home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/evidence/product/qa/journeys-En1Pa2/summary.json

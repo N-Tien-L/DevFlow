@@ -1,0 +1,90 @@
+diff --git a/docs/component-gallery/tests/product-journeys.mjs b/docs/component-gallery/tests/product-journeys.mjs
+index 53ac70da..235b52b7 100755
+--- a/docs/component-gallery/tests/product-journeys.mjs
++++ b/docs/component-gallery/tests/product-journeys.mjs
+@@ -24,12 +24,16 @@ async function closeDetail(page, source, opener) {
+ }
+ 
+ async function assignDue(page, day) {
+-  const field = button(detail(page), /Hạn chót|Due date/);
+-  await field.click();
+-  const calendar = page.locator('[data-slot="calendar"]:visible');
+-  await calendar.getByRole("button").filter({ hasText: new RegExp(`^${day}$`) }).click();
+-  await field.filter({ hasText: new RegExp(`\\b${day}\\b`) }).waitFor();
+-  await calendar.waitFor({ state: "detached" });
++  const iso = `2026-12-${String(day).padStart(2, "0")}`;
++  await detail(page).locator("[data-open-task-config]").click();
++  const config = page.locator("[data-task-config-dialog]:visible");
++  await config.waitFor();
++  const dueInput = config.getByLabel(/^(Hạn chót|Due)$/);
++  await dueInput.fill(iso);
++  await button(config, /^(Lưu thuộc tính|Save fields)$/).click();
++  await page.keyboard.press("Escape");
++  await config.waitFor({ state: "hidden" });
++  await detail(page).locator("[data-task-meta-summary]").filter({ hasText: new RegExp(`\\b${day}[ /]`) }).waitFor();
+ }
+ 
+ async function createTask(page, title) {
+@@ -73,8 +77,8 @@ async function morning(page, step) {
+     const viewTask = button(main(page), "Xem công việc");
+     await viewTask.click();
+     await atRoute(page, `triage/142/task/${task}`);
+-    await detail(page).locator("dt").filter({ hasText: "Phụ trách" }).locator("+ dd")
+-      .getByText("Tien Lam", { exact: true }).waitFor();
++    await detail(page).locator("dt").filter({ hasText: /Phụ trách|Assignees?/ }).locator("+ dd")
++      .locator("span").last().getByText("TL", { exact: true }).waitFor();
+     await closeDetail(page, "triage/142", viewTask);
+     await button(ownership(page), "Yêu cầu hỗ trợ").click();
+     await ownership(page).getByLabel("Chọn thành viên").selectOption("AL");
+@@ -120,8 +124,8 @@ async function morning(page, step) {
+     await checklist.waitFor();
+     assert.equal(await checklist.getByRole("checkbox").count(), 1);
+     assert.notEqual(await detail(page).getByText(/PR #142/).count(), 0);
+-    const assignee = detail(page).locator("dt").filter({ hasText: /Phụ trách|Assignee/ }).locator("+ dd");
+-    assert.equal(await assignee.textContent(), "Tien Lam");
++    const assignee = detail(page).locator("dt").filter({ hasText: /Phụ trách|Assignees?/ }).locator("+ dd").locator("span").last();
++    assert.equal(await assignee.textContent(), "TL");
+     await closeDetail(page, "notifications", preview);
+     assert.equal(await search(page).inputValue(), "checklist");
+     await page.goForward({ waitUntil: "commit" });
+@@ -267,7 +271,7 @@ async function keyboardSettings(page, step) {
+     await detail(page).waitFor();
+     await insideDialog(page, "Tab", 12);
+     await insideDialog(page, "Shift+Tab", 12);
+-    const editor = detail(page).getByRole("textbox", { name: "New comment" });
++    const editor = detail(page).getByRole("textbox", { name: "Comment body" });
+     await editor.focus();
+     await page.keyboard.press("Control+k");
+     await focusIs(editor);
+@@ -295,15 +299,18 @@ async function keyboardSettings(page, step) {
+     };
+     const originalBadge = await unread(page);
+     await pickScope("data-board-switch", "Mobile", "mobile/board");
+-    await bodyText(page, /no sample data/i).waitFor();
++    await card(page, "T-301").waitFor();
++    assert.equal(await search(page).inputValue(), "");
+     await card(page, task).waitFor({ state: "hidden" });
+     assert.equal(await unread(page), 0);
+     await bell(page).click();
+-    await bodyText(page, /no sample data/i).waitFor();
++    await page.getByText("No notifications yet.", { exact: true }).waitFor();
+     assert.equal(await page.getByRole("button", { name: /CI #882.*PR #142/ }).count(), 0);
+     await page.keyboard.press("Escape");
+     await pickScope("data-workspace", "Studio", "studio/board");
+-    await main(page).getByRole("heading", { name: "Studio · Design" }).waitFor();
++    await main(page).getByRole("heading", { name: "Design", exact: true }).waitFor();
++    await card(page, "T-301").waitFor({ state: "hidden" });
++    await card(page, task).waitFor({ state: "hidden" });
+     assert.equal(await unread(page), 0);
+     await pickScope("data-workspace", "DevFlow", "board");
+     await card(page, task).waitFor();
+@@ -340,7 +347,8 @@ async function keyboardSettings(page, step) {
+     await section("members");
+     await button(settings, /Invite member/).waitFor({ state: "hidden" });
+     await section("repos");
+-    assert.ok(await button(settings, "Connect repository").isDisabled());
++    await settings.getByText("Read-only (MEMBER)", { exact: true }).waitFor();
++    await button(settings, "Connect repository").waitFor({ state: "hidden" });
+     await demo(page, "role");
+     await section("members");
+     await button(settings, /Invite member/).waitFor();

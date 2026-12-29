@@ -1,0 +1,106 @@
+vite v6.4.6 building for production...
+
+(!) outDir /tmp/overnight1_dist is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 5749 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../../../../tmp/overnight1_dist/index.html                                     0.42 kB │ gzip:   0.29 kB
+../../../../../../../../tmp/overnight1_dist/assets/index-CiAB9MFR.css                    544.67 kB │ gzip:  80.80 kB
+../../../../../../../../tmp/overnight1_dist/assets/check-qzL18UHP.js                       0.16 kB │ gzip:   0.16 kB
+../../../../../../../../tmp/overnight1_dist/assets/chevron-down-Ch4XJGLa.js                0.16 kB │ gzip:   0.16 kB
+../../../../../../../../tmp/overnight1_dist/assets/chevron-left-Dmob_d6u.js                0.16 kB │ gzip:   0.17 kB
+../../../../../../../../tmp/overnight1_dist/assets/chevron-right-BklCqVPQ.js               0.16 kB │ gzip:   0.16 kB
+../../../../../../../../tmp/overnight1_dist/assets/x-Dyttdj00.js                           0.19 kB │ gzip:   0.17 kB
+../../../../../../../../tmp/overnight1_dist/assets/arrow-right-D5xbYcyS.js                 0.20 kB │ gzip:   0.18 kB
+../../../../../../../../tmp/overnight1_dist/assets/arrow-down-BKa1bhhL.js                  0.20 kB │ gzip:   0.18 kB
+../../../../../../../../tmp/overnight1_dist/assets/arrow-up-right-DKIIV5S2.js              0.20 kB │ gzip:   0.18 kB
+../../../../../../../../tmp/overnight1_dist/assets/git-branch-CjU1guEJ.js                  0.26 kB │ gzip:   0.22 kB
+../../../../../../../../tmp/overnight1_dist/assets/copy-B87sdw9q.js                        0.27 kB │ gzip:   0.23 kB
+../../../../../../../../tmp/overnight1_dist/assets/list-checks-DkASkdUd.js                 0.31 kB │ gzip:   0.21 kB
+../../../../../../../../tmp/overnight1_dist/assets/folder-open-BNJJU6Hy.js                 0.33 kB │ gzip:   0.24 kB
+../../../../../../../../tmp/overnight1_dist/assets/users-Dl5txIZv.js                       0.34 kB │ gzip:   0.24 kB
+../../../../../../../../tmp/overnight1_dist/assets/circle-exclamation-point-BLtALDxt.js    0.34 kB │ gzip:   0.24 kB
+../../../../../../../../tmp/overnight1_dist/assets/shield-check-BqXona2B.js                0.35 kB │ gzip:   0.27 kB
+../../../../../../../../tmp/overnight1_dist/assets/kiboDates-Cm13Vr1i.js                   0.36 kB │ gzip:   0.26 kB
+../../../../../../../../tmp/overnight1_dist/assets/bot-DVUYmX16.js                         0.36 kB │ gzip:   0.25 kB
+../../../../../../../../tmp/overnight1_dist/assets/layout-grid-CwXGgMSE.js                 0.38 kB │ gzip:   0.22 kB
+../../../../../../../../tmp/overnight1_dist/assets/trash-B_8rxmwj.js                       0.38 kB │ gzip:   0.25 kB
+../../../../../../../../tmp/overnight1_dist/assets/download-C7D_YfPK.js                    0.41 kB │ gzip:   0.27 kB
+../../../../../../../../tmp/overnight1_dist/assets/clock-3-B3Sa6kD9.js                     0.41 kB │ gzip:   0.25 kB
+../../../../../../../../tmp/overnight1_dist/assets/shield-exclamation-point-BZU0eeYK.js    0.42 kB │ gzip:   0.30 kB
+../../../../../../../../tmp/overnight1_dist/assets/bell-ring-BZLP5TeM.js                   0.43 kB │ gzip:   0.30 kB
+../../../../../../../../tmp/overnight1_dist/assets/rocket-BEnWpijE.js                      0.49 kB │ gzip:   0.33 kB
+../../../../../../../../tmp/overnight1_dist/assets/sparkles-Bb_pKLr_.js                    0.55 kB │ gzip:   0.32 kB
+../../../../../../../../tmp/overnight1_dist/assets/wand-sparkles-Dh63ejZp.js               0.57 kB │ gzip:   0.33 kB
+../../../../../../../../tmp/overnight1_dist/assets/label-D1ovhHiR.js                       0.70 kB │ gzip:   0.45 kB
+../../../../../../../../tmp/overnight1_dist/assets/with-selector-D9ShcZ3t.js               2.33 kB │ gzip:   1.02 kB
+../../../../../../../../tmp/overnight1_dist/assets/dialog-CKJqpnAy.js                      2.42 kB │ gzip:   0.93 kB
+../../../../../../../../tmp/overnight1_dist/assets/diff-D97Zzqfu.js                        2.57 kB │ gzip:   0.70 kB
+../../../../../../../../tmp/overnight1_dist/assets/shared-aCpMIyO_.js                      2.65 kB │ gzip:   0.99 kB
+../../../../../../../../tmp/overnight1_dist/assets/json-Cp-IABpG.js                        2.82 kB │ gzip:   0.78 kB
+../../../../../../../../tmp/overnight1_dist/assets/sheet-LFRtwdgc.js                       2.93 kB │ gzip:   0.95 kB
+../../../../../../../../tmp/overnight1_dist/assets/TeamReview-B2qpzKbC.js                  3.02 kB │ gzip:   1.58 kB
+../../../../../../../../tmp/overnight1_dist/assets/measure-DNKm_RVA.js                     3.13 kB │ gzip:   1.36 kB
+../../../../../../../../tmp/overnight1_dist/assets/aria-hidden-XKqWHPuV.js                 3.61 kB │ gzip:   1.61 kB
+../../../../../../../../tmp/overnight1_dist/assets/FeedbackSection-CQdwhicy.js             3.98 kB │ gzip:   1.76 kB
+../../../../../../../../tmp/overnight1_dist/assets/PipelineEvidence-DPibAgBM.js            4.72 kB │ gzip:   2.20 kB
+../../../../../../../../tmp/overnight1_dist/assets/model-CC-bpXY8.js                       4.89 kB │ gzip:   2.04 kB
+../../../../../../../../tmp/overnight1_dist/assets/checkbox-RZ49tw6L.js                    5.28 kB │ gzip:   2.19 kB
+../../../../../../../../tmp/overnight1_dist/assets/context-menu-CRyJrXIm.js                5.30 kB │ gzip:   1.98 kB
+../../../../../../../../tmp/overnight1_dist/assets/index-53hBuz8i.js                       5.74 kB │ gzip:   2.18 kB
+../../../../../../../../tmp/overnight1_dist/assets/getDaysInMonth-Clm9IuqS.js              6.82 kB │ gzip:   2.68 kB
+../../../../../../../../tmp/overnight1_dist/assets/Members-D7C31EJB.js                     6.93 kB │ gzip:   2.95 kB
+../../../../../../../../tmp/overnight1_dist/assets/dropdown-menu-iq6WLgUq.js               7.20 kB │ gzip:   2.15 kB
+../../../../../../../../tmp/overnight1_dist/assets/SprintReview-B-A2megx.js                7.38 kB │ gzip:   3.03 kB
+../../../../../../../../tmp/overnight1_dist/assets/model-DuJICafS.js                       9.65 kB │ gzip:   4.06 kB
+../../../../../../../../tmp/overnight1_dist/assets/Dashboard-Dw5m7LOH.js                  10.48 kB │ gzip:   3.91 kB
+../../../../../../../../tmp/overnight1_dist/assets/yaml-Buea-lGh.js                       10.51 kB │ gzip:   2.27 kB
+../../../../../../../../tmp/overnight1_dist/assets/github-light-DAi9KRSo.js               11.18 kB │ gzip:   2.51 kB
+../../../../../../../../tmp/overnight1_dist/assets/Combination-CxyTrZEU.js                11.32 kB │ gzip:   4.35 kB
+../../../../../../../../tmp/overnight1_dist/assets/github-dark-DHJKELXO.js                11.41 kB │ gzip:   2.55 kB
+../../../../../../../../tmp/overnight1_dist/assets/Inbox-JfB4HCaE.js                      12.12 kB │ gzip:   4.89 kB
+../../../../../../../../tmp/overnight1_dist/assets/model-Bp2D0FMh.js                      13.84 kB │ gzip:   4.46 kB
+../../../../../../../../tmp/overnight1_dist/assets/ReviewSettings-DeiiAFEY.js             14.80 kB │ gzip:   5.02 kB
+../../../../../../../../tmp/overnight1_dist/assets/DashboardViews-hfSXxH63.js             15.67 kB │ gzip:   5.93 kB
+../../../../../../../../tmp/overnight1_dist/assets/drag-measure-9QZrtqum.js               16.05 kB │ gzip:   5.83 kB
+../../../../../../../../tmp/overnight1_dist/assets/KiboCalendar-Dt2JbIYk.js               16.97 kB │ gzip:   5.99 kB
+../../../../../../../../tmp/overnight1_dist/assets/command-BDm1eKEQ.js                    17.71 kB │ gzip:   6.22 kB
+../../../../../../../../tmp/overnight1_dist/assets/startOfMonth-CXiLcket.js               21.26 kB │ gzip:   6.00 kB
+../../../../../../../../tmp/overnight1_dist/assets/Review-DxWcJtw-.js                     21.99 kB │ gzip:   7.49 kB
+../../../../../../../../tmp/overnight1_dist/assets/DashboardChart-Du2WBfKk.js             22.02 kB │ gzip:   7.92 kB
+../../../../../../../../tmp/overnight1_dist/assets/sql-DkvoVjww.js                        23.67 kB │ gzip:   7.48 kB
+../../../../../../../../tmp/overnight1_dist/assets/Triage-CxMbmE14.js                     24.12 kB │ gzip:   8.25 kB
+../../../../../../../../tmp/overnight1_dist/assets/index-D9zPyodX.js                      24.16 kB │ gzip:   8.34 kB
+../../../../../../../../tmp/overnight1_dist/assets/Delivery-Cdwm16DV.js                   26.50 kB │ gzip:   9.03 kB
+../../../../../../../../tmp/overnight1_dist/assets/account-SfjUII18.js                    28.69 kB │ gzip:   9.57 kB
+../../../../../../../../tmp/overnight1_dist/assets/auth-BwcgSHdz.js                       29.53 kB │ gzip:   9.98 kB
+../../../../../../../../tmp/overnight1_dist/assets/onboarding-DOlFNawi.js                 32.35 kB │ gzip:   9.41 kB
+../../../../../../../../tmp/overnight1_dist/assets/KiboRoadmap-iT5fq3Y1.js                32.96 kB │ gzip:  11.89 kB
+../../../../../../../../tmp/overnight1_dist/assets/session-D5Gr3TFO.js                    39.69 kB │ gzip:  12.76 kB
+../../../../../../../../tmp/overnight1_dist/assets/layout-fetched-cRrWiuTB.js             39.96 kB │ gzip:  12.92 kB
+../../../../../../../../tmp/overnight1_dist/assets/shellscript-Yzrsuije.js                41.48 kB │ gzip:   6.09 kB
+../../../../../../../../tmp/overnight1_dist/assets/AiSection-C11zgcCp.js                  49.50 kB │ gzip:  14.96 kB
+../../../../../../../../tmp/overnight1_dist/assets/css-Z72CF80r.js                        53.37 kB │ gzip:  12.44 kB
+../../../../../../../../tmp/overnight1_dist/assets/ThemeAdapter-B7lZrVv8.js               55.48 kB │ gzip:  18.16 kB
+../../../../../../../../tmp/overnight1_dist/assets/html-BlS82ilI.js                       57.25 kB │ gzip:  11.69 kB
+../../../../../../../../tmp/overnight1_dist/assets/markdown-Cvjx9yec.js                   59.34 kB │ gzip:   5.64 kB
+../../../../../../../../tmp/overnight1_dist/assets/TableSection-BffiRIzF.js               62.98 kB │ gzip:  19.15 kB
+../../../../../../../../tmp/overnight1_dist/assets/calendar-C4bnBFn8.js                   65.66 kB │ gzip:  19.90 kB
+../../../../../../../../tmp/overnight1_dist/assets/python-B6aJPvgy.js                     69.95 kB │ gzip:   9.13 kB
+../../../../../../../../tmp/overnight1_dist/assets/ShadcnSection-DC8sRYDL.js              80.85 kB │ gzip:  23.22 kB
+../../../../../../../../tmp/overnight1_dist/assets/spotlight.store-DPxNdH_4.js           104.03 kB │ gzip:  33.23 kB
+../../../../../../../../tmp/overnight1_dist/assets/TaskDetail-DVnO3_6n.js                107.95 kB │ gzip:  30.71 kB
+../../../../../../../../tmp/overnight1_dist/assets/KiboSection-BZcstLBt.js               122.10 kB │ gzip:  45.59 kB
+../../../../../../../../tmp/overnight1_dist/assets/index-DBsgFeje.js                     148.40 kB │ gzip:  45.74 kB
+../../../../../../../../tmp/overnight1_dist/assets/javascript-wDzz0qaB.js                174.83 kB │ gzip:  16.51 kB
+../../../../../../../../tmp/overnight1_dist/assets/tsx-COt5Ahok.js                       175.54 kB │ gzip:  16.51 kB
+../../../../../../../../tmp/overnight1_dist/assets/jsx-g9-lgVsj.js                       177.79 kB │ gzip:  16.61 kB
+../../../../../../../../tmp/overnight1_dist/assets/typescript-BPQ3VLAy.js                181.08 kB │ gzip:  16.04 kB
+../../../../../../../../tmp/overnight1_dist/assets/AiCodeHighlight-2nz2oHWH.js           195.17 kB │ gzip:  65.09 kB
+../../../../../../../../tmp/overnight1_dist/assets/MantineSection-Mp50g0gl.js            211.97 kB │ gzip:  60.55 kB
+../../../../../../../../tmp/overnight1_dist/assets/CartesianChart-CVquImMk.js            343.71 kB │ gzip: 103.66 kB
+../../../../../../../../tmp/overnight1_dist/assets/index-CSWf50kN.js                     470.64 kB │ gzip: 155.15 kB
+✓ built in 4.58s

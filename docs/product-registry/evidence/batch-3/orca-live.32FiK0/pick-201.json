@@ -1,0 +1,11 @@
+{
+  "id": "c1171147-6367-4aa7-9665-395af5c1dd32",
+  "ok": false,
+  "error": {
+    "code": "browser_error",
+    "message": "Element 'button[aria-label=\"Select T-201\"]' is covered by <::after> at its click point, so the input would land on that element instead. Dismiss or interact with the covering element first (it is often a dialog, banner, or sticky header)."
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

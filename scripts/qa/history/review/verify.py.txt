@@ -1,0 +1,16 @@
+import os; os.chdir('/path/to/review')
+from pathlib import Path
+from subprocess import check_output
+import re,collections
+for n,s in map(str.split,Path('list').read_text().splitlines()):
+ files=Path(n+'/files').read_text().splitlines()
+ delta=collections.Counter()
+ for i,f in enumerate(files,1):
+  a=Path(n+'/'+str(i)).read_bytes()
+  b=check_output(['git','-C','/path/to/DevFlow','diff',s+'^',s,'--',f])
+  if a.strip()!=b.strip(): delta['different']+=1
+  if not a.strip():delta['empty']+=1
+  for l in a.splitlines():
+   if l.startswith(b'+') and not l.startswith(b'+++'):delta['added']+=1
+   if l.startswith(b'-') and not l.startswith(b'---'):delta['removed']+=1
+ print(n,len(files),dict(delta))

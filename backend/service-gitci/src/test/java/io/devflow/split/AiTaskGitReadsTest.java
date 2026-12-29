@@ -1,0 +1,153 @@
+package io.devflow.split;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+/** The Git facts of one task, as the AI features read them: AI only, one workspace, one task. */
+class AiTaskGitReadsTest {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final byte[] KEY = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
+    private static final UUID WORKSPACE = UUID.randomUUID();
+    private static final UUID FOREIGN_WORKSPACE = UUID.randomUUID();
+    private static final UUID TASK = UUID.randomUUID();
+    private static final UUID OLDER = UUID.randomUUID();
+    private static final UUID NEWER = UUID.randomUUID();
+    private static final UUID FAILURE = UUID.randomUUID();
+    private static HttpServer server;
+    private static String origin;
+
+    @BeforeAll
+    static void start() throws Exception {
+        POSTGRES.start();
+        var data = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        var jdbc = new JdbcTemplate(data);
+        jdbc.execute("CREATE SCHEMA history");
+        jdbc.execute("CREATE EXTENSION pgcrypto");
+        jdbc.execute("CREATE EXTENSION pg_trgm");
+        Database.configureFlyway(data, "classpath:db/migration").migrate();
+
+        UUID repository = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO repositories (id, workspace_id, provider, remote_repo_id, name, repository_url,
+                        webhook_secret_ref)
+                VALUES (?, ?, 'GITHUB', '7', 'acme/shop', 'https://github.com/acme/shop', 'ref')
+                """, repository, WORKSPACE);
+        for (var run : List.of(new Object[] {OLDER, "900", 1, "2026-12-01T10:00:00Z"},
+                new Object[] {NEWER, "901", 2, "2026-12-02T10:00:00Z"})) {
+            jdbc.update("""
+                    INSERT INTO ci_pipelines (id, repository_id, pipeline_id, run_attempt, commit_sha, status,
+                            finished_at)
+                    VALUES (?, ?, ?, ?, ?, 'FAILED', ?::timestamptz)
+                    """, run[0], repository, run[1], run[2], "a".repeat(40), run[3]);
+            jdbc.update("INSERT INTO ci_failed_task_links (pipeline_id, task_id) VALUES (?, ?)", run[0], TASK);
+        }
+        jdbc.update("""
+                INSERT INTO ci_failures (id, pipeline_id, failure_key, stage_name, job_name, log_status,
+                        log_error_code)
+                VALUES (?, ?, 'workflow-run', 'build', 'test', 'FAILED', 'NOT_FOUND')
+                """, FAILURE, NEWER);
+
+        UUID commit = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO git_commits (id, repository_id, sha, message, committed_at)
+                VALUES (?, ?, ?, 'T-1 fix the acme cart', '2026-12-01T09:00:00Z')
+                """, commit, repository, "a".repeat(40));
+        jdbc.update("INSERT INTO git_commit_task_links (commit_id, task_id, source_kind) VALUES (?, ?, 'MESSAGE')",
+                commit, TASK);
+
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
+        ScopedReads.registerHandler(server, "gitci", KEY, GitCiRuntime.privateReads(data));
+        server.start();
+        origin = "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    @AfterAll
+    static void stop() {
+        server.stop(0);
+        POSTGRES.stop();
+    }
+
+    @Test
+    void theNewestFailedAttemptOfTheTaskComesWithItsLogState() throws Exception {
+        var attempt = JSON.readTree(read("task-attempt/" + WORKSPACE + "/" + TASK));
+
+        assertEquals(NEWER.toString(), attempt.path("pipelineId").asText());
+        assertEquals("901", attempt.path("providerRunId").asText());
+        assertEquals(2, attempt.path("runAttempt").asInt());
+        assertEquals(FAILURE.toString(), attempt.path("failureId").asText());
+        assertEquals("FAILED", attempt.path("logStatus").asText());
+        assertEquals("acme/shop", attempt.path("repoName").asText());
+        assertEquals("2026-12-02T10:00:00Z", attempt.path("occurredAt").asText());
+    }
+
+    @Test
+    void aNamedAttemptMayBeGivenByItsIdOrItsProviderRun() throws Exception {
+        for (String pipelineId : List.of(OLDER.toString(), "900")) {
+            var attempt = JSON.readTree(read("linked-attempt/" + WORKSPACE + "/" + TASK + "/" + encoded(pipelineId)));
+            assertEquals(OLDER.toString(), attempt.path("pipelineId").asText(), pipelineId);
+        }
+        for (String unknown : List.of("902", "' OR 1=1 --", "../../etc", "x".repeat(255))) {
+            assertEquals("null", read("linked-attempt/" + WORKSPACE + "/" + TASK + "/" + encoded(unknown)), unknown);
+        }
+    }
+
+    @Test
+    void theSummaryListsThatOneTask() throws Exception {
+        var summaries = JSON.readTree(read("task-git/" + WORKSPACE + "/" + TASK));
+
+        assertEquals(WORKSPACE.toString(), summaries.path("workspaceId").asText());
+        assertEquals(1, summaries.path("items").size());
+        assertEquals(TASK.toString(), summaries.path("items").get(0).path("taskId").asText());
+        assertEquals(1, summaries.path("items").get(0).path("commitCount").asInt());
+    }
+
+    @Test
+    void anotherWorkspaceLearnsNothingAboutTheTask() throws Exception {
+        assertEquals("null", read("task-attempt/" + FOREIGN_WORKSPACE + "/" + TASK));
+        assertEquals("null", read("linked-attempt/" + FOREIGN_WORKSPACE + "/" + TASK + "/" + encoded("900")));
+        String foreign = read("task-git/" + FOREIGN_WORKSPACE + "/" + TASK);
+        assertFalse(foreign.contains("acme"));
+        assertEquals(0, JSON.readTree(foreign).path("items").size());
+    }
+
+    @Test
+    void onlyAiMayAskAndOnlyWithWellFormedArguments() {
+        List<String> reads = List.of("task-attempt/" + WORKSPACE + "/" + TASK,
+                "linked-attempt/" + WORKSPACE + "/" + TASK + "/" + encoded("900"),
+                "task-git/" + WORKSPACE + "/" + TASK);
+        for (String caller : List.of("gateway", "auth", "board", "notification", "gitci")) {
+            var other = new ScopedReads(caller, KEY, owner -> origin);
+            for (String resource : reads) {
+                assertThrows(IllegalStateException.class, () -> other.get("gitci", resource), caller + resource);
+            }
+        }
+        for (String resource : List.of("task-attempt/" + WORKSPACE, "task-git/" + WORKSPACE + "/not-a-task",
+                "linked-attempt/" + WORKSPACE + "/" + TASK + "/a.b", "linked-attempt/" + WORKSPACE + "/" + TASK)) {
+            assertThrows(IllegalStateException.class, () -> read(resource), resource);
+        }
+    }
+
+    private static String encoded(String value) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String read(String resource) {
+        return new ScopedReads("ai", KEY, owner -> origin).get("gitci", resource);
+    }
+}

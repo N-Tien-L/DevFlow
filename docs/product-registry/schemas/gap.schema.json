@@ -1,0 +1,201 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry gap record",
+  "type": "object",
+  "required": [
+    "id",
+    "priority",
+    "title",
+    "module",
+    "blockingCapabilityIds",
+    "restrictedDemo",
+    "relatedScreenIds",
+    "relatedCapabilityIds",
+    "relatedInteractionIds",
+    "originalFinding",
+    "findingScope",
+    "currentStatus",
+    "currentEvidence",
+    "rootCause",
+    "existingReusableImplementation",
+    "recommendedNextAction",
+    "priorityNote",
+    "dependencies",
+    "acceptanceCriteria",
+    "verificationRequirement",
+    "evidence",
+    "scope",
+    "assessment"
+  ],
+  "properties": {
+    "blockingCapabilityIds": { "type": "array", "items": { "type": "string" } },
+    "id": {
+      "type": "string",
+      "pattern": "^GAP-[0-9]{3}$"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "module": {
+      "type": "string"
+    },
+    "restrictedDemo": {
+      "type": "boolean"
+    },
+    "relatedScreenIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "relatedCapabilityIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "relatedInteractionIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "originalFinding": {
+      "type": "string"
+    },
+    "findingScope": {
+      "type": "string"
+    },
+    "currentStatus": {
+      "type": "string",
+      "enum": [
+        "OPEN",
+        "PARTIALLY_RESOLVED",
+        "RESOLVED",
+        "DUPLICATE",
+        "INVALIDATED",
+        "DEFERRED",
+        "NEEDS_REVERIFICATION"
+      ]
+    },
+    "currentEvidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "rootCause": {
+      "type": "string"
+    },
+    "existingReusableImplementation": {
+      "type": "object"
+    },
+    "recommendedNextAction": {
+      "type": "string",
+      "enum": [
+        "PRESERVE",
+        "REUSE",
+        "RESTORE",
+        "CONNECT",
+        "MERGE",
+        "EXTEND",
+        "ALIGN",
+        "NEW",
+        "DEFER",
+        "INVESTIGATE"
+      ]
+    },
+    "priorityNote": {
+      "type": "string"
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "acceptanceCriteria": {
+      "type": "string"
+    },
+    "verificationRequirement": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "RESTRICTED_DEMO",
+        "PRODUCT_PARITY"
+      ]
+    },
+    "assessment": {
+      "type": "string"
+    },
+    "partialCriterion": {
+      "type": "string"
+    },
+    "deferral": {
+      "type": "string",
+      "enum": [
+        "OWNER_APPROVED",
+        "PROPOSED"
+      ]
+    },
+    "resolutionEvidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/verification"
+      }
+    },
+    "requirement": {
+      "type": "string"
+    },
+    "duplicateCheck": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "surface",
+          "ref",
+          "path",
+          "note"
+        ],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": [
+              "productionFrontend",
+              "prototype",
+              "gallery",
+              "wireframes",
+              "designDecisions"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

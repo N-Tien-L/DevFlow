@@ -1,0 +1,2496 @@
+{
+  "schemaVersion": 2,
+  "records": [
+    {
+      "id": "RTE-001",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/login",
+      "screenId": "SCR-AUTH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "GuestOnly",
+      "note": "Public sign-in. Signed-in user redirects to sanitized returnTo or /workspaces. MFA challenge is an embedded state, not a separate route.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-002",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/register",
+      "screenId": "SCR-AUTH-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "GuestOnly",
+      "note": "Public registration with Turnstile.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-003",
+      "surface": "productionFrontend",
+      "routeType": "CALLBACK",
+      "addressable": true,
+      "pattern": "/oauth/github/callback",
+      "screenId": "SCR-AUTH-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "none (explicitly outside GuestOnly)",
+      "note": "Consumes one-time GitHub handoff code from the URL fragment.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-004",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/verify-email",
+      "screenId": "SCR-AUTH-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "public",
+      "note": "Verification link landing page.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-005",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/forgot-password",
+      "screenId": "SCR-AUTH-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "public",
+      "note": "Available to signed-in users too.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-006",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/reset-password",
+      "screenId": "SCR-AUTH-006",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "public",
+      "note": "Reset token kept in memory; successful reset signs this tab out.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-007",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/invitations/accept",
+      "screenId": "SCR-WORK-008",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "public (not RequireAuth)",
+      "note": "Invite token kept in memory and links to /login itself so token never enters returnTo.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-008",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces",
+      "screenId": "SCR-WORK-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Workspace selection. DEFAULT_AFTER_LOGIN is /workspaces.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-009",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces/new",
+      "screenId": "SCR-WORK-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Create workspace form.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-010",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces/:workspaceId/members",
+      "screenId": "SCR-WORK-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Workspace member management.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-011",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces/:workspaceId/settings",
+      "screenId": "SCR-WORK-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Workspace settings route; repositories and webhooks are separate production routes.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-012",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces/:workspaceId/audit-logs",
+      "screenId": "SCR-WORK-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Workspace audit log.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-013",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/account",
+      "screenId": "SCR-ACCT-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Personal account settings.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-014",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/boards",
+      "screenId": "SCR-BOARD-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "BoardPage initialView=\"list\". Production route for the workspace board list; NOT equivalent to prototype #product/boards identity board chooser.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-015",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/boards/:boardId",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "BoardPage initialView=\"list\"; Kanban/List/Timeline/Calendar are embedded views. Task detail opens as modal/deep-link state.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-016",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/boards/:boardId/backlog",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Backlog and sprint planning page.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-017",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/boards/:boardId/reports",
+      "screenId": "SCR-BOARD-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Board reports page.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-018",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/boards/:boardId/automation",
+      "screenId": "SCR-BOARD-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Board automation/templates/recurring page.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-019",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces/:workspaceId/repositories",
+      "screenId": "SCR-WORK-006",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Repository connection onboarding.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-020",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/workspaces/:workspaceId/webhooks",
+      "screenId": "SCR-WORK-007",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "Workspace webhook destinations.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-021",
+      "surface": "productionFrontend",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/my-tasks",
+      "screenId": "SCR-BOARD-006",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "RequireAuth",
+      "note": "My Tasks cross-board list.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-022",
+      "surface": "productionFrontend",
+      "routeType": "REDIRECT",
+      "addressable": true,
+      "pattern": "/",
+      "screenId": "SCR-SHELL-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "No standalone Route path=\"/\"; URL root is matched by wildcard * and Navigate replace to /workspaces (then RequireAuth -> /login when signed out).",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-023",
+      "surface": "productionFrontend",
+      "routeType": "WILDCARD",
+      "addressable": true,
+      "pattern": "*",
+      "screenId": "SCR-SHELL-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "none (redirect); /workspaces then RequireAuth",
+      "note": "Fallback wildcard route redirects to /workspaces, not a dedicated 404 page.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx",
+        "symbol": "Route path"
+      }
+    },
+    {
+      "id": "RTE-024",
+      "surface": "productionFrontend",
+      "routeType": "LAYOUT",
+      "addressable": false,
+      "pattern": "(authenticated shell layout)",
+      "screenId": "SCR-SHELL-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "WorkspaceShell/layout wrapper and RequireAuth-protected area; not a URL pattern. GlobalSearch and ChatPanel are mounted outside Routes.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-025",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(ChatPanel floating overlay)",
+      "screenId": "SCR-AI-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Lazy mounted whenever authenticated user exists (user && ...). Scope path = pathname.match(/^\\/(boards|workspaces)\\/[^/]+/i) or ?workspace=; sending chat requires workspace/connection. Distinct from AI triage.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/ChatPanel.tsx"
+      }
+    },
+    {
+      "id": "RTE-026",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(GlobalSearch floating overlay)",
+      "screenId": "SCR-AI-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Floats only when user && !inWorkspace; inWorkspace = /^\\/(account|workspaces|boards|my-tasks)(?:\\/|$)/i. Embedded in workspace/board pages via their own top bars.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-027",
+      "surface": "productionFrontend",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "/login pending MFA challenge",
+      "screenId": "SCR-AUTH-007",
+      "relatedScreenIds": [
+        "SCR-AUTH-001"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Production has NO /mfa route; MfaChallengeForm is an embedded pending-login step on /login.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-028",
+      "surface": "productionFrontend",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "(embedded board views: list / kanban / timeline / calendar)",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [
+        "list",
+        "kanban",
+        "timeline",
+        "calendar"
+      ],
+      "guard": null,
+      "note": "Board view switches are in-page state on /boards/:boardId, not distinct URL routes.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-029",
+      "surface": "productionFrontend",
+      "routeType": "DEEP_LINK",
+      "addressable": true,
+      "pattern": "/boards/:boardId?task=:taskRef",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Production TaskDetailModal opens via board query state; also ?workspace= scope exists. Workspace task deep-link mappings preserved.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/pages/BoardPage.tsx",
+        "symbol": "taskParam"
+      }
+    },
+    {
+      "id": "RTE-030",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(NotificationBell dropdown)",
+      "screenId": "SCR-NOTIF-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Header notification bell dropdown in production shell; /notifications inbox route does not exist in production App.tsx (see SCR-NOTIF-002 production implemented as components only).",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/notification/NotificationBell.tsx"
+      }
+    },
+    {
+      "id": "RTE-031",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(CreateTaskModal)",
+      "screenId": "SCR-BOARD-008",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Modal overlay from board page.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/CreateTaskModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-032",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(CreateBoardModal)",
+      "screenId": "SCR-BOARD-009",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Create board dialog from workspace/board entry.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/CreateBoardModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-033",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(AiBoardDraftModal)",
+      "screenId": "SCR-BOARD-010",
+      "relatedScreenIds": [
+        "SCR-BOARD-001"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "AI board draft modal overlay; production implemented, no prototype equivalent.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/AiBoardDraftModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-034",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(BoardSettingsModal)",
+      "screenId": "SCR-BOARD-011",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Board lifecycle settings modal overlay.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/BoardSettingsModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-035",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(ColumnModal)",
+      "screenId": "SCR-BOARD-012",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Column settings modal overlay.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/ColumnModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-036",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(ArchivedCardsDrawer)",
+      "screenId": "SCR-BOARD-013",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Archived cards drawer overlay.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/ArchivedCardsDrawer.tsx"
+      }
+    },
+    {
+      "id": "RTE-037",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(BoardLabelsModal)",
+      "screenId": "SCR-BOARD-014",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Board labels dialog overlay.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/BoardLabelsModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-038",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(BoardCustomFieldsModal)",
+      "screenId": "SCR-BOARD-015",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Board custom fields dialog overlay.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/BoardCustomFieldsModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-039",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(KeyboardShortcutsHelpModal)",
+      "screenId": "SCR-BOARD-016",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Keyboard shortcuts help dialog overlay.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/board/KeyboardShortcutsHelpModal.tsx"
+      }
+    },
+    {
+      "id": "RTE-040",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Account confirmation/secret dialogs)",
+      "screenId": "SCR-ACCT-002",
+      "relatedScreenIds": [
+        "SCR-ACCT-001"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Logical consolidation of per-operation production dialogs/sections; not one literal route.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/account/SettingsPage.tsx"
+      }
+    },
+    {
+      "id": "RTE-041",
+      "surface": "productionFrontend",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Mobile navigation drawer)",
+      "screenId": "SCR-SHELL-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Responsive navigation drawer state in production shell.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/layout/WorkspaceShell.tsx"
+      }
+    },
+    {
+      "id": "RTE-042",
+      "surface": "productionFrontend",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "(PageBoundary error fallback)",
+      "screenId": "SCR-SHELL-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Route/component error boundary; wildcard route itself redirects to /workspaces.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/src/components/common/PageBoundary.tsx"
+      }
+    },
+    {
+      "id": "RTE-043",
+      "surface": "prototype",
+      "routeType": "REDIRECT",
+      "addressable": true,
+      "pattern": "/ (URL root, empty hash)",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "App currentHash() normalizes empty hash (and #product) to #product/dashboard via replaceState before render.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-044",
+      "surface": "prototype",
+      "routeType": "REDIRECT",
+      "addressable": true,
+      "pattern": "#product",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "App currentHash() rewrites #product to #product/dashboard without adding history entry.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-045",
+      "surface": "prototype",
+      "routeType": "FALLBACK",
+      "addressable": false,
+      "pattern": "#product/",
+      "screenId": "SCR-SHELL-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "currentHash() does not rewrite #product/; parseRoute marks it invalid and product index replaces to #product/dashboard with toast \"Link no longer available\".",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/index.tsx"
+      }
+    },
+    {
+      "id": "RTE-046",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/login",
+      "screenId": "SCR-AUTH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity auth route; active session redirects to #product/workspaces.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-047",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/register",
+      "screenId": "SCR-AUTH-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity auth route; linked from login.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-048",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/oauth/github/callback",
+      "screenId": "SCR-AUTH-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity auth route; simulated handoff.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-049",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/verify-email",
+      "screenId": "SCR-AUTH-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity auth route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-050",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/forgot-password",
+      "screenId": "SCR-AUTH-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity auth route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-051",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/reset-password",
+      "screenId": "SCR-AUTH-006",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity auth route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-052",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/mfa",
+      "screenId": "SCR-AUTH-007",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Prototype-only #product/mfa route; production has no /mfa route (embedded login state).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-053",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/workspaces",
+      "screenId": "SCR-WORK-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity workspace route; default post-auth destination.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-054",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/workspaces/new",
+      "screenId": "SCR-WORK-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity workspace route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-055",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/invitations/accept",
+      "screenId": "SCR-WORK-008",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity workspace route; invitation fixture.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-056",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/boards",
+      "screenId": "SCR-BOARD-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity workspace route; board chooser (distinct from production /boards BoardPage list).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-057",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/account",
+      "screenId": "SCR-ACCT-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Identity destination; account page from production Destination union.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-058",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/first-board",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [
+        "new board fixture"
+      ],
+      "guard": null,
+      "note": "Identity first-board onboarding route; redirects to #product/boards when no board exists. Not a production route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/contract.ts"
+      }
+    },
+    {
+      "id": "RTE-059",
+      "surface": "prototype",
+      "routeType": "REDIRECT",
+      "addressable": false,
+      "pattern": "#product/<auth|blocked route> -> #product/login",
+      "screenId": "SCR-AUTH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "identity session blocked",
+      "note": "When !active && !auth && !invite, identity session redirects to login with safeTarget. Active auth on auth routes redirects to #product/workspaces.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/session.tsx"
+      }
+    },
+    {
+      "id": "RTE-060",
+      "surface": "prototype",
+      "routeType": "REDIRECT",
+      "addressable": false,
+      "pattern": "#product/<first-board without board> -> #product/boards",
+      "screenId": "SCR-BOARD-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "first-board requires existing board",
+      "note": "Identity session route handler.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/session.tsx"
+      }
+    },
+    {
+      "id": "RTE-061",
+      "surface": "prototype",
+      "routeType": "REDIRECT",
+      "addressable": false,
+      "pattern": "#product/<no sample access> -> #product/workspaces",
+      "screenId": "SCR-WORK-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "noSampleAccess",
+      "note": "Identity session route handler.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/session.tsx"
+      }
+    },
+    {
+      "id": "RTE-062",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/dashboard",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/dashboard",
+        "#product/studio/dashboard"
+      ],
+      "guard": null,
+      "note": "Workspace dashboard overview (default core page). Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-063",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/board",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/board",
+        "#product/studio/board",
+        "sample board fixture"
+      ],
+      "guard": null,
+      "note": "Kanban board workspace. Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-064",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/backlog",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/backlog",
+        "#product/studio/backlog"
+      ],
+      "guard": null,
+      "note": "Backlog list (TableDemo). Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-065",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/calendar",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/calendar",
+        "#product/studio/calendar"
+      ],
+      "guard": null,
+      "note": "Calendar view of board workspace (distinct from gallery #calendar preview but mapped to same logical board workspace). Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-066",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/sprint",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [
+        "#product/mobile/sprint",
+        "#product/studio/sprint"
+      ],
+      "guard": null,
+      "note": "Sprint timeline/review. Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-067",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/triage",
+      "screenId": "SCR-GITCI-001",
+      "relatedScreenIds": [
+        "SCR-GITCI-002"
+      ],
+      "variants": [
+        "#product/mobile/triage",
+        "#product/studio/triage"
+      ],
+      "guard": null,
+      "note": "AI triage / PR runs list; PR detail is a deep-link state. Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-068",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/notifications",
+      "screenId": "SCR-NOTIF-002",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/notifications",
+        "#product/studio/notifications"
+      ],
+      "guard": null,
+      "note": "Notifications inbox. Scopes: core, mobile, studio -> #product/[mobile|studio]/<page>; non-core has demo empty-data shell section where applicable.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-069",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/settings",
+      "screenId": "SCR-WORK-004",
+      "relatedScreenIds": [
+        "SCR-WORK-003",
+        "SCR-WORK-006",
+        "SCR-WORK-007",
+        "SCR-NOTIF-003"
+      ],
+      "variants": [
+        "#product/mobile/settings",
+        "#product/studio/settings"
+      ],
+      "guard": null,
+      "note": "Composite settings with channels, members, repositories, and preferences. Branch settings sections cover a subset of production behavior.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-070",
+      "surface": "prototype",
+      "routeType": "DEEP_LINK",
+      "addressable": true,
+      "pattern": "#product/triage/:prId",
+      "screenId": "SCR-GITCI-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Core PR detail accepts 142 and IDs from dashboardReviews. The PR is a nested state of the triage flow.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-071",
+      "surface": "prototype",
+      "routeType": "DEEP_LINK",
+      "addressable": true,
+      "pattern": "#product/:page/task/:taskId",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "The parser accepts T-<digits> on known pages including mobile/studio. Only core can display a task. Other scopes recover to the scoped page.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-072",
+      "surface": "prototype",
+      "routeType": "DEEP_LINK",
+      "addressable": true,
+      "pattern": "#product/triage/:prId/task/:taskId",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [
+        "SCR-GITCI-001",
+        "SCR-GITCI-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Task detail from triage PR context (path(page)+/pr/task/id).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-073",
+      "surface": "prototype",
+      "routeType": "FALLBACK",
+      "addressable": false,
+      "pattern": "#product/<unknown-or-invalid>",
+      "screenId": "SCR-SHELL-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Unknown pages default to dashboard. Invalid suffixes preserve the known page. The handler shows a toast and replaces the URL with path(page, scope).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-074",
+      "surface": "prototype",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "(missing/archived task deep link)",
+      "screenId": "SCR-SHELL-003",
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Missing tasks and non-core task links show a toast and return to the scoped page without PR or task suffix. Archived notification clicks warn before navigation.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/index.tsx"
+      }
+    },
+    {
+      "id": "RTE-075",
+      "surface": "prototype",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Task detail dialog overlay)",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Task detail renders in Dialog over active page; close restores origin page/focus.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/workflows/index.tsx"
+      }
+    },
+    {
+      "id": "RTE-076",
+      "surface": "prototype",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Quick create task overlay)",
+      "screenId": "SCR-BOARD-008",
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-003"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Narrow quick-create form; partial field set vs production CreateTaskModal.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/Board.tsx"
+      }
+    },
+    {
+      "id": "RTE-077",
+      "surface": "prototype",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Create board dialog)",
+      "screenId": "SCR-BOARD-009",
+      "relatedScreenIds": [
+        "SCR-BOARD-001"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Boards onboarding dialog.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/onboarding/Boards.tsx"
+      }
+    },
+    {
+      "id": "RTE-078",
+      "surface": "prototype",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Column settings dialog)",
+      "screenId": "SCR-BOARD-012",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Prototype column edit/menu overlay; partial vs production ColumnModal.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/Board.tsx"
+      }
+    },
+    {
+      "id": "RTE-079",
+      "surface": "prototype",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Account confirmation/secret dialog)",
+      "screenId": "SCR-ACCT-002",
+      "relatedScreenIds": [
+        "SCR-ACCT-001"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Logical consolidated overlay in prototype; production has per-operation dialogs.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/account/AccountDialog.tsx"
+      }
+    },
+    {
+      "id": "RTE-080",
+      "surface": "prototype",
+      "routeType": "OVERLAY",
+      "addressable": false,
+      "pattern": "(Mobile navigation sheet)",
+      "screenId": "SCR-SHELL-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Prototype shell Sheet drawer at narrow widths.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/shell/index.tsx"
+      }
+    },
+    {
+      "id": "RTE-081",
+      "surface": "prototype",
+      "routeType": "LAYOUT",
+      "addressable": false,
+      "pattern": "(#product shell layout)",
+      "screenId": "SCR-SHELL-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Shell wraps integrated prototype pages; not a route. Replaces previous misleading #product/* screen route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/shell/index.tsx"
+      }
+    },
+    {
+      "id": "RTE-082",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#shadcn",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Library showcase: shadcn.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-083",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#kibo",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Library showcase: kibo.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-084",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#ai",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "AI Elements showcase (sections/AiSection), NOT production ChatPanel. SCR-AI-001 gallery mapping removed.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-085",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#table",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Library showcase: table.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-086",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#feedback",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Library showcase: feedback.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-087",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#mantine",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Library showcase: mantine.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-088",
+      "surface": "gallery",
+      "routeType": "LIBRARY",
+      "addressable": true,
+      "pattern": "#overview",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Library overview rendering Dashboard sample.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-089",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#dashboard",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Dashboard review screen; default variant C when variant omitted/invalid.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-090",
+      "surface": "gallery",
+      "routeType": "VARIANT",
+      "addressable": true,
+      "pattern": "#dashboard/a",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Dashboard design variant a.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-091",
+      "surface": "gallery",
+      "routeType": "VARIANT",
+      "addressable": true,
+      "pattern": "#dashboard/b",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Dashboard design variant b.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-092",
+      "surface": "gallery",
+      "routeType": "VARIANT",
+      "addressable": true,
+      "pattern": "#dashboard/c",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Dashboard design variant c.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-093",
+      "surface": "gallery",
+      "routeType": "VARIANT",
+      "addressable": true,
+      "pattern": "#dashboard/original",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Dashboard design variant original.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-094",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#board",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Gallery Board with list/calendar/roadmap slots.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-095",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#detail",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "TaskDetail preview.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-096",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#backlog",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Backlog TableDemo preview.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-097",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#calendar",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [
+        "SCR-BOARD-003"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "CalendarDemo + Roadmap preview; maps to board workspace calendar view.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-098",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#triage",
+      "screenId": "SCR-GITCI-001",
+      "relatedScreenIds": [
+        "SCR-GITCI-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Triage preview including PR evidence/detail state.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-099",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#notifications",
+      "screenId": "SCR-NOTIF-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Inbox preview.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-100",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#settings",
+      "screenId": "SCR-WORK-004",
+      "relatedScreenIds": [
+        "SCR-WORK-006",
+        "SCR-WORK-007",
+        "SCR-NOTIF-003"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "WorkspaceSettings as Integrations; shared implementation with prototype settings.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-101",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/board",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for board; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-102",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/detail",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for detail; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-103",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/backlog",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for backlog; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-104",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/calendar",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [
+        "SCR-BOARD-003"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for calendar; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-105",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/triage",
+      "screenId": "SCR-GITCI-001",
+      "relatedScreenIds": [
+        "SCR-GITCI-002"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for triage; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-106",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/notifications",
+      "screenId": "SCR-NOTIF-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for notifications; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-107",
+      "surface": "gallery",
+      "routeType": "FLOW",
+      "addressable": true,
+      "pattern": "#flow/settings",
+      "screenId": "SCR-WORK-004",
+      "relatedScreenIds": [
+        "SCR-WORK-006",
+        "SCR-WORK-007",
+        "SCR-NOTIF-003"
+      ],
+      "variants": [],
+      "guard": null,
+      "note": "Workflow review mode for settings; dashboard is excluded from flow links.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-108",
+      "surface": "gallery",
+      "routeType": "COMPARE",
+      "addressable": true,
+      "pattern": "#compare/board",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Compare board implementation(s).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-109",
+      "surface": "gallery",
+      "routeType": "COMPARE",
+      "addressable": true,
+      "pattern": "#compare/table",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Compare table implementation(s).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-110",
+      "surface": "gallery",
+      "routeType": "COMPARE",
+      "addressable": true,
+      "pattern": "#compare/calendar",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Compare calendar implementation(s).",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-111",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#sprint",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "SprintReview preview.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-112",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#team",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "TeamReview gallery reference.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-113",
+      "surface": "gallery",
+      "routeType": "FALLBACK",
+      "addressable": false,
+      "pattern": "#<unknown-gallery-route>",
+      "screenId": "SCR-DASH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Gallery Shell falls back to dashboard screen for unknown hashes; empty hash is canonicalized to #product/dashboard by App first.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-114",
+      "surface": "gallery",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "(gallery interaction and overlay demos)",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Dialogs, drawers, popovers, dropdowns, command palette and toasts demonstrated in gallery sections; not addressable routes and not product business flows.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/ShadcnSection.tsx"
+      }
+    },
+    {
+      "id": "RTE-115",
+      "surface": "gallery",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "(gallery loading/skeleton/empty/error state demos)",
+      "screenId": "SCR-ALT-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Component state showcase in library/feedback sections.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/FeedbackSection.tsx"
+      }
+    },
+    {
+      "id": "RTE-116",
+      "surface": "frontendDemo",
+      "routeType": "REDIRECT",
+      "addressable": true,
+      "pattern": "/",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "302 -> /boards/<seeded boardId>.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      }
+    },
+    {
+      "id": "RTE-117",
+      "surface": "frontendDemo",
+      "routeType": "REDIRECT",
+      "addressable": true,
+      "pattern": "/boards/b-1",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "302 -> /boards/<seeded boardId>; also matches /boards/b-1/* prefix preserving subpath. Previous SCR-BOARD-001 demo route /boards/b-1 was inaccurate and removed.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      }
+    },
+    {
+      "id": "RTE-118",
+      "surface": "frontendDemo",
+      "routeType": "REDIRECT",
+      "addressable": true,
+      "pattern": "/workspaces/w-1/*",
+      "screenId": "SCR-WORK-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "302 -> /workspaces/<seeded workspaceId>/* preserving suffix.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      }
+    },
+    {
+      "id": "RTE-119",
+      "surface": "frontendDemo",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/login",
+      "screenId": "SCR-AUTH-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Demo serves signed-out layout; no server auth (synthetic session for other routes).",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      }
+    },
+    {
+      "id": "RTE-120",
+      "surface": "frontendDemo",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "/boards/:boardId",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "SPA shell served by non-API GET fallback; fixture API supplies board data.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      }
+    },
+    {
+      "id": "RTE-121",
+      "surface": "frontendDemo",
+      "routeType": "API_FIXTURE",
+      "addressable": true,
+      "pattern": "/api/*",
+      "screenId": null,
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Fixture API. Known /api/v1/* handlers return local fixtures; unknown endpoints return 501 application/problem+json. No real backend/network calls.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      },
+      "unmappedReason": "Demo transport or server shell fallback has no logical screen of its own."
+    },
+    {
+      "id": "RTE-122",
+      "surface": "frontendDemo",
+      "routeType": "API_FIXTURE",
+      "addressable": true,
+      "pattern": "/ws (STOMP SEND /app/chat)",
+      "screenId": null,
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Local WebSocket STOMP fixture on /ws; /app/chat returns local CHUNK/TASK_PROPOSAL frames, no LLM call leaves process.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      },
+      "unmappedReason": "Demo transport or server shell fallback has no logical screen of its own."
+    },
+    {
+      "id": "RTE-123",
+      "surface": "frontendDemo",
+      "routeType": "FALLBACK",
+      "addressable": false,
+      "pattern": "/* (non-API GET)",
+      "screenId": null,
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Any non-API GET returns SPA shell HTML; static asset extensions served from demo dist.",
+      "source": {
+        "ref": "develop",
+        "path": "frontend/demo/server.mjs"
+      },
+      "unmappedReason": "Demo transport or server shell fallback has no logical screen of its own."
+    },
+    {
+      "id": "RTE-124",
+      "surface": "designReview",
+      "routeType": "EXTERNAL_REFERENCE",
+      "addressable": false,
+      "pattern": "docs/design-review/*",
+      "screenId": "SCR-ALT-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Historical Direction A/B/C review prototypes; reference only, not active product route.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/design-review/README.md"
+      }
+    },
+    {
+      "id": "RTE-125",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/timeline",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Authenticated preview session and workspace access",
+      "note": "Board view shortcut 3; reuses the Gallery roadmap. Sprint still has its own page.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-126",
+      "surface": "prototype",
+      "routeType": "DEEP_LINK",
+      "addressable": true,
+      "pattern": "#product/boards/:boardId?task=:taskId&workspace=:workspaceId",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "variants": [],
+      "guard": "Authenticated preview session and workspace access",
+      "note": "Task key or fixture UUID. Workspace is optional when the board already identifies it.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-127",
+      "surface": "prototype",
+      "routeType": "VARIANT",
+      "addressable": true,
+      "pattern": "#product/boards?workspace=:workspaceId",
+      "screenId": "SCR-BOARD-001",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Authenticated preview session and workspace access",
+      "note": "Known workspace selects the scoped board chooser.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/session.tsx"
+      }
+    },
+    {
+      "id": "RTE-128",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#settings/general",
+      "screenId": "SCR-WORK-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Gallery-only settings and erasure fixture pending owner approval.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-129",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#settings/audit",
+      "screenId": "SCR-WORK-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Gallery-only filtered audit and export fixture pending owner approval.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-130",
+      "surface": "prototype",
+      "routeType": "STATE",
+      "addressable": false,
+      "pattern": "#product/settings (Members tab)",
+      "screenId": "SCR-WORK-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Authenticated preview session and workspace access",
+      "note": "Select Members within the existing workspace settings surface.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+      }
+    },
+    {
+      "id": "RTE-131",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/settings/general",
+      "screenId": "SCR-WORK-004",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/settings/general",
+        "#product/studio/settings/general"
+      ],
+      "guard": "Authenticated workspace fixture with live membership checks",
+      "note": "Settings submenu in the Product Prototype.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts",
+        "note": "Settings subpage parser"
+      }
+    },
+    {
+      "id": "RTE-132",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/settings/audit",
+      "screenId": "SCR-WORK-005",
+      "relatedScreenIds": [],
+      "variants": [
+        "#product/mobile/settings/audit",
+        "#product/studio/settings/audit"
+      ],
+      "guard": "Authenticated workspace fixture with live membership checks",
+      "note": "Settings submenu in the Product Prototype.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts",
+        "note": "Settings subpage parser"
+      }
+    },
+    {
+      "id": "RTE-133",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#batch-3",
+      "screenId": "SCR-BOARD-006",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": null,
+      "note": "Gallery scenario for owner review. Uses the Batch 2 sample-workspace shapes and isolated task fixtures.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/App.tsx"
+      }
+    },
+    {
+      "id": "RTE-134",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#batch-3/:boardId",
+      "screenId": "SCR-BOARD-002",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Local board membership and archive state",
+      "note": "Gallery scenario for owner review. Uses the Batch 2 sample-workspace shapes and isolated task fixtures.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/board-review/Review.tsx"
+      }
+    },
+    {
+      "id": "RTE-135",
+      "surface": "gallery",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#batch-3/:boardId/:taskId",
+      "screenId": "SCR-BOARD-007",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Local board membership and archive state",
+      "note": "Gallery scenario for owner review. Uses the Batch 2 sample-workspace shapes and isolated task fixtures.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/board-review/Review.tsx"
+      }
+    },
+    {
+      "id": "RTE-136",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/my-tasks",
+      "screenId": "SCR-BOARD-006",
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "My Tasks uses the shared fixture session, with workspaces filtered by membership.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-137",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/mobile/my-tasks",
+      "screenId": "SCR-BOARD-006",
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "My Tasks uses the shared fixture session, with workspaces filtered by membership.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-138",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/studio/my-tasks",
+      "screenId": "SCR-BOARD-006",
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "My Tasks uses the shared fixture session, with workspaces filtered by membership.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-139",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/sprints",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Sprint planning and backlog ranking view sharing BoardWorkProvider state.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-140",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/mobile/sprints",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Sprint planning and backlog ranking view sharing BoardWorkProvider state.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-141",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/studio/sprints",
+      "screenId": "SCR-BOARD-003",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Sprint planning and backlog ranking view sharing BoardWorkProvider state.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-142",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/reports",
+      "screenId": "SCR-BOARD-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Board reports (CFD, cycle/lead time, workload, sprint burndown) using local snapshot data.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-143",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/mobile/reports",
+      "screenId": "SCR-BOARD-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Board reports (CFD, cycle/lead time, workload, sprint burndown) using local snapshot data.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-144",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/studio/reports",
+      "screenId": "SCR-BOARD-004",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Board reports (CFD, cycle/lead time, workload, sprint burndown) using local snapshot data.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-145",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/automation",
+      "screenId": "SCR-BOARD-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Simulated automation rules, task templates, recurring schedules, and execution logs.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-146",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/mobile/automation",
+      "screenId": "SCR-BOARD-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Simulated automation rules, task templates, recurring schedules, and execution logs.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    },
+    {
+      "id": "RTE-147",
+      "surface": "prototype",
+      "routeType": "PAGE",
+      "addressable": true,
+      "pattern": "#product/studio/automation",
+      "screenId": "SCR-BOARD-005",
+      "relatedScreenIds": [],
+      "variants": [],
+      "guard": "Signed-in workspace membership",
+      "note": "Simulated automation rules, task templates, recurring schedules, and execution logs.",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/routes.ts"
+      }
+    }
+  ]
+}

@@ -1,0 +1,258 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 19 * * *"
+  pull_request:
+    # Base branch changes also arrive as edited events.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only validation runs for the same PR compete. Unique groups also protect
+  # pushes from replacement while pending, even with three rapid pushes.
+  group: >-
+    ci-${{ github.event_name == 'pull_request' &&
+      !(github.event.action == 'edited' && !github.event.changes.base &&
+        (github.event.changes.title || github.event.changes.body)) &&
+      github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: >-
+      ${{ !(github.event_name == 'pull_request' && github.event.action == 'edited' &&
+        !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      spec: ${{ steps.scope.outputs.spec }}
+      split: ${{ steps.scope.outputs.split }}
+      stages: ${{ steps.scope.outputs.stages }}
+      tested: ${{ steps.scope.outputs.tested }}
+      tools: ${{ steps.scope.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          # A merge into develop repeats only what fills the caches. See scripts/ci/tested.py.
+          MERGED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event.action == 'edited' }}
+        run: |
+          python3 -m unittest discover -s scripts/ci
+          python3 scripts/ci/scope.py | tee -a "$GITHUB_OUTPUT"
+
+  spec:
+    needs: changes
+    if: needs.changes.outputs.spec == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npx --yes @fission-ai/openspec@2.2.0 validate --all --strict --no-interactive
+        env:
+          OPENSPEC_TELEMETRY: '0'
+
+  tools:
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check repository scripts and agent configuration
+        run: |
+          python3 -m compileall -q scripts .agents .claude
+          git ls-files -z -- scripts .agents .claude | while IFS= read -r -d '' file; do
+            case "$file" in
+              *.sh) bash -n "$file" ;;
+              *.js|*.mjs|*.cjs) node --check "$file" ;;
+              *.json) python3 -m json.tool "$file" >/dev/null ;;
+            esac
+          done
+          python3 -m unittest discover -s scripts/qa
+          python3 -m unittest discover -s scripts/smoke
+
+  split:
+    needs: changes
+    if: needs.changes.outputs.split == 'true'
+    name: Split (${{ matrix.stage }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Independent stages. Together they cover all of check.sh and the Gate A smoke.
+        # scope.py lists them. After a merge only static runs, which writes the cache.
+        stage: ${{ fromJSON(needs.changes.outputs.stages) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      # One output per stage, because matrix jobs overwrite each other's outputs.
+      static: ${{ steps.verify.outputs.static }}
+      rehearse: ${{ steps.verify.outputs.rehearse }}
+      rehearse-pgvector: ${{ steps.verify.outputs.rehearse-pgvector }}
+      gate-a: ${{ steps.verify.outputs.gate-a }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # One stage writes the cache. The others restore it through the job name.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ matrix.stage != 'static' || github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
+      - id: verify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          STAGE: ${{ matrix.stage }}
+        run: |
+          if [[ "$STAGE" == gate-a ]]; then
+            scripts/split/gate_a_smoke.sh --build-jars
+          else
+            scripts/split/check.sh "$STAGE"
+          fi
+          echo "$STAGE=ok" >> "$GITHUB_OUTPUT"
+
+  backend-modules:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (modules)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: modules
+  backend-services-a:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (services A)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: services-a
+  backend-services-b:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (services B)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: services-b
+  backend-services-c:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (services C)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: services-c
+  backend-h2:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app H2 and general)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-h2
+  backend-pg-a:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app PostgreSQL A)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-pg-a
+  backend-pg-b:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app PostgreSQL B)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-pg-b
+  backend-pg-c:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app PostgreSQL C)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-pg-c
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    name: Frontend (lint + test + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  gate:
+    # GitHub treats a skipped job as successful for required checks.
+    name: >-
+      ${{ github.event_name == 'pull_request' && github.event.action == 'edited' &&
+        !github.event.changes.base && (github.event.changes.title || github.event.changes.body) &&
+        'CI Metadata Edit' || 'CI Gate' }}
+    needs: [changes, split, backend-modules, backend-services-a, backend-services-b, backend-services-c, backend-h2, backend-pg-a, backend-pg-b, backend-pg-c, frontend, spec, tools]
+    if: >-
+      always() &&
+      !(github.event_name == 'pull_request' && github.event.action == 'edited' &&
+        !github.event.changes.base && (github.event.changes.title || github.event.changes.body))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .changes.result == "success" and
+            all(("frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
+              ($selected == "true" and .[$job].result == "success") or
+              ($selected == "false" and .[$job].result == "skipped"); .) and
+            all(("backend-modules", "backend-services-a", "backend-services-b", "backend-services-c",
+                 "backend-h2", "backend-pg-a", "backend-pg-b", "backend-pg-c") as $job |
+              .changes.outputs.backend as $selected |
+              ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
+              ($selected == "false" and .[$job].result == "skipped"); .) and
+            (.["split"] as $split | .changes.outputs.split as $selected |
+              (if .changes.outputs.tested == "true" then ["static"]
+               else ["static", "rehearse", "rehearse-pgvector", "gate-a"] end) as $stages |
+              ($selected == "true" and $split.result == "success" and
+                (.changes.outputs.stages | fromjson) == $stages and
+                all($stages[] as $stage | $split.outputs[$stage] == "ok"; .)) or
+              ($selected == "false" and $split.result == "skipped"))
+          ' <<< "$RESULTS"

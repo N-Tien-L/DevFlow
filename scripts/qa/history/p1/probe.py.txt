@@ -1,0 +1,5 @@
+from suite import *
+d=dict(api=orig,connectTo='127.0.0.1',chat=True,chatOffline=True,workspaceId=w,boardId=b,columnId=col,bUserId=u['member'],aToken=a['owner']['accessToken'],bToken=a['member']['accessToken'],bRefreshToken=a['member']['refreshToken'])
+os.environ['NODE_EXTRA_CA_CERTS']=s.verify
+r=sp.run(['node','scripts/smoke/realtime-probe.mjs','/dev/stdin'],input=json.dumps(d).encode())
+sys.exit(r.returncode)

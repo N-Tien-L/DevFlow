@@ -1,0 +1,118 @@
+--- a/backend/service-board/src/test/java/io/devflow/split/BoardAttachmentSplitIntegrationTest.java
++++ b/backend/service-board/src/test/java/io/devflow/split/BoardAttachmentSplitIntegrationTest.java
+@@ -834,6 +834,11 @@
+                     }
+                     String method = delayed;
+                     if (outbound && method != null && start.startsWith(method)) Thread.sleep(delay.toMillis());
++                    if (this == internal && outbound && start.startsWith("PUT ") && copied.getCount()==0) { secondCopy.countDown(); firstCommitted.await(4,TimeUnit.SECONDS); }
++                    if (!outbound && this == internal && new String(buffer,0,read,StandardCharsets.US_ASCII).contains("CopyObjectResult") && intercepted.compareAndSet(false,true)) {
++                        copied.countDown();
++                        releaseCopy.await(4,TimeUnit.SECONDS);
++                    }
+                     out.write(buffer, 0, read);
+                     out.flush();
+                 }
+@@ -865,4 +870,32 @@
+             open.forEach(Relay::shut);
+         }
+     }
++
++    static final java.util.concurrent.atomic.AtomicBoolean intercepted=new java.util.concurrent.atomic.AtomicBoolean(true);
++    static final CountDownLatch firstCommitted=new CountDownLatch(1), secondCopy=new CountDownLatch(1), copied=new CountDownLatch(1), releaseCopy=new CountDownLatch(1);
++    @Test
++    void reviewParallelConfirm() throws Exception {
++        UUID member = UUID.randomUUID();
++        var card = card(member);
++        byte[] a=png(512), b=png(512);
++        b[511]=42;
++        var presigned=presign(member,card,"a.png","image/png",a.length,200);
++        var url=presigned.path("uploadUrl").asText();
++        String id=presigned.path("attachmentId").asText();
++        var body=Map.of("attachmentId",id);
++        assertThat(put(url,"image/png",a)).isEqualTo(200);
++        var one = new java.util.concurrent.FutureTask<>(()->call("POST",card.attachments(),member,body,201));
++        intercepted.set(false);
++        Thread.ofVirtual().start(one);
++        assertThat(copied.await(3,TimeUnit.SECONDS)).isTrue();
++        assertThat(put(url,"image/png",b)).isEqualTo(200);
++        var two = new java.util.concurrent.FutureTask<>(()->call("POST",card.attachments(),member,body,409));
++        Thread.ofVirtual().start(two);
++        assertThat(secondCopy.await(2,TimeUnit.SECONDS)).isTrue();
++        releaseCopy.countDown();
++        try { one.get(); } finally { firstCommitted.countDown(); }
++        two.get();
++        String download=json(call("GET","/api/v1/attachments/"+id+"/download",member,null,200)).path("downloadUrl").asText();
++        assertThat(get(download).body()[511]).isEqualTo(a[511]);
++    }
+ }
+--- a/backend/gateway/src/test/java/io/devflow/split/GatewayStompRelayIntegrationTest.java
++++ b/backend/gateway/src/test/java/io/devflow/split/GatewayStompRelayIntegrationTest.java
+@@ -732,4 +732,11 @@
+             return null;
+         }
+     }
+-}
++
++    @Test
++    void reviewAbsentHeartbeat() throws Exception {
++        var probe=upgrade(gateway,null);
++        probe.send(connectFrame("CONNECT",token,"0,0").replace("heart-beat:0,0\n",""));
++        probe.next("ERROR");
++    }
++}
+\ No newline at end of file
+--- a/backend/service-notification/src/test/java/io/devflow/split/ChatWebhookDeliveryIntegrationTest.java
++++ b/backend/service-notification/src/test/java/io/devflow/split/ChatWebhookDeliveryIntegrationTest.java
+@@ -780,4 +780,52 @@
+             Thread.currentThread().interrupt();
+         }
+     }
++
++    @Test
++    void reviewExpiredProcessing() throws Exception {
++        webhook("SLACK", "/services/a", true, "PR_OPENED");
++        consume(opened());
++        jdbc.update("UPDATE chat_webhook_deliveries SET status='PROCESSING', attempts=1, claim_token=gen_random_uuid(),lease_until=?", at(START.plusSeconds(120)));
++        NOW.set(START.plus(Duration.ofHours(25)));
++        jobs.deliver();
++        assertThat(chat.posts()).isEmpty();
++    }
++    @Test
++    void reviewDisabledDuringReadThenReenabled() throws Exception {
++        webhook("SLACK", "/services/a", true, "PR_OPENED");
++        consume(opened());
++        onRead = () -> {
++            jdbc.update("UPDATE chat_webhook_destinations SET enabled=false");
++            jdbc.update("UPDATE chat_webhook_deliveries SET status='CANCELLED' WHERE status='PENDING'");
++            jdbc.update("UPDATE chat_webhook_destinations SET enabled=true");
++        };
++        jobs.deliver();
++        assertThat(chat.posts()).isEmpty();
++    }
++
++    @Test
++    void reviewRotation() throws Exception {
++        UUID id=webhook("SLACK","/services/a",true,"PR_OPENED");
++        consume(opened());
++        jdbc.update("UPDATE chat_webhook_destinations SET url_ciphertext=? WHERE id=?",jobs.encrypt(workspace,id,"https://hooks.slack.com/services/b"),id);
++        jobs.deliver();
++        assertThat(chat.posts()).extracting(ChatReceiver.Post::path).doesNotContain("/services/b");
++    }
++
++    @Test
++    void reviewQueueLimit() throws Exception {
++        UUID id=webhook("SLACK","/services/a",true,"PR_OPENED");
++        jdbc.update("INSERT INTO chat_webhook_deliveries(destination_id,workspace_id,event_id,event_type,task_id,correlation_id,payload) SELECT ?,?,gen_random_uuid(),'git.pr_opened',?,gen_random_uuid(),'{}' FROM generate_series(1,499)",id,workspace,task);
++        try(var first=data.getConnection();var second=data.getConnection()){
++            first.setAutoCommit(false);
++            second.setAutoCommit(false);
++            for(var c:List.of(first,second)){
++                c.createStatement().execute("SET LOCAL lock_timeout='2s'");
++                jobs.queue().queue(c,new io.devflow.notification.internal.ChatWebhookQueue.Alert("git.pr_opened",UUID.randomUUID(),UUID.randomUUID(),workspace,boardId,task,"Task","repo",PR_LINK),START);
++            }
++            first.commit();
++            second.commit();
++        }
++        assertThat(waiting(id)).isEqualTo(500);
++    }
+ }

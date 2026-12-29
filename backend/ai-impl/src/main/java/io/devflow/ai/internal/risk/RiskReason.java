@@ -1,0 +1,33 @@
+package io.devflow.ai.internal.risk;
+
+import java.time.Duration;
+
+/**
+ * Fixed reason templates of {@code risk.deadline_flagged} (T-037, design D2). The only variable part is a duration
+ * the rules computed, so a reason never carries a task title, description or other user data. Logs carry the
+ * enum name, never the rendered text.
+ */
+public enum RiskReason {
+
+    /** Past its due date and not in a DONE column. */
+    OVERDUE("Overdue by %s"),
+    /** Still in a TODO column close to its due date. */
+    NOT_STARTED("Due in %s and not started"),
+    /** In progress or in review close to its due date. */
+    NOT_FINISHED("Due in %s and not finished"),
+    /** Not started, and the workspace's recent pace is below its open work for the period. */
+    SLOW_PACE("Due in %s and the workspace's recent pace is behind");
+
+    private final String template;
+
+    RiskReason(String template) {
+        this.template = template;
+    }
+
+    /** Renders the template; {@code distance} is the time left (or overdue), rounded down to whole hours. */
+    public String render(Duration distance) {
+        long hours = distance.abs().toHours();
+        String amount = hours < 1 ? "less than 1 hour" : hours == 1 ? "1 hour" : hours + " hours";
+        return String.format(java.util.Locale.ROOT, template, amount);
+    }
+}

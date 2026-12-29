@@ -1,0 +1,8 @@
+{"name":"desktop","kind":"general","viewport":1440,"document":1440,"region":1152,"content":1152,"rowStarts":[]}
+{"name":"desktop","kind":"audit","viewport":1440,"document":1440,"region":1152,"content":1152,"rowStarts":[[178,418,879,1168],[178,445,792,1168],[178,418,879,1168]]}
+{"name":"mobile","kind":"general","viewport":390,"document":390,"region":362,"content":362,"rowStarts":[]}
+{"name":"mobile","kind":"audit","viewport":390,"document":390,"region":362,"content":362,"rowStarts":[[48,48,48,248],[48,207,48,248],[48,48,48,248]]}
+{"name":"compact","kind":"general","viewport":320,"document":320,"region":292,"content":292,"rowStarts":[]}
+{"name":"compact","kind":"audit","viewport":320,"document":320,"region":292,"content":292,"rowStarts":[[48,48,48,178],[48,137,48,48],[48,48,48,178]]}
+{"name":"tablet","kind":"general","viewport":768,"document":768,"region":719,"content":719,"rowStarts":[]}
+{"name":"tablet","kind":"audit","viewport":768,"document":768,"region":719,"content":719,"rowStarts":[[59,154,471,615],[59,181,384,615],[59,154,471,615]]}

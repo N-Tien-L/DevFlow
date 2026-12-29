@@ -1,0 +1,17 @@
+general 1440 FAIL locator.selectOption: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('Default board', { exact: true })[22m
+
+audit 1440 FAIL locator.selectOption: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('Source', { exact: true })[22m
+
+general 390 FAIL locator.selectOption: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('Default board', { exact: true })[22m
+
+audit 390 FAIL locator.selectOption: Timeout 4800ms exceeded.
+Call log:
+[2m  - waiting for getByLabel('Source', { exact: true })[22m
+
+exit=1

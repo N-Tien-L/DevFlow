@@ -3,6 +3,9 @@ build/
 .gradle/
 app/build/
 */build/
+bin/
+**/bin/
+
 
 # IDE
 .idea/
@@ -23,9 +26,22 @@ Thumbs.db
 # Environment & Credentials
 .env
 .env.*
+!.env.testing.example
 *.credentials.json
 .credentials.json
 
-# Personal workspace & private agent skills
+# Personal workspace & private agent skills / rules
 personal/
 .agents/skills/personal-*
+.agents/rules/personal-*
+.agents/rules/*.local.md
+
+# Agent tooling (local state, never shared)
+.claude/settings.local.json
+CLAUDE.local.md
+.playwright-mcp/
+.review-worktrees/
+.claude/skills/personal-*
+
+# Worktree-local agent notes
+/.agents/memory/

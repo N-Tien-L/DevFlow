@@ -1,0 +1,5 @@
+adb -s emulator-REPLACE shell uiautomator dump /sdcard/bqa.xml >/dev/null
+adb -s emulator-REPLACE exec-out cat /sdcard/bqa.xml|python3 -c 'import sys,xml.etree.ElementTree as et
+for t in et.fromstring(sys.stdin.read()).iter("node"):
+ a=t.attrib;v=a["text"]or a["content-desc"]
+ if (v or "EditText" in a["class"]) and "@" not in v and a["password"]=="false" and "fixture" not in v and len(v)<55:print(v[:38],a["bounds"])'|head -16

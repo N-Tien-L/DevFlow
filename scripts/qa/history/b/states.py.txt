@@ -1,0 +1,3 @@
+from api import *
+for db,q in [('board',"select count(*) from board_audit_events where cause='GIT'"),('gitci',"select log_status,length(raw_log_snippet),raw_log_snippet like '%AssertionFailedError%' from ci_failures"),('ai',"select state,read_attempts from split_ai_ci_summary_jobs"),('ai',"select source,length(summary_markdown) from ai_ci_summaries"),('notification',"select type,count(*) from notifications group by type"),('notification',"select table_name from information_schema.tables where table_name like 'chat_webhook%'")]:
+ print(db,sql(q,db))

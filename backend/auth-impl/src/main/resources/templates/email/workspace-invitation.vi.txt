@@ -1,0 +1,13 @@
+Chào bạn,
+
+{{inviterName}} mời bạn tham gia workspace "{{workspaceName}}" trên DevFlow với vai trò {{role}}.
+
+Chấp nhận lời mời:
+
+{{acceptUrl}}
+
+Lời mời này hết hạn sau {{expiresInDays}} ngày và chỉ dùng được một lần. Hãy đăng nhập (hoặc tạo tài khoản) bằng địa chỉ email này để chấp nhận.
+
+Nếu bạn không chờ lời mời này, bạn có thể bỏ qua email này.
+
+-- DevFlow

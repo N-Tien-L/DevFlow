@@ -1,0 +1,3 @@
+INVALID_ROUTE: {"url":"http://127.0.0.1:4180/#product/nonexistent-xyz","toasts":["Liên kết không còn khả dụng"],"alerts":[]}
+CROSS_WS_URL: {"url":"http://127.0.0.1:4180/#product/board","toasts":["Liên kết không còn khả dụng"],"alerts":[]}
+FOCUS_AFTER_ESC: {"dialogOpen":false,"activeTag":"BUTTON","activeAttr":null}

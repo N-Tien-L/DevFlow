@@ -1,0 +1,1490 @@
+{
+  "schemaVersion": 2,
+  "records": [
+    {
+      "id": "UI-LAYOUT-001",
+      "name": "Workspace dashboard",
+      "module": "dashboard",
+      "componentType": "LAYOUT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/DashboardViews.tsx",
+        "note": "Dashboard Gallery wrapper and integrated workflow share this view.",
+        "symbol": "DashboardViews"
+      },
+      "previewPatterns": [
+        "#dashboard"
+      ],
+      "screenIds": [
+        "SCR-DASH-001"
+      ],
+      "capabilityIds": [
+        "CAP-DASH-001"
+      ],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-004"
+      ],
+      "variants": [
+        "A",
+        "B",
+        "C",
+        "original"
+      ],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "Review variants and prototype local aggregation have different scope.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/DashboardViews.tsx",
+          "note": "Dashboard Gallery wrapper and integrated workflow share this view.",
+          "symbol": "DashboardViews"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/Dashboard.tsx",
+          "note": "Gallery wrapper selects variants and mounts DashboardViews.",
+          "symbol": "Dashboard"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/index.tsx",
+          "note": "Prototype mounts DashboardViews variant C.",
+          "symbol": "Workflow"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-001",
+      "name": "Kanban board",
+      "module": "board",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/Board.tsx",
+        "symbol": "Board"
+      },
+      "previewPatterns": [
+        "#board"
+      ],
+      "screenIds": [
+        "SCR-BOARD-002"
+      ],
+      "capabilityIds": [
+        "CAP-BOARD-002"
+      ],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-005"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": "frontend/src/pages/BoardPage.tsx",
+      "limitations": "Shared sample board. FirstBoard has its own fixture and behavior.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/Board.tsx",
+          "symbol": "Board"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Content"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-002",
+      "name": "Task detail",
+      "module": "task",
+      "componentType": "OVERLAY",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+        "symbol": "TaskDetail"
+      },
+      "previewPatterns": [
+        "#detail"
+      ],
+      "screenIds": [
+        "SCR-BOARD-007"
+      ],
+      "capabilityIds": [
+        "CAP-TASK-001",
+        "CAP-TASK-003"
+      ],
+      "interactionIds": [
+        "INT-TASK-001"
+      ],
+      "decisionIds": [
+        "DEC-006"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": "frontend/src/components/board/TaskDetailModal.tsx",
+      "limitations": "Title and comment limits drift from production. See DEC-023.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+          "symbol": "TaskDetail"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/index.tsx",
+          "symbol": "Detail"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-003",
+      "name": "Backlog table",
+      "module": "board",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/TableSection.tsx",
+        "symbol": "TableDemo"
+      },
+      "previewPatterns": [
+        "#backlog"
+      ],
+      "screenIds": [
+        "SCR-BOARD-003"
+      ],
+      "capabilityIds": [
+        "CAP-BOARD-003"
+      ],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-007"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TableSection.tsx",
+          "symbol": "TableDemo"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Backlog"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-004",
+      "name": "Month calendar",
+      "module": "board",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/KiboCalendar.tsx",
+        "symbol": "CalendarDemo"
+      },
+      "previewPatterns": [
+        "#calendar"
+      ],
+      "screenIds": [
+        "SCR-BOARD-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-008"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/KiboCalendar.tsx",
+          "symbol": "CalendarDemo"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Calendar"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-005",
+      "name": "Roadmap",
+      "module": "board",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/KiboSection.tsx",
+        "symbol": "RoadmapDemo"
+      },
+      "previewPatterns": [
+        "#calendar",
+        "#board"
+      ],
+      "screenIds": [
+        "SCR-BOARD-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "NOT_APPLIED",
+      "reusability": "REUSABLE",
+      "productionEquivalent": null,
+      "limitations": "The product calendar does not mount the Gallery roadmap.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/KiboSection.tsx",
+          "symbol": "RoadmapDemo"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Content"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-006",
+      "name": "Sprint review timeline",
+      "module": "board",
+      "componentType": "LAYOUT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/SprintReview.tsx",
+        "symbol": "SprintReview"
+      },
+      "previewPatterns": [
+        "#sprint"
+      ],
+      "screenIds": [
+        "SCR-BOARD-003"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-008"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/SprintReview.tsx",
+          "symbol": "SprintReview"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Sprint"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-007",
+      "name": "Kibo Kanban BoardDemo",
+      "module": "board",
+      "componentType": "ALTERNATIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+        "symbol": "BoardDemo"
+      },
+      "previewPatterns": [
+        "#compare/board"
+      ],
+      "screenIds": [
+        "SCR-BOARD-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-022"
+      ],
+      "variants": [
+        "A default shared with Product",
+        "B alternate comparison only"
+      ],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "The comparison shell and alternate B are Gallery-only. Production DnD integration remains undecided.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+          "symbol": "BoardDemo"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Content"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/Board.tsx",
+          "symbol": "Board",
+          "note": "Renders BoardDemo with query and default alternate=false."
+        }
+      ]
+    },
+    {
+      "id": "UI-CI-001",
+      "name": "CI triage",
+      "module": "gitci",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/Triage.tsx",
+        "symbol": "Triage"
+      },
+      "previewPatterns": [
+        "#triage"
+      ],
+      "screenIds": [
+        "SCR-GITCI-001",
+        "SCR-GITCI-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-009"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "Fixture review behavior, separate from project chat.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/Triage.tsx",
+          "symbol": "Triage"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/index.tsx",
+          "symbol": "Workflow"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/Runs.tsx",
+          "note": "Failed-run detail mounts Triage.",
+          "symbol": "Runs"
+        }
+      ]
+    },
+    {
+      "id": "UI-NOTIF-001",
+      "name": "Notification inbox",
+      "module": "notification",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/Inbox.tsx",
+        "symbol": "Inbox"
+      },
+      "previewPatterns": [
+        "#notifications"
+      ],
+      "screenIds": [
+        "SCR-NOTIF-002"
+      ],
+      "capabilityIds": [
+        "CAP-NOTIF-002"
+      ],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-010"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/Inbox.tsx",
+          "symbol": "Inbox"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/index.tsx",
+          "symbol": "Workflow"
+        }
+      ]
+    },
+    {
+      "id": "UI-WORK-001",
+      "name": "Workspace settings",
+      "module": "workspace",
+      "componentType": "LAYOUT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+        "symbol": "WorkspaceSettings"
+      },
+      "previewPatterns": [
+        "#settings"
+      ],
+      "screenIds": [
+        "SCR-WORK-004",
+        "SCR-WORK-007"
+      ],
+      "capabilityIds": [
+        "CAP-WORK-008"
+      ],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-011"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": "frontend/src/pages/WorkspaceSettingsPage.tsx",
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+          "symbol": "WorkspaceSettings"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/index.tsx",
+          "symbol": "Workflow"
+        }
+      ]
+    },
+    {
+      "id": "UI-AI-001",
+      "name": "AI Elements showcase",
+      "module": "ai",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/AiSection.tsx",
+        "symbol": "AiSection"
+      },
+      "previewPatterns": [
+        "#ai"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "NOT_APPLIED",
+      "reusability": "REUSABLE",
+      "productionEquivalent": null,
+      "limitations": "Primitive showcase with no ChatPanel or real chat transport.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/AiSection.tsx",
+          "symbol": "AiSection"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Product"
+        }
+      ]
+    },
+    {
+      "id": "UI-LIB-001",
+      "name": "shadcn/ui showcase",
+      "module": "shell",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/ShadcnSection.tsx",
+        "symbol": "ShadcnSection"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "Showcase for primitives and overlay states. Individual imports may be shared.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnSection.tsx",
+          "symbol": "ShadcnSection"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        }
+      ]
+    },
+    {
+      "id": "UI-LIB-002",
+      "name": "Feedback showcase",
+      "module": "shell",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/FeedbackSection.tsx",
+        "symbol": "FeedbackSection"
+      },
+      "previewPatterns": [
+        "#feedback"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "Visual and local feedback scenarios.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/FeedbackSection.tsx",
+          "symbol": "FeedbackSection"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        }
+      ]
+    },
+    {
+      "id": "UI-LIB-003",
+      "name": "Mantine showcase",
+      "module": "shell",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/MantineSection.tsx",
+        "symbol": "MantineSection"
+      },
+      "previewPatterns": [
+        "#mantine"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "Library comparison.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/MantineSection.tsx",
+          "symbol": "MantineSection"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        }
+      ]
+    },
+    {
+      "id": "UI-LIB-004",
+      "name": "Kibo showcase",
+      "module": "shell",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/KiboSection.tsx",
+        "symbol": "KiboSection"
+      },
+      "previewPatterns": [
+        "#kibo"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/KiboSection.tsx",
+          "symbol": "KiboSection"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        }
+      ]
+    },
+    {
+      "id": "UI-LIB-005",
+      "name": "TanStack table showcase",
+      "module": "board",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/TableSection.tsx",
+        "symbol": "TableSection"
+      },
+      "previewPatterns": [
+        "#table",
+        "#compare/table"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TableSection.tsx",
+          "symbol": "TableSection"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        }
+      ]
+    },
+    {
+      "id": "UI-LIB-006",
+      "name": "Gallery design tokens",
+      "module": "shell",
+      "componentType": "TOKENS",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/index.css",
+        "symbol": "CSS custom properties"
+      },
+      "previewPatterns": [
+        "#overview"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-012",
+        "DEC-018"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": "frontend/src/index.css",
+      "limitations": "Direction approval covers visual identity. Semantic tokens remain open.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/index.css",
+          "symbol": "CSS custom properties"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "GalleryThemeProvider"
+        }
+      ]
+    },
+    {
+      "id": "UI-TEAM-001",
+      "name": "Team review",
+      "module": "workspace",
+      "componentType": "ALTERNATIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/sections/TeamReview.tsx",
+        "symbol": "TeamReview"
+      },
+      "previewPatterns": [
+        "#team"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "NOT_APPLIED",
+      "reusability": "REUSABLE",
+      "productionEquivalent": null,
+      "limitations": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TeamReview.tsx",
+          "symbol": "TeamReview"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/App.tsx",
+          "symbol": "ScreenView / Shell"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Product"
+        }
+      ]
+    },
+    {
+      "id": "UI-BOARD-008",
+      "name": "Newly created board",
+      "module": "board",
+      "componentType": "LAYOUT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
+        "symbol": "FirstBoard"
+      },
+      "previewPatterns": [],
+      "screenIds": [
+        "SCR-BOARD-002"
+      ],
+      "capabilityIds": [
+        "CAP-BOARD-001"
+      ],
+      "interactionIds": [],
+      "decisionIds": [],
+      "variants": [],
+      "galleryReadiness": "INVENTORIED",
+      "prototypeUsage": "PROTOTYPE_ONLY",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "New board variant adds its own local task behavior.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
+          "symbol": "FirstBoard"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/identity/session.tsx",
+          "symbol": "IdentityProvider"
+        }
+      ]
+    },
+    {
+      "id": "UI-PRIMITIVE-001",
+      "name": "Button",
+      "module": "shell",
+      "componentType": "PRIMITIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/ui/button.tsx",
+        "symbol": "Button"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-013"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "Direct source reuse in a verified import path.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/ui/button.tsx",
+          "symbol": "Button"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnSection.tsx",
+          "symbol": "Button"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/shell/index.tsx",
+          "symbol": "Button"
+        }
+      ]
+    },
+    {
+      "id": "UI-PRIMITIVE-002",
+      "name": "Badge",
+      "module": "shell",
+      "componentType": "PRIMITIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/ui/badge.tsx",
+        "symbol": "Badge"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-013"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "Direct source reuse in a verified import path.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/ui/badge.tsx",
+          "symbol": "Badge"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnSection.tsx",
+          "symbol": "Badge"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+          "symbol": "Badge"
+        }
+      ]
+    },
+    {
+      "id": "UI-PRIMITIVE-003",
+      "name": "Dialog",
+      "module": "shell",
+      "componentType": "PRIMITIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/ui/dialog.tsx",
+        "symbol": "Dialog"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-013"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "Direct source reuse in a verified import path.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/ui/dialog.tsx",
+          "symbol": "Dialog"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnOverlays.tsx",
+          "symbol": "Dialog"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workflows/index.tsx",
+          "symbol": "Dialog"
+        }
+      ]
+    },
+    {
+      "id": "UI-PRIMITIVE-004",
+      "name": "Sheet",
+      "module": "shell",
+      "componentType": "PRIMITIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/ui/sheet.tsx",
+        "symbol": "Sheet"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-013"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "SHARED",
+      "productionEquivalent": null,
+      "limitations": "Direct source reuse in a verified import path.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/ui/sheet.tsx",
+          "symbol": "Sheet"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnOverlays.tsx",
+          "symbol": "Sheet"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/shell/index.tsx",
+          "symbol": "Sheet"
+        }
+      ]
+    },
+    {
+      "id": "UI-PRIMITIVE-005",
+      "name": "Skeleton",
+      "module": "shell",
+      "componentType": "PRIMITIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/ui/skeleton.tsx",
+        "symbol": "Skeleton"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-013"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "Usage and mapping across product states require targeted review.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/ui/skeleton.tsx",
+          "symbol": "Skeleton"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnSection.tsx",
+          "symbol": "Skeleton"
+        }
+      ]
+    },
+    {
+      "id": "UI-PRIMITIVE-006",
+      "name": "Empty state",
+      "module": "shell",
+      "componentType": "PRIMITIVE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/components/ui/empty.tsx",
+        "symbol": "Empty"
+      },
+      "previewPatterns": [
+        "#shadcn"
+      ],
+      "screenIds": [
+        "SCR-ALT-002"
+      ],
+      "capabilityIds": [],
+      "interactionIds": [],
+      "decisionIds": [
+        "DEC-013"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "UNKNOWN",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "Usage and mapping across product states require targeted review.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/components/ui/empty.tsx",
+          "symbol": "Empty"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/ShadcnSection.tsx",
+          "symbol": "Empty"
+        }
+      ]
+    },
+    {
+      "id": "UI-WORK-002",
+      "name": "Workspace general settings and erasure",
+      "module": "workspace",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+        "symbol": "General"
+      },
+      "previewPatterns": [
+        "#settings/general"
+      ],
+      "screenIds": [
+        "SCR-WORK-004"
+      ],
+      "capabilityIds": [
+        "CAP-WORK-002"
+      ],
+      "interactionIds": [
+        "INT-WORK-003"
+      ],
+      "decisionIds": [
+        "DEC-024"
+      ],
+      "variants": [
+        "unsaved changes",
+        "exact-name confirmation",
+        "unavailable and retry",
+        "forbidden"
+      ],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "REUSABLE",
+      "productionEquivalent": "frontend/src/pages/WorkspaceSettingsPage.tsx",
+      "limitations": "Local session fixture. Prototype component design approved.",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-013 Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-013",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "scenario": "Gallery general layout and behavior after Batch 2 polish",
+          "result": "PASS",
+          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T12:39:24+00:00",
+          "resultPointer": [
+            "general"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
+          "scope": "Chromium local fixture, 1440×900 and 390×844",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:00:54+00:00",
+          "resultPointer": [
+            "general"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+          }
+        }
+      ]
+    },
+    {
+      "id": "UI-WORK-003",
+      "name": "Workspace audit log and export",
+      "module": "workspace",
+      "componentType": "BUSINESS_COMPONENT",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+        "symbol": "Audit"
+      },
+      "previewPatterns": [
+        "#settings/audit"
+      ],
+      "screenIds": [
+        "SCR-WORK-005"
+      ],
+      "capabilityIds": [
+        "CAP-WORK-007"
+      ],
+      "interactionIds": [
+        "INT-WORK-006"
+      ],
+      "decisionIds": [
+        "DEC-024"
+      ],
+      "variants": [
+        "AUTH / BOARD",
+        "filtered export",
+        "busy",
+        "limit",
+        "forbidden"
+      ],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "SHARED",
+      "reusability": "REUSABLE",
+      "productionEquivalent": "frontend/src/pages/WorkspaceAuditLogPage.tsx",
+      "limitations": "Local session fixture. Prototype component design approved.",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-014 Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-014",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "scenario": "Gallery audit layout and behavior after Batch 2 polish",
+          "result": "PASS",
+          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T12:39:24+00:00",
+          "resultPointer": [
+            "audit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
+          "scope": "Chromium local fixture, 1440×900 and 390×844",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:00:54+00:00",
+          "resultPointer": [
+            "audit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+          }
+        }
+      ]
+    },
+    {
+      "id": "UI-SHOWCASE-001",
+      "name": "My Tasks and board workflow review",
+      "module": "board",
+      "componentType": "SHOWCASE",
+      "source": {
+        "ref": "worktree",
+        "path": "docs/component-gallery/src/product/board-review/Review.tsx",
+        "symbol": "Review"
+      },
+      "previewPatterns": [
+        "#batch-3",
+        "#batch-3/:boardId",
+        "#batch-3/:boardId/:taskId"
+      ],
+      "screenIds": [
+        "SCR-BOARD-006",
+        "SCR-BOARD-002",
+        "SCR-BOARD-007",
+        "SCR-BOARD-011",
+        "SCR-BOARD-012"
+      ],
+      "capabilityIds": [
+        "CAP-DASH-002",
+        "CAP-BOARD-001"
+      ],
+      "interactionIds": [
+        "INT-DASH-004",
+        "INT-BOARD-002"
+      ],
+      "decisionIds": [
+        "DEC-025"
+      ],
+      "variants": [],
+      "galleryReadiness": "GALLERY_READY",
+      "prototypeUsage": "NOT_APPLIED",
+      "reusability": "NEEDS_ASSESSMENT",
+      "productionEquivalent": null,
+      "limitations": "Standalone study. The existing Product components share scoped behavior and controls with the study.",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-3/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "My Tasks, task ID and Back, pagination, filtered partial bulk archive, board archive/restore and scoped progress/activity including page 2 scroll and focus restoration",
+          "scope": "Local Chromium at 1440×900 and 390×844, both languages and themes, keyboard and mobile touch",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:32:36.177Z",
+          "resultPointer": [
+            "runs",
+            "gallery",
+            "exit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/App.tsx": "00138a0918b52b8db1b600089eb97aff020371ef02400bbb5be261546fe4b171",
+            "docs/component-gallery/src/product/board-review/Review.tsx": "e81539398b337c8a03ea3aab2f774e191a9a04a26248f4d1b23d7f6fed547041",
+            "docs/component-gallery/src/product/board-review/model.ts": "6310392ba8dbb5c9302c1803af1e5f1f60f2f03d09b8dd0390e2a112047e3559",
+            "docs/component-gallery/src/fixtures.ts": "3cd2c6951eb70c0e91b1ad86e933ea76e862731b2a37b6f6117b836f794434dd",
+            "docs/component-gallery/tests/batch-3-gallery.mjs": "1535ed29fa5a89c95ebb7182075041747a5b77d8082b0a99436809baab2f4f2f"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-3/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "Six grouped fixture adapter scenarios for 017–022",
+          "scope": "Local Node adapter only",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:28:40.556Z",
+          "resultPointer": [
+            "runs",
+            "model",
+            "exit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/board-review/model.ts": "6310392ba8dbb5c9302c1803af1e5f1f60f2f03d09b8dd0390e2a112047e3559",
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/search.ts": "43f3106f5742891d1c0ce9679ae5aadb7849de07605efdf5d61a36098215c5bd",
+            "docs/component-gallery/src/fixtures.ts": "3cd2c6951eb70c0e91b1ad86e933ea76e862731b2a37b6f6117b836f794434dd",
+            "docs/component-gallery/tests/batch-3-model.mjs": "681cbb97aa14070ee32b21ef0caf3f8133e437ec2c099faecfd2c4e2f9b5de9d"
+          }
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/REVIEW.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-3/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "Board and column edit, advisory WIP, shared preset, bulk move/assign/priority, archive and delete, membership revoked after preview",
+          "scope": "Local Chromium 1440×900 EN light",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:32:36.177Z",
+          "resultPointer": [
+            "runs",
+            "board",
+            "exit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/App.tsx": "00138a0918b52b8db1b600089eb97aff020371ef02400bbb5be261546fe4b171",
+            "docs/component-gallery/src/product/board-review/Review.tsx": "e81539398b337c8a03ea3aab2f774e191a9a04a26248f4d1b23d7f6fed547041",
+            "docs/component-gallery/src/product/board-review/model.ts": "6310392ba8dbb5c9302c1803af1e5f1f60f2f03d09b8dd0390e2a112047e3559",
+            "docs/component-gallery/tests/batch-3-board.mjs": "05c61fd0b107c33cbd417204a630b26c16277151f74d7c88a1a047f07bca212a"
+          }
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
+        }
+      ]
+    }
+  ]
+}

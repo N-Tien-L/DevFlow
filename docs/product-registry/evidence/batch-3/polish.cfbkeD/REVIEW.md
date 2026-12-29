@@ -1,0 +1,8 @@
+# Batch 3 · Sửa lỗi và chỉnh bốn dialog Product
+
+- [Tiến độ và lịch sử](progress.png) tách snapshot hiện tại theo board khỏi khoảng lọc lịch sử. Hiển thị số task theo trạng thái, mốc dữ liệu mẫu và dòng lịch sử có hành động đọc được. Thiếu nguồn vẫn hiển thị thông báo. Chưa áp dụng công thức tiến độ quá khứ chưa được chốt ở GAP-051.
+- [Xem trước bulk](bulk-preview.png) ghi rõ board, số task, thao tác và danh sách ID. Có nút Hủy, focus ban đầu ở Hủy. Kết quả lỗi tạm thời dùng câu hướng dẫn thử lại và giữ mã lỗi trong thuộc tính title.
+- [Bộ lọc](filters.png) nhóm tiêu chí và preset. Cho phép chọn nhiều nhãn, khớp ít nhất một nhãn, kết hợp AND với các tiêu chí khác và lưu lại đầy đủ trong preset mock. Có kiểm tra giới hạn 20 nhãn riêng biệt ở adapter.
+- [Cài đặt board](board-settings.png) nhóm thông tin board, danh sách cột và lưu trữ/xóa. Trạng thái cột có tên bản địa hóa và thao tác hàng được căn theo nội dung.
+- [Orca](orca-pointer.log) click trực tiếp chọn T-201 thành công sau khi bỏ bắt pointer ở pseudo-element trên checkbox bảng. Space vẫn dùng được. Orca hết thời gian chờ frame ở bước capture, nên ảnh bốn dialog chụp bằng Playwright trên Chromium. Ảnh là khung dialog ở 1440×900.
+- [Kiểm tra bố cục](layout.log) chạy cài đặt, bộ lọc và tiến độ ở 1440×900 và 390×844, EN sáng và VI tối. [Luồng Product](final-batch-3-product.log) kiểm tra bulk ở cả hai viewport. [Quản trị board](final-batch-3-product-board.log) kiểm tra lưu và tải lại preset hai nhãn. [Adapter](final-batch-3-model.log) bao gồm ca OR nhãn, AND priority và giới hạn. Các log `final-*.log` giữ build, Gallery, lịch sử, TableSection và hồi quy Product Journeys.

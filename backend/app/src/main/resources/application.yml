@@ -3,33 +3,93 @@
 spring:
   application:
     name: devflow
+  # Tomcat handles HTTP requests on virtual threads (T-050), so requests waiting on slow upstream calls do not hold a
+  # platform thread. In this app the flag changes Tomcat only: there is no applicationTaskExecutor (the STOMP broker
+  # registers Executor beans), and the deliberately bounded pools stay on platform threads. Rollback: set
+  # SPRING_THREADS_VIRTUAL_ENABLED=false and restart.
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/devflow}
     username: ${SPRING_DATASOURCE_USERNAME:devflow}
     password: ${SPRING_DATASOURCE_PASSWORD:devflow}
+    # The connection pool is the explicit limit on concurrent database work (T-050). A request that waits longer
+    # than connection-timeout for a connection gets 503 DATABASE_BUSY with Retry-After. Instances x pool size must
+    # stay below PostgreSQL max_connections: small managed tiers (max_connections 25-50) need DB_POOL_SIZE 5-10.
+    hikari:
+      # Keep duplicate key values (including email addresses) out of Hibernate error logs.
+      data-source-properties:
+        logServerErrorDetail: false
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
   jpa:
     hibernate:
-      # Scaffold convenience: Hibernate creates/updates schema from entities.
-      # TODO before production: adopt a real migration tool (e.g. Flyway).
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
   ai:
     model:
-      # "none" keeps the app bootable without a provider key. Set to "openai" and
-      # provide OPENAI_API_KEY to enable the LLM client in the AI service module.
-      chat: ${AI_MODEL_CHAT:none}
-    openai:
-      api-key: ${OPENAI_API_KEY:}
+      # Always "none": the AI module builds its own ChatModel (OpenAI or a deterministic
+      # fallback) from devflow.ai.* so it controls timeouts and retries (T-030).
+      chat: none
+      # The OpenAI starter enables every supported model type by default. DevFlow
+      # currently uses chat only, so keep the unused clients disabled; otherwise
+      # they require an API key.
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
     mcp:
       server:
         name: devflow
         version: 0.0.1-SNAPSHOT
+  # Transactional email (T-004A). Local default targets Mailpit (docker compose, UI on :8025);
+  # production points MAIL_* at the provider's SMTP relay (e.g. Resend / SES) with STARTTLS.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_STARTTLS:false}
+            required: ${MAIL_STARTTLS:false}
+          ssl:
+            checkserveridentity: true
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
 
 server:
   port: ${SERVER_PORT:8080}
+  # Resolve the client IP from forwarded headers only when the request arrives from a trusted
+  # internal proxy, so internet clients cannot spoof X-Forwarded-For to bypass per-IP rate limits (T-046).
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      remote-ip-header: ${TOMCAT_REMOTE_IP_HEADER:X-Forwarded-For}
+      protocol-header: ${TOMCAT_PROTOCOL_HEADER:X-Forwarded-Proto}
+      # Matches loopback (127/8, ::1), RFC 1918 private networks (10/8, 172.16/12, 192.168/16),
+      # link-local (169.254/16), and RFC 6598 CGNAT / PaaS internal mesh (100.64/10).
+      # Public internet peers are never matched, so spoofed headers from untrusted peers are ignored.
+      internal-proxies: '${TOMCAT_INTERNAL_PROXIES:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|100\.6[4-9]\.\d{1,3}\.\d{1,3}|100\.[7-9]\d\.\d{1,3}\.\d{1,3}|100\.1[0-1]\d\.\d{1,3}\.\d{1,3}|100\.12[0-7]\.\d{1,3}\.\d{1,3}|172\.1[6-9]\.\d{1,3}\.\d{1,3}|172\.2[0-9]\.\d{1,3}\.\d{1,3}|172\.3[0-1]\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1}'
 
 # Observability per ARCHITECTURE.md Section 9: Prometheus scrapes /actuator/prometheus.
+# Actuator runs on its own internal port (T-050): the public port 8080 serves no actuator endpoint, so metrics and
+# health details (which name the failing component when the database is down) never reach clients. Prometheus and
+# the container healthcheck use 8081 inside the private network; never publish or proxy it.
 management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
   endpoints:
     web:
       exposure:
@@ -37,7 +97,503 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      slo:
+        # Cumulative Prometheus histogram buckets (_bucket) for P50/P95/P99 via histogram_quantile,
+        # including an exact 200ms boundary aligned with DevFlow's CRUD P95 < 200ms target (T-042).
+        "[http.server.requests]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
+          - 10s
+        "[devflow.board.api.duration]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
+  health:
+    # An SMTP outage must not mark the whole backend unhealthy (container restarts would not help);
+    # delivery failures are tracked by devflow.auth.verification_email{result="failed"} instead.
+    mail:
+      enabled: false
 
 logging:
   level:
     root: info
+    # Spring AI logs the full prompt at WARN when OpenAI returns no choices; prompts may hold user data.
+    org.springframework.ai.openai.OpenAiChatModel: error
+    # BeanOutputConverter logs the raw model answer at ERROR when structured output fails to parse.
+    org.springframework.ai.converter.BeanOutputConverter: off
+    # GitHub protocol diagnostics would include credentials or signed archive URLs.
+    org.apache.hc.client5.http.wire: off
+    org.apache.hc.client5.http.headers: off
+    # S3/R2 SDK wire and signer diagnostics would leak presigned URLs or signing keys (T-067).
+    software.amazon.awssdk.request: warn
+    software.amazon.awssdk.http: warn
+    software.amazon.awssdk.auth.signer: warn
+
+devflow:
+  # The scheduler behind every @Scheduled job (T-050, SchedulingConfiguration): platform threads named
+  # devflow-scheduling-N. The pool stays at 1 on purpose: the jobs are short polls that have always run one at a
+  # time, and slow work goes to their own bounded pools. Raise it only after auditing every job for concurrent runs.
+  # On shutdown, running jobs get await-termination-seconds to finish.
+  scheduling:
+    pool-size: ${SCHEDULING_POOL_SIZE:1}
+    await-termination-seconds: ${SCHEDULING_AWAIT_TERMINATION_SECONDS:30}
+  board:
+    discovery:
+      # T-055: per-actor, per-endpoint read budget for workspace search and My Tasks.
+      rate-limit:
+        capacity: ${BOARD_DISCOVERY_RATE_LIMIT_CAPACITY:30}
+        refill-seconds: ${BOARD_DISCOVERY_RATE_LIMIT_REFILL_SECONDS:60}
+    git:
+      # Enable only after V17, producer/consumer rollout and board-category preflight.
+      auto-transition-enabled: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:false}
+    # T-075: Butler-lite automation recursion depth limit (clamped 1..5) and recurring task scheduler.
+    automation:
+      max-depth: ${BOARD_AUTOMATION_MAX_DEPTH:3}
+    recurring:
+      enabled: ${BOARD_RECURRING_ENABLED:true}
+      poll-interval: ${BOARD_RECURRING_POLL_INTERVAL:PT1M}
+  # S3-compatible object storage for task attachments (T-067: MinIO locally, Cloudflare R2 in production).
+  storage:
+    enabled: ${STORAGE_ENABLED:true}
+    mode: ${STORAGE_MODE:s3}
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:9000}
+    bucket: ${STORAGE_BUCKET:devflow-attachments}
+    region: ${STORAGE_REGION:auto}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    path-style-access: ${STORAGE_PATH_STYLE_ACCESS:true}
+    connect-timeout: 2s
+    read-timeout: 5s
+    presign-ttl-seconds: ${STORAGE_PRESIGN_TTL_SECONDS:300}
+    max-file-bytes: ${STORAGE_MAX_FILE_BYTES:10485760}
+    max-attachments-per-task: ${STORAGE_MAX_ATTACHMENTS_PER_TASK:20}
+    workspace-quota-bytes: ${STORAGE_WORKSPACE_QUOTA_BYTES:262144000}
+    rate-limit:
+      capacity: ${STORAGE_RATE_LIMIT_CAPACITY:30}
+      refill-seconds: ${STORAGE_RATE_LIMIT_REFILL_SECONDS:60}
+    cleanup:
+      worker-enabled: ${STORAGE_CLEANUP_WORKER_ENABLED:true}
+      retry-delay: ${STORAGE_CLEANUP_RETRY_DELAY:PT1M}
+      pending-sweep-delay: ${STORAGE_PENDING_SWEEP_DELAY:PT2M}
+  notification:
+    email:
+      enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
+      allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}
+    # M-003: Expo Push API delivery for registered iOS/Android devices. Disabled by default so local runs
+    # and tests never make outbound requests. Dispatched strictly after commit on a bounded platform pool.
+    push:
+      enabled: ${NOTIFICATION_PUSH_ENABLED:false}
+      api-url: ${EXPO_PUSH_API_URL:https://exp.host/--/api/v2/push/send}
+      access-token: ${EXPO_PUSH_ACCESS_TOKEN:}
+      connect-timeout: ${NOTIFICATION_PUSH_CONNECT_TIMEOUT:2s}
+      read-timeout: ${NOTIFICATION_PUSH_READ_TIMEOUT:5s}
+      max-devices-per-user: ${NOTIFICATION_PUSH_MAX_DEVICES_PER_USER:10}
+      max-attempts: ${NOTIFICATION_PUSH_MAX_ATTEMPTS:3}
+      initial-backoff: ${NOTIFICATION_PUSH_INITIAL_BACKOFF:500ms}
+      revoked-retention-days: ${NOTIFICATION_PUSH_REVOKED_RETENTION_DAYS:30}
+      cleanup-cron: "${NOTIFICATION_PUSH_CLEANUP_CRON:0 50 3 * * *}"
+    # T-063 workspace chat webhook destinations. The URL is the credential: it is encrypted with the
+    # 256-bit key below (base64) and never returned in plaintext. Host patterns live here, never in Java,
+    # so an operator can extend a provider's host families without a release (design D6a).
+    webhooks:
+      key: ${NOTIFICATION_WEBHOOK_SECRET_KEY:}
+      current-key-version: ${NOTIFICATION_WEBHOOK_SECRET_KEY_VERSION:1}
+      host-allow-list-enabled: ${NOTIFICATION_WEBHOOKS_HOST_ALLOW_LIST_ENABLED:true}
+      worker-enabled: ${NOTIFICATION_WEBHOOKS_WORKER_ENABLED:true}
+      retention-days: ${NOTIFICATION_WEBHOOKS_RETENTION_DAYS:30}
+      retention-cron: "${NOTIFICATION_WEBHOOKS_RETENTION_CRON:0 45 3 * * *}"
+      allowed-hosts:
+        slack:
+          - hooks.slack.com
+        discord:
+          - discord.com
+          - discordapp.com
+          - ptb.discord.com
+          - canary.discord.com
+        teams:
+          - "*.webhook.office.com"
+          - "*.logic.azure.com"
+          - "*.environment.api.powerplatform.com"
+  gitci:
+    clustering:
+      enabled: ${CI_CLUSTERING_ENABLED:true}
+      retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}
+      threshold: ${CI_CLUSTERING_THRESHOLD:${AI_EMBEDDING_THRESHOLD:0.85}}
+    read:
+      rate-limit:
+        capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
+        refill-seconds: ${GITCI_READ_RATE_LIMIT_REFILL_SECONDS:60}
+    # T-058 self-serve repository connections. The encryption key is a base64-encoded 256-bit
+    # deployment secret; when absent, legacy property-backed webhooks keep working but new
+    # registration/rotation fail closed. public-base-url must be the externally reachable HTTPS
+    # origin (http://localhost is accepted for local development only).
+    repository-secrets:
+      key: ${GITCI_REPOSITORY_SECRET_KEY:}
+      current-key-version: ${GITCI_REPOSITORY_SECRET_KEY_VERSION:1}
+      retention-days: ${GITCI_REPOSITORY_SECRET_RETENTION_DAYS:30}
+      cleanup-cron: "0 30 4 * * *"
+    repository-onboarding:
+      public-base-url: ${GITCI_PUBLIC_BASE_URL:}
+      previous-secret-overlap-hours: ${GITCI_PREVIOUS_SECRET_OVERLAP_HOURS:24}
+    ci:
+      fetch-enabled: ${CI_LOG_FETCH_ENABLED:false}
+      publish-enabled: ${CI_FAILURE_PUBLISH_ENABLED:false}
+      retention-enabled: ${CI_LOG_RETENTION_ENABLED:false}
+    outbox:
+      # Pause delivery without stopping durable enqueue from authenticated webhooks.
+      worker-enabled: ${GIT_OUTBOX_WORKER_ENABLED:true}
+      poll-interval-ms: ${GIT_OUTBOX_POLL_INTERVAL_MS:1000}
+      # T-047 lease budget: lease-seconds must be >= batch-size * 6s (Board consumer budget).
+      batch-size: ${GIT_OUTBOX_BATCH_SIZE:10}
+      lease-seconds: ${GIT_OUTBOX_LEASE_SECONDS:120}
+      published-retention-days: ${GIT_OUTBOX_PUBLISHED_RETENTION_DAYS:7}
+      # T-047 FAILED retention: alert first (1d), then purge after retention window (30d).
+      failed-alert-after-days: ${GIT_OUTBOX_FAILED_ALERT_AFTER_DAYS:1}
+      failed-retention-days: ${GIT_OUTBOX_FAILED_RETENTION_DAYS:30}
+      ops:
+        rate-limit:
+          capacity: ${GIT_OUTBOX_OPS_RATE_LIMIT_CAPACITY:30}
+          refill-seconds: ${GIT_OUTBOX_OPS_RATE_LIMIT_REFILL_SECONDS:60}
+      cleanup-cron: "0 15 4 * * *"
+  websocket:
+    # Explicit browser origins are required in production. Comma-separated origins are supported.
+    allowed-origins: ${WEBSOCKET_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+    board:
+      send-timeout-ms: ${WEBSOCKET_BOARD_SEND_TIMEOUT_MS:100}
+  auth:
+    mobile-turnstile-hostname: ${DEVFLOW_MOBILE_TURNSTILE_HOSTNAME:}
+    # Optional comma-separated HTTPS host allowlist for PATCH /api/v1/auth/me avatarUrl. Empty allows any valid https:// host.
+    allowed-avatar-hosts: ${DEVFLOW_ALLOWED_AVATAR_HOSTS:}
+    mfa:
+      active-key: ${DEVFLOW_AUTH_MFA_ACTIVE_KEY:}
+      keys: ${DEVFLOW_AUTH_MFA_KEYS:}
+  jwt:
+    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    access-token-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:3600000}
+    refresh-token-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    refresh-reuse-grace: ${JWT_REFRESH_REUSE_GRACE:PT30S}
+    issuer: devflow
+  verification:
+    token-ttl: ${VERIFICATION_TOKEN_TTL:24h}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+    mail-from: ${MAIL_FROM:DevFlow <no-reply@devflow.local>}
+    token-retention: 7d
+    unverified-account-retention: 7d
+    purge-cron: "0 0 3 * * *"
+  # Cloudflare Turnstile on the public registration form (T-004B). On by default (fail closed): startup
+  # fails without TURNSTILE_SECRET_KEY. Local runs without a Cloudflare account must opt out explicitly
+  # with TURNSTILE_ENABLED=false (docker-compose.yml and .env.example already do).
+  # Siteverify calls are not retried (single-use tokens).
+  turnstile:
+    enabled: ${TURNSTILE_ENABLED:true}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+    siteverify-url: ${TURNSTILE_SITEVERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
+    connect-timeout: 2s
+    read-timeout: 3s
+  # GitHub sign-in (T-049). Off by default; enabling it without GITHUB_OAUTH_CLIENT_ID and
+  # GITHUB_OAUTH_CLIENT_SECRET fails startup. The callback is FRONTEND_BASE_URL + /api/v1/auth/oauth/github/callback
+  # (the API is same-origin with the SPA). GitHub calls are not retried (single-use code); see docs/GITHUB_OAUTH_SETUP.md.
+  oauth:
+    github:
+      enabled: ${GITHUB_OAUTH_ENABLED:false}
+      client-id: ${GITHUB_OAUTH_CLIENT_ID:}
+      client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
+      connect-timeout: 2s
+      read-timeout: 5s
+      flow-ttl: 10m
+      handoff-ttl: 60s
+      reauth-ttl: 5m
+      # false only for plain-http local runs; production keeps both OAuth cookies (binding, handoff) Secure.
+      secure-cookie: ${GITHUB_OAUTH_SECURE_COOKIE:true}
+    # M-003: Native mobile OAuth PKCE S256 redirect allowlist (strict exact match, no wildcards).
+    mobile:
+      allowed-redirect-uris: ${GITHUB_OAUTH_MOBILE_REDIRECT_URIS:devflow://oauth/github/callback}
+  registration:
+    email-domain:
+      disposable-check-enabled: true
+      extra-blocked-domains: ${REGISTRATION_EXTRA_BLOCKED_DOMAINS:}
+      # MX lookups fail open on DNS timeouts; definite answers are cached.
+      mx-check-enabled: ${REGISTRATION_MX_CHECK_ENABLED:true}
+      mx-lookup-timeout: 2s
+      mx-cache-ttl: 1h
+  # LLM client (T-030). AI_PROVIDER picks the provider: deterministic (default, offline), gemini or
+  # openai. Each provider keeps its own key and model, so switching environments changes one variable
+  # (ARCHITECTURE.md 9.3). A selected provider without a key falls back to the deterministic model;
+  # AI_REQUIRE_PROVIDER=true makes startup fail instead (set it in production). Retry covers only
+  # transient failures (timeouts, 408/429/5xx); worst case per call is max-attempts x read-timeout plus backoff.
+  ai:
+    provider: ${AI_PROVIDER:deterministic}
+    require-provider: ${AI_REQUIRE_PROVIDER:false}
+    chat:
+      model: ${AI_CHAT_MODEL:}
+      max-tokens: ${AI_MAX_TOKENS:1024}
+      temperature: 0.2
+      structured-output-enabled: ${AI_STRUCTURED_OUTPUT_ENABLED:true}
+      max-prompt-chars: 16000
+      # STOMP chat (T-034): pacing between streamed chunks, and how many answers may run at once.
+      stream-delay-ms: 20
+      max-streams-per-user: 2
+      max-concurrent-streams: 32
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      completions-path: /v1/chat/completions
+      connect-timeout: 5s
+      read-timeout: 20s
+    # Gemini through its OpenAI-compatible endpoint (same client as OpenAI). Free-tier prompts are used
+    # by Google to improve its products and may be read by reviewers: use it with demo data only.
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      completions-path: /v1beta/openai/chat/completions
+      connect-timeout: 5s
+      read-timeout: 20s
+    resilience:
+      max-attempts: 3
+      initial-backoff: 500ms
+      backoff-multiplier: 2
+      sliding-window-size: 20
+      minimum-number-of-calls: 10
+      failure-rate-threshold: 50
+      wait-duration-in-open-state: 30s
+      permitted-number-of-calls-in-half-open-state: 3
+    # Per-user budget shared by all AI features; every model-backed request consumes one token.
+    rate-limit:
+      capacity: ${AI_RATE_LIMIT_CAPACITY:10}
+      period: ${AI_RATE_LIMIT_PERIOD:10m}
+    breakdown:
+      model: ${AI_BREAKDOWN_MODEL:}
+      temperature: ${AI_BREAKDOWN_TEMPERATURE:0.1}
+      repair-temperature: ${AI_BREAKDOWN_REPAIR_TEMPERATURE:0.0}
+      max-output-tokens: ${AI_BREAKDOWN_MAX_TOKENS:2048}
+      # One extra model call when the structured answer is malformed or fails validation.
+      max-output-attempts: 2
+      few-shot-enabled: ${AI_BREAKDOWN_FEW_SHOT_ENABLED:false}
+      backlog-context-enabled: ${AI_BREAKDOWN_BACKLOG_CONTEXT_ENABLED:false}
+      backlog-context-max-tasks: ${AI_BREAKDOWN_BACKLOG_CONTEXT_MAX_TASKS:10}
+    # Grounded project Q&A (T-033, T-082): summary counts cover every task; these bound the per-task list.
+    qa:
+      model: ${AI_QA_MODEL:}
+      temperature: ${AI_QA_TEMPERATURE:0.0}
+      max-tasks: 150
+      max-title-chars: 120
+      max-context-chars: 10000
+      max-assignees: 30
+      max-output-tokens: ${AI_QA_MAX_TOKENS:1024}
+      # One extra model call when the answer is empty or invalid.
+      max-output-attempts: 2
+      # strict (default): strict gap audit + conditional Pass-2 NLI; balanced: relaxed gap audit without Pass-2 NLI.
+      abstention-mode: ${AI_QA_ABSTENTION_MODE:strict}
+      nli-max-tokens: ${AI_QA_NLI_MAX_TOKENS:80}
+    # CI failure summarization (T-031, T-080): summarizes failure log into 3 bullet points <= 100 content words.
+    ci-summary:
+      model: ${AI_CI_SUMMARY_MODEL:}
+      temperature: ${AI_CI_SUMMARY_TEMPERATURE:0.0}
+      max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
+      log-budget-chars: ${AI_CI_LOG_BUDGET_CHARS:9600}
+      max-summary-words: 100
+      max-output-tokens: ${AI_CI_SUMMARY_MAX_TOKENS:512}
+      max-output-attempts: ${AI_CI_MAX_OUTPUT_ATTEMPTS:2}
+      max-signals-chars: ${AI_CI_MAX_SIGNALS_CHARS:960}
+    # Independent embedding provider for CI failure clustering (T-080), decoupled from devflow.ai.provider.
+    embedding:
+      provider: ${AI_EMBEDDING_PROVIDER:none}
+      base-url: ${AI_EMBEDDING_BASE_URL:https://api.openai.com}
+      api-key: ${AI_EMBEDDING_API_KEY:}
+      model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+      dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}
+      threshold: ${AI_EMBEDDING_THRESHOLD:0.85}
+      send-dimensions: ${AI_EMBEDDING_SEND_DIMENSIONS:true}
+      timeout: ${AI_EMBEDDING_TIMEOUT:5s}
+    # Suggested-fix remediations (T-060 D3): one structured answer per failed CI attempt.
+    suggested-fix:
+      max-output-tokens: ${AI_SUGGESTED_FIX_MAX_OUTPUT_TOKENS:2048}
+      # One extra model call when the structured answer is malformed or fails validation.
+      max-output-attempts: ${AI_SUGGESTED_FIX_MAX_OUTPUT_ATTEMPTS:2}
+    # AI checklist proposals (T-060 D2): 1-10 short items grounded on the task and its CI summary.
+    ai-checklist:
+      max-output-tokens: ${AI_CHECKLIST_MAX_OUTPUT_TOKENS:1024}
+      max-output-attempts: ${AI_CHECKLIST_MAX_OUTPUT_ATTEMPTS:2}
+    # AI card comment/Git summarizer (T-073): bounded 4-section structured summary, read-only.
+    task-summary:
+      max-output-tokens: ${AI_TASK_SUMMARY_MAX_OUTPUT_TOKENS:1024}
+      max-output-attempts: ${AI_TASK_SUMMARY_MAX_OUTPUT_ATTEMPTS:2}
+    # AI board draft generator (T-073): 2-6 columns with categories and 1-12 starter tasks, read-only.
+    board-draft:
+      max-output-tokens: ${AI_BOARD_DRAFT_MAX_OUTPUT_TOKENS:2048}
+      max-output-attempts: ${AI_BOARD_DRAFT_MAX_OUTPUT_ATTEMPTS:2}
+    # Deadline risk detection (T-037): an hourly rules-only scan of open, assigned tasks due soon. Publishes
+    # risk.deadline_flagged once per task, assignee, severity and due date; Notification alerts the assignee.
+    # AI_RISK_SCAN_ENABLED=false stops the scan only; pace tracking and the daily purge keep running.
+    risk:
+      enabled: ${AI_RISK_SCAN_ENABLED:true}
+      cron: ${AI_RISK_SCAN_CRON:0 15 * * * *}
+      # Daily purge of old pace rows and expired flags.
+      pace-purge-cron: 0 40 3 * * *
+      high-within: 24h
+      medium-within-todo: 72h
+      look-ahead: 7d
+      overdue-lookback: 3d
+      pace-window: 14d
+      pace-retention: 30d
+      max-tasks-per-run: 500
+      time-budget: 30s
+  # Token-bucket policies per client key (capacity requests per period).
+  rate-limit:
+    policies:
+      refresh: { capacity: 120, period: 1m }
+      refresh-family: { capacity: 12, period: 1m }
+      login: { capacity: 5, period: 1m }
+      register: { capacity: 3, period: 10m }
+      verify-email: { capacity: 10, period: 1m }
+      resend-verification: { capacity: 5, period: 1h }
+      resend-verification-per-email: { capacity: 3, period: 1h }
+      # Authenticated workspace endpoints (T-007) are limited per user id rather than per IP.
+      workspace-create: { capacity: 5, period: 1h }
+      workspace-invite: { capacity: 20, period: 1h }
+      invitation-accept: { capacity: 10, period: 1m }
+      workspace-invitation-manage: { capacity: 60, period: 1m }
+      workspace-member-manage: { capacity: 60, period: 1m }
+      # Personal access tokens (T-038): management per user, MCP usage per token, failed attempts per IP.
+      pat-create: { capacity: 10, period: 1h }
+      pat-manage: { capacity: 60, period: 1m }
+      pat-use: { capacity: 300, period: 1m }
+      pat-auth-failure: { capacity: 20, period: 1m }
+      # Password reset (T-008): per IP on both endpoints, plus per email address on forgot-password.
+      forgot-password: { capacity: 5, period: 15m }
+      forgot-password-per-email: { capacity: 3, period: 1h }
+      reset-password: { capacity: 10, period: 15m }
+      # GitHub sign-in (T-049), per IP: starting a flow, the callback and the handoff exchange.
+      oauth-start: { capacity: 10, period: 1m }
+      oauth-callback: { capacity: 20, period: 1m }
+      oauth-exchange: { capacity: 10, period: 1m }
+      # M-003: Profile updates, password changes, logout, session management and invitation previews.
+      profile-update: { capacity: 20, period: 1m }
+      change-password: { capacity: 5, period: 15m }
+      logout: { capacity: 30, period: 1m }
+      invitation-preview: { capacity: 20, period: 1m }
+  # Password reset (T-008). JWTs issued before a password change are rejected; each instance caches the
+  # user's password_changed_at for session-check-cache-ttl, so other instances follow within that delay.
+  password-reset:
+    token-ttl: ${PASSWORD_RESET_TOKEN_TTL:30m}
+    session-check-cache-ttl: 30s
+  # Personal access tokens for MCP clients (T-038). Revoked/expired tokens are purged by the nightly
+  # auth cleanup job once older than retention.
+  pat:
+    max-active-per-user: ${PAT_MAX_ACTIVE_PER_USER:10}
+    last-used-update-interval: 5m
+    retention: 30d
+  # Workspace quotas and invitation lifetime (T-007). Expired/revoked invitations are purged by the
+  # nightly verification cleanup job once older than invitation-retention.
+  workspace:
+    max-owned-per-user: ${WORKSPACE_MAX_OWNED_PER_USER:10}
+    invitation-ttl: 7d
+    max-pending-invitations: 100
+    invitation-retention: 7d
+
+# Resilience for outbound calls (ARCHITECTURE.md Section 9.2).
+resilience4j:
+  retry:
+    instances:
+      verificationEmail:
+        max-attempts: 3
+        wait-duration: 2s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.mail.MailException
+      passwordResetEmail:
+        max-attempts: 3
+        wait-duration: 2s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.mail.MailException
+      invitationEmail:
+        max-attempts: 3
+        wait-duration: 2s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - org.springframework.mail.MailException
+      objectStorage:
+        max-attempts: 3
+        wait-duration: 300ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - io.devflow.board.internal.storage.ObjectStorageUnavailableException
+  circuitbreaker:
+    instances:
+      verificationEmail:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 2
+      passwordResetEmail:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 2
+      invitationEmail:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 2
+      github-oauth:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        # A code GitHub refuses (expired, reused, wrong verifier) is the user's flow, not a GitHub outage.
+        ignore-exceptions:
+          - io.devflow.auth.internal.oauth.GitHubOAuthClient$CodeRejectedException
+      turnstile:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        # A rejected token is a client error, not a Siteverify outage.
+        ignore-exceptions:
+          - io.devflow.auth.internal.exception.BotChallengeFailedException
+      objectStorage:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        ignore-exceptions:
+          - io.devflow.board.internal.storage.ObjectNotFoundException
+          - io.devflow.board.internal.storage.ObjectPreconditionFailedException
+

@@ -1,14 +1,26 @@
 # Test-only overrides: in-memory H2 so the smoke test runs without a live PostgreSQL
 # (local builds, CI). Production/dev still use PostgreSQL per application.yml.
 spring:
+  # Mirrors the main application.yml (shadowed here): Tomcat on virtual threads (T-050).
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
   datasource:
     url: jdbc:h2:mem:devflow-test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
     driver-class-name: org.h2.Driver
     username: sa
     password:
+    # Mirrors the main application.yml (it is shadowed here); ConcurrencySettingsTest keeps the two in sync.
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      # Use `create` (not `create-drop`): app tests share the in-memory H2 DB across >32 cached contexts and
+      # @DirtiesContext classes; `create-drop` drops all tables when any evicted/dirty context closes.
+      ddl-auto: create
+  flyway:
+    enabled: false
   ai:
     model:
       chat: none
@@ -18,3 +30,78 @@ spring:
       server:
         name: devflow
         version: 0.0.1-SNAPSHOT
+
+# Mirrors the main application.yml (shadowed here) so tests see the production actuator exposure (T-050).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+devflow:
+  # T-050: do not wait for running jobs when a test context closes.
+  scheduling:
+    await-termination-seconds: 0
+  board:
+    automation:
+      max-depth: 3
+    recurring:
+      enabled: false
+      poll-interval: PT1M
+  gitci:
+    outbox:
+      worker-enabled: false
+    clustering:
+      enabled: false
+      retention-enabled: false
+  notification:
+    email:
+      retention-cron: "-"
+      orphan-cleanup-cron: "-"
+    # M-003: keep Expo Push delivery and cleanup off during tests.
+    push:
+      enabled: false
+      cleanup-cron: "-"
+    # T-063: the test application.yml shadows the main one, so the webhook allow-list must be mirrored
+    # here. The worker and the retention sweep stay off in tests.
+    webhooks:
+      host-allow-list-enabled: true
+      worker-enabled: false
+      retention-cron: "-"
+      allowed-hosts:
+        slack:
+          - hooks.slack.com
+        discord:
+          - discord.com
+          - discordapp.com
+          - ptb.discord.com
+          - canary.discord.com
+        teams:
+          - "*.webhook.office.com"
+          - "*.logic.azure.com"
+          - "*.environment.api.powerplatform.com"
+  storage:
+    enabled: true
+    mode: memory
+    presign-ttl-seconds: 300
+    max-file-bytes: 10485760
+    max-attachments-per-task: 20
+    workspace-quota-bytes: 262144000
+    cleanup:
+      worker-enabled: false
+  # Tests never call a real provider: force the deterministic fallback ChatModel.
+  ai:
+    provider: deterministic
+    # T-037: no scheduled deadline-risk scan or pace purge during tests; tests call the jobs directly.
+    risk:
+      cron: "-"
+      pace-purge-cron: "-"
+  jwt:
+    secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+    access-token-expiration-ms: 3600000
+    refresh-token-expiration-ms: 604800000
+    issuer: devflow
+  oauth:
+    mobile:
+      allowed-redirect-uris: devflow://oauth/github/callback
+

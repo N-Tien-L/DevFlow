@@ -1,0 +1,2 @@
+src/product/workspace/model.ts(125,115): error TS2339: Property 'role' does not exist on type '{ kind: "role"; memberId: string; role: "ADMIN" | "MEMBER"; } | { kind: "remove" | "transfer"; memberId: string; }'.
+  Property 'role' does not exist on type '{ kind: "remove" | "transfer"; memberId: string; }'.

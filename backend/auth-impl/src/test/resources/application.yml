@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:auth-test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+devflow:
+  jwt:
+    secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+    access-token-expiration-ms: 3600000
+    refresh-token-expiration-ms: 604800000
+    issuer: devflow
+  registration:
+    email-domain:
+      # Tests must not depend on live DNS; EmailDomainValidatorTest covers the MX logic with a stub.
+      mx-check-enabled: false
+

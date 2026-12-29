@@ -1,0 +1,8 @@
+{
+  "flag": false,
+  "windowSeconds": 135,
+  "peakLiveThreads": 280,
+  "peakHikariActive": 0,
+  "peakHikariPending": 0,
+  "databaseBusyTotal": 0
+}

@@ -1,0 +1,15 @@
+from pathlib import Path
+import xml.etree.ElementTree as ET,csv,collections
+with open('p1-junit.csv','w',newline='') as out:
+ w=csv.writer(out,lineterminator='\n')
+ w.writerow(['revision','module','suite','tests','passed','failed','errors','skipped','seconds'])
+ for sha,base in [('454dac80',Path('backend')),('f5c2b5b5',Path('current/backend'))]:
+  totals=collections.Counter()
+  for xml in sorted(base.glob('*/build/test-results/test/TEST-*.xml')):
+   x=ET.parse(xml).getroot()
+   n,f,e,s=[int(x.attrib[k]) for k in ['tests','failures','errors','skipped']]
+   assert n==len(x.findall('testcase'))
+   mod=xml.parts[-5]
+   w.writerow([sha,mod,x.attrib['name'],n,n-f-e-s,f,e,s,x.attrib['time']])
+   totals[mod]+=n
+  print(sha,dict(totals),'total',sum(totals.values()))

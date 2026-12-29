@@ -1,0 +1,15 @@
+from parity import *
+from concurrent.futures import ThreadPoolExecutor
+s=json.loads((root/(sys.argv[1]+'.session')).read_text())
+m=s['member']
+call('old-access-before-reset','/auth/me',m)
+call('refresh-after-logout','/auth/refresh',body={'refreshToken':m['refreshToken']})
+sessions=[call('login','/auth/login',body={'email':m['email'],'password':m['pw']}) for i in range(2)]
+call('forgot','/auth/forgot-password',body={'email':m['email']})
+t=link(m['email'],'reset-password')
+def reset(i):call('reset-'+str(i),'/auth/reset-password',body={'token':t,'newPassword':'Good!9'+secrets.token_hex(10)})
+with ThreadPoolExecutor(2) as ex:list(ex.map(reset,range(2)))
+for a in sessions:
+ if 'accessToken' in a:
+  call('session-after-reset','/auth/me',a)
+  call('refresh-after-reset','/auth/refresh',body={'refreshToken':a['refreshToken']})

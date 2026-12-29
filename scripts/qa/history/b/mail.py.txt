@@ -1,0 +1,10 @@
+import smtplib,ssl,pathlib,email.message,email.utils,shlex
+v={k:shlex.split(s)[0] if not ('<' in s) else s.strip('"') for k,s in (l.split('=',1) for l in (pathlib.Path('/path/to/qa-env')/'./.env').read_text().splitlines() if l.startswith(('BREVO_','TEST_EMAIL=')))}
+m=email.message.EmailMessage()
+m['From']=v['BREVO_MAIL_FROM'];m['To']=v['TEST_EMAIL'];m['Subject']='DevFlow QA - Brevo SMTP test'
+assert len(m['To'].addresses)==1 and m['To'].addresses[0].domain
+m.set_content('DevFlow QA test of SMTP delivery. No action required.')
+try:
+ with smtplib.SMTP('smtp-relay.brevo.com',587,timeout=12) as s:
+  s.starttls(context=ssl.create_default_context());print('auth',s.login(v['BREVO_SMTP_LOGIN'],v['BREVO_SMTP_KEY'])[0]);print('accepted',s.send_message(m)=={})
+except Exception as e: print(type(e).__name__,getattr(e,'smtp_code',None))

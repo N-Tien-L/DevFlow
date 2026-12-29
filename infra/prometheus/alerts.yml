@@ -1,0 +1,20 @@
+groups:
+  - name: devflow-concurrency
+    rules:
+      - alert: HikariConnectionsPending
+        expr: hikaricp_connections_pending{job="devflow-backend"} > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HikariCP has threads waiting for database connections"
+          description: "hikaricp_connections_pending has remained above 0 for more than 1 minute on {{ $labels.job }}."
+
+      - alert: DatabaseBusyRateRising
+        expr: rate(devflow_http_database_busy_total{job="devflow-backend"}[1m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Requests are being rejected with 503 DATABASE_BUSY"
+          description: "devflow_http_database_busy_total rate has remained above 0 for more than 1 minute on {{ $labels.job }}."

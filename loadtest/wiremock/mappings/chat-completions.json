@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "POST",
+    "urlPath": "/v1/chat/completions"
+  },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 2000,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "id": "chatcmpl-loadtest-stub",
+      "object": "chat.completion",
+      "model": "loadtest-stub-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "{\"subtasks\":[{\"title\":\"Design API contract\",\"description\":\"Define request and response schemas for the feature.\",\"checklist\":[\"Document endpoints\",\"Validate error codes\"]},{\"title\":\"Implement service logic\",\"description\":\"Add business logic with input validation and metrics.\",\"checklist\":[\"Write unit tests\",\"Verify module boundaries\"]},{\"title\":\"Add integration tests\",\"description\":\"Cover happy path and 503 overload scenarios.\",\"checklist\":[\"Run Gradle check\",\"Verify clean logs\"]}]}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 120,
+        "completion_tokens": 85,
+        "total_tokens": 205
+      }
+    }
+  }
+}

@@ -1,11 +1,11 @@
 # DevFlow — Product & Feature Specification
 
-> 🌐 **Language:** **English** (Authoritative Agent Product Specification) | [Bản Tiếng Việt (Dành cho Developer)](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/PRODUCT_SPEC_VI.md)
+> 🌐 **Language:** **English** (Authoritative Agent Product Specification) | [Bản Tiếng Việt (Dành cho Developer)](PRODUCT_SPEC_VI.md)
 >
 > **Purpose of this document**
 > This is the source-of-truth product spec for DevFlow. It exists so that both human contributors and AI coding agents (Cursor, Claude Code, etc.) share the same understanding of *what* the product is and *why* each feature exists, before any architecture or tech-stack decisions are made.
 >
-> **Status:** Idea & feature scope is locked. Architecture and tech stack are decided in [docs/ARCHITECTURE.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE.md) (or [docs/ARCHITECTURE_VI.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE_VI.md)).
+> **Status:** Idea & feature scope is locked. Architecture and tech stack are decided in [docs/ARCHITECTURE.md](ARCHITECTURE.md) (or [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md)).
 
 ---
 
@@ -14,6 +14,8 @@
 **Tagline:** *"Trello for developers — one that understands your code, not just your tasks."*
 
 DevFlow is a board/card-based project management tool (Trello-style) purpose-built for developers. Unlike general-purpose PM tools, DevFlow connects directly to real developer activity (Git, CI/CD) to keep task state accurate automatically, and layers an AI assistant on top to help users create, track, and understand project progress without repetitive manual work.
+
+**Deployment Target:** DevFlow is built as a production-grade SaaS application — deployed on public cloud infrastructure (Render/AWS/GCP), accessible via a custom domain, serving real users with real traffic. The quality standard is commercial viability: every module must handle adversarial input, real-world failure modes, and operational concerns as if serving paying customers.
 
 ## 2. Problem Statement
 
@@ -48,7 +50,7 @@ Features are described at the product/value level (not implementation detail), g
 
 ### 5.1 Core PM Features (baseline, present in most PM tools)
 
-- **Accounts & workspaces** — sign up/login, create a project/workspace, invite members.
+- **Accounts & workspaces** — Production-grade registration flow (client-side validation, CAPTCHA/bot detection, server-side sanitization, duplicate & disposable email check, DNS MX verification, email verification with OTP/token, account activation workflow), "Continue with GitHub" sign-in and sign-up for developers (verified GitHub email, no OTP; existing accounts are linked only from settings, email + password stays for everyone else), secure login with JWT access/refresh tokens, profile management (GET /me), create a project/workspace, invite members with role-based access.
 - **Trello-style board** — create status columns (to-do, in progress, done...), create/edit/delete cards, drag-and-drop between columns.
 - **Task details** — assignee, due date, labels/priority, description, comments.
 - **Activity history** — who changed what, and when.
@@ -80,6 +82,13 @@ This is where DevFlow differentiates itself, built around three pillars: (1) rea
 - **"What am I working on" queries** — a developer can ask, from inside the editor, "what's my current task, when's it due, anything I should know."
 - **In-editor CI/CD failure lookup** — right after a push fails CI, ask the coding agent "is this failure related to what I just changed" without opening a separate dashboard.
 - **Thin adapter, not a new system** — this exposes the same underlying AI Service capabilities used by the chat assistant; it is not a separate AI system.
+- **Extension (not yet designed): agent-driven CI auto-fix** — when CI fails, DevFlow hands the failure to an AI coding agent, which proposes a fix as a pull request without waiting for anyone to ask. Today the MCP server is pull-only: an agent sees a failure only when a developer asks. Any future design must keep these constraints:
+  - The agent only opens a pull request for human review and never pushes directly.
+  - Triggers are deduplicated and capped, so a fix that fails CI cannot start an endless, costly loop.
+  - CI logs are untrusted input: they can carry prompt injection or secrets.
+  - The agent needs a scoped token, not a full personal access token.
+
+  This item is deferred because it needs its own security design, not because it needs more data.
 
 #### d) Team-Size-Aware Behavior
 - **Solo dev:** focus on avoiding fragmentation — e.g. flag when too many tasks are open at once.
@@ -115,6 +124,7 @@ Legend: **MVP** = required for first shippable version · **Should-have** = add 
 | MCP server for AI coding agents | Query project info from inside the editor | Should-have |
 | Repeated-failure clustering | Reduces noise, surfaces real issues | Should-have |
 | AI-assisted project setup | Faster project kickoff | Later |
+| Agent-driven CI auto-fix (extension, Section 5.2c) | CI failures get a proposed fix PR without anyone asking | Later |
 | Effort estimation from history/code complexity | Better estimates over time | Later |
 | Cross-team dependency detection | Useful once multiple teams/modules exist | Later |
 | Automatic daily activity digest | Reduces standup overhead | Later |
@@ -131,7 +141,20 @@ To keep scope tight for the target audience (developers), the following are inte
 - Enterprise-grade permission systems beyond basic role/member management
 - Competing on breadth of integrations with general-purpose PM suites
 
-## 8. Glossary
+## 8. Quality Standards & Non-Functional Requirements
+
+DevFlow operates as a production SaaS application. Beyond functional requirements, every module must satisfy the following six Non-Functional Requirement (NFR) pillars to ensure system integrity, security, and resilience:
+
+| # | NFR Pillar | Policy & Requirements | System-Wide Scope |
+|---|---|---|---|
+| **1** | **Security Hardening** | All client input must be validated and sanitized server-side. Rate limiting enforced on sensitive endpoints (auth, mutations, AI calls). Mandatory email verification for registration. CAPTCHA/bot detection (Cloudflare Turnstile) on public endpoints. Strict OWASP Top 10 compliance (XSS, CSRF, SQLi, IDOR prevention). | Auth, Board API, Webhooks, AI Chat |
+| **2** | **Observability & Monitoring** | Structured logging (JSON format) with distributed MDC correlation IDs across requests. Health check endpoints (`/actuator/health`) for liveness/readiness. Standardized metrics export via Micrometer to Prometheus. Alerting rules for error rate spikes, P99 latency degradation, and resource exhaustion. | All Modules, Docker & Cloud Infra |
+| **3** | **Scalability & Performance** | HikariCP connection pool tuned for production concurrency. Caching layer (in-memory Caffeine initially, Redis-ready) for hot paths. Asynchronous execution (`@Async` / event workers) for heavy tasks (AI inference, email delivery, webhook fan-out). P95 API response times under 200ms for core CRUD operations. | AI Service, Notification, Auth, Board |
+| **4** | **Reliability & Resilience** | Graceful error responses conforming to RFC 7807 (`ProblemDetail`) — zero stack traces leaked to clients. Retry policies with exponential backoff and jitter for external calls (LLM providers, email delivery, Git APIs). Circuit breaker patterns (Resilience4j) to prevent cascading failures. Documented DB backup and point-in-time recovery strategy. | Git & CI, AI Service, Notification |
+| **5** | **Data Privacy & Compliance** | GDPR-aligned principles: right to erasure (account deletion cascade or anonymization). Complete audit logging for security-sensitive and entity-mutation events (actor, action, resource, timestamp, IP). Password hashing via BCrypt with configurable cost factor. Ephemeral verification token storage with strict expiration and one-time use. | Auth, User profile, Board Audit |
+| **6** | **Input Integrity & Anti-Abuse** | Zero-trust client validation: server-side validation is mandatory for every request. Robust input sanitization (trimming, control-character removal, email normalization); user text is stored as typed and escaped on output. Disposable email domain filtering on registration. DNS MX record validation for recipient domains. Strict payload size and pagination limits on all collections. | Auth, Board, Chat, Webhook Ingestion |
+
+## 9. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -141,9 +164,10 @@ To keep scope tight for the target audience (developers), the following are inte
 | MCP Server | The adapter exposing AI Service capabilities to external AI coding agents |
 | MVP | Minimum viable product — the required scope for the first shippable version |
 
-## 9. Notes for AI Coding Agents
+## 10. Notes for AI Coding Agents
 
 - Do not invent architecture, service boundaries, or a tech stack based on this document alone — those decisions live in a separate architecture document once finalized.
 - The AI Service is a single shared capability with two client types (chat UI, MCP server) — avoid implementing duplicate logic for each.
 - Treat items marked **Later** as explicitly out of scope unless the human maintainer says otherwise — do not proactively implement them.
 - When in doubt about a feature's intended scope, prefer the description in Section 5 over inferring intent from the feature name alone.
+- Adhere strictly to the Quality Standards & NFRs defined in Section 8. "Happy-path only" implementations are unacceptable.

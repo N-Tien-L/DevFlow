@@ -1,0 +1,12 @@
+{
+  "attempted": 160,
+  "inspected": 160,
+  "screenshots": 10,
+  "routeOrCaptureErrors": 0,
+  "overflowing": 0,
+  "appearanceMismatch": 0,
+  "axeViolations": 0,
+  "axeManualReview": 52,
+  "browserIssues": 0,
+  "consoleWarnings": 0
+}

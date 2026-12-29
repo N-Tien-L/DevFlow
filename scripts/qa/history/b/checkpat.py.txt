@@ -1,0 +1,8 @@
+import pathlib,urllib.request,json
+p=pathlib.Path('/path/to/qa-env')/'./.devflow-oauth.env'
+t=next(l.split('=',1)[1] for l in p.read_text().splitlines() if l.startswith('GITHUB_TEST_ACTIONS_TOKEN='))
+for path in ['','/actions/runs']:
+ try:
+  r=urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/OWNER/QA-SANDBOX'+path,headers={'Authorization':'Bearer '+t}),timeout=10)
+  d=json.load(r); print(r.status,d.get('total_count',d.get('private')))
+ except Exception as e: print(type(e).__name__,getattr(e,'code',None))
