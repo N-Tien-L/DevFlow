@@ -23,6 +23,7 @@ final class CiLogSanitizer {
     private static final int MAX_SUMMARY = 8192;
     private static final int MAX_CONTEXT_LINES = 20;
     private static final String REDACTED = "[redacted]";
+    private static final String REDACTED_URL = "[redacted URL]";
     private static final Pattern ANSI = Pattern.compile("\u001b(?:\\][^\u0007\u001b]*(?:\u0007|\u001b\\\\)|\\[[0-?]*+[ -/]*+[@-~]|[@-_])");
     private static final Pattern CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}&&[^\\n\\t]]");
     private static final Pattern KEY = Pattern.compile("(?is)-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----|\\z)");
@@ -123,7 +124,8 @@ final class CiLogSanitizer {
         return result;
     }
 
-    private static String redact(String input, List<Pattern> secrets) {
+    /** Also cleans what people write about a failure. */
+    static String redact(String input, List<Pattern> secrets) {
         String clean = ANSI.matcher(input).replaceAll("");
         clean = CONTROLS.matcher(clean.replace("\r\n", "\n").replace('\r', '\n')).replaceAll("");
         for (Pattern secret : secrets) clean = secret.matcher(clean).replaceAll(REDACTED);
@@ -136,9 +138,13 @@ final class CiLogSanitizer {
         clean = URL.matcher(clean).replaceAll(result -> {
             String value = result.group();
             return value.indexOf('@') >= 0 || value.indexOf('?') >= 0 || value.indexOf('#') >= 0
-                    ? "[redacted URL]" : java.util.regex.Matcher.quoteReplacement(value);
+                    ? REDACTED_URL : java.util.regex.Matcher.quoteReplacement(value);
         });
         return EMAIL.matcher(clean).replaceAll(REDACTED);
+    }
+
+    static String withoutPlaceholders(String clean) {
+        return clean.replace(REDACTED, "").replace(REDACTED_URL, "");
     }
 
     private static Pattern secretPattern(String credential) {
@@ -156,7 +162,7 @@ final class CiLogSanitizer {
             if (!(ERROR.matcher(line).find() || failedSteps.stream().anyMatch(line::contains))) continue;
             for (int nearby = Math.max(0, i - 2); nearby <= Math.min(i + 3, lines.size() - 1); nearby++) {
                 String candidate = lines.get(nearby).strip();
-                if (!candidate.isEmpty() && !candidate.replace(REDACTED, "").replace("[redacted URL]", "").isBlank())
+                if (!candidate.isEmpty() && !withoutPlaceholders(candidate).isBlank())
                     selected.add(nearby);
             }
         }
