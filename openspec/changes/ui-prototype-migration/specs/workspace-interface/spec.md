@@ -95,6 +95,10 @@ Board, list, calendar, timeline, backlog, task detail, AI, CI and chat views SHA
 - **THEN** the task detail opens, and closing it returns the focus to the card
 - **AND** dragging the card or using its controls does not open the detail
 
+#### Scenario: AI analysis in the task detail
+- **WHEN** a member opens a task whose CI failed
+- **THEN** the detail offers the AI analysis and sends no AI request before the member asks for it
+
 #### Scenario: Releasing a card outside the board
 
 - **WHEN** a person drags a card or a column with a pointer and releases it where the board is not visible, however quickly

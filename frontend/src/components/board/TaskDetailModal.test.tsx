@@ -283,7 +283,7 @@ describe('TaskDetailModal', () => {
   it.each([
     ['no failed run', 'SUCCESS', 0],
     ['a failed run', 'FAILED', 1],
-  ])('requests an AI fix only for a task with %s', async (_label, status, expected) => {
+  ])('offers an AI fix only for a failed run and asks only after a click: %s', async (_label, status, expected) => {
     const posts: string[] = [];
     mockAuth(async (path, init) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;
@@ -307,6 +307,12 @@ describe('TaskDetailModal', () => {
     await settle();
     await settle();
 
+    // Every request counts against the AI quota, so opening the task must not send one.
+    expect(posts).toHaveLength(0);
+    const ask = Array.from(container!.querySelectorAll('button')).filter((button) => button.textContent?.trim() === 'Phân tích bằng AI');
+    expect(ask).toHaveLength(expected);
+    await act(async () => { ask[0]?.click(); });
+    await settle();
     expect(posts).toHaveLength(expected);
   });
 

@@ -38,3 +38,4 @@
 - [x] 4.10 Review round 1: drafts, dates, history, undo order, 390 px layout
 - [x] 4.11 Account menu without the entries of the sidebar; new workspace page without the preview
 - [x] 4.12 Review round 2: one finger per drag, spoken keyboard steps, lasting reason of a refused move
+- [x] 4.13 AI analysis in the task dialog only after a click, with the button of the CI analysis page

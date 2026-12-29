@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
 import { TaskAiFixSection } from '../board/TaskAiFixSection';
 import type { FailedCiState } from '../board/TaskGitActivitySection';
@@ -11,13 +11,15 @@ const WAITING: FailedCiState = { status: 'loading' };
  * The AI part of a failure. The server counts every request against the quota, also one that finds no summary,
  * and has no way to read a stored one for free. So nothing is asked before a click, and again for a new failed run.
  */
-export function CiTaskAnalysis({ workspaceId, taskId, canEdit, failedCi }: {
+export function CiTaskAnalysis({ workspaceId, taskId, canEdit, failedCi, onChecklistChanged }: {
   workspaceId: string;
   taskId: string;
   canEdit: boolean;
   failedCi: FailedCiState;
+  onChecklistChanged?: () => void;
 }) {
   const { t } = useI18n();
+  const titleId = useId();
   const runKey = failedCi.status === 'ready' ? failedCi.runKey : null;
   const [asked, setAsked] = useState<string | null>(null);
   const [mounted, setMounted] = useState<string | null>(null);
@@ -31,13 +33,14 @@ export function CiTaskAnalysis({ workspaceId, taskId, canEdit, failedCi }: {
 
   // Without the runs the section offers its own button and asks nothing by itself.
   if (failedCi.status === 'unavailable') {
-    return <TaskAiFixSection workspaceId={workspaceId} taskId={taskId} canEdit={canEdit} failedCi={failedCi} />;
+    return <TaskAiFixSection workspaceId={workspaceId} taskId={taskId} canEdit={canEdit} failedCi={failedCi}
+      onChecklistChanged={onChecklistChanged} />;
   }
   if (runKey === null) return null;
   if (asked !== runKey) {
     return (
-      <section aria-labelledby="ci-analysis-title" className={`space-y-3 ${taskPanelClass}`}>
-        <h2 id="ci-analysis-title" className="flex items-center gap-2 text-base font-bold">
+      <section aria-labelledby={titleId} className={`space-y-3 ${taskPanelClass}`}>
+        <h2 id={titleId} className="flex items-center gap-2 text-base font-bold">
           <SparklesIcon className="size-5 text-[var(--df-brand)]" />{t('ciAnalysis.analysis')}
         </h2>
         <p className="text-xs text-[var(--df-ink-muted)]">{t('ciAnalysis.analysisHint')}</p>
@@ -50,7 +53,7 @@ export function CiTaskAnalysis({ workspaceId, taskId, canEdit, failedCi }: {
   return (
     <div ref={resultRef} tabIndex={-1} className="min-w-0 outline-none">
       <TaskAiFixSection key={runKey} workspaceId={workspaceId} taskId={taskId} canEdit={canEdit}
-        failedCi={mounted === runKey ? failedCi : WAITING} />
+        failedCi={mounted === runKey ? failedCi : WAITING} onChecklistChanged={onChecklistChanged} />
     </div>
   );
 }

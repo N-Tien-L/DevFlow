@@ -49,7 +49,7 @@ import { TaskConfigPanel } from './TaskConfigPanel';
 import { LeaveGuard } from './LeaveGuard';
 import { TaskMetaSummary } from './TaskMetaSummary';
 import { TaskGitActivitySection, type FailedCiState } from './TaskGitActivitySection';
-import { TaskAiFixSection } from './TaskAiFixSection';
+import { CiTaskAnalysis } from '../ciAnalysis/CiTaskAnalysis';
 import { CiResolutionCard } from '../ciAnalysis/CiResolutionCard';
 import { TaskSummarySection } from './TaskSummarySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
@@ -2084,7 +2084,8 @@ export function TaskDetailModal({
                     )}
                   </section>
 
-                  <TaskAiFixSection
+                  <CiTaskAnalysis
+                    key={task.id}
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     canEdit={!isArchived && !saving}
