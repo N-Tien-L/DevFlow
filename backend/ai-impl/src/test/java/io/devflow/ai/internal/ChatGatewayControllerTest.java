@@ -306,6 +306,16 @@ class ChatGatewayControllerTest {
         Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !userMessages(user).isEmpty());
         assertThat(userMessages(user).get(0).payload().type()).isEqualTo(ChatMessageType.ERROR);
         assertThat(userMessages(user).get(0).payload().content()).containsIgnoringCase("must not exceed");
+
+        capturedMessages.clear();
+
+        // 4. Unknown time zone, also for a message that needs no date
+        chatGatewayController.chat(new ChatMessageRequest(convId, fixture.projectId, null, "Hello", "Mars/Olympus",
+                null), principal(user));
+
+        Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !userMessages(user).isEmpty());
+        assertThat(userMessages(user).get(0).payload().type()).isEqualTo(ChatMessageType.ERROR);
+        assertThat(userMessages(user).get(0).payload().metadata()).containsEntry("code", "INVALID_TIME_ZONE");
     }
 
     @Test
@@ -588,7 +598,7 @@ class ChatGatewayControllerTest {
             UUID workspaceId = UUID.randomUUID();
 
             // 1. AiProviderUnavailableException -> AI_PROVIDER_UNAVAILABLE, no upstream cause leaked.
-            when(localQuery.answerVerifiedMember(userId, workspaceId, "How many subtasks are left?"))
+            when(localQuery.answerVerifiedMember(userId, workspaceId, "How many subtasks are left?", null, null))
                     .thenThrow(new AiProviderUnavailableException(30, new RuntimeException("upstream secret body")));
             UUID conv1 = UUID.randomUUID();
             localService.handleChat(userId, new ChatMessageRequest(conv1, workspaceId, "How many subtasks are left?"));
@@ -618,7 +628,7 @@ class ChatGatewayControllerTest {
             sent.clear();
 
             // 3. Unexpected RuntimeException -> AI_CHAT_FAILED, fixed generic message.
-            when(localQuery.answerVerifiedMember(userId, workspaceId, "Xin chào, còn bao nhiêu task?"))
+            when(localQuery.answerVerifiedMember(userId, workspaceId, "Xin chào, còn bao nhiêu task?", null, null))
                     .thenThrow(new IllegalStateException("internal sql detail"));
             UUID conv3 = UUID.randomUUID();
             localService.handleChat(userId, new ChatMessageRequest(conv3, workspaceId, "Xin chào, còn bao nhiêu task?"));
@@ -632,14 +642,14 @@ class ChatGatewayControllerTest {
 
             // 4. Verified-member happy paths (Q&A and breakdown) call requireMember once and never unverified methods.
             UUID happyUser = UUID.randomUUID();
-            when(localQuery.answerVerifiedMember(happyUser, workspaceId, "List my subtasks"))
+            when(localQuery.answerVerifiedMember(happyUser, workspaceId, "List my subtasks", null, null))
                     .thenReturn(new ProjectQueryAnswer("2 subtasks open.", 2, 2));
             UUID conv4 = UUID.randomUUID();
             localService.handleChat(happyUser, new ChatMessageRequest(conv4, workspaceId, "List my subtasks"));
             Awaitility.await().atMost(Duration.ofSeconds(3))
                     .until(() -> sent.stream().anyMatch(f -> f.type() == ChatMessageType.END));
             verify(localMembership).requireMember(happyUser, workspaceId);
-            verify(localQuery).answerVerifiedMember(happyUser, workspaceId, "List my subtasks");
+            verify(localQuery).answerVerifiedMember(happyUser, workspaceId, "List my subtasks", null, null);
             verify(localBreakdown, never()).proposeVerifiedMember(happyUser, workspaceId, "List my subtasks");
             sent.clear();
 
@@ -668,7 +678,7 @@ class ChatGatewayControllerTest {
             Awaitility.await().atMost(Duration.ofSeconds(3)).until(() -> sent.size() == 1);
             assertThat(sent.get(0).type()).isEqualTo(ChatMessageType.ERROR);
             assertThat(sent.get(0).metadata()).containsEntry("code", "MEMBERSHIP_CHECK_UNAVAILABLE");
-            verify(localQuery, never()).answerVerifiedMember(blockedUser, workspaceId, "Hello");
+            verify(localQuery, never()).answerVerifiedMember(blockedUser, workspaceId, "Hello", null, null);
             verify(localBreakdown, never()).proposeVerifiedMember(blockedUser, workspaceId, "Hello");
             awaitIdle(localService, blockedUser);
             sent.clear();
@@ -677,7 +687,7 @@ class ChatGatewayControllerTest {
             UUID cancelUser = UUID.randomUUID();
             CountDownLatch entered = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
-            when(localQuery.answerVerifiedMember(cancelUser, workspaceId, "Count open subtasks")).thenAnswer(inv -> {
+            when(localQuery.answerVerifiedMember(cancelUser, workspaceId, "Count open subtasks", null, null)).thenAnswer(inv -> {
                 entered.countDown();
                 try {
                     release.await(3, TimeUnit.SECONDS);

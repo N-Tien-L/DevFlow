@@ -11,6 +11,7 @@ import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiPromptRejectedException;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
 import io.devflow.ai.internal.qa.ProjectQueryService;
+import io.devflow.ai.internal.qa.ReaderTime;
 import io.devflow.ai.internal.security.LanguageDetector;
 import io.devflow.ai.internal.security.LanguageDetector.Language;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
@@ -172,6 +173,13 @@ public class ChatStreamService implements DisposableBean {
             return null;
         }
 
+        try {
+            ReaderTime.zone(request.timeZone(), properties.getDefaultTimeZone());
+        } catch (AiApiException invalid) {
+            sendError(outlet, conversationId, invalid.code(), invalid.getMessage());
+            return null;
+        }
+
         StreamKey key = new StreamKey(userId, conversationId);
         // A new message in the same conversation silently replaces the caller's own running stream.
         ActiveStream previous = activeStreams.remove(key);
@@ -190,7 +198,7 @@ public class ChatStreamService implements DisposableBean {
         String message = rawMessage.strip();
         AtomicReference<ActiveStream> self = new AtomicReference<>();
         ActiveStream stream = new ActiveStream(key, outlet,
-                () -> outlet.around(() -> processMessage(self.get(), workspaceId, message)));
+                () -> outlet.around(() -> processMessage(self.get(), workspaceId, message, request)));
         self.set(stream);
         ActiveStream displaced = activeStreams.put(key, stream);
         if (displaced != null) {
@@ -229,7 +237,7 @@ public class ChatStreamService implements DisposableBean {
         return streamsPerUser.getOrDefault(userId, 0);
     }
 
-    private void processMessage(ActiveStream stream, UUID workspaceId, String message) {
+    private void processMessage(ActiveStream stream, UUID workspaceId, String message, ChatMessageRequest request) {
         UUID userId = stream.key.userId();
         UUID conversationId = stream.key.conversationId();
         try {
@@ -255,7 +263,8 @@ public class ChatStreamService implements DisposableBean {
                 }
                 case PROJECT_QA -> {
                     ProjectQueryAnswer answer =
-                            projectQueryService.answerVerifiedMember(userId, workspaceId, message);
+                            projectQueryService.answerVerifiedMember(userId, workspaceId, message,
+                                    request.timeZone(), request.history());
                     streamChunks(stream, answer.answer());
                 }
             }

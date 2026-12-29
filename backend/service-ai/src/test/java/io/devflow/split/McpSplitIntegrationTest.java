@@ -483,6 +483,26 @@ class McpSplitIntegrationTest {
     }
 
     @Test
+    void bothToolsGiveTheSameDueDateAndIgnoreFieldsTheyDoNotKnow() throws Exception {
+        stack.providerAnswer = grounded("ok");
+        stack.start(data, true, "ai:devflow.ai.default-time-zone=Asia/Ho_Chi_Minh");
+        UUID project = stack.workspace("Shop", alice);
+        stack.task(project, "Late in UTC", "TODO", "2026-12-29", alice);
+        stack.task(project, "Older Board", "TODO", "2026-12-28", alice);
+        var late = stack.tasks.get(project).get(0);
+        late.put("dueAt", "2026-12-29T23:14:00Z");
+        late.put("key", "T-017");
+        late.put("sprint", Map.of("id", UUID.randomUUID(), "name", "Sprint 5", "status", "ACTIVE", "goal", "later"));
+        late.put("addedLater", Map.of("any", "thing"));
+        try (var client = stack.connect(stack.token(alice))) {
+            client.call("queryProject", question(project, "When is it due?"));
+            assertThat(stack.prompts).first().asString().contains("2026-12-30", "T-017", "Sprint 5", "2026-12-28")
+                    .doesNotContain("2026-12-29T");
+            assertThat(client.call("getMyTasks", Map.of())).contains("2026-12-30", "2026-12-28");
+        }
+    }
+
+    @Test
     void queryProjectNamesAssigneesAndKeepsEveryTextOutOfTheLogs(CapturedOutput output) throws Exception {
         stack.providerAnswer = grounded("CANARY-ANSWER");
         stack.start(data, true, "gateway:devflow.split.mcp.recheck=200ms");

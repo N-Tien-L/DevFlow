@@ -3,6 +3,7 @@ package io.devflow.ai.api;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -12,17 +13,25 @@ import java.util.UUID;
  * @param workspaceId    workspace (or project) context for grounded answers and membership check
  * @param projectId      alias for {@code workspaceId} (for backwards and cross-spec compatibility)
  * @param message        user question or command, at most 2000 characters
+ * @param timeZone       IANA zone of the reader, or {@code null} for the configured default
+ * @param history        earlier turns of the conversation, oldest first, or {@code null}
  */
 public record ChatMessageRequest(
         @NotNull UUID conversationId,
         UUID workspaceId,
         UUID projectId,
-        @NotBlank @Size(max = 2000) String message) {
+        @NotBlank @Size(max = 2000) String message,
+        String timeZone,
+        List<ChatTurn> history) {
 
     public static final int MAX_MESSAGE_LENGTH = 2000;
 
     public ChatMessageRequest(UUID conversationId, UUID workspaceId, String message) {
         this(conversationId, workspaceId, workspaceId, message);
+    }
+
+    public ChatMessageRequest(UUID conversationId, UUID workspaceId, UUID projectId, String message) {
+        this(conversationId, workspaceId, projectId, message, null, null);
     }
 
     /**

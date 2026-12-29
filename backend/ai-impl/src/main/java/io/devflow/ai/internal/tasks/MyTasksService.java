@@ -2,12 +2,14 @@ package io.devflow.ai.internal.tasks;
 
 import io.devflow.ai.api.MyTask;
 import io.devflow.ai.api.MyTasks;
+import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskSummary;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -41,11 +43,14 @@ public class MyTasksService {
     private final WorkspaceMembershipChecker membership;
     private final AuthApi authApi;
     private final BoardApi boardApi;
+    private final AiProperties properties;
 
-    public MyTasksService(WorkspaceMembershipChecker membership, AuthApi authApi, BoardApi boardApi) {
+    public MyTasksService(WorkspaceMembershipChecker membership, AuthApi authApi, BoardApi boardApi,
+            AiProperties properties) {
         this.membership = membership;
         this.authApi = authApi;
         this.boardApi = boardApi;
+        this.properties = properties;
     }
 
     public MyTasks list(UUID userId, UUID workspaceId) {
@@ -66,7 +71,7 @@ public class MyTasksService {
         for (WorkspaceSummary workspace : workspaces) {
             for (TaskSummary task : tasksOf(workspace.id())) {
                 if (task.assigneeIds().contains(userId) && !DONE.equals(task.status())) {
-                    open.add(new MyTask(task.taskId(), task.title(), task.status(), task.dueDate(), workspace.id(),
+                    open.add(new MyTask(task.taskId(), task.title(), task.status(), dueDate(task), workspace.id(),
                             workspace.name()));
                 }
             }
@@ -77,6 +82,12 @@ public class MyTasksService {
         log.info("My tasks listed userId={} workspaces={} openTasks={} truncated={}",
                 userId, workspaces.size(), open.size(), truncated);
         return new MyTasks(page, truncated);
+    }
+
+    /** The same date as in a project answer that names no time zone. */
+    private LocalDate dueDate(TaskSummary task) {
+        return task.planning() == null || task.planning().dueAt() == null ? task.dueDate()
+                : LocalDate.ofInstant(task.planning().dueAt(), properties.getDefaultTimeZone());
     }
 
     private List<WorkspaceSummary> workspacesOf(UUID userId) {

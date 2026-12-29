@@ -54,6 +54,8 @@ val ciAppPlan = providers.gradleProperty("ciAppPlan")
 tasks.named<JavaCompile>("compileTestJava") {
     source(rootProject.fileTree("split/contract") { include("io/devflow/split/contract/route/*.java") })
     source(rootProject.fileTree("split/web") { include("io/devflow/split/route/*.java") })
+    // One fixture for both readers of planning facts.
+    source(rootProject.fileTree("split/planning-test"))
 }
 
 tasks.named<Test>("test") {

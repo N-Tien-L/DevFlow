@@ -238,6 +238,30 @@ class AiChatSplitIntegrationTest {
     }
 
     @Test
+    void aFollowUpReachesTheModelWithItsTurnsAndTheReadersZoneAndNoneOfItReachesTheLogs(CapturedOutput output)
+            throws Exception {
+        var tab = chatting(stack("provider.key"), alice);
+        providerStatus = 400;
+        String body = JSON.writeValueAsString(Map.of("conversationId", conversation, "workspaceId", WORKSPACE,
+                "message", "And who is on it?", "timeZone", "Asia/Ho_Chi_Minh", "history",
+                List.of(Map.of("question", "turn-canary-one"), Map.of("question", "turn-canary-two", "answer",
+                        "turn-canary-three", "extra", 1))));
+
+        tab.send("/app/chat", body);
+
+        assertThat(tab.next().path("type").asText()).isEqualTo("ERROR");
+        assertThat(PROMPTS.getFirst()).contains("turn-canary-two", "turn-canary-three", "Asia/Ho_Chi_Minh")
+                .doesNotContain("turn-canary-one");
+        assertThat(output.getAll()).doesNotContain("turn-canary");
+
+        PROMPTS.clear();
+        tab.send("/app/chat", body.replace("Asia/Ho_Chi_Minh", "Mars/Olympus"));
+        var refused = tab.next();
+        assertThat(refused.path("metadata").path("code").asText()).isEqualTo("INVALID_TIME_ZONE");
+        assertThat(PROMPTS).isEmpty();
+    }
+
+    @Test
     void anAnswerMayTakeLongerThanTheGatewayWaitsForASignOfLife() throws Exception {
         var tab = chatting(stack("provider.key"), alice);
         duringCall = () -> pause(6500);

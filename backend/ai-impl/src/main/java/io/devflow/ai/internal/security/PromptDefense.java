@@ -47,7 +47,7 @@ public final class PromptDefense {
     // Spoofed BEGIN/END boundary labels: BEGIN<ws> (>=6 chars) -> "[BGN]_" (6), END<ws> (>=4 chars) -> "[E]_" (4).
     private static final Pattern FAKE_BOUNDARY = Pattern.compile(
             "(?i)\\b(BEGIN|END)[ \\t]++(?=(?:UNTRUSTED[ \\t]++DATA|PROJECT[ \\t]++(?:DATA|DESCRIPTION)"
-                    + "|QUESTION|PROPOSED[ \\t]++ANSWER|QUOTED[ \\t]++EVIDENCE|CITED[ \\t]++ENTRIES"
+                    + "|QUESTION|CONVERSATION|PROPOSED[ \\t]++ANSWER|QUOTED[ \\t]++EVIDENCE|CITED[ \\t]++ENTRIES"
                     + "|CI[ \\t]++(?:LOG|SIGNALS|FAILURE)|PREVIOUS[ \\t]++(?:REPLY|DRAFT)"
                     + "|REQUIREMENT|EXISTING[ \\t]++TASKS|TASK[ \\t]++(?:CONTEXT|SUMMARY[ \\t]++DATA))\\b)");
 

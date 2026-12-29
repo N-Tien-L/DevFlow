@@ -41,6 +41,14 @@ final class AiTaskReads {
                     WHERE l.blocked_task_id=t.id AND NOT bt.is_archived AND bc.status_category <> 'DONE') AS blocked
             """;
 
+    /** The planning facts of the project list only. A completion date belongs to a task that is done now. */
+    private static final String PLANNING = """
+            , t.task_number, t.story_points, t.due_date AS due_at,
+            CASE WHEN c.status_category='DONE' THEN (SELECT max(h.occurred_at) FROM task_status_transitions h
+                 WHERE h.task_id=t.id AND h.to_category='DONE') END AS completed_at,
+            s.id AS sprint_id, s.name AS sprint_name, s.status AS sprint_status, s.start_date, s.end_date
+            """;
+
     private AiTaskReads() {}
 
     /**
@@ -85,12 +93,15 @@ final class AiTaskReads {
 
     static String tasks(JdbcTemplate jdbc, UUID workspace) {
         var total = new int[1];
-        List<Map<String, Object>> tasks = jdbc.query("SELECT count(*) OVER () AS total, " + FIELDS + TASK + """
+        List<Map<String, Object>> tasks = jdbc.query("SELECT count(*) OVER () AS total, " + FIELDS + PLANNING + TASK + """
+                 LEFT JOIN sprints s ON s.id=t.sprint_id
                  WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
                  ORDER BY b.created_at, b.id, c.position, c.id, t.position, t.id LIMIT ?
                 """, (row, index) -> {
                     total[0] = row.getInt("total");
-                    return fields(row);
+                    var task = fields(row);
+                    planning(row, task);
+                    return task;
                 }, workspace, MAX_TASKS);
         var list = new LinkedHashMap<String, Object>();
         list.put("total", total[0]);
@@ -142,6 +153,26 @@ final class AiTaskReads {
         fields.put("priority", row.getString("priority"));
         fields.put("blocked", row.getBoolean("blocked"));
         return fields;
+    }
+
+    /** An absent fact is left out, so a reader never mistakes it for a value. */
+    private static void planning(ResultSet row, Map<String, Object> task) throws SQLException {
+        long number = row.getLong("task_number");
+        if (!row.wasNull()) task.put("key", "T-%03d".formatted(number));
+        int points = row.getInt("story_points");
+        if (!row.wasNull()) task.put("storyPoints", points);
+        Timestamp dueAt = row.getTimestamp("due_at");
+        if (dueAt != null) task.put("dueAt", dueAt.toInstant().toString());
+        Timestamp completedAt = row.getTimestamp("completed_at");
+        if (completedAt != null) task.put("completedAt", completedAt.toInstant().toString());
+        if (row.getString("sprint_id") == null) return;
+        var sprint = new LinkedHashMap<String, Object>();
+        sprint.put("id", row.getString("sprint_id"));
+        sprint.put("name", row.getString("sprint_name"));
+        sprint.put("status", row.getString("sprint_status"));
+        sprint.put("startDate", row.getString("start_date"));
+        sprint.put("endDate", row.getString("end_date"));
+        task.put("sprint", sprint);
     }
 
     private static String json(Object value) {

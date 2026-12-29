@@ -126,6 +126,9 @@ local_origin = re.compile(r'http://([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+localh
 # The characters and names of a Spring cron, so that no other word passes.
 cron_field = r'(?:[0-9*?/,#LW-]|SUN|MON|TUE|WED|THU|FRI|SAT|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC){1,20}'
 scan_cron = re.compile(rf'{cron_field}( {cron_field}){{5}}')
+# A region and a place, so that no other word passes.
+time_zone = re.compile(r'UTC|(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)'
+                       r'(/[A-Z][A-Za-z_-]{1,29}){1,2}')
 # A provider key pasted here is refused, also between the slashes of a model name: a long name needs short words.
 ai_name = r'(?:[A-Za-z0-9.:_-]{1,31}|(?:[A-Za-z0-9]{1,10}[.:_-]){1,12}[A-Za-z0-9]{1,10})'
 ai_model = re.compile(rf'({ai_name}(/{ai_name}){{0,2}})?')
@@ -266,8 +269,10 @@ def reviewed_value(project, name, key, value):
         return value == fixed_values.get((name, key))
     if key == 'AI_PROVIDER':
         return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
-    if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED'):
+    if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED', 'AI_CHAT_HISTORY_ENABLED'):
         return name == 'ai' and value in ('true', 'false')
+    if key == 'AI_DEFAULT_TIME_ZONE':
+        return name == 'ai' and time_zone.fullmatch(str(value)) is not None
     if key == 'AI_RISK_SCAN_CRON':
         return name == 'ai' and scan_cron.fullmatch(str(value)) is not None
     if key == 'FRONTEND_BASE_URL':

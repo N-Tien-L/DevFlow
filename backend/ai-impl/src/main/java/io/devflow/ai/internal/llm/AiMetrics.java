@@ -75,6 +75,11 @@ public class AiMetrics {
         registry.counter("devflow.ai.qa.abstentions", "reason", normalized).increment();
     }
 
+    /** How many earlier turns a chat question used: 0 to 3. */
+    public void recordChatHistory(int turns) {
+        registry.counter("devflow.ai.chat.history", "turns", Integer.toString(turns)).increment();
+    }
+
     /** {@code outcome}: supported | rejected | fail_open | no_call_left | other */
     public void recordQaNliCheck(String outcome) {
         String normalized = switch (outcome == null ? "" : outcome) {

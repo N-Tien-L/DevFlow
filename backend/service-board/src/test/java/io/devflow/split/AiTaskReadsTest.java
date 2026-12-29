@@ -156,6 +156,25 @@ class AiTaskReadsTest {
     }
 
     @Test
+    void theProjectListCarriesThePlanningFactsThatTheMonolithReads() throws Exception {
+        UUID workspace = UUID.randomUUID();
+        new TaskPlanningFixture(jdbc, workspace);
+        new TaskPlanningFixture(jdbc, UUID.randomUUID());
+
+        var lines = new ArrayList<String>();
+        for (JsonNode found : JSON.readTree(read("ai-tasks/" + workspace)).path("tasks")) {
+            JsonNode sprint = found.path("sprint");
+            lines.add(TaskPlanningFixture.line(text(found, "title"), text(found, "key"),
+                    found.has("storyPoints") ? found.path("storyPoints").asInt() : null, text(found, "dueAt"),
+                    text(found, "completedAt"), text(sprint, "name"), text(sprint, "status"),
+                    text(sprint, "startDate"), text(sprint, "endDate")));
+        }
+
+        assertEquals(TaskPlanningFixture.EXPECTED, lines);
+        assertFalse(read("ai-task/" + WORKSPACE + "/" + task).contains("key"), "one task alone needs no planning");
+    }
+
+    @Test
     void onlyAiMayAskAndOnlyWithWellFormedArguments() {
         List<String> reads = List.of("task-home/" + task, "ai-task/" + WORKSPACE + "/" + task,
                 "ai-thread/" + WORKSPACE + "/" + task, "ai-tasks/" + WORKSPACE);
@@ -173,6 +192,10 @@ class AiTaskReadsTest {
 
     private static String read(String resource) {
         return new ScopedReads("ai", KEY, owner -> origin).get("board", resource);
+    }
+
+    private static String text(JsonNode node, String field) {
+        return node.hasNonNull(field) ? node.path(field).asText() : null;
     }
 
     private static List<String> texts(JsonNode array) {

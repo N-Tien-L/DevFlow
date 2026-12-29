@@ -1546,20 +1546,20 @@
 - **Description:** Conversational assistant inside app for natural-language project questions with grounded answers and stream cancel.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** —
+- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server
 - **Screens:** SCR-AI-001
 - **Interactions:** INT-AI-001, INT-AI-005
 - **API contracts:** `POST /api/v1/ai/project-query`, `STOMP /app/chat, /app/chat/cancel, /user/queue/chat`
 - **Event contracts:** —
-- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md
-- **Tests:** frontend/src/components/ChatPanel.test.tsx
+- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md
+- **Tests:** frontend/src/components/ChatPanel.test.tsx; frontend/src/components/chat/chatHistory.test.ts
 - **Known limitations:** Scripted replies; no LLM or SSE.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
 | backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md |
-| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts |
+| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts; worktree:frontend/src/components/chat/chatHistory.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/AiSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |

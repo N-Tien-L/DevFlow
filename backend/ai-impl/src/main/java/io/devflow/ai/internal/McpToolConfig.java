@@ -54,9 +54,9 @@ public class McpToolConfig {
         }
 
         @Tool(description = "Ask a natural-language question about one DevFlow project (workspace) you belong "
-                + "to, answered from its board, e.g. 'how many tasks are left this sprint?' or 'who owns the "
-                + "login task?'. Errors start with a code: UNAUTHENTICATED, FORBIDDEN, INVALID_INPUT, "
-                + "RATE_LIMITED or UNAVAILABLE.", resultConverter = McpToolText.PlainText.class)
+                + "to, answered from its board: task keys, status, assignees, due and completion dates, priority, "
+                + "story points and sprints, e.g. 'how many tasks are left this sprint?' or 'who owns T-017?'. "
+                + "Errors start with a code: UNAUTHENTICATED, FORBIDDEN, INVALID_INPUT, RATE_LIMITED or UNAVAILABLE.", resultConverter = McpToolText.PlainText.class)
         public String queryProject(
                 @ToolParam(description = "Workspace (project) UUID") String projectId,
                 @ToolParam(description = "Natural-language question, at most "
