@@ -129,7 +129,7 @@ final class ChatStreams {
         }
 
         var forwarded = JSON.createObjectNode();
-        for (String field : List.of("conversationId", "workspaceId", "projectId", "message")) {
+        for (String field : List.of("conversationId", "workspaceId", "projectId", "message", "timeZone", "history")) {
             if (question.has(field)) forwarded.set(field, question.get(field));
         }
         var call = access.streamChat(authorization, stream.id, forwarded.toString().getBytes(StandardCharsets.UTF_8),

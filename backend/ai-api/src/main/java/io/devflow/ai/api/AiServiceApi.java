@@ -29,7 +29,12 @@ public interface AiServiceApi {
      * @param projectId the project (workspace) asked about
      * @param question  at most {@link ProjectQueryRequest#MAX_QUESTION_LENGTH} characters; treated as data
      */
-    ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question);
+    default ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question) {
+        return answerProjectQuery(userId, projectId, question, null);
+    }
+
+    /** @param timeZone IANA zone of the reader, or {@code null} for the configured default */
+    ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question, String timeZone);
 
     /**
      * Turns a requirement or error log into an editable proposal of 3-5 subtasks

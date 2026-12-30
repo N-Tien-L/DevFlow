@@ -7466,7 +7466,11 @@
         "OWNER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default",
+        "Answers use task keys, sprints, story points and completion dates of the workspace",
+        "Up to three finished previous turns go with a question; they are never evidence and are not stored on the server"
+      ],
       "screenIds": [
         "SCR-AI-001"
       ],
@@ -7498,10 +7502,14 @@
           {
             "ref": "develop",
             "path": "frontend/src/hooks/useChatWebSocket.ts"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/chat/chatHistory.ts"
           }
         ],
         "dataBinding": "REALTIME_CONNECTED",
-        "note": "Lazy overlay keyed by user+workspace scope"
+        "note": "Lazy overlay keyed by user+workspace scope; sends the time zone and up to three finished previous turns"
       },
       "frontendDemoImplementation": {
         "status": "PARTIAL",
@@ -7550,10 +7558,12 @@
       "eventContracts": [],
       "specReferences": [
         "openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md",
-        "openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md"
+        "openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md",
+        "openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md"
       ],
       "testReferences": [
-        "frontend/src/components/ChatPanel.test.tsx"
+        "frontend/src/components/ChatPanel.test.tsx",
+        "frontend/src/components/chat/chatHistory.test.ts"
       ],
       "evidence": [
         {

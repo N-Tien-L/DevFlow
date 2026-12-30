@@ -30,6 +30,7 @@ public class ProjectQueryController {
     @PostMapping(path = "/project-query", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ProjectQueryAnswer answerProjectQuery(@Valid @RequestBody ProjectQueryRequest request) {
-        return aiService.answerProjectQuery(actorProvider.requireUserId(), request.projectId(), request.question());
+        return aiService.answerProjectQuery(actorProvider.requireUserId(), request.projectId(), request.question(),
+                request.timeZone());
     }
 }

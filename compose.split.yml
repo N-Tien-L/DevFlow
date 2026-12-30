@@ -253,6 +253,10 @@ services:
     environment:
       SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+      # Zone of the dates in answers to callers that send none, e.g. Asia/Ho_Chi_Minh.
+      AI_DEFAULT_TIME_ZONE: ${AI_DEFAULT_TIME_ZONE:-UTC}
+      # Whether a chat question may use the turns before it, which the browser sends.
+      AI_CHAT_HISTORY_ENABLED: ${AI_CHAT_HISTORY_ENABLED:-true}
       # Alerts about deadlines at risk. A Spring cron in UTC, for a demo e.g. "0 * * * * *".
       AI_RISK_SCAN_ENABLED: ${AI_RISK_SCAN_ENABLED:-true}
       AI_RISK_SCAN_CRON: ${AI_RISK_SCAN_CRON:-0 15 * * * *}

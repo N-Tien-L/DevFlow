@@ -221,6 +221,53 @@ describe('ChatPanel', () => {
     expect(container.querySelector('button[aria-label="Gửi tin nhắn"]')).not.toBeNull();
   });
 
+  it('sends the time zone and only answered turns, and forgets them on reset', async () => {
+    await render();
+    await openPanel();
+    const ask = async (text: string) => {
+      const input = container.querySelector('#devflow-chat-input') as HTMLTextAreaElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      return mocks.sendMessage.mock.calls.at(-1)?.[0] as ChatMessageRequest;
+    };
+    const end = (conversationId: string, type: 'END' | 'ERROR'): ChatFrame => ({
+      conversationId,
+      seq: type === 'END' ? 1 : -1,
+      type,
+      content: '',
+      metadata: null,
+    });
+
+    const first = await ask('Việc chưa xong của Minh Anh?');
+    expect(first.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(first).not.toHaveProperty('history');
+    await deliver(chunk(first.conversationId, 0, 'Có 6 việc.'), end(first.conversationId, 'END'));
+
+    const second = await ask('Thế còn của Quốc Bảo?');
+    expect(second.message).toBe('Thế còn của Quốc Bảo?');
+    expect(second.history).toEqual([{ question: 'Việc chưa xong của Minh Anh?', answer: 'Có 6 việc.' }]);
+    await deliver(end(second.conversationId, 'ERROR'));
+
+    // The name for an unknown zone would be refused by the server.
+    const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...resolvedOptions.call(this), timeZone: 'Etc/Unknown' };
+    });
+    const third = await ask('Còn Thu Hà?');
+    zone.mockRestore();
+    expect(third.timeZone).toBeUndefined();
+    expect(third.history).toEqual(second.history);
+    await deliver(chunk(third.conversationId, 0, 'Có 2 việc.'), end(third.conversationId, 'END'));
+
+    await act(async () => (container.querySelector('button[aria-label="Bắt đầu cuộc trò chuyện mới"]') as HTMLButtonElement).click());
+    expect(await ask('Còn bao nhiêu?')).not.toHaveProperty('history');
+  });
+
   it('renders task proposals with the board columns in board order', async () => {
     await render();
     await openPanel();

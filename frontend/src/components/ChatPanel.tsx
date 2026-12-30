@@ -9,6 +9,7 @@ import type { ChatConnectionStatus, ChatFrame, ChatMessage } from '../types/chat
 import { translate } from '../i18n/translate';
 import { dateLocale } from '../utils/translate';
 import { ChatInput } from './chat/ChatInput';
+import { recentTurns, withHistory } from './chat/chatHistory';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
 import { RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
@@ -141,7 +142,8 @@ export default function ChatPanel() {
 
   const send = (text: string) => {
     const question = text.trim();
-    if (!question || !board.workspaceId || streaming) return;
+    const { workspaceId } = board;
+    if (!question || !workspaceId || streaming) return;
     // The suggestion and submit buttons unmount while streaming. Keep Escape and Tab inside the drawer.
     inputRef.current?.focus();
     const conversationId = newId();
@@ -149,11 +151,14 @@ export default function ChatPanel() {
     setMessages((previous) => [
       ...previous,
       { id: newId(), role: 'user', content: question, timestamp: timeLabel(locale) },
-      { id: answerId, role: 'assistant', content: '', timestamp: timeLabel(locale), status: 'streaming' },
+      { id: answerId, role: 'assistant', content: '', timestamp: timeLabel(locale), status: 'streaming', workspaceId: workspaceId },
     ]);
     pendingRef.current = createPendingStream(conversationId, answerId, question);
     setStreaming(true);
-    if (!sendMessage({ conversationId, workspaceId: board.workspaceId, message: question })) {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // A browser that does not know its zone says so with this name, which the server would refuse.
+    const timeZone = zone === 'Etc/Unknown' ? undefined : zone;
+    if (!sendMessage(withHistory({ conversationId, workspaceId, message: question, timeZone }, recentTurns(messages, workspaceId)))) {
       fail(t('chat.notConnected'));
       return;
     }

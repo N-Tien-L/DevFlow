@@ -27,7 +27,7 @@ final class ChatIntentClassifier {
     // Keep EN and VI addressees paired with their own greeting family so ASCII-folded "ban" ("bạn")
     // never matches an English message such as "hi, ban user".
     private static final String GREETING_CORE =
-            "(?:(?:hi|hello|hey|good (?:morning|afternoon|evening)|greetings)"
+            "(?:(?:alo|hi|hello|hey|good (?:morning|afternoon|evening)|greetings)"
                     + "(?:,? (?:there|everyone|bot|ai|devflow))?"
                     + "|(?:xin )?chao(?: buoi (?:sang|chieu|toi))?"
                     + "(?:,? (?:ban|bot|ai|devflow|moi nguoi|everyone))?)";
@@ -65,7 +65,13 @@ final class ChatIntentClassifier {
                     + "|may (?:sub-?tasks?|tasks?|cong viec|nhiem vu)\\b"
                     + "|(?:liet ke|dem|hien thi|kiem tra|thong ke|tom tat|trang thai|tien do)\\b"
                     + "|(?:cho (?:toi|minh) )?xem\\b"
+                    + "|cho (?:(?:toi|minh|em) )?hoi\\b"
+                    + "|co nen\\b"
                     + "|ai (?:da|dang|la|phu trach|duoc)\\b"
+                    // "ai" is also the assistant's name, which is meant when the message asks for a favour.
+                    + "|ai (?:tao|lam|len|lap|viet|tach|chia|phan)\\b(?!.*\\b(?:giup|ho (?:toi|minh|em))\\b)"
+                    + "(?!.*\\bcho (?:toi|minh|em)\\b[^?]*+$)"
+                    + "|(?:nhom|team|doi) [^?!.]{1,120}? nao\\b"
                     + "|(?:khi nao|tai sao|vi sao|o dau)\\b"
                     + "|(?:co nhung|co|nhung) (?:sub-?tasks?|tasks?|cong viec|nhiem vu) nao\\b)");
 
@@ -93,11 +99,47 @@ final class ChatIntentClassifier {
                     + "|chia (?:cac )?(?:sub-?tasks?|tasks?|nhiem vu|cong viec)"
                     + "|tach nho"
                     + "|tach (?:cac )?(?:sub-?tasks?|tasks?|nhiem vu|cong viec)"
-                    + "|tao (?:cac )?(?:\\d++ )?(?:sub-?tasks?|tasks?|nhiem vu|cong viec)"
+                    + "|tao (?:cac )?(?:\\d++ )?"
+                    + "(?:sub-?tasks?|tasks?|nhiem vu|cong viec|dau viec)\\b(?! (?:moi )?(?:nao|gi)\\b)"
                     + "|phan ra"
                     + "|goi y (?:chia|tao|(?:cac )?(?:\\d++ )?(?:sub-?tasks?|tasks?|nhiem vu|cong viec))"
                     + "|de xuat (?:chia|tao|(?:cac )?(?:\\d++ )?(?:sub-?tasks?|tasks?|nhiem vu|cong viec))"
                     + ")\\b");
+
+    // Verbs of planning are also common in statements about existing work ("da len ke hoach"), so they count only as
+    // the first words of a message, after polite ones. Every repetition is bounded and starts at the beginning.
+    private static final Pattern VI_PLANNING = Pattern.compile(
+            "^(?:(?:hay|giup|ho|toi|minh|em|ban|(?:ai|ban|em) oi,?|ai|co the|nho|vui long|lam on|cho|can|muon) ){0,8}+(?:"
+                    + "tao (?:(?:giup|cho) (?:toi|minh|em) )?(?:(?:cac|vai|mot vai|mot so|them) )?(?:\\d++ )?"
+                    + "(?:sub-?tasks?|tasks?|nhiem vu|cong viec|dau viec)\\b"
+                    + "|phan (?:(?:cac|thanh) )?(?:\\d++ )?(?:sub-?tasks?|tasks?|dau viec)\\b"
+                    + "|(?:len|viet) (?:ra )?(?:(?:cac|vai|mot so|danh sach) )?(?:\\d++ )?(?:cac )?"
+                    + "(?:sub-?tasks?|tasks?|dau viec)\\b"
+                    + "|(?:len|lap) ke hoach (?!(?:cho )?(?:sprint|tuan|ngay|thang|hom nay|nay)\\b)\\S"
+                    + "|(?:len|lap) danh sach (?:cac )?(?:sub-?tasks?|tasks?|(?:cong |dau )?viec|nhiem vu)"
+                    + "(?: can (?:lam|thiet))? ?(?::|de\\b|cho (?:cac )?(?:tinh nang|chuc nang|module|trang|man hinh"
+                    + "|yeu cau|api|he thong|dich vu)\\b)"
+                    + "|(?:tach|chia) [^?!.]{1,120}? thanh (?:(?:cac|nhung|\\d++) )?"
+                    + "(?:sub-?tasks?|tasks?|(?:cong |dau )?viec|nhiem vu|buoc)\\b"
+                    + ")");
+
+    /** The end of a question, also with a particle such as "vay" after its last word. */
+    private static final String VI_CLOSING = "(?: (?:vay|a|nhi|the|roi|ha))?\\W*+$";
+
+    // The title of an existing task may begin with a planning verb, so a question about it is not a request.
+    // "Duoc khong" at the end, or "khong" after "co the", is the polite form of a request.
+    private static final Pattern VI_QUESTION = Pattern.compile(
+            "\\b(?:nao|bao gio|bao nhieu|(?:den|toi|o) dau|(?:do|cua|boi) ai"
+                    + "|ai (?:phu trach|lam|dang|da|nhan|giu|duoc giao))\\b"
+                    + "|\\bcho ai ?\\?"
+                    + "|\\b(?:chua|gi)" + VI_CLOSING
+                    + "|^(?!(?:(?:ban|em|ai) )?co the ).*\\b(?<!duoc )khong" + VI_CLOSING);
+
+    private static final Pattern EN_PLANNING = Pattern.compile(
+            "^(?:(?:please|can you|could you|would you|let's|i (?:want|need) to) ){0,3}+(?:"
+                    + "plan (?:out )?(?:the )?(?:work|tasks) (?:for|to)\\b"
+                    + "|help (?:me|us) (?:to )?plan (?!(?:for )?(?:(?:the|this|my|our|next) )?(?:sprint|week|day)\\b)\\S)"
+                    + "(?!.*\\b(?:today|tomorrow|(?:this|next) (?:week|sprint))\\W*+$)");
 
     private ChatIntentClassifier() {
     }
@@ -139,7 +181,9 @@ final class ChatIntentClassifier {
         if (QA_INTERROGATIVE_PREFIX.matcher(candidate).find()) {
             return ChatIntent.PROJECT_QA;
         }
-        if (EN_BREAKDOWN.matcher(candidate).find() || VI_BREAKDOWN.matcher(candidate).find()) {
+        if (EN_BREAKDOWN.matcher(candidate).find() || VI_BREAKDOWN.matcher(candidate).find()
+                || (VI_PLANNING.matcher(candidate).find() && !VI_QUESTION.matcher(candidate).find())
+                || EN_PLANNING.matcher(candidate).find()) {
             return ChatIntent.TASK_BREAKDOWN;
         }
         return ChatIntent.PROJECT_QA;

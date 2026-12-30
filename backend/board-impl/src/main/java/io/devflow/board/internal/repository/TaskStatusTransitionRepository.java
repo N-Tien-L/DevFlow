@@ -16,6 +16,15 @@ public interface TaskStatusTransitionRepository extends JpaRepository<TaskStatus
 
     List<TaskStatusTransitionEntity> findByTaskIdOrderByOccurredAtAscIdAsc(UUID taskId);
 
+    /** The latest move of each task to a done column. A task without one is missing. */
+    @Query("""
+            select new io.devflow.board.internal.repository.TaskCompletionRow(t.taskId, max(t.occurredAt))
+            from TaskStatusTransitionEntity t
+            where t.taskId in :taskIds and t.toCategory = io.devflow.board.internal.entity.StatusCategory.DONE
+            group by t.taskId
+            """)
+    List<TaskCompletionRow> findLastCompletions(@Param("taskIds") Collection<UUID> taskIds);
+
     @Modifying(flushAutomatically = true)
     @Query("delete from TaskStatusTransitionEntity t where t.taskId = :taskId")
     int deleteByTaskId(@Param("taskId") UUID taskId);

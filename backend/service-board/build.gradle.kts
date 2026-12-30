@@ -9,6 +9,7 @@ dependencies {
 
 sourceSets.test {
     java.srcDir(rootProject.file("split/testing"))
+    java.srcDir(rootProject.file("split/planning-test"))
 }
 
 tasks.test {

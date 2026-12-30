@@ -7,12 +7,16 @@ import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.api.MyTask;
 import io.devflow.ai.api.MyTasks;
 import io.devflow.ai.internal.TestAiApplication;
+import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.support.TestBoardDirectory;
 import io.devflow.ai.internal.support.TestMembershipDirectory;
 import io.devflow.ai.internal.support.TestUserDirectory;
+import io.devflow.board.api.TaskPlanning;
 import io.devflow.board.api.TaskSummary;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -31,6 +35,9 @@ class MyTasksIntegrationTest {
 
     @Autowired
     private AiServiceApi aiService;
+
+    @Autowired
+    private AiProperties properties;
 
     @Autowired
     private TestUserDirectory users;
@@ -73,6 +80,21 @@ class MyTasksIntegrationTest {
         assertThat(first.status()).isEqualTo("IN_REVIEW");
         assertThat(first.dueDate()).isEqualTo(LocalDate.of(2026, 12, 2));
         assertThat(first.taskId()).isNotNull();
+    }
+
+    @Test
+    void givesTheDueDateInTheZoneOfAProjectAnswerWithoutOne() {
+        UUID api = workspace("API");
+        Instant due = Instant.parse("2026-12-29T23:14:00Z");
+        boards.setTasks(api, List.of(new TaskSummary(UUID.randomUUID(), api, "Late in UTC", "TODO", me,
+                LocalDate.of(2026, 12, 29), null, null, false, new TaskPlanning("T-001", null, due, null, null))));
+        ZoneId before = properties.getDefaultTimeZone();
+        properties.setDefaultTimeZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+        try {
+            assertThat(aiService.getMyTasks(me, api).tasks().get(0).dueDate()).isEqualTo(LocalDate.of(2026, 12, 30));
+        } finally {
+            properties.setDefaultTimeZone(before);
+        }
     }
 
     @Test
