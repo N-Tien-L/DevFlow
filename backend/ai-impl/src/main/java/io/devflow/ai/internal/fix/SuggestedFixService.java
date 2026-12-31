@@ -113,7 +113,8 @@ public class SuggestedFixService {
             membership.requireMember(userId, context.workspaceId());
             ResolvedTaskCiSummary resolved = resolver.resolveForAuthorizedWorkspace(context.workspaceId(), taskId,
                     request == null ? null : request.pipelineId());
-            SuggestedFix fix = remediate(userId, taskId, context.workspaceId(), resolved);
+            SuggestedFix fix = remediate(userId, taskId, context.workspaceId(), resolved,
+                    request == null ? null : request.language());
             result = RESULT_SUCCESS;
             return fix;
         } catch (AiApiException failure) {
@@ -134,7 +135,8 @@ public class SuggestedFixService {
         }
     }
 
-    private SuggestedFix remediate(UUID userId, UUID taskId, UUID workspaceId, ResolvedTaskCiSummary resolved) {
+    private SuggestedFix remediate(UUID userId, UUID taskId, UUID workspaceId, ResolvedTaskCiSummary resolved,
+            String language) {
         TaskFailedCiAttempt attempt = resolved.attempt();
         CiFailureSummary summary = resolved.summary();
         TaskSummary task = taskOf(taskId);
@@ -148,7 +150,8 @@ public class SuggestedFixService {
         for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
             try {
                 AiStructuredCompletion<SuggestedFixDraft> completion = gateway.completeEntity(
-                        AiFeature.SUGGESTED_FIX, SuggestedFixPrompts.SYSTEM, userPrompt, SuggestedFixDraft.class,
+                        AiFeature.SUGGESTED_FIX, SuggestedFixPrompts.system(language), userPrompt,
+                        SuggestedFixDraft.class,
                         properties.getSuggestedFix().getMaxOutputTokens(), SuggestedFixValidator::normalize);
                 SuggestedFixDraft draft = completion.entity();
                 log.info("Suggested fix proposed userId={} workspaceId={} taskId={} pipelineId={} steps={} "

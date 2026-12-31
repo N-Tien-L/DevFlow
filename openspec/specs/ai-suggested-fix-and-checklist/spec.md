@@ -63,6 +63,13 @@ rejected rather than truncated.
 - **WHEN** the model returns steps and no diff
 - **THEN** the response has a null `diff` and the modal renders the numbered steps with the caveats and confidence
 
+#### Scenario: Remediation in the language of the interface
+
+- **WHEN** the request carries `language` as `vi`
+- **THEN** the `summary`, `steps` and `caveats` are written in Vietnamese, with code, file names and error messages
+  unchanged
+- **AND** a request without `language` is answered in English, and any value other than `en` or `vi` returns HTTP 400
+
 #### Scenario: Model answer outside the contract
 
 - **WHEN** every attempt returns an answer that is empty, mis-shaped or over the size caps
@@ -81,6 +88,12 @@ confirms the selection.
 - **THEN** the API returns the proposed items with no board change, and the modal shows them selected for review
 - **AND** after the member confirms, the client persists confirmed items through the Board endpoint and the checklist
   list refreshes immediately
+
+#### Scenario: Checklist follows the cause of the failure
+
+- **WHEN** the task has a CI failure summary whose suggested fix contradicts the quoted error
+- **THEN** the items address the value the error shows to be wrong, not the suggested fix of the summary
+- **AND** with `language` as `vi` the items are in Vietnamese, and any value other than `en` or `vi` returns HTTP 400
 
 #### Scenario: Card is already at the checklist cap
 

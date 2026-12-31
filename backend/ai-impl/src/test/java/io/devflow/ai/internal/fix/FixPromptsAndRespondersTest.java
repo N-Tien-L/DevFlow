@@ -31,6 +31,35 @@ class FixPromptsAndRespondersTest {
     }
 
     @Test
+    @DisplayName("only Vietnamese adds a language instruction")
+    void suggestedFixLanguage() {
+        assertThat(SuggestedFixPrompts.system("vi")).startsWith(SuggestedFixPrompts.SYSTEM).contains("in Vietnamese");
+        assertThat(SuggestedFixPrompts.system("en")).isEqualTo(SuggestedFixPrompts.SYSTEM);
+        assertThat(SuggestedFixPrompts.system(null)).isEqualTo(SuggestedFixPrompts.SYSTEM);
+    }
+
+    @Test
+    @DisplayName("the fix and the checklist judge the cause by the same rule")
+    void fixAndChecklistShareTheCauseRule() {
+        assertThat(SuggestedFixPrompts.SYSTEM).contains(SuggestedFixPrompts.JUDGE_CAUSE);
+        assertThat(AiChecklistPrompts.SYSTEM).contains(SuggestedFixPrompts.JUDGE_CAUSE);
+    }
+
+    @Test
+    @DisplayName("the earlier fix guess of a three-bullet summary reaches neither prompt")
+    void earlierGuessIsLeftOut() {
+        String summary = "- npm test failed: RangeError\n- Step: Run npm test\n- Update src/a.js to guess";
+
+        for (String prompt : List.of(AiChecklistPrompts.user("T", "TODO", summary),
+                SuggestedFixPrompts.user("T", "TODO", null, null, null, null, summary))) {
+            assertThat(prompt).contains("RangeError", "Step: Run npm test").doesNotContain("to guess");
+        }
+        assertThat(SuggestedFixPrompts.evidence("- one\n- two")).isEqualTo("- one\n- two");
+        assertThat(SuggestedFixPrompts.evidence("plain text")).isEqualTo("plain text");
+        assertThat(SuggestedFixPrompts.evidence(null)).isNull();
+    }
+
+    @Test
     @DisplayName("each suggested-fix request uses a fresh random boundary id on both lines")
     void suggestedFixBoundariesAreRandom() {
         String first = SuggestedFixPrompts.user("Checkout fails", "IN_PROGRESS", "org/api", "abc123", "912345", 2,

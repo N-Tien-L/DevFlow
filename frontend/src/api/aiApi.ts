@@ -11,6 +11,7 @@ import {
   type TaskSummaryProposal,
 } from '../types/ai';
 import { ApiError } from '../types/board';
+import type { Locale } from '../i18n/types';
 import { translate as t } from '../i18n/translate';
 
 /**
@@ -23,6 +24,8 @@ export const AI_REQUEST_TIMEOUT_MS = 65_000;
 export interface AiRequestOptions {
   /** Optional exact CI attempt to ground the request; omitted means the task's newest linked failed attempt. */
   pipelineId?: string;
+  /** Language of the answer. */
+  language?: Locale;
   signal?: AbortSignal;
 }
 
@@ -36,12 +39,13 @@ export interface BoardDraftOptions {
   signal?: AbortSignal;
 }
 
-type AiBody = { pipelineId?: string };
+type AiBody = { pipelineId?: string; language?: Locale };
 
 function requestBody(options: AiRequestOptions): string {
   const body: AiBody = {};
   const pipelineId = options.pipelineId?.trim();
   if (pipelineId) body.pipelineId = pipelineId;
+  if (options.language) body.language = options.language;
   return JSON.stringify(body);
 }
 

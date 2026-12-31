@@ -176,7 +176,11 @@ class AiTaskFeaturesSplitIntegrationTest {
         assertThat(checklist.statusCode()).as(checklist.body()).isEqualTo(200);
         assertThat(JSON.readTree(checklist.body()).path("items")).isNotEmpty();
 
-        var fix = post(stack, task(TASK, "suggested-fix"), user, "{\"pipelineId\":\"901\"}");
+        var fix = post(stack, task(TASK, "suggested-fix"), user, "{\"pipelineId\":\"901\",\"language\":\"vi\"}");
+        for (String feature : List.of("checklist", "suggested-fix")) {
+            var unknownLanguage = post(stack, task(TASK, feature), user, "{\"language\":\"fr\"}");
+            assertThat(unknownLanguage.statusCode()).as(unknownLanguage.body()).isEqualTo(400);
+        }
         assertThat(fix.statusCode()).as(fix.body()).isEqualTo(200);
         assertThat(JSON.readTree(fix.body()).path("pipelineId").asText()).isEqualTo(PIPELINE.toString());
         assertThat(JSON.readTree(fix.body()).path("steps")).isNotEmpty();
