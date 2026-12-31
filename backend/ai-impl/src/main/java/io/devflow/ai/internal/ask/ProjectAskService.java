@@ -8,8 +8,7 @@ import io.devflow.ai.api.ProjectExplanation;
 import io.devflow.ai.api.ProjectFilter;
 import io.devflow.ai.api.ProjectHome;
 import io.devflow.ai.api.ProjectQuestionRequest;
-import io.devflow.ai.internal.ChatIntentClassifier;
-import io.devflow.ai.internal.ChatIntentClassifier.ChatIntent;
+import io.devflow.ai.internal.ProjectQuestions;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiPromptRejectedException;
@@ -120,7 +119,7 @@ public class ProjectAskService {
     private ProjectAnswer understand(UUID user, String question, ProjectFilter previous, AskFacts facts) {
         Interpretation read = QuestionRules.interpret(question, previous, facts);
         if (!(read instanceof Interpretation.Unknown unknown)) return answer(read, facts, Ai.NOT_USED);
-        if (ChatIntentClassifier.classify(question) != ChatIntent.PROJECT_QA) {
+        if (!ProjectQuestions.isProjectQuestion(question)) {
             return simple(Kind.CHAT, facts, null, null, Ai.NOT_USED);
         }
         try {

@@ -96,7 +96,7 @@ class AppendixDMatrixCoverageTest {
                         () -> new EnumMap<>(ServiceOwner.class),
                         Collectors.counting()));
         Map<ServiceOwner, Long> expectedByOwner = new EnumMap<>(ServiceOwner.class);
-        expectedByOwner.put(ServiceOwner.AI, 14L);
+        expectedByOwner.put(ServiceOwner.AI, 18L);
         expectedByOwner.put(ServiceOwner.AUTH, 52L);
         expectedByOwner.put(ServiceOwner.BOARD, 100L);
         expectedByOwner.put(ServiceOwner.GITCI, 24L);
