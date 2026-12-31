@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Deliver domain events between services through durable outboxes and RabbitMQ without losing an event or repeating its effect.
+Deliver domain events between services through durable outboxes and RabbitMQ without losing a durable event or repeating its effect. Refresh hints may be lost.
 
 ## Requirements
 

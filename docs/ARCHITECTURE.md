@@ -12,7 +12,7 @@
 
 **Original decision: modular monolith.** One codebase, one deployable backend service, internally split into modules with strict boundaries. The table below records the reasoning at that time.
 
-**Current direction (T-085, in progress): five services.** The module boundaries made the extraction path in [Section 8](#8-scaling-path--extracting-a-module) usable, so Auth, Board, GitCI, AI and Notification are being split into separate services behind one gateway. Each service has its own database, and distributed events go through RabbitMQ. `backend/app` keeps the monolith as an isolated comparison build.
+**Current direction (T-085, implementation merged, acceptance tasks open): five services.** The module boundaries made the extraction path in [Section 8](#8-scaling-path--extracting-a-module) usable, so Auth, Board, GitCI, AI and Notification are being split into separate services behind one gateway. Each service has its own database, and distributed events go through RabbitMQ. `backend/app` keeps the monolith as an isolated comparison build.
 
 **Why, given the constraints (2-person team, one semester, must ship a real, working, deployable product):**
 

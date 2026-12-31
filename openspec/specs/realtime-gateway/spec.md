@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Carry realtime connections from web and mobile clients through the gateway to their owning service, with the same access checks as REST.
+Carry realtime connections from web and mobile clients through the gateway to their owning service, with the same access checks as REST, and serve MCP to personal access tokens under its own conditions.
 
 ## Requirements
 

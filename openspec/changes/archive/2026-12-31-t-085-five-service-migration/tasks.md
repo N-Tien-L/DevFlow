@@ -2,7 +2,8 @@
 
 > Archived on 31 December 2026 at the owner's request with 22 open tasks. The implementation is merged.
 > Hosted deployment, the mobile build, load and failure measurements, the candidate freeze and the
-> defense material were not accepted here. An open box means "not proven", not "done".
+> defense material were not accepted here. Neither were 8.1 (test ports), 13.3 (final review) and 14.6: its
+> tests use a stub provider, and the live provider runs are recorded only in PRs #182 and #209. An open box means "not proven", not "done".
 
 Planning-only PR against `develop`. Keep all implementation boxes open after that PR.
 No archive until implementation and acceptance. Each group starts with a failing check
