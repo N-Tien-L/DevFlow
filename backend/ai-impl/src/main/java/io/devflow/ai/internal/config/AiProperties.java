@@ -88,6 +88,7 @@ public class AiProperties {
 
     private final ProjectAsk projectAsk = new ProjectAsk();
     private final TaskHelp taskHelp = new TaskHelp();
+    private final Planning planning = new Planning();
 
     @Valid
     private final CiSummary ciSummary = new CiSummary();
@@ -218,6 +219,23 @@ public class AiProperties {
 
     public TaskHelp getTaskHelp() {
         return taskHelp;
+    }
+
+    public Planning getPlanning() {
+        return planning;
+    }
+
+    /** Plans that look for similar tasks and ask back first. Off: the earlier breakdown. */
+    public static class Planning {
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
     }
 
     /** What blocks a task without AI, a shared summary and a checklist that knows the task. Off: the earlier assistant. */
