@@ -65,8 +65,9 @@ function ExplanationBox({ explanation, tasks, onStop, onExplain, onNavigate }: {
     case 'limited':
       return (
         <>
-          <p className="mb-1 font-bold">{t('ask.limit.title')} <Countdown until={explanation.until} onDone={onExplain} />.</p>
+          <p className="mb-1 font-bold">{t('ask.limit.title')} <Countdown until={explanation.until} />.</p>
           <p className="mb-1">{t('ask.judgement.limitedNote')}</p>
+          {retry}
         </>
       );
     case 'failed':

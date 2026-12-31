@@ -153,11 +153,12 @@ function Kind(props: Props) {
       return (
         <>
           <p className={CONCLUSION_CLASS}>
-            {changes.items.length === 0 ? t('ask.changes.none')
+            {changes.items.length === 0 && !changes.more && changes.completed + changes.ciFailed === 0 ? t('ask.changes.none')
               : t(answer.gitKnown ? 'ask.changes.summary' : 'ask.changes.summaryNoCi', { completed: changes.completed, ciFailed: changes.ciFailed })}
           </p>
           <GitUnknown known={answer.gitKnown} />
           <AskChanges items={changes.items} onNavigate={onNavigate} />
+          {changes.more && <p className={MUTED_CLASS}>{t('ask.changes.more')}</p>}
         </>
       );
     }

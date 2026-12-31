@@ -39,6 +39,8 @@ final class QuestionRules {
     private Set<UUID> people;
     private List<ProjectFacts.Sprint> sprints = List.of();
     private boolean noSprint;
+    private String dueText;
+    private List<List<Words.Folded>> titles;
 
     private QuestionRules(Words words, AskFacts facts) {
         this.words = words;
@@ -61,7 +63,8 @@ final class QuestionRules {
             boolean other = rules.sprints.stream().anyMatch(sprint -> !"ACTIVE".equals(sprint.status()));
             boolean named = rules.noSprint || !rules.sprints.isEmpty() || rules.words.has(words("du an|project"));
             if (!other && (judgement == JUDGEMENT || named) && rules.asks(judgement, JUDGEMENT_REST)) {
-                return new Interpretation.Judgement();
+                return new Interpretation.Judgement(
+                        rules.sprints.stream().map(ProjectFacts.Sprint::id).toList());
             }
         }
         return list(text, previous, facts);
@@ -203,11 +206,23 @@ final class QuestionRules {
         // Only finished tasks can be recently finished, so the newer of the two conditions replaces the other.
         if (fields.containsKey("completed")) {
             merged.remove("status");
+            merged.remove("due");
         } else if (fields.containsKey("status") && !"DONE".equals(fields.get("status"))) {
             merged.remove("completed");
         }
+        // A finished task is never due, so here too the newer condition replaces the other.
+        if (isDeadline(fields.get("due")) && !fields.containsKey("completed")) {
+            merged.remove("completed");
+            merged.remove("status", "DONE");
+        } else if ("DONE".equals(fields.get("status")) && isDeadline(merged.get("due"))) {
+            merged.remove("due");
+        }
         merged.putAll(fields);
         return FilterFields.toFilter(merged);
+    }
+
+    private static boolean isDeadline(String due) {
+        return due != null && !"NONE".equals(due);
     }
 
     private static List<String> changed(ProjectFilter previous, ProjectFilter filter) {
@@ -230,6 +245,9 @@ final class QuestionRules {
 
     private void put(String field, String value, String text) {
         String old = found.putIfAbsent(field, value);
+        if (field.equals("due") && old == null) {
+            dueText = text;
+        }
         if (old == null || old.equals(value) || field.startsWith("@")) {
             return;
         }
@@ -267,8 +285,12 @@ final class QuestionRules {
         }
         if (today != null && (done || found.containsKey("completed"))) {
             conflicts.add(today);
-        } else if (today != null) {
+        } else if (today != null && !"IN_PROGRESS".equals(found.get("status"))) {
+            // What somebody is doing today is what is in progress, whenever it is due.
             put("due", "TODAY", today);
+        }
+        if (isDeadline(found.get("due")) && ("DONE".equals(found.get("status")) || found.containsKey("completed"))) {
+            conflicts.add(dueText);
         }
     }
 
@@ -347,9 +369,9 @@ final class QuestionRules {
     }
 
     private boolean takeName(int from, int length) {
-        var typed = new ArrayList<String>();
+        var typed = new ArrayList<Words.Folded>();
         for (int i = from; i < from + length; i++) {
-            typed.add(words.lower(i));
+            typed.add(words.folded(i));
         }
         boolean slot = length > 1 || isPersonSlot(from);
         Set<UUID> who = names.find(typed, slot);
@@ -372,7 +394,7 @@ final class QuestionRules {
     private void takeSlotNames() {
         for (int i = 0; i < words.size(); i++) {
             int name = HONORIFICS.contains(words.word(i)) && words.free(i + 1)
-                    && isPersonSlot(i) && !names.find(List.of(words.lower(i + 1)), true).isEmpty() ? i + 1 : i;
+                    && isPersonSlot(i) && !names.find(List.of(words.folded(i + 1)), true).isEmpty() ? i + 1 : i;
             boolean caller = words.word(i).equals(Words.ME)
                     || Set.of("my", "me").contains(words.word(i)) && !words.word(i - 1).equals("cua");
             if (!caller && words.free(name) && (isPersonSlot(i) || words.word(i + 1).equals("s"))) {
@@ -508,7 +530,7 @@ final class QuestionRules {
 
     private boolean hasName(int from, int to) {
         for (int i = from; i < to; i++) {
-            if (!names.find(List.of(words.lower(i)), false).isEmpty()) {
+            if (!names.find(List.of(words.folded(i)), false).isEmpty()) {
                 return true;
             }
         }
@@ -586,10 +608,13 @@ final class QuestionRules {
 
     /** Compares accents when the writer uses them, so the unknown person "Lan" is not found in "lần". */
     private boolean inTitle(int from, int to) {
-        return facts.tasks().stream().map(task -> Words.split(task.title())).anyMatch(title -> {
+        if (titles == null) {
+            titles = facts.tasks().stream().map(task -> Words.folded(task.title())).toList();
+        }
+        return titles.stream().anyMatch(title -> {
             for (int start = 0; start + to - from <= title.size(); start++) {
                 int same = from;
-                while (same < to && Words.same(words.lower(same), title.get(start + same - from), words.accented())) {
+                while (same < to && Words.same(words.folded(same), title.get(start + same - from), words.accented())) {
                     same++;
                 }
                 if (same == to) {

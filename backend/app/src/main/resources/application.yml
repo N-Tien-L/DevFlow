@@ -358,7 +358,7 @@ devflow:
       enabled: ${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:false}
     # "Ask the project": questions answered by rules first, AI only for what they miss. Off keeps the earlier chat.
     project-ask:
-      enabled: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:false}
+      enabled: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:true}
     chat:
       model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}

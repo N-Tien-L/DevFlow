@@ -71,7 +71,8 @@ final class FilterEngine {
         return new ProjectAnswer.Task(task.id(), task.key(), task.title(), task.boardId(), board, task.status(),
                 task.assigneeIds().stream().map(facts.names()::get).filter(Objects::nonNull).toList(), task.dueAt(),
                 isOverdue(task, facts), task.priority(), task.points(), sprint, pr == null ? null : pr.prNumber(),
-                pr == null ? null : pr.status(), ci, blockerKeys(task));
+                pr == null ? null : pr.status(), ci, blockerKeys(task),
+                (int) task.assigneeIds().stream().filter(id -> !facts.names().containsKey(id)).count());
     }
 
     static List<String> blockerKeys(ProjectFacts.Task task) {

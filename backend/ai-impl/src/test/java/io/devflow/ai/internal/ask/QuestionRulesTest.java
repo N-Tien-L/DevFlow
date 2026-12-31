@@ -217,7 +217,8 @@ class QuestionRulesTest {
     @ValueSource(strings = {"", "?"})
     void answersTheHomeButtonsThatAreNoList(String end) {
         assertThat(ask("Hôm qua có gì thay đổi" + end)).isEqualTo(new Interpretation.Changes());
-        assertThat(ask("Sprint này có kịp không" + end)).isEqualTo(new Interpretation.Judgement());
+        assertThat(ask("Sprint này có kịp không" + end))
+                .isEqualTo(new Interpretation.Judgement(List.of(Sample.SPRINT_4)));
     }
 
     @Test
@@ -246,7 +247,8 @@ class QuestionRulesTest {
         "Can we finish sprint 4 on time?", "Will the sprint be done in time?"
     })
     void recognisesAJudgement(String question) {
-        assertThat(ask(question)).as(question).isEqualTo(new Interpretation.Judgement());
+        assertThat(ask(question)).as(question).isInstanceOfSatisfying(Interpretation.Judgement.class,
+                judgement -> assertThat(judgement.sprints()).isSubsetOf(Sample.SPRINT_4));
     }
 
     @ParameterizedTest
@@ -423,5 +425,36 @@ class QuestionRulesTest {
         String question = word.repeat(500 / word.length());
         assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> QuestionRules.interpret(question, filter("due=OVERDUE"), sample.facts()));
+    }
+
+    @Test
+    void aFinishedTaskIsNeverDue() {
+        assertThat(ask("việc đã xong mà quá hạn")).isInstanceOf(Interpretation.Unknown.class);
+        followUp("Thế còn việc quá hạn?", filter("status=DONE"), "due=OVERDUE", "due", "status");
+        followUp("Thế còn việc quá hạn?", filter("assignee=Thu Hà, completed=LAST_7_DAYS"),
+                "assignee=Thu Hà, due=OVERDUE", "completed", "due");
+        followUp("Thế còn việc xong tuần này?", filter("due=OVERDUE"), "completed=LAST_7_DAYS", "completed", "due");
+    }
+
+    @Test
+    void whatSomebodyDoesTodayIsNotWhatIsDueToday() {
+        understands("Quốc Bảo đang làm gì hôm nay?", "assignee=Quốc Bảo, status=IN_PROGRESS");
+    }
+
+    @Test
+    void judgesTheSprintThatIsNamed() {
+        sample.scope = null;
+        sample.sprint("Hạ tầng 1", Sample.INFRA, "ACTIVE", "2026-12-21", "2027-01-02");
+        assertThat(ask("sprint 4 có kịp không")).isEqualTo(new Interpretation.Judgement(List.of(Sample.SPRINT_4)));
+    }
+
+    @Test
+    void aLongQuestionInALargeProjectIsReadQuickly() {
+        for (int i = 0; i < 2_000; i++) {
+            sample.task("T-" + (1_000 + i), "Đồng bộ dữ liệu khách hàng từ hệ thống cũ sang hệ thống mới lần thứ " + i,
+                    null, "TODO", "LOW", null, null, 1);
+        }
+        String question = "đồng bộ dữ liệu khách hàng ".repeat(18);
+        org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(2), () -> ask(question));
     }
 }

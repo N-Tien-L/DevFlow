@@ -519,10 +519,10 @@ class WebPolicyTests(unittest.TestCase):
                 self.reject(f'Unreviewed setting: {service} AI_PROVIDER',
                             lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
 
-    def test_paid_ai_and_its_record_are_off_and_only_ai_can_turn_them_on(self):
-        for key in ('DEVFLOW_AI_OUTCOMES_ENABLED', 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED',
-                    'DEVFLOW_AI_PROJECT_ASK_ENABLED'):
-            self.assertEqual('false', self.config['services']['ai']['environment'][key])
+    def test_ai_switches_have_their_defaults_and_only_ai_has_them(self):
+        for key, default in (('DEVFLOW_AI_OUTCOMES_ENABLED', 'false'), ('DEVFLOW_AI_AUTO_ANALYSIS_ENABLED', 'false'),
+                             ('DEVFLOW_AI_PROJECT_ASK_ENABLED', 'true')):
+            self.assertEqual(default, self.config['services']['ai']['environment'][key])
             for service, value in (('ai', 'yes'), ('ai', ''), ('gitci', 'true'), ('gateway', 'false')):
                 with self.subTest(key=key, service=service, value=value):
                     self.reject(f'Unreviewed setting: {service} {key}',

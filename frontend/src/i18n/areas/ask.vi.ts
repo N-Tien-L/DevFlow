@@ -44,6 +44,7 @@ export const askVi = {
   'ask.status.IN_REVIEW': 'Chờ duyệt',
   'ask.status.DONE': 'Hoàn thành',
 
+  'ask.task.former': 'Người đã rời nhóm',
   'ask.task.unassigned': 'Chưa giao',
   'ask.task.due': 'Hạn {date}',
   'ask.task.overdue': 'Quá hạn {date}',
@@ -101,6 +102,7 @@ export const askVi = {
 
   'ask.changes.summary': '7 ngày qua có {completed} việc hoàn thành và {ciFailed} CI bị lỗi.',
   'ask.changes.summaryNoCi': '7 ngày qua có {completed} việc hoàn thành.',
+  'ask.changes.more': 'Chỉ hiện các thay đổi mới nhất.',
   'ask.changes.none': '7 ngày qua không có thay đổi nào.',
   'ask.change.CREATED': '{task} được tạo',
   'ask.change.MOVED': '{task} chuyển sang {status}',
@@ -153,7 +155,7 @@ export const askVi = {
   'ask.missing.inReviewQuestion': 'Việc nào đang chờ duyệt?',
   'ask.missing.sprint': 'Hiện không có sprint nào đang chạy.',
   'ask.missing.sprintDetail': 'Vì vậy chưa có số liệu để nhận định. Bạn vẫn xem được việc quá hạn và thay đổi gần đây.',
-  'ask.missing.person': 'Không có ai tên như vậy trong dự án.',
+  'ask.missing.person': 'Không có ai tên như vậy đang có việc ở đây.',
   'ask.missing.personDetail': 'Hãy kiểm tra lại tên, hoặc xem việc chưa giao cho ai.',
 
   'ask.unknown.title': 'Chưa hiểu hết câu này.',

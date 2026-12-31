@@ -124,7 +124,8 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
           aiBackAt: answer.ai.state === 'LIMITED' ? waitUntil(answer.ai.retryAfterSeconds) : undefined,
           explanation: undefined,
         });
-        if (answer.kind === 'JUDGEMENT') explain(id, body);
+        // The sprint whose figures are shown is the one to explain.
+        if (answer.figures) explain(id, { ...body, filter: { sprint: answer.figures.sprintId } });
       },
       (reason: unknown) => { if (!signal.aborted) patch(id, { busy: false, error: askError(reason) }); },
     );
@@ -258,7 +259,7 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
                 onReplace={(filter, changed) => replace(turn, filter, changed)}
                 onRetry={() => run(turn.id, turn.question, turn.request)}
                 onStop={() => { abort(`x${turn.id}`); patch(turn.id, { explanation: { state: 'stopped' } }); }}
-                onExplain={() => explain(turn.id, turn.request)}
+                onExplain={() => explain(turn.id, { ...turn.request, filter: { sprint: turn.answer?.figures?.sprintId } })}
                 onFilterBoard={filterBoard(turn)}
                 onNavigate={onNavigate}
               />

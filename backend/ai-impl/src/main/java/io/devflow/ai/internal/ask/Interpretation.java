@@ -3,6 +3,7 @@ package io.devflow.ai.internal.ask;
 import io.devflow.ai.api.ProjectAnswer;
 import io.devflow.ai.api.ProjectFilter;
 import java.util.List;
+import java.util.UUID;
 
 /** What the rules made of a question. */
 sealed interface Interpretation {
@@ -14,8 +15,12 @@ sealed interface Interpretation {
     record Changes() implements Interpretation {
     }
 
-    /** Whether the active sprint will finish. There may be no active sprint. */
-    record Judgement() implements Interpretation {
+    /**
+     * Whether an active sprint will finish. There may be no active sprint.
+     *
+     * @param sprints the active sprints the question may mean, empty when it named none
+     */
+    record Judgement(List<UUID> sprints) implements Interpretation {
     }
 
     record Choose(List<ProjectAnswer.Option> options) implements Interpretation {

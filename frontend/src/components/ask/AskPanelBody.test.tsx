@@ -16,7 +16,7 @@ const BOARD = { id: 'b1', name: 'FreshCart' };
 
 const task = (key: string, over: Partial<AnswerTask> = {}): AnswerTask => ({
   id: `id-${key}`, key, title: `Title ${key}`, boardId: 'b1', boardName: 'FreshCart', status: 'IN_PROGRESS',
-  assignees: ['Minh Anh'], overdue: false, priority: 'HIGH', blockedBy: [], ...over,
+  assignees: ['Minh Anh'], formerAssignees: 0, overdue: false, priority: 'HIGH', blockedBy: [], ...over,
 });
 
 const choices: AnswerList['choices'] = {
@@ -43,7 +43,7 @@ const home: ProjectHome = {
 const judgement = answer({
   kind: 'JUDGEMENT',
   figures: {
-    sprintName: 'Sprint 4', unit: 'POINTS', total: 40, done: 10, doneLast7Days: 10, endDate: '2027-01-03', daysLeft: 2,
+    sprintId: 's4', sprintName: 'Sprint 4', unit: 'POINTS', total: 40, done: 10, doneLast7Days: 10, endDate: '2027-01-03', daysLeft: 2,
     atRisk: [task('T-018'), task('T-007')],
   },
 });
@@ -249,12 +249,13 @@ describe('AskPanelBody', () => {
   it('lists changes', async () => {
     answers = [answer({
       kind: 'CHANGES',
-      changes: { completed: 3, ciFailed: 1, items: [{ kind: 'MOVED', status: 'IN_REVIEW', taskId: 'i', boardId: 'b1', key: 'T-009', title: 'x', at: '2026-12-01T00:00:00Z' }] },
+      changes: { completed: 3, ciFailed: 1, more: true, items: [{ kind: 'MOVED', status: 'IN_REVIEW', taskId: 'i', boardId: 'b1', key: 'T-009', title: 'x', at: '2026-12-01T00:00:00Z' }] },
     })];
     await render();
     await ask('Có gì mới?');
     expect(text()).toContain('7 ngày qua có 3 việc hoàn thành và 1 CI bị lỗi.');
     expect(text()).toContain('T-009 chuyển sang chờ duyệt');
+    expect(text()).toContain('Chỉ hiện các thay đổi mới nhất.');
   });
 
   it('asks which person was meant and then lists that person', async () => {
@@ -329,6 +330,24 @@ describe('AskPanelBody', () => {
     expect(text()).toContain('T-999');
   });
 
+  it('has the sprint of the figures explained', async () => {
+    let body: ProjectQuestionRequest | undefined;
+    explain = (init) => { body = JSON.parse(init.body as string) as ProjectQuestionRequest; return new Promise(() => {}); };
+    answers = [judgement];
+    await render();
+    await ask('Sprint 4 có kịp không?');
+    expect(body?.filter).toEqual({ sprint: 's4' });
+  });
+
+  it('says that a former member still has a task', async () => {
+    const former = listAnswer();
+    former.list!.tasks = [task('T-001', { assignees: [], formerAssignees: 1 })];
+    answers = [former];
+    await render();
+    await ask('việc quá hạn');
+    expect(text()).toContain('Người đã rời nhóm');
+  });
+
   it('stops the explanation and keeps the figures', async () => {
     let signal: AbortSignal | null | undefined;
     explain = (init) => { signal = init.signal; return new Promise(() => {}); };
@@ -342,7 +361,7 @@ describe('AskPanelBody', () => {
     expect(text()).toContain('10/40');
   });
 
-  it('counts down when the AI turns are used up, then explains by itself', async () => {
+  it('counts down when the AI turns are used up and explains again only when asked', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     let calls = 0;
     explain = () => (++calls === 1
@@ -354,6 +373,8 @@ describe('AskPanelBody', () => {
     expect(text()).toContain('Hết lượt AI, có lại sau 0:02.');
     expect(text()).toContain('10/40');
     await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+    expect(calls).toBe(1);
+    await click(button('Thử lại'));
     expect(calls).toBe(2);
     expect(text()).toContain('Explained.');
   });

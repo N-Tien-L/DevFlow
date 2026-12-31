@@ -17,6 +17,9 @@ public record ProjectFacts(int totalTasks, List<Board> boards, List<Sprint> spri
     /** How far back {@link #changes} goes. */
     public static final int CHANGE_DAYS = 8;
 
+    /** As many of the newest changes are read. A full list may lack older ones. */
+    public static final int MAX_CHANGES = 1_000;
+
     public record Board(UUID id, String name) {
     }
 

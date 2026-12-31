@@ -40,7 +40,7 @@ export function AskTaskList({ tasks, showBoard, onNavigate }: Props) {
                 <span className="col-start-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs leading-normal text-[var(--df-ink-muted)]">
                   <span className={clsx('size-2 shrink-0 rounded-full', STATUS_CATEGORY_META[task.status]?.dot)} aria-hidden="true" />
                   {t(`ask.status.${task.status}`)}
-                  <span>{task.assignees.join(', ') || t('ask.task.unassigned')}</span>
+                  <span>{[...task.assignees, ...(task.formerAssignees > 0 ? [t('ask.task.former')] : [])].join(', ') || t('ask.task.unassigned')}</span>
                   {due && (task.overdue
                     ? <span className={LATE}>{t('ask.task.overdue', { date: due })}</span>
                     : <span>{t('ask.task.due', { date: due })}</span>)}

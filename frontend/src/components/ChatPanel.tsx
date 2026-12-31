@@ -390,7 +390,8 @@ export default function ChatPanel() {
       return;
     }
     if (event.key !== 'Tab' || !panelRef.current) return;
-    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+      .filter((element) => !element.closest('[hidden]'));
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -594,19 +595,22 @@ export default function ChatPanel() {
           </div>
         )}
 
-        {asking && (workspaceId ? (
-          <AskPanelBody
-            key={workspaceId}
-            ref={askRef}
-            inputRef={inputRef}
-            workspaceId={workspaceId}
-            userId={user?.id ?? ''}
-            board={onBoard && board.boardId && board.boardName ? { id: board.boardId, name: board.boardName } : null}
-            request={request}
-            onChat={(question) => { setChatting(true); setQueued(question); }}
-            onNavigate={close}
-          />
-        ) : (
+        {projectAsk && (!context || chatting) && (workspaceId ? (
+          // Stays behind the chat, so its answers are there on the way back.
+          <div hidden={!asking} className={asking ? 'contents' : undefined}>
+            <AskPanelBody
+              key={workspaceId}
+              ref={askRef}
+              inputRef={asking ? inputRef : undefined}
+              workspaceId={workspaceId}
+              userId={user?.id ?? ''}
+              board={onBoard && board.boardId && board.boardName ? { id: board.boardId, name: board.boardName } : null}
+              request={request}
+              onChat={(question) => { setChatting(true); setQueued(question); }}
+              onNavigate={close}
+            />
+          </div>
+        ) : asking && (
           <p role="status" className="flex-1 px-[18px] py-4 text-sm text-[var(--df-ink-muted)]">{disabledReason}</p>
         ))}
         {!asking && <><MessageList

@@ -19,7 +19,7 @@ export function useTaskHref() {
 }
 
 /** Time left until `until` (epoch milliseconds) as m:ss; `onDone` runs when it is over. */
-export function Countdown({ until, onDone }: { until: number; onDone?: () => void }) {
+export function Countdown({ until }: { until: number }) {
   const [now, setNow] = useState(() => Date.now());
   const seconds = Math.max(0, Math.ceil((until - now) / 1000));
 
@@ -27,9 +27,6 @@ export function Countdown({ until, onDone }: { until: number; onDone?: () => voi
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (seconds === 0) onDone?.();
-  }, [seconds, onDone]);
 
   // Not announced: a live region would read every second.
   return <span aria-live="off" className="tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;

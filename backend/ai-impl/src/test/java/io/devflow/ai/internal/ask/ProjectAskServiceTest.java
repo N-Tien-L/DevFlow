@@ -264,4 +264,47 @@ class ProjectAskServiceTest {
         return new ProjectFacts.Task(UUID.randomUUID(), key, title, BOARD, "TODO", List.of(assignee), due, "MEDIUM",
                 null, SPRINT, null, List.of(), List.of());
     }
+
+    @Test
+    void theModelsSprintNamesAreLookedUp() {
+        var other = new ProjectFacts.Sprint(UUID.randomUUID(), UUID.randomUUID(), "Sprint 4", "ACTIVE", null, null);
+        ProjectFacts one = facts(true);
+        var both = new ProjectFacts(2, List.of(one.boards().getFirst(), new ProjectFacts.Board(other.boardId(), "Ops")),
+                List.of(one.sprints().getFirst(), other), one.tasks(), List.of());
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(both);
+
+        modelReads(new AskedFilter("LIST", null, null, null, null, "Sprint 4", null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).options()).hasSize(2);
+        modelReads(new AskedFilter("LIST", null, null, null, null, "Sprint 99", null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("SPRINT_OUTLOOK", null, null, null, null, "Sprint 99", null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("LIST", null, "DONE", null, "OVERDUE", null, null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+    }
+
+    @Test
+    void explainsTheSprintOfTheFigures() {
+        when(gateway.completeEntity(eq(AiFeature.PROJECT_EXPLANATION), anyString(), anyString(), any(), any(), any()))
+                .thenReturn(new AiStructuredCompletion<>(new AskModel.Explained("Fine."), "m", 1, 1));
+        String shown = service.answer(ME, ask("sprint này có kịp không")).figures().sprintId().toString();
+
+        assertThat(service.explain(ME, explain(shown)).text()).isEqualTo("Fine.");
+        assertCode("AI_NO_ACTIVE_SPRINT", () -> service.explain(ME, explain(UUID.randomUUID().toString())));
+    }
+
+    private static ProjectQuestionRequest explain(String sprint) {
+        return new ProjectQuestionRequest(WORKSPACE, null, null,
+                new ProjectFilter(null, null, null, null, sprint, null, null, null, null, null), null, null, "vi");
+    }
+
+    @Test
+    void anAssigneeWithoutANameIsCountedAndNotCalledUnassigned() {
+        when(auth.findUsers(any())).thenReturn(Map.of(ME, new UserSummary(ME, "me@example.test", "Tiến Lâm")));
+
+        assertThat(service.answer(ME, ask("việc quá hạn")).list().tasks()).singleElement().satisfies(task -> {
+            assertThat(task.assignees()).isEmpty();
+            assertThat(task.formerAssignees()).isEqualTo(1);
+        });
+    }
 }

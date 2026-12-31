@@ -39,6 +39,14 @@ final class Words {
     record Span(int from, int to) {
     }
 
+    /** A word prepared once for many comparisons. */
+    record Folded(String fold, String letters, boolean marked) {
+        static Folded of(String word) {
+            return new Folded(Folding.fold(word), Words.letters(word), Words.marked(word));
+        }
+    }
+
+    private final List<Folded> folded = new ArrayList<>();
     private final List<String> shown = new ArrayList<>();
     private final List<String> lower = new ArrayList<>();
     private final List<String> words = new ArrayList<>();
@@ -64,6 +72,7 @@ final class Words {
     private void add(String text, String small, String word) {
         shown.add(text);
         lower.add(small);
+        folded.add(Folded.of(small));
         words.add(word);
         state.add(null);
     }
@@ -86,8 +95,8 @@ final class Words {
         return index < 0 || index >= size() ? "" : words.get(index);
     }
 
-    String lower(int index) {
-        return lower.get(index);
+    Folded folded(int index) {
+        return folded.get(index);
     }
 
     boolean free(int index) {
@@ -171,9 +180,13 @@ final class Words {
     }
 
     /** Whether a typed word is the given one. Without accents it matches any, unless {@code strict}. */
-    static boolean same(String typed, String other, boolean strict) {
-        return Folding.fold(typed).equals(Folding.fold(other))
-                && (letters(typed).equals(letters(other)) || !strict && !marked(typed));
+    static boolean same(Folded typed, Folded other, boolean strict) {
+        return typed.fold().equals(other.fold())
+                && (typed.letters().equals(other.letters()) || !strict && !typed.marked());
+    }
+
+    static List<Folded> folded(String text) {
+        return split(text).stream().map(Folded::of).toList();
     }
 
     static List<String> split(String text) {

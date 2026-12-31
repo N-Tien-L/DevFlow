@@ -85,9 +85,9 @@ class ProjectDigestTest {
 
     @Test
     void figuresOfTheActiveSprint() {
-        ProjectAnswer.Figures figures = ProjectDigest.figures(sample.facts()).orElseThrow();
+        ProjectAnswer.Figures figures = figures().orElseThrow();
         assertThat(figures).usingRecursiveComparison().ignoringFields("atRisk").isEqualTo(new ProjectAnswer.Figures(
-                "Sprint 4", "POINTS", 40, 10, 10, LocalDate.parse("2027-01-03"), 2, List.of()));
+                Sample.SPRINT_4, "Sprint 4", "POINTS", 40, 10, 10, LocalDate.parse("2027-01-03"), 2, List.of()));
         assertThat(figures.atRisk()).extracting(ProjectAnswer.Task::key)
                 .containsExactly("T-007", "T-013", "T-018", "T-017");
     }
@@ -95,18 +95,18 @@ class ProjectDigestTest {
     @Test
     void countsTasksWhenPointsAreMissing() {
         sample.task("T-040", "No points", null, "TODO", "LOW", null, Sample.SPRINT_4, null);
-        ProjectAnswer.Figures figures = ProjectDigest.figures(sample.facts()).orElseThrow();
+        ProjectAnswer.Figures figures = figures().orElseThrow();
         assertThat(List.of(figures.unit(), figures.total(), figures.done())).containsExactly("TASKS", 11, 3);
-        assertThat(ProjectDigest.figures(sample.facts(Instant.parse("2027-01-09T03:00:00Z"))).orElseThrow().daysLeft())
+        assertThat(ProjectDigest.figures(sample.facts(Instant.parse("2027-01-09T03:00:00Z")), List.of()).orElseThrow().daysLeft())
                 .isZero();
     }
 
     @Test
     void theSprintThatEndsFirstStandsForTheWorkspace() {
         sample.sprint("Hạ tầng 1", Sample.INFRA, "ACTIVE", "2026-12-21", "2027-01-02");
-        assertThat(ProjectDigest.figures(sample.facts()).orElseThrow().sprintName()).isEqualTo("Sprint 4");
+        assertThat(figures().orElseThrow().sprintName()).isEqualTo("Sprint 4");
         sample.scope = null;
-        assertThat(ProjectDigest.figures(sample.facts()).orElseThrow().sprintName()).isEqualTo("Hạ tầng 1");
+        assertThat(figures().orElseThrow().sprintName()).isEqualTo("Hạ tầng 1");
     }
 
     @Test
@@ -114,7 +114,37 @@ class ProjectDigestTest {
         Sample empty = Sample.empty();
         empty.git = null;
         assertThat(ProjectDigest.home(empty.facts())).isEqualTo(new ProjectHome(false, 0, 0, 0, 0, List.of()));
-        assertThat(ProjectDigest.changes(empty.facts())).isEqualTo(new ProjectAnswer.Changes(0, 0, List.of()));
-        assertThat(ProjectDigest.figures(empty.facts())).isEmpty();
+        assertThat(ProjectDigest.changes(empty.facts())).isEqualTo(new ProjectAnswer.Changes(0, 0, List.of(), false));
+        assertThat(ProjectDigest.figures(empty.facts(), List.of())).isEmpty();
+    }
+
+    private java.util.Optional<ProjectAnswer.Figures> figures(java.util.UUID... among) {
+        return ProjectDigest.figures(sample.facts(), List.of(among));
+    }
+
+    @Test
+    void theFiguresAreOfTheSprintThatWasMeant() {
+        sample.scope = null;
+        sample.sprint("Hạ tầng 1", Sample.INFRA, "ACTIVE", "2026-12-21", "2027-01-02");
+        assertThat(figures(Sample.SPRINT_4).orElseThrow().sprintName()).contains("Sprint 4");
+        assertThat(figures(Sample.SPRINT_5)).isEmpty();
+    }
+
+    @Test
+    void aNewLinkIsLeftOutWhenEitherSideMayBeTheBlockedOne() {
+        // T-018 waits for T-017, and T-030 for T-018: the history of T-018 does not say which link is new.
+        sample.task("T-030", "Waits too", null, "TODO", "LOW", null, null, 1, "T-018");
+        assertThat(ProjectDigest.changes(sample.facts()).items()).extracting(ProjectAnswer.Change::kind)
+                .doesNotContain("BLOCKED");
+    }
+
+    @Test
+    void saysWhenThereAreMoreChanges() {
+        assertThat(ProjectDigest.changes(sample.facts()).more()).isFalse();
+        for (int i = 100; i < 200; i++) {
+            sample.task("T-" + i, "Task " + i, null, "TODO", "LOW", null, null, 1);
+            sample.change("T-" + i, "CREATE", null, null, List.of(), "2026-12-31T05:00:00Z");
+        }
+        assertThat(ProjectDigest.changes(sample.facts()).more()).isTrue();
     }
 }

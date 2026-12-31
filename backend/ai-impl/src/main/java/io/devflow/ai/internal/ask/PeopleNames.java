@@ -13,18 +13,20 @@ import java.util.UUID;
  * name begins with the family name.
  */
 final class PeopleNames {
-    private record Person(UUID id, List<String> name, boolean western) {
+    private record Person(UUID id, List<Words.Folded> name, boolean western) {
     }
 
     private final List<Person> people = new ArrayList<>();
+    /** Nobody types more words of a name than this. */
+    private static final int MAX_WORDS = 8;
     private int longest;
 
     PeopleNames(Map<UUID, String> names) {
         names.forEach((id, name) -> {
-            List<String> words = Words.split(name);
+            List<Words.Folded> words = Words.folded(name);
             if (!words.isEmpty()) {
-                people.add(new Person(id, words, words.stream().noneMatch(Words::marked)));
-                longest = Math.max(longest, words.size());
+                people.add(new Person(id, words, words.stream().noneMatch(Words.Folded::marked)));
+                longest = Math.min(MAX_WORDS, Math.max(longest, words.size()));
             }
         });
     }
@@ -39,7 +41,7 @@ final class PeopleNames {
      *
      * @param loose whether accents may also be missing in the name, for words that can hardly be anything but a name
      */
-    Set<UUID> find(List<String> typed, boolean loose) {
+    Set<UUID> find(List<Words.Folded> typed, boolean loose) {
         var exact = new TreeSet<UUID>();
         var partly = new TreeSet<UUID>();
         for (Person person : people) {
@@ -55,10 +57,10 @@ final class PeopleNames {
         return exact.isEmpty() ? partly : exact;
     }
 
-    private static boolean same(List<String> typed, List<String> name, boolean loose) {
+    private static boolean same(List<Words.Folded> typed, List<Words.Folded> name, boolean loose) {
         for (int i = 0; i < typed.size(); i++) {
-            String word = typed.get(i);
-            String part = name.get(i);
+            Words.Folded word = typed.get(i);
+            Words.Folded part = name.get(i);
             if (!Words.same(word, part, false)
                     && !(loose && Words.same(part, word, false))) {
                 return false;

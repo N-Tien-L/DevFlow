@@ -44,7 +44,7 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 
 - Exports run one at a time for the whole Board service, one per user and 12 per minute. A board with more than about
   36 MB of text is refused with 413.
-- An AI question about a project with more than 2,000 active tasks answers 503.
+- An AI question about a project with more than 2,000 active tasks answers 503, and "Ask the project" answers 409.
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses none; the
   v1.0.0 workflow starts analysis with a click. On develop, task-linked runs can also start analysis automatically
   when `DEVFLOW_AI_AUTO_ANALYSIS_ENABLED=true`. The demo enables it with `DEVFLOW_CI_MEMORY=true` unless overridden.

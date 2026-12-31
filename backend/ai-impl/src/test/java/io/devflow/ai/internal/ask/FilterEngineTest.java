@@ -147,7 +147,7 @@ class FilterEngineTest {
     void showsATaskWithNames() {
         assertThat(view("T-018")).isEqualTo(new ProjectAnswer.Task(id("T-018"), "T-018", "Hoàn tiền đơn VNPay",
                 Sample.SHOP, "FreshCart", "TODO", List.of("Minh Anh"), Instant.parse("2027-01-03T10:00:00Z"), false,
-                "HIGH", 5, "Sprint 4", null, null, null, List.of("T-017")));
+                "HIGH", 5, "Sprint 4", null, null, null, List.of("T-017"), 0));
         assertThat(view("T-007")).satisfies(task -> {
             assertThat(task.overdue()).isTrue();
             assertThat(task.prNumber()).isEqualTo(8);

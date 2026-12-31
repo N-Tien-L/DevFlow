@@ -36,7 +36,7 @@ function malformed(): ApiError {
 }
 
 const tasks = (value: unknown) =>
-  objects(value).map((task) => ({ ...task, assignees: strings(task.assignees), blockedBy: strings(task.blockedBy) }) as unknown as AnswerTask);
+  objects(value).map((task) => ({ ...task, assignees: strings(task.assignees), formerAssignees: count(task.formerAssignees), blockedBy: strings(task.blockedBy) }) as unknown as AnswerTask);
 
 const changes = (value: unknown) => objects(value) as unknown as ProjectChange[];
 
@@ -69,7 +69,7 @@ function parseAnswer(value: unknown): ProjectAnswer {
   };
   if (isObject(raw.list)) answer.list = parseList(raw.list);
   if (isObject(raw.changes)) {
-    answer.changes = { completed: count(raw.changes.completed), ciFailed: count(raw.changes.ciFailed), items: changes(raw.changes.items) };
+    answer.changes = { completed: count(raw.changes.completed), ciFailed: count(raw.changes.ciFailed), items: changes(raw.changes.items), more: raw.changes.more === true };
   }
   if (isObject(raw.figures)) answer.figures = { ...(raw.figures as unknown as SprintFigures), atRisk: tasks(raw.figures.atRisk) };
   return answer;

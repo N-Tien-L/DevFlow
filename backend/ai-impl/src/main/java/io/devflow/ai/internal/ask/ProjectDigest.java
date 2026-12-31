@@ -31,10 +31,12 @@ final class ProjectDigest {
     static ProjectAnswer.Changes changes(AskFacts facts) {
         Instant since = facts.now().minus(FilterEngine.RECENT);
         List<ProjectFacts.Task> tasks = facts.tasks();
+        List<ProjectAnswer.Change> items = items(facts, since, MAX_CHANGES + 1);
         return new ProjectAnswer.Changes(
                 (int) tasks.stream().filter(task -> FilterEngine.isDoneSince(task, since)).count(),
                 (int) tasks.stream().filter(task -> ciFailedSince(task, since, facts)).count(),
-                items(facts, since, MAX_CHANGES));
+                items.stream().limit(MAX_CHANGES).toList(),
+                items.size() > MAX_CHANGES || facts.project().changes().size() >= ProjectFacts.MAX_CHANGES);
     }
 
     static ProjectHome home(AskFacts facts) {
@@ -48,9 +50,14 @@ final class ProjectDigest {
                 items(facts, yesterday, MAX_HOME_CHANGES));
     }
 
-    /** Empty without an active sprint. With several in scope it is the one that ends first. */
-    static Optional<ProjectAnswer.Figures> figures(AskFacts facts) {
+    /**
+     * Empty without an active sprint. Of several it is the one that ends first; the answer always names it.
+     *
+     * @param among IDs of the sprints that may be meant, empty for any
+     */
+    static Optional<ProjectAnswer.Figures> figures(AskFacts facts, List<UUID> among) {
         return FilterEngine.sprints(facts).stream().filter(sprint -> "ACTIVE".equals(sprint.status()))
+                .filter(sprint -> among.isEmpty() || among.contains(sprint.id()))
                 .min(Comparator.comparing(ProjectFacts.Sprint::endDate,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(sprint -> figures(sprint, facts));
@@ -63,7 +70,7 @@ final class ProjectDigest {
                 && tasks.stream().mapToInt(ProjectFacts.Task::points).sum() > 0;
         Instant since = facts.now().minus(FilterEngine.RECENT);
         LocalDate end = sprint.endDate();
-        return new ProjectAnswer.Figures(sprint.name(), points ? "POINTS" : "TASKS", size(tasks, points),
+        return new ProjectAnswer.Figures(sprint.id(), FilterEngine.sprintName(sprint, facts), points ? "POINTS" : "TASKS", size(tasks, points),
                 size(tasks.stream().filter(FilterEngine::isDone).toList(), points),
                 size(tasks.stream().filter(task -> FilterEngine.isDoneSince(task, since)).toList(), points), end,
                 end == null ? null : (int) Math.max(0, ChronoUnit.DAYS.between(facts.today(), end)),
@@ -152,16 +159,15 @@ final class ProjectDigest {
     }
 
     /**
-     * The history names the task whose page the link was added on, which may be either side. When it is not blocked
-     * itself, the blocked task is the other side, known only if there is exactly one.
+     * The history names the task whose page the link was added on, which may be either side. So the blocked task is
+     * known only when just one task fits; a guess would report an old link as news.
      */
     private static Optional<ProjectFacts.Task> blocked(ProjectFacts.Task task, Map<UUID, ProjectFacts.Task> tasks) {
-        if (!task.blockers().isEmpty()) {
-            return Optional.of(task);
-        }
-        List<ProjectFacts.Task> others = tasks.values().stream().filter(other -> other.blockers().stream()
-                .anyMatch(blocker -> blocker.id().equals(task.id()))).toList();
-        return others.size() == 1 ? Optional.of(others.getFirst()) : Optional.empty();
+        List<ProjectFacts.Task> fitting = tasks.values().stream()
+                .filter(other -> other.id().equals(task.id()) ? !other.blockers().isEmpty()
+                        : other.blockers().stream().anyMatch(blocker -> blocker.id().equals(task.id())))
+                .limit(2).toList();
+        return fitting.size() == 1 ? Optional.of(fitting.getFirst()) : Optional.empty();
     }
 
     private static ProjectAnswer.Change change(String kind, ProjectFacts.Task task, String status, String detail,

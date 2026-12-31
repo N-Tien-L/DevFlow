@@ -23,7 +23,6 @@ import org.springframework.stereotype.Component;
 public class ProjectFactsReader {
     /** A longer project is reported as incomplete through {@link ProjectFacts#totalTasks()}, never cut silently. */
     public static final int MAX_TASKS = 2_000;
-    static final int MAX_CHANGES = 300;
     private static final int TIMEOUT_SECONDS = 2;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {
@@ -91,7 +90,10 @@ public class ProjectFactsReader {
                 row.getObject("start_date", LocalDate.class), row.getObject("end_date", LocalDate.class)), workspaceId);
     }
 
-    /** Only changes of tasks that still exist, because every entry leads to its task. */
+    /**
+     * Only changes of tasks that still exist, because every entry leads to its task, and only those that an answer can
+     * show, so that edits of comments or labels do not push them out.
+     */
     private List<ProjectFacts.Change> changes(UUID workspaceId) {
         Instant since = Instant.now().minus(ProjectFacts.CHANGE_DAYS, ChronoUnit.DAYS);
         return jdbc.query("""
@@ -101,13 +103,15 @@ public class ProjectFactsReader {
                 JOIN tasks t ON t.id=e.resource_id JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
                 LEFT JOIN columns f ON f.id=e.source_column_id LEFT JOIN columns d ON d.id=e.destination_column_id
                 WHERE e.workspace_id=? AND b.workspace_id=e.workspace_id AND e.resource_type='TASK'
-                  AND e.action IN ('CREATE', 'UPDATE', 'MOVE', 'LINK_CREATED', 'LINK_DELETED') AND e.created_at >= ?
+                  AND (e.action IN ('CREATE', 'LINK_CREATED')
+                       OR e.action = 'MOVE' AND f.status_category IS DISTINCT FROM d.status_category
+                       OR e.action = 'UPDATE' AND e.changed_fields LIKE '%"dueDate"%') AND e.created_at >= ?
                   AND NOT b.is_archived AND NOT t.is_archived
                 ORDER BY e.created_at DESC, e.id DESC LIMIT ?
                 """, (row, index) -> new ProjectFacts.Change(row.getObject("id", UUID.class),
                 row.getObject("resource_id", UUID.class), row.getString("action"), row.getString("from_status"),
                 row.getString("to_status"), fields(row.getString("changed_fields")), instant(row, "created_at")),
-                workspaceId, Timestamp.from(since), MAX_CHANGES);
+                workspaceId, Timestamp.from(since), ProjectFacts.MAX_CHANGES);
     }
 
     private <T> Map<UUID, List<T>> grouped(String sql, UUID workspaceId, Value<T> value) {

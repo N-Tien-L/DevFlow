@@ -48,12 +48,17 @@ class GitCiTaskSummaryQuery {
 
     @Transactional(readOnly = true, timeout = 3)
     public TaskGitSummaryBatchResponse queryTaskSummaries(UUID workspaceId, List<UUID> taskIds) {
+        return queryTaskSummaries(workspaceId, taskIds, MAX_BATCH_TASK_IDS);
+    }
+
+    /** @param max the most tasks the caller may ask for at once */
+    TaskGitSummaryBatchResponse queryTaskSummaries(UUID workspaceId, List<UUID> taskIds, int max) {
         if (taskIds == null || taskIds.isEmpty()) {
             return new TaskGitSummaryBatchResponse(workspaceId, List.of());
         }
-        if (taskIds.size() > MAX_BATCH_TASK_IDS) {
+        if (taskIds.size() > max) {
             throw new IllegalArgumentException(
-                    "At most " + MAX_BATCH_TASK_IDS + " taskIds are allowed per batch.");
+                    "At most " + max + " taskIds are allowed per batch.");
         }
         if (workspaceId == null) {
             return new TaskGitSummaryBatchResponse(null, List.of());

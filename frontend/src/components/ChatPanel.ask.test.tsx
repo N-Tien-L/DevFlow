@@ -100,6 +100,23 @@ describe('ChatPanel with project questions', () => {
     expect(text()).toContain('việc quá hạn');
   });
 
+  it('keeps the answers while a greeting is in the chat', async () => {
+    const original = mocks.request.getMockImplementation()!;
+    let first = true;
+    mocks.request.mockImplementation(async (path: string) => {
+      if (!path.endsWith('/project-questions') || !first) return original(path);
+      first = false;
+      return { kind: 'MISSING', missing: 'PERSON', gitKnown: true, ai: { state: 'NOT_USED' } };
+    });
+    await render();
+    await click('Hỏi dự án');
+    await ask('việc của Lan');
+    await ask('xin chào');
+    expect(container.querySelector('article')!.closest('[hidden]')).not.toBeNull();
+    await click('Về màn hình đầu');
+    expect(container.querySelector('article')!.closest('[hidden]')).toBeNull();
+  });
+
   it('still shows the task assistant for a task', async () => {
     await render();
     await act(async () => { useAssistantStore.getState().openWithContext(context); });

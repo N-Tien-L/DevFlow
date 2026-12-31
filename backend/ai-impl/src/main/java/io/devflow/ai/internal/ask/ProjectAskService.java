@@ -105,11 +105,14 @@ public class ProjectAskService {
     /** Costs one AI turn. The figures are computed again, so the client cannot have the model explain other numbers. */
     public ProjectExplanation explain(UUID user, ProjectQuestionRequest request) {
         AskFacts facts = facts(user, request.workspaceId(), request.boardId(), request.timeZone());
-        ProjectAnswer.Figures figures = ProjectDigest.figures(facts).orElseThrow(() ->
+        List<UUID> sprint = request.filter() == null || request.filter().sprint() == null
+                || FilterEngine.NOBODY.equals(request.filter().sprint())
+                        ? List.of() : List.of(UUID.fromString(request.filter().sprint()));
+        ProjectAnswer.Figures figures = ProjectDigest.figures(facts, sprint).orElseThrow(() ->
                 AiApiException.notFound("AI_NO_ACTIVE_SPRINT", "There is no active sprint to explain."));
         aiLimit.check(user, AiFeature.PROJECT_EXPLANATION.tag());
         try {
-            return model.explain(figures, request.language());
+            return model.explain(figures, request.language(), facts.zone());
         } catch (AiMalformedOutputException unusable) {
             log.warn("Sprint explanation unusable workspaceId={} reason={}", request.workspaceId(), unusable.getMessage());
             throw AiApiException.outputInvalid();
@@ -146,7 +149,7 @@ public class ProjectAskService {
             case Interpretation.Filtered found -> list(found.filter(), found.changed(), facts, ai);
             case Interpretation.Changes ignored -> new ProjectAnswer(Kind.CHANGES, facts.git() != null, null,
                     ProjectDigest.changes(facts), null, null, null, null, ai);
-            case Interpretation.Judgement ignored -> ProjectDigest.figures(facts)
+            case Interpretation.Judgement judgement -> ProjectDigest.figures(facts, judgement.sprints())
                     .map(figures -> new ProjectAnswer(Kind.JUDGEMENT, facts.git() != null, null, null, figures, null,
                             null, null, ai))
                     .orElseGet(() -> simple(Kind.MISSING, facts, null, ProjectAnswer.Missing.SPRINT, ai));

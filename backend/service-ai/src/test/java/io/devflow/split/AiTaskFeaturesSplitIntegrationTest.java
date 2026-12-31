@@ -478,7 +478,7 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     @Test
     void projectQuestionsAreAnsweredFromTheOwnersWithoutTheModel() throws Exception {
-        var stack = stack(temp.resolve("provider.key"), "--devflow.ai.project-ask.enabled=true");
+        var stack = stack(temp.resolve("provider.key"));
         String home = "/api/v1/ai/project-home?workspaceId=" + WORKSPACE;
 
         var features = JSON.readTree(get(stack, "/api/v1/ai/features", ASSIGNEE).body());
@@ -508,7 +508,7 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     @Test
     void withoutItsFlagTheProjectAssistantIsNotThere() throws Exception {
-        var stack = stack(temp.resolve("provider.key"));
+        var stack = stack(temp.resolve("provider.key"), "--devflow.ai.project-ask.enabled=false");
 
         assertThat(JSON.readTree(get(stack, "/api/v1/ai/features", ASSIGNEE).body()).path("projectAsk").asBoolean())
                 .isFalse();

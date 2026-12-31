@@ -24,7 +24,7 @@ public record ProjectAnswer(Kind kind, boolean gitKnown, TaskList list, Changes 
     /** CHAT is a greeting or a request to plan work: the client sends it to the chat instead. */
     public enum Kind { LIST, CHANGES, JUDGEMENT, CHOICE, MISSING, UNKNOWN, CHAT }
 
-    /** REVIEWERS: who was asked to review. SPRINT: there is no active sprint. PERSON: nobody here has that name. */
+    /** REVIEWERS: who was asked to review. SPRINT: there is no active sprint. PERSON: nobody with a task here has that name. */
     public enum Missing { REVIEWERS, SPRINT, PERSON }
 
     /** LIMITED and UNAVAILABLE say why the rest of a question was not understood. */
@@ -56,13 +56,16 @@ public record ProjectAnswer(Kind kind, boolean gitKnown, TaskList list, Changes 
     public record Named(UUID id, String name, boolean current) {
     }
 
+    /** @param formerAssignees people who still have the task but whose name is no longer known here */
     public record Task(UUID id, String key, String title, UUID boardId, String boardName, String status,
             List<String> assignees, Instant dueAt, boolean overdue, String priority, Integer points,
-            String sprintName, Integer prNumber, String prStatus, String ciStatus, List<String> blockedBy) {
+            String sprintName, Integer prNumber, String prStatus, String ciStatus, List<String> blockedBy, int formerAssignees) {
     }
 
-    /** The last seven days. @param completed tasks finished  @param ciFailed tasks whose latest CI run failed */
-    public record Changes(int completed, int ciFailed, List<Change> items) {
+    /** The last seven days.
+     *  @param completed tasks finished  @param ciFailed tasks whose latest CI run failed
+     *  @param more there are changes that {@code items} lacks */
+    public record Changes(int completed, int ciFailed, List<Change> items, boolean more) {
     }
 
     /**
@@ -75,13 +78,13 @@ public record ProjectAnswer(Kind kind, boolean gitKnown, TaskList list, Changes 
     }
 
     /**
-     * How the active sprint stands. Points count when every one of its tasks has them, otherwise tasks do.
+     * How an active sprint stands. Points count when every one of its tasks has them, otherwise tasks do.
      *
      * @param unit     POINTS or TASKS
      * @param daysLeft whole days until and including the last one, 0 after it, {@code null} without an end date
      * @param atRisk   the tasks most likely to miss the end, at most 4
      */
-    public record Figures(String sprintName, String unit, int total, int done, int doneLast7Days, LocalDate endDate,
+    public record Figures(UUID sprintId, String sprintName, String unit, int total, int done, int doneLast7Days, LocalDate endDate,
             Integer daysLeft, List<Task> atRisk) {
     }
 

@@ -46,6 +46,7 @@ export const askEn: Record<keyof typeof askVi, string> = {
   'ask.status.IN_REVIEW': 'In review',
   'ask.status.DONE': 'Done',
 
+  'ask.task.former': 'Former member',
   'ask.task.unassigned': 'Unassigned',
   'ask.task.due': 'Due {date}',
   'ask.task.overdue': 'Overdue {date}',
@@ -103,6 +104,7 @@ export const askEn: Record<keyof typeof askVi, string> = {
 
   'ask.changes.summary': 'In the last 7 days, tasks done: {completed}, tasks with failed CI: {ciFailed}.',
   'ask.changes.summaryNoCi': 'In the last 7 days, tasks done: {completed}.',
+  'ask.changes.more': 'Only the newest changes are shown.',
   'ask.changes.none': 'Nothing changed in the last 7 days.',
   'ask.change.CREATED': '{task} was created',
   'ask.change.MOVED': '{task} moved to {status}',
@@ -155,7 +157,7 @@ export const askEn: Record<keyof typeof askVi, string> = {
   'ask.missing.inReviewQuestion': 'Which tasks are in review?',
   'ask.missing.sprint': 'No sprint is running at the moment.',
   'ask.missing.sprintDetail': 'So there are no figures to judge from. You can still view overdue tasks and recent changes.',
-  'ask.missing.person': 'Nobody in the project has that name.',
+  'ask.missing.person': 'Nobody with a task here has that name.',
   'ask.missing.personDetail': 'Check the name, or view the tasks nobody has.',
 
   'ask.unknown.title': 'Not all of this question was understood.',
