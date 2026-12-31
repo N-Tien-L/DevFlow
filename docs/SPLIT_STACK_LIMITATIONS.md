@@ -17,7 +17,7 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
 |---|---|
 | AI provider key | Fixed offline answers; a board draft says so in its text |
 | GitHub OAuth app | No sign-in or link with GitHub |
-| GitHub token for logs (`DEVFLOW_GITHUB_LOGS`) and a repository with a failed workflow | No CI summary, suggested fix or failure group from real logs |
+| GitHub token for logs (`DEVFLOW_GITHUB_LOGS`) and a repository with a failed workflow | No download of real GitHub logs. The local CI memory demo can read fixture logs from disk |
 | GitHub App (`DEVFLOW_GITHUB_APP`), and a line in its file for each repository | The pull request tab answers "not configured". With an App, details have 2 s in the split and 8 s in the monolith, so a slow GitHub shows an error instead of partial details |
 | SMTP server (`DEVFLOW_SMTP`) | Mail goes to the local Mailpit |
 | Chat webhooks (`DEVFLOW_CHAT_WEBHOOKS`) | The form shows, saving answers 503 |
@@ -46,7 +46,8 @@ It comes from comparing the 39 main specs with the code of the split stack on 28
   36 MB of text is refused with 413.
 - An AI question about a project with more than 2,000 active tasks answers 503.
 - AI features allow 10 requests per user in 10 minutes, as in the monolith. Opening a task uses none; the
-  analysis of a failed run starts with a click.
+  v1.0.0 workflow starts analysis with a click. On develop, task-linked runs can also start analysis automatically
+  when `DEVFLOW_AI_AUTO_ANALYSIS_ENABLED=true`. The demo enables it with `DEVFLOW_CI_MEMORY=true` unless overridden.
 - A bulk edit of 50 cards with two automation rules takes 0.6 to 1.2 s, whatever the size of the columns. A rule that
   moves each card on into a column of 900 makes it 1.3 to 1.5 s. The first one after a start is the slowest. On a
   machine with a full CPU it can pass the 2 s budget and answer 503, with nothing written. Try again.
@@ -103,7 +104,26 @@ No request took longer than 2 s to fail, and none answered 500.
 | Redis | Everything that needs an access decision | Not checked | 1 s |
 | PostgreSQL | Everything that needs an access decision | Not checked | 3 s |
 
-Not measured: a longer stop, two services at once, and object storage.
+Longer stops, simultaneous outages and object storage were outside this measurement.
+
+To repeat the Notification case, use only your own isolated [local demo](../scripts/split/README.md) with the default
+project name and local delivery. Open the inbox and a board in separate sessions. Confirm that mentioning the inbox
+user in a comment normally creates a notification. Stop only the Notification container.
+
+```bash
+id=$(docker ps -q --filter label=com.docker.compose.project=devflow-demo --filter label=com.docker.compose.service=notification)
+docker stop "$id"
+```
+
+In the browser network panel, record the status and duration of `GET /api/v1/notifications` (expect 503).
+Post another mention, check that the comment succeeds and restart promptly in the same shell.
+
+```bash
+docker start "$id"
+```
+
+Time from restart to the first successful inbox refresh and check for the queued notification. Record the polling
+interval alongside recovery time. The table reports one local exercise and sets no availability guarantee.
 
 ## 5. Operations
 
