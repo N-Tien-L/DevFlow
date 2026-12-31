@@ -250,6 +250,10 @@ class CiClusterSignatureTest {
         assertThat(logSig).isNotNull();
         assertThat(logSig.version()).isEqualTo(2);
         assertThat(logSig.safeLabel()).isEqualTo("CI failure");
+        assertThat(CiClusterSignature.extract("Run npm ci\nnpm error code ERESOLVE\nnpm error While resolving: a@1")
+                .safeLabel()).isEqualTo("npm ERESOLVE");
+        assertThat(CiClusterSignature.extract("Run npm run build\nsrc/a.ts(4,1): error TS2322: Type 'x' is not y.")
+                .safeLabel()).isEqualTo("TypeScript TS2322");
         assertThat(logSig.exportSignature())
                 .startsWith("log ")
                 .contains("<TS>", "<HOST>", "<PATH>", "<NUM>")

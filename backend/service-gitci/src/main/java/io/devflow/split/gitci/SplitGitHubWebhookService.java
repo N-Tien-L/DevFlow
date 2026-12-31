@@ -563,8 +563,9 @@ public final class SplitGitHubWebhookService {
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO ci_pipelines (
                             repository_id, pipeline_id, run_attempt, commit_sha, branch,
-                            status, provider_status, provider_conclusion, started_at, finished_at, provider_updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?)
+                            status, provider_status, provider_conclusion, started_at, finished_at, provider_updated_at,
+                            workflow_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)
                         RETURNING id
                         """)) {
                     ps.setObject(1, repo.repositoryId());
@@ -577,6 +578,9 @@ public final class SplitGitHubWebhookService {
                     ps.setTimestamp(8, startedAt == null ? null : Timestamp.from(startedAt));
                     ps.setTimestamp(9, Timestamp.from(updatedAt));
                     ps.setTimestamp(10, Timestamp.from(updatedAt));
+                    JsonNode workflow = wr.path("workflow_id");
+                    ps.setObject(11, workflow.isIntegralNumber() && workflow.canConvertToLong()
+                            && workflow.longValue() > 0 ? workflow.longValue() : null, java.sql.Types.BIGINT);
                     try (ResultSet rs = ps.executeQuery()) {
                         rs.next();
                         pipelineId = rs.getObject(1, UUID.class);

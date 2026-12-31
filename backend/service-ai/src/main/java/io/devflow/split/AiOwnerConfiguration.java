@@ -3,6 +3,14 @@ package io.devflow.split;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.AiRestConfiguration;
 import io.devflow.ai.internal.ChatStreamService;
+import io.devflow.ai.internal.analysis.CiAnalysisController;
+import io.devflow.ai.internal.analysis.CiAnalysisFence;
+import io.devflow.ai.internal.analysis.CiAnalysisPoller;
+import io.devflow.ai.internal.analysis.CiAnalysisStore;
+import io.devflow.ai.internal.analysis.CiAnalysisWorker;
+import io.devflow.ai.internal.assistant.AssistantController;
+import io.devflow.ai.internal.fix.SuggestedFixGenerator;
+import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.breakdown.TaskBreakdownController;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.draft.BoardDraftController;
@@ -16,6 +24,7 @@ import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.transport.ErasedWorkspaces;
 import io.devflow.split.transport.RemovedTasks;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,6 +58,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
 import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -70,7 +80,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class AiOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class,
             ProjectQueryController.class, TaskSummaryController.class, SuggestedFixController.class,
-            AiChecklistController.class);
+            AiChecklistController.class, CiAnalysisController.class, AssistantController.class);
     /** The gateway's own limit for an AI write; its deadline can only shorten this. */
     private static final Duration LONGEST_ANSWER = Duration.ofSeconds(60);
     /** Time kept after the last provider call for the session and membership checks. */
@@ -167,6 +177,37 @@ class AiOwnerConfiguration {
             return ErasedWorkspaces.contains(conn, workspace);
         }));
         if (erased) throw new IllegalStateException("Workspace erased");
+    }
+
+    @Bean
+    CiAnalysisStore ciAnalysisStore(ObjectProvider<DataSource> data) {
+        return new CiAnalysisStore(data::getIfAvailable,
+                () -> new TransactionTemplate(new DataSourceTransactionManager(data.getObject())));
+    }
+
+    /** The marker of an erased workspace, checked while the fence of erasure is held. */
+    @Bean
+    CiAnalysisFence ciAnalysisFence(ObjectProvider<DataSource> data) {
+        return workspace -> Boolean.TRUE.equals(new JdbcTemplate(data.getObject())
+                .execute((ConnectionCallback<Boolean>) conn -> {
+                    RemovedTasks.lock(conn, workspace, List.of());
+                    return !ErasedWorkspaces.contains(conn, workspace);
+                }));
+    }
+
+    /** Works through the stored analyses on its own thread. Null parts leave it off, as in tests without a database. */
+    @Bean(destroyMethod = "close")
+    AutoCloseable ciAnalysisWorker(ObjectProvider<DataSource> data, Environment env, CiAnalysisStore store,
+            CiAnalysisFence fence, AiChatGateway gateway, AiProperties properties, ObjectProvider<MeterRegistry> meters,
+            ObjectProvider<AiSummaryWorker> summaries) {
+        DataSource source = data.getIfAvailable();
+        ScopedReads reads = privateReads(env);
+        if (source == null || reads == null || !properties.getAutoAnalysis().isWorker()) return () -> {};
+        var poller = new CiAnalysisPoller(store, new AiAnalysisSources(reads,
+                (workspace, pipeline) -> summaries.ifAvailable(worker -> worker.refresh(workspace, pipeline))),
+                new SuggestedFixGenerator(gateway, properties), new AiAnalysisOutbox(source), fence, properties,
+                meters.getIfAvailable(SimpleMeterRegistry::new), Clock.systemUTC());
+        return new CiAnalysisWorker(poller, properties.getAutoAnalysis().getPollInterval());
     }
 
     /** The provider key comes from a secret file and from nowhere else. */

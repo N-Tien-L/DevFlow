@@ -4,13 +4,16 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.common.event.CiAnalysisFinishedEvent;
 import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.notification.api.NotificationResponse;
+import io.devflow.notification.internal.CiHeldAlertStore;
 import io.devflow.notification.internal.ChatWebhookQueue;
 import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
+import io.devflow.split.transport.ErasedWorkspaces;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.devflow.split.transport.TaskAlertPayloads;
 import io.devflow.split.transport.TransportBrokerAcl;
@@ -31,6 +34,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
  * T-085 D4 Task 6.3: Durable Notification consumer for Board outbox events.
@@ -42,6 +50,7 @@ import javax.sql.DataSource;
 public final class NotificationSplitConsumer {
 
     private static final String CONSUMER = "notification";
+    private static final Logger log = LoggerFactory.getLogger(NotificationSplitConsumer.class);
     private static final ObjectMapper MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final DataSource notificationDataSource;
@@ -52,7 +61,12 @@ public final class NotificationSplitConsumer {
     private final Set<String> handledEventTypes;
     private final boolean queuesEmail;
     private final ChatWebhookQueue chat;
+    private final Holding holding;
     private final AtomicBoolean running = new AtomicBoolean(true);
+
+    /** Alerts about a failed run wait this long for the analysis. Null where no sweep runs, as in a replay. */
+    private record Holding(Duration delay, MeterRegistry metrics) {
+    }
 
     /** Called once per new inbox item, after its transaction commits. */
     @FunctionalInterface
@@ -112,7 +126,7 @@ public final class NotificationSplitConsumer {
             Set<String> handledEventTypes,
             boolean queuesEmail) {
         this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, handledEventTypes, queuesEmail,
-                null);
+                null, null);
     }
 
     private NotificationSplitConsumer(
@@ -123,7 +137,9 @@ public final class NotificationSplitConsumer {
             InboxPush inboxPush,
             Set<String> handledEventTypes,
             boolean queuesEmail,
-            ChatWebhookQueue chat) {
+            ChatWebhookQueue chat,
+            Holding holding) {
+        this.holding = holding;
         this.push = push;
         this.inboxPush = inboxPush;
         this.notificationDataSource = notificationDataSource;
@@ -137,7 +153,18 @@ public final class NotificationSplitConsumer {
     /** The same consumer, which also queues messages for the chat webhooks of the event's workspace. */
     public NotificationSplitConsumer withChat(ChatWebhookQueue queue) {
         return new NotificationSplitConsumer(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush,
-                handledEventTypes, queuesEmail, queue);
+                handledEventTypes, queuesEmail, queue, holding);
+    }
+
+    /**
+     * The same consumer, which holds alerts about failed runs until {@code ci.analysis_finished} arrives or the delay
+     * has passed. The caller must run {@link #sendDueCiAlerts}. A delay of zero or less holds nothing new, and what an
+     * earlier delay held is still sent.
+     */
+    public NotificationSplitConsumer holdingCiAlerts(Duration delay, MeterRegistry metrics) {
+        return new NotificationSplitConsumer(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush,
+                handledEventTypes, queuesEmail, chat,
+                new Holding(delay, metrics));
     }
 
     public void stop() {
@@ -166,7 +193,8 @@ public final class NotificationSplitConsumer {
 
     private static final Set<String> SUPPORTED_EVENT_TYPES = Set.of(
             "task.assigned", "task.created", "task.status_changed", "task.commented", "task.watcher_subscribed",
-            "git.pr_opened", "git.pr_merged", "ci.task_failed", "ci.failure_summarized", DEADLINE_RISK);
+            "git.pr_opened", "git.pr_merged", "ci.task_failed", "ci.failure_summarized", "ci.analysis_finished",
+            DEADLINE_RISK);
 
     /**
      * Consumes one supported envelope if running.
@@ -206,6 +234,11 @@ public final class NotificationSplitConsumer {
             payloads.put(parked, validatePayload(parked));
         }
         for (var event : payloads.entrySet()) {
+            // Held alerts and results ask nobody: membership and task state count when the alert is sent.
+            if (event.getValue().finished() != null || isHeld(event.getKey())) {
+                audiences.put(event.getKey(), Audience.NOBODY);
+                continue;
+            }
             var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
             boolean current = isCurrent(reads, event.getKey(), event.getValue().deadline());
             audiences.put(event.getKey(),
@@ -220,6 +253,18 @@ public final class NotificationSplitConsumer {
                 throw new SQLTransientException("Parked notification envelope changed during recipient preflight");
             }
             UUID pipelineId = payload.pipelineId();
+            if (payload.finished() != null) {
+                finish(conn, env.workspaceId(), pipelineId, payload.finished(), now);
+                return;
+            }
+            if (isHeld(env)) {
+                hold(conn, env, payload, now);
+                return;
+            }
+            if ("ci.task_failed".equals(env.eventType()) && held(conn).result(env.workspaceId(), pipelineId)
+                    .map(CiHeldAlertStore.Result::repeated).orElse(false)) {
+                return;
+            }
             if (payload.summary() != null) {
                 NotificationCiSummaryProjection.enrich(conn, env.workspaceId(), pipelineId, payload.summary());
                 return;
@@ -232,15 +277,118 @@ public final class NotificationSplitConsumer {
             }
             var audience = audiences.get(env);
             for (Recipient recipient : audience.recipients()) {
-                var alert = persistInboxItem(conn, env, recipient, audience, payload, now, pipelineId, summary);
+                var alert = persistInboxItem(conn, env, recipient, audience, payload, now, pipelineId, summary, null);
                 if (alert != null) {
                     alerts.add(alert);
                 }
             }
         });
+        announce(alerts);
+        return outcome;
+    }
+
+    private void announce(List<Alert> alerts) {
         alerts.forEach(alert -> inboxPush.push(alert.recipient(), alert.stored()));
         alerts.stream().filter(alert -> alert.notification() != null).forEach(this::pushToPhone);
-        return outcome;
+    }
+
+    private boolean isHeld(SplitEventEnvelope envelope) {
+        return holding != null && holding.delay().isPositive() && "ci.task_failed".equals(envelope.eventType());
+    }
+
+    private static CiHeldAlertStore held(Connection conn) {
+        return new CiHeldAlertStore(new JdbcTemplate(new SingleConnectionDataSource(conn, true)));
+    }
+
+    private void hold(Connection conn, SplitEventEnvelope env, ValidatedNotificationPayload payload, Instant now) {
+        var store = held(conn);
+        store.lockPipeline(env.workspaceId(), payload.pipelineId());
+        var result = store.result(env.workspaceId(), payload.pipelineId());
+        if (result.map(CiHeldAlertStore.Result::repeated).orElse(false)) {
+            count("repeated", 1);
+            return;
+        }
+        store.hold(new CiHeldAlertStore.Alert(env.eventId(), env.workspaceId(), null, payload.pipelineId(),
+                payload.taskId(), env.correlationId(), env.occurredAt(), 0),
+                result.isPresent() ? now : now.plus(holding.delay()), now);
+    }
+
+    /** A replay keeps the result too, so that a repetition stays silent there. */
+    private void finish(Connection conn, UUID workspace, UUID pipeline, CiAnalysisFinishedEvent event, Instant now) {
+        var store = held(conn);
+        store.lockPipeline(workspace, pipeline);
+        count("repeated", store.finish(workspace, pipeline, event.result(), event.repeated(), now));
+    }
+
+    /**
+     * Sends the held alerts that are due, each exactly once: it leaves the table in the transaction that stores its
+     * inbox items. One that fails is due again later.
+     */
+    public void sendDueCiAlerts(Instant now) {
+        if (holding == null || !running.get()) {
+            return;
+        }
+        var store = new CiHeldAlertStore(new JdbcTemplate(notificationDataSource));
+        store.forgetOldResults(now);
+        for (var held : store.claimDue(now)) {
+            try {
+                send(held, now);
+            } catch (SQLException | RuntimeException failure) {
+                log.warn("CI alert send failed eventId={} exceptionType={}", held.eventId(),
+                        failure.getClass().getSimpleName());
+                count("error", 1);
+                store.retry(held, now);
+            }
+        }
+    }
+
+    private void send(CiHeldAlertStore.Alert held, Instant now) throws SQLException {
+        var envelope = new SplitEventEnvelope(held.eventId(), "ci.task_failed", SplitEventEnvelope.CURRENT_SCHEMA_VERSION,
+                held.occurredAt(), held.correlationId(), held.pipelineId(), held.workspaceId(), held.taskId(),
+                "gitci", CONSUMER, 1,
+                "{\"pipelineId\":\"" + held.pipelineId() + "\",\"taskId\":\"" + held.taskId() + "\"}");
+        var payload = ValidatedNotificationPayload.of(held.taskId(), null, held.pipelineId(), null);
+        var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
+        var audience = resolveAudience(reads, envelope, payload);
+        var message = resolveChat(reads, envelope, payload);
+        List<Alert> alerts = new ArrayList<>();
+        var sent = new String[1];
+        ErasedWorkspaces.inTransaction(notificationDataSource, conn -> {
+            alerts.clear();
+            var store = held(conn);
+            // Taking the row first makes an erasure and another sweep wait for this transaction.
+            if (!store.delete(held.eventId()) || ErasedWorkspaces.contains(conn, held.workspaceId())) {
+                return;
+            }
+            var result = store.result(held.workspaceId(), held.pipelineId());
+            if (result.map(CiHeldAlertStore.Result::repeated).orElse(false)) {
+                sent[0] = "repeated";
+                return;
+            }
+            String summary = NotificationCiSummaryProjection.lock(conn, held.workspaceId(), held.pipelineId());
+            if (message != null) {
+                chat.queue(conn, message, now);
+            }
+            var words = CiHeldAlertStore.words(result.orElse(null));
+            for (Recipient recipient : audience.recipients()) {
+                var alert = persistInboxItem(
+                        conn, envelope, recipient, audience, payload, now, held.pipelineId(), summary, words);
+                if (alert != null) {
+                    alerts.add(alert);
+                }
+            }
+            sent[0] = audience.recipients().isEmpty() ? "dropped" : result.isPresent() ? "sent" : "timeout";
+        });
+        if (sent[0] != null) {
+            count(sent[0], 1);
+        }
+        announce(alerts);
+    }
+
+    private void count(String result, int amount) {
+        if (holding != null && amount > 0) {
+            holding.metrics().counter("devflow.notification.held_alert", "result", result).increment(amount);
+        }
     }
 
     private void pushToPhone(Alert alert) {
@@ -309,14 +457,16 @@ public final class NotificationSplitConsumer {
      */
     private record ValidatedNotificationPayload(UUID taskId, UUID targetUserId, UUID pipelineId, String summary,
             UUID actorId, Long actorGithubId, TaskAlertPayloads.Commented comment,
-            TaskAlertPayloads.DeadlineFlagged deadline) {
+            TaskAlertPayloads.DeadlineFlagged deadline, CiAnalysisFinishedEvent finished) {
 
         private static ValidatedNotificationPayload of(UUID taskId, UUID targetUserId, UUID pipelineId, String summary) {
-            return new ValidatedNotificationPayload(taskId, targetUserId, pipelineId, summary, null, null, null, null);
+            return new ValidatedNotificationPayload(
+                    taskId, targetUserId, pipelineId, summary, null, null, null, null, null);
         }
 
         private static ValidatedNotificationPayload by(UUID taskId, UUID targetUserId, UUID actorId) {
-            return new ValidatedNotificationPayload(taskId, targetUserId, null, null, actorId, null, null, null);
+            return new ValidatedNotificationPayload(
+                    taskId, targetUserId, null, null, actorId, null, null, null, null);
         }
     }
 
@@ -341,6 +491,9 @@ public final class NotificationSplitConsumer {
                 throw new IllegalArgumentException("INVALID_CI_FAILURE_SUMMARY");
             }
             return ValidatedNotificationPayload.of(null, null, pipelineId, summary.strip());
+        }
+        if ("ci.analysis_finished".equals(envelope.eventType())) {
+            return analysisFinished(envelope, payload);
         }
         UUID payloadTaskId = parseUuid(payload.path("taskId").asText(null));
         if (payloadTaskId == null || !payloadTaskId.equals(envelope.aggregateId())) {
@@ -368,7 +521,7 @@ public final class NotificationSplitConsumer {
             try {
                 var comment = TaskAlertPayloads.Commented.parse(payload);
                 return new ValidatedNotificationPayload(
-                        payloadTaskId, null, null, null, comment.actorId(), null, comment, null);
+                        payloadTaskId, null, null, null, comment.actorId(), null, comment, null, null);
             } catch (IllegalArgumentException broken) {
                 throw new IllegalArgumentException("INVALID_TASK_COMMENTED_PAYLOAD");
             }
@@ -397,17 +550,37 @@ public final class NotificationSplitConsumer {
             var github = payload.path("actorGithubId");
             return new ValidatedNotificationPayload(payloadTaskId, null, null, null, null,
                     github.canConvertToLong() && github.isIntegralNumber() && github.longValue() > 0
-                            ? github.longValue() : null, null, null);
+                            ? github.longValue() : null, null, null, null);
         }
         if (DEADLINE_RISK.equals(type)) {
             try {
                 return new ValidatedNotificationPayload(payloadTaskId, null, null, null, null, null, null,
-                        TaskAlertPayloads.DeadlineFlagged.parse(payload));
+                        TaskAlertPayloads.DeadlineFlagged.parse(payload), null);
             } catch (IllegalArgumentException broken) {
                 throw new IllegalArgumentException("INVALID_DEADLINE_RISK_PAYLOAD");
             }
         }
         throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
+    }
+
+    private static ValidatedNotificationPayload analysisFinished(SplitEventEnvelope envelope, JsonNode payload) {
+        UUID pipelineId = parseUuid(payload.path("pipelineId").textValue());
+        var repeated = payload.path("repeated");
+        var tasks = new ArrayList<UUID>();
+        payload.path("taskIds").forEach(task -> tasks.add(parseUuid(task.textValue())));
+        if (pipelineId == null || !pipelineId.equals(envelope.aggregateId())
+                || !CiAnalysisFinishedEvent.idFor(pipelineId).equals(envelope.eventId())
+                || !envelope.workspaceId().equals(parseUuid(payload.path("workspaceId").textValue()))
+                || !repeated.isBoolean() || tasks.isEmpty() || tasks.contains(null)) {
+            throw new IllegalArgumentException("INVALID_CI_ANALYSIS_FINISHED");
+        }
+        try {
+            return new ValidatedNotificationPayload(null, null, pipelineId, null, null, null, null, null,
+                    new CiAnalysisFinishedEvent(envelope.workspaceId(), pipelineId, tasks,
+                            payload.path("result").textValue(), repeated.booleanValue(), envelope.occurredAt()));
+        } catch (IllegalArgumentException broken) {
+            throw new IllegalArgumentException("INVALID_CI_ANALYSIS_FINISHED");
+        }
     }
 
     private static boolean isValidSummary(String summary) {
@@ -525,8 +698,8 @@ public final class NotificationSplitConsumer {
 
     /** Returns the item to announce after commit, or null when nothing new was stored. */
     private Alert persistInboxItem(Connection conn, SplitEventEnvelope env, Recipient recipient,
-            Audience audience, ValidatedNotificationPayload payload, Instant now, UUID pipelineId, String summary)
-            throws SQLException {
+            Audience audience, ValidatedNotificationPayload payload, Instant now, UUID pipelineId, String summary,
+            CiHeldAlertStore.Words words) throws SQLException {
         var comment = payload.comment();
         UUID recipientId = recipient.user();
         UUID boardId = audience.board();
@@ -577,8 +750,8 @@ public final class NotificationSplitConsumer {
             }
             case "ci.task_failed" -> {
                 type = "ci.task_failed";
-                title = "CI pipeline failed";
-                content = "A CI run failed for a commit linked to your task.";
+                title = words == null ? "CI pipeline failed" : words.title();
+                content = words == null ? "A CI run failed for a commit linked to your task." : words.content();
             }
             case "task.commented" -> {
                 type = "task.commented";

@@ -32,6 +32,8 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
 
 public final class NotificationApplication {
     public static void main(String[] args) throws Exception {
@@ -54,21 +56,43 @@ public final class NotificationApplication {
             // Management closes it after the consumer. It never blocks or fails the caller.
             beans.registerSingleton("realtimeRelay", new RealtimeRelay("notification", Management.meters(beans)));
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
-                new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(InboxEvents.class);
+                new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans)
+                        .register(CiAlertSweep.class, InboxEvents.class);
                 beans.registerSingleton("erasureCalls",
                         ErasureCalls.serve("notification", new ScopedReads("notification"), erasers(data)));
             }
         });
     }
 
+    /** Sends the held CI alerts that are due. */
+    static class CiAlertSweep {
+        private volatile NotificationSplitConsumer consumer;
+
+        void of(NotificationSplitConsumer live) {
+            consumer = live;
+        }
+
+        @Scheduled(fixedDelayString = "${devflow.notification.ci-alert.sweep-delay:PT5S}")
+        public void run() {
+            var live = consumer;
+            if (live != null) {
+                live.sendDueCiAlerts(Instant.now());
+            }
+        }
+    }
+
     /** Starts consuming once the push dispatcher exists. {@link Management} stops it before the pool closes. */
     static class InboxEvents {
         @Bean(destroyMethod = "")
         AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
-                ChatWebhookQueue chat, RealtimeRelay relay, MeterRegistry meters) {
+                ChatWebhookQueue chat, RealtimeRelay relay, MeterRegistry meters, CiAlertSweep sweep,
+                Environment env) {
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
             var gateway = scopedGateway(reads);
-            var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway)).withChat(chat);
+            var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway)).withChat(chat)
+                    .holdingCiAlerts(env.getProperty("devflow.notification.ci-alert.delay", Duration.class,
+                            Duration.ofMinutes(5)), meters);
+            sweep.of(consumer);
             return BrokerLoop.consume("notification", meters, store, consumer::consume);
         }
     }

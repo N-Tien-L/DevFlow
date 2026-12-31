@@ -26,6 +26,7 @@ public final class AiTextSanitizer {
     private static final int UNICODE_TAG_MAX = 0xE007F;
 
     private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
+    private static final Pattern INLINE_CODE = Pattern.compile("`([^`\\r\\n]+)`");
 
     private AiTextSanitizer() {
     }
@@ -52,6 +53,11 @@ public final class AiTextSanitizer {
             return "";
         }
         return WHITESPACE_RUN.matcher(sanitized).replaceAll(" ").strip();
+    }
+
+    /** Removes the backticks around inline code, for text that people edit or read without Markdown. */
+    public static String withoutCodeMarks(String input) {
+        return input == null ? "" : INLINE_CODE.matcher(input).replaceAll("$1");
     }
 
     /**

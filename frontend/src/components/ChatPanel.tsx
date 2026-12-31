@@ -1,15 +1,22 @@
 import { useI18n, type Locale, type MessageKey } from '../i18n/I18nProvider';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../auth/AuthProvider';
+import { runAssistantAction } from '../api/aiApi';
+import { fetchTaskCiStatus } from '../api/gitciApi';
+import { problemCode, retryAfterSeconds } from '../api/problemDetail';
+import { useAssistantStore, type AssistantContext } from '../stores/assistantStore';
+import type { AssistantAction } from '../types/ai';
+import type { TaskCiState } from '../types/gitci';
 import { useChatBoardContext } from '../hooks/useChatBoardContext';
 import { useChatWebSocket } from '../hooks/useChatWebSocket';
-import type { ChatConnectionStatus, ChatFrame, ChatMessage } from '../types/chat';
+import type { ActionTarget, ChatConnectionStatus, ChatFrame, ChatMessage } from '../types/chat';
 import { translate } from '../i18n/translate';
 import { dateLocale } from '../utils/translate';
 import { ChatInput } from './chat/ChatInput';
-import { recentTurns, withHistory } from './chat/chatHistory';
+import { actionTurn, recentTurns, withHistory } from './chat/chatHistory';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
 import { RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
@@ -26,6 +33,20 @@ const STATUS_BADGE: Record<ChatConnectionStatus, { label: MessageKey; tone: Badg
   offline: { label: 'chat.status.offline', tone: 'danger', dot: 'bg-[var(--destructive)]' },
   error: { label: 'chat.status.error', tone: 'danger', dot: 'bg-[var(--destructive)]' },
 };
+
+/** From this many messages a conversation is long enough to be worth a summary. */
+const LONG_CONVERSATION = 6;
+
+/** At most three actions that fit how CI stands for the task. */
+function actionsFor(state: TaskCiState, long: boolean): AssistantAction[] {
+  const actions: AssistantAction[] = state === 'FAILING'
+    ? ['CREATE_CHECKLIST', 'EXPLAIN_MORE', 'DRAFT_FIX']
+    : state === 'FIXED' ? ['DRAFT_FIX', 'SUMMARIZE_CHANGES'] : ['CREATE_CHECKLIST', 'WHAT_BLOCKS', 'DRAFT_COMMENT'];
+  return long ? [...actions.slice(0, 2), 'SUMMARIZE_TASK'] : actions;
+}
+
+/** A dialog that only lifts the panel into the top layer: no box, no backdrop of its own. */
+const LAYER_CLASS = 'fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-transparent p-0 text-[var(--df-ink)] backdrop:bg-transparent';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -48,11 +69,19 @@ export default function ChatPanel() {
   const { t, locale } = useI18n();
   const { user, request, getValidAccessToken } = useAuth();
   const location = useLocation();
-  const [isOpen, setIsOpen] = useState(false);
+  const isOpen = useAssistantStore((state) => state.open);
+  const context = useAssistantStore((state) => state.context);
   // Stay connected once opened, so closing the drawer does not drop an answer that is still streaming.
   const [activated, setActivated] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
+  const [ci, setCi] = useState<{ taskId: string; state: TaskCiState; missing: boolean } | null>(null);
+  const [layered, setLayered] = useState(false);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'contents' }));
+  const actionRef = useRef<{ id: string; controller: AbortController } | null>(null);
+  const conversationTaskRef = useRef<string | null>(null);
+  const handledContextRef = useRef<AssistantContext | null>(null);
 
   const pendingRef = useRef<PendingStream | null>(null);
   const timeoutRef = useRef<number | undefined>(undefined);
@@ -138,11 +167,11 @@ export default function ChatPanel() {
   useEffect(() => () => clearAnswerTimeout(), []);
 
   const connected = status === 'connected';
-  const canSend = connected && !streaming && Boolean(board.workspaceId);
+  const workspaceId = context?.workspaceId ?? board.workspaceId;
+  const canSend = connected && !streaming && Boolean(workspaceId);
 
   const send = (text: string) => {
     const question = text.trim();
-    const { workspaceId } = board;
     if (!question || !workspaceId || streaming) return;
     // The suggestion and submit buttons unmount while streaming. Keep Escape and Tab inside the drawer.
     inputRef.current?.focus();
@@ -158,7 +187,9 @@ export default function ChatPanel() {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     // A browser that does not know its zone says so with this name, which the server would refuse.
     const timeZone = zone === 'Etc/Unknown' ? undefined : zone;
-    if (!sendMessage(withHistory({ conversationId, workspaceId, message: question, timeZone }, recentTurns(messages, workspaceId)))) {
+    const contextTaskId = context?.taskId;
+    const frame = { conversationId, workspaceId, message: question, timeZone, ...(contextTaskId ? { contextTaskId } : {}) };
+    if (!sendMessage(withHistory(frame, recentTurns(messages, workspaceId)))) {
       fail(t('chat.notConnected'));
       return;
     }
@@ -166,6 +197,14 @@ export default function ChatPanel() {
   };
 
   const cancel = () => {
+    const action = actionRef.current;
+    if (action) {
+      actionRef.current = null;
+      action.controller.abort();
+      setStreaming(false);
+      patchMessage(action.id, { status: 'cancelled' });
+      return;
+    }
     const pending = pendingRef.current;
     if (!pending) return;
     cancelStream(pending.conversationId);
@@ -173,20 +212,126 @@ export default function ChatPanel() {
   };
 
   const resetConversation = () => {
-    if (pendingRef.current) cancel();
+    cancel();
     setMessages([]);
     inputRef.current?.focus();
   };
 
+  const runAction = (action: AssistantAction, target: ActionTarget, earlier: ChatMessage[], revision?: { instruction: string; draft: string }) => {
+    if (actionRef.current || pendingRef.current) return;
+    inputRef.current?.focus();
+    const answerId = newId();
+    const controller = new AbortController();
+    actionRef.current = { id: answerId, controller };
+    const history = recentTurns(earlier, target.workspaceId);
+    const { taskId, taskKey, workspaceId: targetWorkspaceId, projectId } = target;
+    setMessages((previous) => [
+      ...previous,
+      { id: newId(), role: 'user', content: revision?.instruction ?? t(`assistant.action.${action}`), timestamp: timeLabel(locale) },
+      {
+        id: answerId, role: 'assistant', content: '', timestamp: timeLabel(locale), status: 'streaming', workspaceId: targetWorkspaceId,
+        target: { taskId, taskKey, workspaceId: targetWorkspaceId, projectId },
+      },
+    ]);
+    setStreaming(true);
+    // An answer that comes after a cancel or a new context is not the current action any more.
+    const settle = (patch: Partial<ChatMessage>) => {
+      if (actionRef.current?.id !== answerId) return;
+      actionRef.current = null;
+      setStreaming(false);
+      patchMessage(answerId, patch);
+    };
+    runAssistantAction(request, taskId, { action, language: locale, ...(history.length ? { history } : {}),
+      ...(revision ? { revision: actionTurn(revision.instruction, revision.draft) } : {}) }, controller.signal)
+      .then((card) => settle({ status: 'done', content: t(`assistant.intro.${card.kind}`), card }))
+      .catch((reason: unknown) => {
+        const seconds = retryAfterSeconds(reason);
+        settle({
+          status: 'error',
+          content: problemCode(reason) === 'AI_RATE_LIMITED' && seconds
+            ? t('assistant.rateLimited', { seconds })
+            : t('assistant.failed'),
+          retryAction: action,
+        });
+      });
+  };
+
+  // A conversation belongs to one task: opening another one starts again.
+  useEffect(() => {
+    if (!context) {
+      if (actionRef.current) cancel();
+      return;
+    }
+    let earlier = messages;
+    if (conversationTaskRef.current !== context.taskId) {
+      conversationTaskRef.current = context.taskId;
+      cancel();
+      setMessages([]);
+      earlier = [];
+    }
+    const action = context.initialAction;
+    if (!isOpen || !action || handledContextRef.current === context) return;
+    handledContextRef.current = context;
+    useAssistantStore.setState({ context: { ...context, initialAction: undefined } });
+    // The button was pressed after the question, so it goes before an answer that still comes.
+    cancel();
+    runAction(action, context, earlier);
+    // Only a new context or opening the panel starts this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [context, isOpen]);
+
+  const taskId = context?.taskId;
+  const taskWorkspaceId = context?.workspaceId;
+  useEffect(() => {
+    if (!isOpen || !taskId || !taskWorkspaceId) return undefined;
+    const controller = new AbortController();
+    setCi(null);
+    fetchTaskCiStatus(request, taskWorkspaceId, taskId, controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setCi({ taskId, state: value.state, missing: false }); })
+      .catch(() => { if (!controller.signal.aborted) setCi({ taskId, state: 'NONE', missing: true }); });
+    return () => controller.abort();
+  }, [isOpen, request, taskId, taskWorkspaceId]);
+
   const open = () => {
-    setActivated(true);
-    setIsOpen(true);
+    // A context of another board would only mislead here.
+    if (context && !location.pathname.startsWith(`/boards/${context.projectId}`)) useAssistantStore.getState().clearContext();
+    useAssistantStore.setState({ open: true });
   };
 
   const close = () => {
-    setIsOpen(false);
+    useAssistantStore.getState().close();
     requestAnimationFrame(() => launcherRef.current?.focus());
   };
+
+  useEffect(() => {
+    if (isOpen) setActivated(true);
+  }, [isOpen]);
+
+  // A modal dialog, such as the task, makes the rest of the page inert. The panel then has to be modal above it: its
+  // node moves into a dialog of its own for that time, so that it is not mounted again.
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    if (!anchor) return undefined;
+    if (!isOpen || !document.querySelector('dialog[open]') || !HTMLDialogElement.prototype.showModal) {
+      anchor.append(host);
+      return undefined;
+    }
+    const layer = document.createElement('dialog');
+    layer.setAttribute('role', 'presentation');
+    layer.className = LAYER_CLASS;
+    layer.addEventListener('cancel', (event) => { event.preventDefault(); useAssistantStore.getState().close(); });
+    layer.append(host);
+    document.body.append(layer);
+    layer.showModal();
+    setLayered(true);
+    return () => {
+      // Closing first gives the focus back to where it was in the dialog underneath.
+      layer.close();
+      anchor.append(host);
+      layer.remove();
+      setLayered(false);
+    };
+  }, [host, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -221,7 +366,37 @@ export default function ChatPanel() {
   };
 
   const badge = STATUS_BADGE[status];
-  const disabledReason = !board.workspaceId
+  const current = context && ci?.taskId === context.taskId ? ci : null;
+  const lastAction = [...messages].reverse().find((message) => message.card)?.card?.action;
+  const actions = current
+    ? actionsFor(current.state, messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction)
+    : [];
+
+  const intro = context && messages.length === 0 && (
+    <p className="text-sm leading-6">{t('assistant.next')}</p>
+  );
+  const footer = context && current && !streaming && (
+    <>
+      {current.missing && <p role="status" className="text-xs text-[var(--df-ink-muted)]">{t('assistant.noCiData')}</p>}
+      <div role="group" aria-label={t('assistant.actions')} className="flex flex-wrap gap-2">
+        {actions.map((action) => (
+          <button
+            key={action}
+            type="button"
+            onClick={() => runAction(action, context, messages)}
+            className={clsx(
+              'df-tool !min-h-9 !px-3.5 !text-sm font-semibold',
+              current.state === 'FIXED' && action === 'DRAFT_FIX' && 'df-tool-primary',
+            )}
+          >
+            {t(`assistant.action.${action}`)}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
+  const disabledReason = !workspaceId
     ? board.loading
       ? t('chat.loadingWorkspace')
       : board.failed
@@ -251,9 +426,12 @@ export default function ChatPanel() {
         <span>{t('shell.assistant')}</span>
       </button>
 
+      <div ref={anchorRef} className="contents" />
+      {createPortal(<>
       <div
         className={clsx(
           'fixed inset-0 z-40 bg-black/30 transition-opacity duration-200',
+          layered && 'lg:bg-transparent',
           isOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         onClick={close}
@@ -340,6 +518,28 @@ export default function ChatPanel() {
           </div>
         </div>
 
+        {context && (
+          <div className="flex items-center gap-2 px-3 pt-3 sm:px-5">
+            <p className="min-w-0 flex-1 rounded-lg bg-[var(--df-surface-subtle)] px-3 py-2 text-sm text-[var(--df-ink-secondary)] wrap-anywhere">
+              {t('assistant.about')}{' '}
+              <strong className="text-[var(--df-ink)]">
+                {current && current.state !== 'NONE'
+                  ? t('assistant.aboutFailure', { key: context.taskKey })
+                  : t('assistant.aboutTask', { key: context.taskKey, title: context.title })}
+              </strong>
+            </p>
+            <button
+              type="button"
+              onClick={() => { useAssistantStore.getState().clearContext(); inputRef.current?.focus(); }}
+              aria-label={t('assistant.removeContext')}
+              title={t('assistant.removeContext')}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-[var(--df-ink-muted)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:size-11"
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          </div>
+        )}
+
         <MessageList
           messages={messages}
           columns={board.columns}
@@ -349,6 +549,14 @@ export default function ChatPanel() {
           canSend={canSend}
           onPrompt={send}
           onRetry={send}
+          intro={intro || undefined}
+          footer={footer || undefined}
+          onRetryAction={(action) => { if (context) runAction(action, context, messages); }}
+          onDiscard={(id) => patchMessage(id, { card: undefined, content: t('assistant.discarded') })}
+          onRevise={(id, instruction, draft) => {
+            const target = messages.find((message) => message.id === id)?.target;
+            if (target) runAction('CREATE_CHECKLIST', target, messages, { instruction, draft });
+          }}
         />
 
         <ChatInput
@@ -356,10 +564,11 @@ export default function ChatPanel() {
           onSend={send}
           onCancel={cancel}
           streaming={streaming}
-          disabled={!connected || !board.workspaceId}
+          disabled={!connected || !workspaceId}
           disabledReason={disabledReason}
         />
       </section>
+      </>, host)}
     </>
   );
 }

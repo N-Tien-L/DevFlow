@@ -436,6 +436,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       if (!current.has('task')) return current;
       const next = new URLSearchParams(current);
       next.delete('task');
+      next.delete('tab');
       return next;
     }, { replace: true });
   }, [setSearchParams]);

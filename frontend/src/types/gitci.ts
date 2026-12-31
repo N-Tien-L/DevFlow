@@ -587,82 +587,169 @@ export interface CiResolutionSource {
   taskId: string | null;
 }
 
-/** How a person says that a failed run was solved. The person fields are null after the account is deleted. */
-export interface CiResolution {
+export const TASK_CI_STATES = ['NONE', 'FAILING', 'FIXED'] as const;
+export type TaskCiState = (typeof TASK_CI_STATES)[number];
+
+/** `ci-status` of a task. Every text is from a CI provider or a person: render it as plain text. */
+export interface TaskCiStatus {
+  state: TaskCiState;
+  failureId: string | null;
+  pipelineId: string | null;
+  label: string | null;
+  repositoryName: string | null;
+  branch: string | null;
+  commitSha: string | null;
+  runId: string | null;
+  runAttempt: number | null;
+  runUrl: string | null;
+  failedAt: string | null;
+  fixedAt: string | null;
+  fixedCommitSha: string | null;
+  fixedRunUrl: string | null;
+  askToSave: boolean;
+}
+
+/** The fix that the team saved for a failure group. */
+export interface CiFix {
   failureId: string;
+  sign: string | null;
+  cause: string | null;
   summary: string;
-  status: 'PENDING' | 'APPROVED';
+  reference: string | null;
   version: number;
+  verified: boolean;
   confirmedBy: string | null;
   confirmedAt: string;
-  approvedBy: string | null;
-  approvedAt: string | null;
+  canDelete: boolean;
   source: CiResolutionSource;
 }
 
-export interface CiFailureResolution {
+export interface CiTeamFixState {
+  enabled: boolean;
   grouped: boolean;
-  canApprove: boolean;
-  own: CiResolution | null;
-  similar: CiResolution[];
+  fix: CiFix | null;
 }
 
-export interface CiWaitingResolutions {
-  items: CiResolution[];
+export interface CiFailureGroup {
+  groupId: string | null;
+  failureId: string;
+  pipelineId: string;
+  label: string;
+  repositoryName: string;
+  count: number;
+  latestAt: string;
+  runUrl: string | null;
+  branch: string | null;
+  taskIds: string[];
+  hasTeamFix: boolean;
+  fixedAt: string | null;
+}
+
+export interface CiFailureGroupPage {
+  items: CiFailureGroup[];
   hasMore: boolean;
+  repositoryCount: number;
 }
-
-/** What the server answers while an operator has not turned the feature on. */
-export const CI_RESOLUTIONS_OFF = 'off';
 
 const nullableId = (value: unknown): value is string | null | undefined => value == null || isGitCiId(value);
+const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+const optionalInstant = (value: unknown): string | null => (isUtcInstant(value) ? value : null);
+const optionalId = (value: unknown): string | null => (isGitCiId(value) ? value : null);
+const optionalLink = (value: unknown): string | null => (typeof value === 'string' && isSafeGitHubUrl(value) ? value : null);
 
-export function parseCiResolution(raw: unknown): CiResolution | null {
-  if (!isRecord(raw) || !isRecord(raw.source)) return null;
-  const { failureId, summary, status, version, confirmedBy, confirmedAt, approvedBy, approvedAt, source } = raw;
-  const { repositoryName, runId, runAttempt, commitSha, url, occurredAt, taskId } = source;
-  if (
-    !isGitCiId(failureId) || typeof summary !== 'string' || summary.trim() === '' ||
-    (status !== 'PENDING' && status !== 'APPROVED') || !isNonNegativeInt(version) ||
-    !nullableId(confirmedBy) || !isUtcInstant(confirmedAt) || !nullableId(approvedBy) ||
-    (status === 'APPROVED' ? !isUtcInstant(approvedAt) : approvedAt != null) ||
-    typeof repositoryName !== 'string' || typeof runId !== 'string' || !isPositiveInt(runAttempt) ||
-    typeof commitSha !== 'string' || !isUtcInstant(occurredAt) || !nullableId(taskId)
-  ) {
-    return null;
-  }
+export function parseTaskCiStatus(raw: unknown): TaskCiStatus | null {
+  if (!isRecord(raw) || !TASK_CI_STATES.includes(raw.state as TaskCiState) || typeof raw.askToSave !== 'boolean') return null;
+  const state = raw.state as TaskCiState;
+  const failureId = optionalId(raw.failureId);
+  const runId = typeof raw.runId === 'number' && Number.isSafeInteger(raw.runId) ? String(raw.runId) : optionalText(raw.runId);
   return {
-    failureId, summary, status, version, confirmedAt,
-    confirmedBy: confirmedBy ?? null,
-    approvedBy: approvedBy ?? null,
-    approvedAt: isUtcInstant(approvedAt) ? approvedAt : null,
-    source: { repositoryName, runId, runAttempt, commitSha, occurredAt, url: isSafeGitHubUrl(url) ? url : null, taskId: taskId ?? null },
+    state,
+    failureId,
+    pipelineId: optionalId(raw.pipelineId),
+    label: optionalText(raw.label),
+    repositoryName: optionalText(raw.repositoryName),
+    branch: optionalText(raw.branch),
+    commitSha: optionalText(raw.commitSha),
+    runId,
+    runAttempt: isPositiveInt(raw.runAttempt) ? raw.runAttempt : null,
+    runUrl: optionalLink(raw.runUrl),
+    failedAt: optionalInstant(raw.failedAt),
+    fixedAt: optionalInstant(raw.fixedAt),
+    fixedCommitSha: optionalText(raw.fixedCommitSha),
+    fixedRunUrl: optionalLink(raw.fixedRunUrl),
+    // Saving needs a failure to name.
+    askToSave: raw.askToSave && failureId !== null,
   };
 }
 
-function parseCiResolutionList(raw: unknown, status: CiResolution['status']): CiResolution[] | null {
-  if (!Array.isArray(raw)) return null;
-  const items = raw.map(parseCiResolution).filter((item) => item?.status === status);
-  return items.length === raw.length ? items as CiResolution[] : null;
+function parseCiFix(raw: unknown): CiFix | null {
+  if (!isRecord(raw) || !isRecord(raw.source)) return null;
+  const { repositoryName, runId, runAttempt, commitSha, url, occurredAt, taskId } = raw.source;
+  if (
+    !isGitCiId(raw.failureId) || typeof raw.summary !== 'string' || raw.summary.trim() === '' ||
+    !isNonNegativeInt(raw.version) || typeof raw.verified !== 'boolean' || typeof raw.canDelete !== 'boolean' ||
+    !isUtcInstant(raw.confirmedAt) || !nullableId(raw.confirmedBy) ||
+    typeof repositoryName !== 'string' || typeof runId !== 'string' || !isPositiveInt(runAttempt) ||
+    typeof commitSha !== 'string' || !isUtcInstant(occurredAt) || !nullableId(taskId)
+  ) return null;
+  return {
+    failureId: raw.failureId,
+    sign: optionalText(raw.sign),
+    cause: optionalText(raw.cause),
+    summary: raw.summary,
+    reference: optionalText(raw.reference),
+    version: raw.version,
+    verified: raw.verified,
+    confirmedBy: raw.confirmedBy ?? null,
+    confirmedAt: raw.confirmedAt,
+    canDelete: raw.canDelete,
+    source: { repositoryName, runId, runAttempt, commitSha, occurredAt, url: optionalLink(url), taskId: taskId ?? null },
+  };
 }
 
-export function parseCiFailureResolution(raw: unknown, failureId: string): CiFailureResolution | typeof CI_RESOLUTIONS_OFF | null {
-  if (!isRecord(raw)) return null;
-  if (raw.enabled === false) return CI_RESOLUTIONS_OFF;
-  const similar = parseCiResolutionList(raw.similar, 'APPROVED');
-  const own = raw.own == null ? null : parseCiResolution(raw.own);
+export function parseCiTeamFix(raw: unknown): CiFix | null {
+  return parseCiFix(raw);
+}
+
+export function parseCiTeamFixState(raw: unknown): CiTeamFixState | null {
+  if (!isRecord(raw) || typeof raw.enabled !== 'boolean') return null;
+  // A switched off feature answers `enabled: false` alone.
+  if (!raw.enabled) return { enabled: false, grouped: false, fix: null };
+  if (typeof raw.grouped !== 'boolean') return null;
+  const fix = raw.fix == null ? null : parseCiFix(raw.fix);
+  if (raw.fix != null && !fix) return null;
+  return { enabled: true, grouped: raw.grouped, fix };
+}
+
+function parseCiFailureGroup(raw: unknown): CiFailureGroup | null {
   if (
-    raw.enabled !== true || typeof raw.grouped !== 'boolean' || typeof raw.canApprove !== 'boolean' || !similar ||
-    (raw.own != null && own?.failureId.toLowerCase() !== failureId.toLowerCase())
-  ) {
+    !isRecord(raw) || !isGitCiId(raw.failureId) || !isGitCiId(raw.pipelineId) || !nullableId(raw.groupId) ||
+    typeof raw.label !== 'string' || typeof raw.repositoryName !== 'string' || !isPositiveInt(raw.count) ||
+    !isUtcInstant(raw.latestAt) || !Array.isArray(raw.taskIds) || !raw.taskIds.every(isGitCiId) ||
+    typeof raw.hasTeamFix !== 'boolean'
+  ) return null;
+  return {
+    groupId: raw.groupId ?? null,
+    failureId: raw.failureId,
+    pipelineId: raw.pipelineId,
+    label: raw.label,
+    repositoryName: raw.repositoryName,
+    count: raw.count,
+    latestAt: raw.latestAt,
+    runUrl: optionalLink(raw.runUrl),
+    branch: optionalText(raw.branch),
+    taskIds: raw.taskIds as string[],
+    hasTeamFix: raw.hasTeamFix,
+    fixedAt: optionalInstant(raw.fixedAt),
+  };
+}
+
+export function parseCiFailureGroupPage(raw: unknown): CiFailureGroupPage | null {
+  if (!isRecord(raw) || !Array.isArray(raw.items) || typeof raw.hasMore !== 'boolean' || !isNonNegativeInt(raw.repositoryCount)) {
     return null;
   }
-  return { grouped: raw.grouped, canApprove: raw.canApprove, own, similar };
-}
-
-export function parseCiWaitingResolutions(raw: unknown): CiWaitingResolutions | typeof CI_RESOLUTIONS_OFF | null {
-  if (!isRecord(raw)) return null;
-  if (raw.enabled === false) return CI_RESOLUTIONS_OFF;
-  const items = parseCiResolutionList(raw.items, 'PENDING');
-  return raw.enabled === true && items && typeof raw.hasMore === 'boolean' ? { items, hasMore: raw.hasMore } : null;
+  const items = raw.items.map(parseCiFailureGroup);
+  return items.every((item) => item !== null)
+    ? { items: items as CiFailureGroup[], hasMore: raw.hasMore, repositoryCount: raw.repositoryCount }
+    : null;
 }

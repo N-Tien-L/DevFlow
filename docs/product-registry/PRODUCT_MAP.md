@@ -22,7 +22,7 @@
 | Logical screens | 47 |
 | Capabilities | 74 |
 | Interactions | 81 |
-| Design decisions | 26 |
+| Design decisions | 27 |
 | Gaps (incl. GAP-058 restricted demo) | 60 |
 
 ## Screen inventory by module
@@ -128,7 +128,7 @@
 Counts describe the current inventory. Partials, unknowns and unverified records remain in the denominators.
 
 - Gallery ready: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-005, UI-BOARD-006, UI-BOARD-007, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-AI-001, UI-LIB-001, UI-LIB-002, UI-LIB-003, UI-LIB-004, UI-LIB-005, UI-LIB-006, UI-TEAM-001, UI-PRIMITIVE-001, UI-PRIMITIVE-002, UI-PRIMITIVE-003, UI-PRIMITIVE-004, UI-PRIMITIVE-005, UI-PRIMITIVE-006, UI-WORK-002, UI-WORK-003, UI-SHOWCASE-001
-- Linked component design approved: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-006, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-WORK-002, UI-WORK-003
+- Linked component design approved: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-003, UI-BOARD-004, UI-BOARD-006, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-WORK-002, UI-WORK-003
 - Gallery assets pending application: UI-BOARD-005, UI-AI-001, UI-TEAM-001, UI-SHOWCASE-001
 - Reuse candidates: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-005, UI-BOARD-006, UI-BOARD-007, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-AI-001, UI-LIB-006, UI-TEAM-001, UI-PRIMITIVE-001, UI-PRIMITIVE-002, UI-PRIMITIVE-003, UI-PRIMITIVE-004, UI-WORK-002, UI-WORK-003
 - Explicit prototype interaction gaps: INT-A11Y-004

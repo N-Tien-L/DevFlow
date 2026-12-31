@@ -667,9 +667,9 @@
 - **Design references:** —
 - **Capabilities:** CAP-DASH-004, CAP-TASK-001, CAP-TASK-002, CAP-TASK-003, CAP-TASK-004, CAP-TASK-005, CAP-TASK-006, CAP-TASK-007, CAP-TASK-008, CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-005, CAP-AI-003, CAP-AI-005, CAP-A11Y-001
 - **Interactions:** INT-TASK-001, INT-TASK-002, INT-TASK-004, INT-TASK-005, INT-TASK-006, INT-TASK-007, INT-TASK-008, INT-TASK-009, INT-GITCI-001, INT-AI-003
-- **Decisions:** DEC-006, DEC-009, DEC-020, DEC-023, DEC-025
+- **Decisions:** DEC-006, DEC-009, DEC-020, DEC-023, DEC-025, DEC-027
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** EXTEND · **Confidence:** medium
-- **Notes:** Prototype title input maxLength=160 and comment maxLength=1500 vs production TASK_TITLE_MAX_LENGTH=255 and comment maxLength=5000 (drift GAP-060). Production modal sections are far richer than prototype task detail.
+- **Notes:** Prototype title input maxLength=160 and comment maxLength=1500 vs production TASK_TITLE_MAX_LENGTH=255 and comment maxLength=5000 (drift GAP-060). Production modal sections are far richer than prototype task detail. DEC-027 replaces the one-column layout with tabs in production; the prototype keeps the old one.
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -693,7 +693,7 @@
 - **Design references:** —
 - **Capabilities:** CAP-TASK-001
 - **Interactions:** INT-BOARD-005, INT-TASK-003
-- **Decisions:** DEC-006
+- **Decisions:** DEC-006, DEC-027
 - **Verification:** TEST_PASSED · **Design:** NEEDS_REVIEW · **Next action:** EXTEND · **Confidence:** medium
 - **Notes:** Production modal has full field set; prototype quick-create is intentionally narrow and fails GAP-029.
 
@@ -953,9 +953,9 @@
 - **Design references:** —
 - **Capabilities:** CAP-GITCI-001, CAP-GITCI-002, CAP-GITCI-003, CAP-GITCI-005, CAP-FAIL-001, CAP-AI-005
 - **Interactions:** INT-GITCI-003
-- **Decisions:** DEC-009, DEC-015, DEC-016
+- **Decisions:** DEC-009, DEC-015, DEC-016, DEC-027
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** DEFER · **Confidence:** medium
-- **Notes:** Prototype triage has two distinct parts: existing provider read/evidence (production APIs exist) and failure ownership/handoff simulation (no spec/API, owner decision needed).
+- **Notes:** Prototype triage has two distinct parts: existing provider read/evidence (production APIs exist) and failure ownership/handoff simulation (no spec/API, owner decision needed). Production shows failure groups on the CI failures page (DEC-027).
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -1033,7 +1033,7 @@
 - **Interactions:** INT-AI-001, INT-AI-002, INT-AI-005
 - **Decisions:** DEC-016
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** REUSE · **Confidence:** medium
-- **Notes:** Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch.
+- **Notes:** Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch. Production opens the panel from the AI tab with the task as context.
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|

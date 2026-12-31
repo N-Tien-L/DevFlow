@@ -122,6 +122,8 @@ export const shellEn: Record<keyof typeof shellVi, string> = {
   'notification.type.prMerged.body': 'A pull request linked to your task was merged.',
   'notification.type.ciFailed.title': 'CI failed',
   'notification.type.ciFailed.body': 'A CI run linked to your task failed.',
+  'notification.type.ciTeamFix.title': 'Your team fixed this CI failure before',
+  'notification.type.ciTeamFix.body': 'Your team has a fix for a CI failure linked to your task. Open the task to review it.',
   'notification.type.ciAnalyzed.title': 'CI failure analyzed',
   'notification.type.ciAnalyzed.body': 'A CI failure linked to your task has been analyzed. Open the task to review it.',
   'notification.type.deadlineRisk.title': 'Deadline at risk',

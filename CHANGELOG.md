@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org/). Pull requests into `main` are releases.
 
+## Unreleased
+
+- **CI failures are analysed automatically** when the run belongs to a task. The result is stored and shared, runs of one
+  failure group reuse it, and owners and admins set a daily limit or turn it off. Off by default
+  (`DEVFLOW_AI_AUTO_ANALYSIS_ENABLED`, on with `DEVFLOW_CI_MEMORY=true` on the demo stack).
+- **The team's own fix comes first.** Saving it needs no approval, and it is marked when CI passed afterwards.
+- **Task details have tabs:** AI, Comments with files, Git and CI, Activity. The assistant opens with the task as context.
+- **The page CI failures** replaces AI analysis, and people get one notification per failure, after the analysis.
+
 ## 1.0.0
 
 The first release. `main` held only the project scaffold before.

@@ -187,6 +187,16 @@ class ChatWebhookRendererTest {
     }
 
     @Test
+    void aCiFailureLinksToTheAiTabAndNothingElseDoes() {
+        for (var platform : ChatWebhookPlatform.values()) {
+            assertThat(renderer.render(platform, fixture(ChatWebhookEventFamily.CI_FAILURE)))
+                    .contains(DEEP_LINK + "&tab=ai");
+            assertThat(renderer.render(platform, fixture(ChatWebhookEventFamily.PR_OPENED)))
+                    .contains(DEEP_LINK).doesNotContain("tab=ai");
+        }
+    }
+
+    @Test
     void nullPlatformIsRejected() {
         assertThatThrownBy(() -> renderer.render(null, fixture(ChatWebhookEventFamily.CI_FAILURE)))
                 .isInstanceOf(RuntimeException.class);

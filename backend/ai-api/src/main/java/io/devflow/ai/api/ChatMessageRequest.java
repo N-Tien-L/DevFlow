@@ -15,6 +15,7 @@ import java.util.UUID;
  * @param message        user question or command, at most 2000 characters
  * @param timeZone       IANA zone of the reader, or {@code null} for the configured default
  * @param history        earlier turns of the conversation, oldest first, or {@code null}
+ * @param contextTaskId  the task that the conversation is about, or {@code null}. The server loads its data itself
  */
 public record ChatMessageRequest(
         @NotNull UUID conversationId,
@@ -22,7 +23,8 @@ public record ChatMessageRequest(
         UUID projectId,
         @NotBlank @Size(max = 2000) String message,
         String timeZone,
-        List<ChatTurn> history) {
+        List<ChatTurn> history,
+        UUID contextTaskId) {
 
     public static final int MAX_MESSAGE_LENGTH = 2000;
 
@@ -32,6 +34,11 @@ public record ChatMessageRequest(
 
     public ChatMessageRequest(UUID conversationId, UUID workspaceId, UUID projectId, String message) {
         this(conversationId, workspaceId, projectId, message, null, null);
+    }
+
+    public ChatMessageRequest(UUID conversationId, UUID workspaceId, UUID projectId, String message, String timeZone,
+            List<ChatTurn> history) {
+        this(conversationId, workspaceId, projectId, message, timeZone, history, null);
     }
 
     /**

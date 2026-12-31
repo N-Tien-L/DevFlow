@@ -1,11 +1,18 @@
 import type { ApiRequest } from './boardApi';
 import { mapWithConcurrency } from '../board/boardSyncCoordinator';
+import { translate } from '../i18n/translate';
+import { ApiError } from '../types/board';
 import {
   isGitCiId,
   parseCiFailureClusterPage,
-  parseCiFailureResolution,
-  parseCiResolution,
-  parseCiWaitingResolutions,
+  parseCiFailureGroupPage,
+  parseCiTeamFix,
+  parseCiTeamFixState,
+  parseTaskCiStatus,
+  type CiFailureGroupPage,
+  type CiFix,
+  type CiTeamFixState,
+  type TaskCiStatus,
   parseCiFailureClusterSubmission,
   parseCreatedGitHubRepository,
   parseGitHubRepositoryCheck,
@@ -17,7 +24,6 @@ import {
   type CiFailureClusterRequest,
   type CiFailureClusterScope,
   type CiFailureClusterSubmission,
-  type CiResolution,
   type CreatedGitHubRepository,
   type GitHubRepositoryCheck,
   type GitHubRepositoryConnection,
@@ -204,53 +210,60 @@ export async function disconnectGitHubRepository(
   );
 }
 
-const resolutionPath = (workspaceId: string, failureId: string) => {
-  if (!isGitCiId(workspaceId) || !isGitCiId(failureId)) throw new Error('Invalid CI failure.');
-  return `/api/v1/gitci/workspaces/${workspaceId}/failures/${failureId}/resolution`;
-};
+const workspacePath = (workspaceId: string) => `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}`;
 
-function checked<T>(parsed: T | null): T {
-  if (parsed === null) throw new Error('The server returned an invalid CI resolution.');
-  return parsed;
+function valid<T>(value: T | null): T {
+  // Status 0 keeps the retry affordance: nothing is known to have been written.
+  if (value === null) throw new ApiError(translate('apiGitCi.badCiAnswer'), 0);
+  return value;
 }
 
-function checkedText(raw: unknown, failureId: string): CiResolution {
-  const parsed = checked(parseCiResolution(raw));
-  return checked(parsed.failureId.toLowerCase() === failureId.toLowerCase() ? parsed : null);
+/** How CI stands for a task. */
+export async function fetchTaskCiStatus(request: ApiRequest, workspaceId: string, taskId: string, signal?: AbortSignal): Promise<TaskCiStatus> {
+  return valid(parseTaskCiStatus(await request<unknown>(
+    `${workspacePath(workspaceId)}/tasks/${encodeURIComponent(taskId)}/ci-status`, { signal })));
 }
 
-/** How this failure was solved, and up to three approved texts of the same failure group. */
-export async function fetchCiFailureResolution(request: ApiRequest, workspaceId: string, failureId: string, signal?: AbortSignal) {
-  return checked(parseCiFailureResolution(await request<unknown>(resolutionPath(workspaceId, failureId), { signal }), failureId));
+/** Ends the question "save the fix?" for everybody. */
+export async function dismissCiFixPrompt(request: ApiRequest, workspaceId: string, failureId: string, signal?: AbortSignal): Promise<void> {
+  await request<void>(`${workspacePath(workspaceId)}/failures/${encodeURIComponent(failureId)}/fix-prompt/dismissal`,
+    { method: 'POST', signal });
 }
 
-/** Without a version the text is the first one of this failure. */
-export async function saveCiResolution(
-  request: ApiRequest, workspaceId: string, failureId: string, input: { summary: string; version?: number }, signal?: AbortSignal,
-): Promise<CiResolution> {
-  return checkedText(await request<unknown>(resolutionPath(workspaceId, failureId), {
-    method: 'PUT', body: JSON.stringify(input), signal,
-  }), failureId);
+export async function fetchCiFailureGroups(
+  request: ApiRequest, workspaceId: string, boardId: string, state: 'FAILING' | 'FIXED', page = 0, size = 20, signal?: AbortSignal,
+): Promise<CiFailureGroupPage> {
+  const query = new URLSearchParams({ state, page: String(page), size: String(size) });
+  return valid(parseCiFailureGroupPage(await request<unknown>(
+    `${workspacePath(workspaceId)}/boards/${encodeURIComponent(boardId)}/failure-groups?${query}`, { signal })));
 }
 
-export async function approveCiResolution(
-  request: ApiRequest, workspaceId: string, failureId: string, version: number, signal?: AbortSignal,
-): Promise<CiResolution> {
-  return checkedText(await request<unknown>(`${resolutionPath(workspaceId, failureId)}/approval`, {
-    method: 'POST', body: JSON.stringify({ version }), signal,
-  }), failureId);
+const teamFixPath = (workspaceId: string, failureId: string) =>
+  `${workspacePath(workspaceId)}/failures/${encodeURIComponent(failureId)}/resolution`;
+
+export async function fetchCiTeamFix(request: ApiRequest, workspaceId: string, failureId: string, signal?: AbortSignal): Promise<CiTeamFixState> {
+  return valid(parseCiTeamFixState(await request<unknown>(teamFixPath(workspaceId, failureId), { signal })));
 }
 
-export async function withdrawCiResolution(
+export interface CiTeamFixInput {
+  sign?: string;
+  cause?: string;
+  summary: string;
+  reference?: string;
+  /** The version that the person has read; absent when the group had no fix. */
+  version?: number;
+}
+
+/** Saves the fix without approval. */
+export async function saveCiTeamFix(
+  request: ApiRequest, workspaceId: string, failureId: string, input: CiTeamFixInput, signal?: AbortSignal,
+): Promise<CiFix> {
+  return valid(parseCiTeamFix(await request<unknown>(teamFixPath(workspaceId, failureId),
+    { method: 'PUT', body: JSON.stringify(input), signal })));
+}
+
+export async function deleteCiTeamFix(
   request: ApiRequest, workspaceId: string, failureId: string, version: number, signal?: AbortSignal,
 ): Promise<void> {
-  await request<void>(`${resolutionPath(workspaceId, failureId)}?version=${version}`, { method: 'DELETE', signal });
-}
-
-/** Owners and admins only: the oldest texts of the workspace that wait for approval. */
-export async function fetchWaitingCiResolutions(request: ApiRequest, workspaceId: string, signal?: AbortSignal) {
-  if (!isGitCiId(workspaceId)) throw new Error('Invalid workspace.');
-  return checked(parseCiWaitingResolutions(
-    await request<unknown>(`/api/v1/gitci/workspaces/${workspaceId}/failure-resolutions`, { signal }),
-  ));
+  await request<void>(`${teamFixPath(workspaceId, failureId)}?version=${version}`, { method: 'DELETE', signal });
 }

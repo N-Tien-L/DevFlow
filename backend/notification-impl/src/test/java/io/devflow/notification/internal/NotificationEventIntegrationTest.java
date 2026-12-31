@@ -46,6 +46,7 @@ class NotificationEventIntegrationTest {
     static final UUID TASK = UUID.randomUUID(), WORKSPACE = UUID.randomUUID(), RECIPIENT = UUID.randomUUID();
     static final UUID ACTOR = UUID.randomUUID(), BOARD = UUID.randomUUID();
     @Autowired ApplicationEventPublisher publisher;
+    @Autowired NotificationEventListeners listeners;
     @Autowired BoardApi board;
     @Autowired AuthApi auth;
     @Autowired NotificationService service;
@@ -135,7 +136,8 @@ class NotificationEventIntegrationTest {
         UUID pipeline = UUID.randomUUID();
         UUID id = CiTaskFailedEvent.idFor(pipeline, TASK);
         publisher.publishEvent(new CiFailureSummarizedEvent(pipeline.toString(), "private", TASK));
-        publisher.publishEvent(new CiTaskFailedEvent(id, WORKSPACE, UUID.randomUUID(),
+        // Without holding, as on H2, CiAlertHold passes the failure on at once.
+        listeners.on(new CiTaskFailedEvent(id, WORKSPACE, UUID.randomUUID(),
                 pipeline, TASK, UUID.randomUUID(), Instant.now()));
         verify(service).deliver(alert(RECIPIENT, id, Category.CI_FAILURE), eq(LINKED_CI_SUMMARY));
         verify(service).deliver(alert(RECIPIENT, id, Category.CI_FAILURE), eq(CONFIGURED_CHANNELS));

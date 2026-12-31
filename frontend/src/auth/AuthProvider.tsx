@@ -5,6 +5,7 @@ import { AuthErrorCode, problemCode, readJsonResponse, sessionProblemCode } from
 import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { forgetDeletedBoard } from '../board/deletedBoardNotice';
 import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
+import { useAssistantStore } from '../stores/assistantStore';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
 import type { ApiRequest, ApiRequestInit } from '../api/boardApi';
 import { AuthMutationRetryRequired } from './AuthMutationRetryRequired';
@@ -133,6 +134,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     if (replaceSession || Boolean(previous) !== Boolean(next) || previous?.user.id !== next?.user.id) {
       clearTaskPullRequests();
+      useAssistantStore.getState().reset();
       forgetDeletedBoard();
       sessionGenerationRef.current += 1;
       setSessionGeneration(sessionGenerationRef.current);

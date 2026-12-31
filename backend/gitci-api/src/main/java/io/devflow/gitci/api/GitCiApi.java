@@ -40,4 +40,12 @@ public interface GitCiApi {
     default TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
         return new TaskGitSummaryBatchResponse(workspaceId, List.of());
     }
+
+    /**
+     * Facts about one failed run of the workspace, or empty when the workspace has no such run. A failed read throws, so
+     * that an outage never looks like a failure without a task or a fix.
+     */
+    default Optional<CiFailureContext> findFailureContext(UUID workspaceId, UUID pipelineId) {
+        throw new UnsupportedOperationException("findFailureContext");
+    }
 }

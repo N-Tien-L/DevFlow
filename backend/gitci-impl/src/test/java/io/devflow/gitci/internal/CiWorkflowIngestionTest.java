@@ -40,6 +40,16 @@ class CiWorkflowIngestionTest {
         assertThat(attempt.number()).isEqualTo(1);
     }
 
+    @Test
+    void keepsTheWorkflowOfARunAndToleratesItsAbsenceOrAWrongType() {
+        assertThat(ingestion.prepare(mutateRun(r -> r.put("workflow_id", 41_000_000_123L)), "123").workflowId())
+                .isEqualTo(41_000_000_123L);
+        assertThat(ingestion.prepare(valid("failure"), "123").workflowId()).isNull();
+        assertThat(ingestion.prepare(mutateRun(r -> r.put("workflow_id", "7")), "123").workflowId()).isNull();
+        assertThat(ingestion.prepare(mutateRun(r -> r.put("workflow_id", -7)), "123").workflowId()).isNull();
+        assertThat(ingestion.prepare(mutateRun(r -> r.putNull("workflow_id")), "123").workflowId()).isNull();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"requested", "in_progress", "future_action"})
     void ignoresNonCompletedActions(String action) {

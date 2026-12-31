@@ -213,8 +213,8 @@ class D4BrokerAndFixtureRedTest {
     }
 
     @Test
-    void givenAll23EventClassifications_thenCountsMatchAppendixCAndDeferredEventsCannotPublish() {
-        assertEquals(23, EventClassification.values().length);
+    void givenAll24EventClassifications_thenCountsMatchAppendixCAndDeferredEventsCannotPublish() {
+        assertEquals(24, EventClassification.values().length);
         long syncCount = java.util.Arrays.stream(EventClassification.values())
                 .filter(c -> c.pattern() == EventClassification.Pattern.SYNC_DECISION).count();
         long deferredCount = java.util.Arrays.stream(EventClassification.values())
@@ -226,7 +226,7 @@ class D4BrokerAndFixtureRedTest {
         assertEquals(5, syncCount);
         assertEquals(3, deferredCount);
         assertEquals(1, localCount);
-        assertEquals(14, distributedCount);
+        assertEquals(15, distributedCount);
 
         SplitTransportEngine engine = loadEngine();
         Instant now = Instant.parse("2026-12-26T05:00:00Z");

@@ -92,6 +92,8 @@ class AiChatSplitIntegrationTest {
     private final List<Probe> sockets = new ArrayList<>();
     private final UUID alice = UUID.randomUUID();
     private final UUID bob = UUID.randomUUID();
+    private static final UUID TASK = UUID.randomUUID();
+    private static final UUID FOREIGN_TASK = UUID.randomUUID();
     private final UUID conversation = UUID.randomUUID();
 
     private record Stack(ServletWebServerApplicationContext ai, ServletWebServerApplicationContext gateway) {}
@@ -258,6 +260,32 @@ class AiChatSplitIntegrationTest {
         tab.send("/app/chat", body.replace("Asia/Ho_Chi_Minh", "Mars/Olympus"));
         var refused = tab.next();
         assertThat(refused.path("metadata").path("code").asText()).isEqualTo("INVALID_TIME_ZONE");
+        assertThat(PROMPTS).isEmpty();
+    }
+
+    @Test
+    void aQuestionAboutATaskCarriesItsContextAndAnyOtherTaskIsRefused() throws Exception {
+        var tab = chatting(stack("provider.key"), alice);
+        providerStatus = 400;
+        var body = new LinkedHashMap<String, Object>(Map.of("conversationId", conversation, "workspaceId", WORKSPACE,
+                "message", "what should I check first?", "contextTaskId", TASK));
+
+        tab.send("/app/chat", JSON.writeValueAsString(body));
+
+        assertThat(tab.next().path("type").asText()).isEqualTo("ERROR");
+        assertThat(PROMPTS.getFirst()).contains("BEGIN TASK CONTEXT", "Checkout^button^fails");
+
+        for (Object other : List.of(UUID.randomUUID(), FOREIGN_TASK)) {
+            PROMPTS.clear();
+            body.put("contextTaskId", other);
+            tab.send("/app/chat", JSON.writeValueAsString(body));
+            assertThat(tab.next().path("metadata").path("code").asText()).isEqualTo("WORKSPACE_ACCESS_DENIED");
+            assertThat(PROMPTS).isEmpty();
+        }
+
+        body.put("contextTaskId", "not-a-task");
+        tab.send("/app/chat", JSON.writeValueAsString(body));
+        assertThat(tab.next().path("type").asText()).isEqualTo("ERROR");
         assertThat(PROMPTS).isEmpty();
     }
 
@@ -511,6 +539,20 @@ class AiChatSplitIntegrationTest {
     }
 
     private static String boardRead(String[] path) {
+        if ("task-home".equals(path[4])) {
+            UUID task = UUID.fromString(path[5]);
+            if (task.equals(TASK)) return WORKSPACE + ":" + UUID.randomUUID() + ":true";
+            return task.equals(FOREIGN_TASK) ? FOREIGN_WORKSPACE + ":" + UUID.randomUUID() + ":true" : "";
+        }
+        if ("ai-task".equals(path[4]) && TASK.toString().equals(path[6])) {
+            try {
+                return JSON.writeValueAsString(Map.of("title", "Checkout button fails", "status", "TODO",
+                        "assigneeIds", List.of()));
+            } catch (IOException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
+        if ("ai-thread".equals(path[4])) return "null";
         if (!WORKSPACE.toString().equals(path[5])) return "[]";
         if (!"ai-tasks".equals(path[4])) return "[]";
         try {

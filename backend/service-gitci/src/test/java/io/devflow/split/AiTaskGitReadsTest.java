@@ -118,6 +118,18 @@ class AiTaskGitReadsTest {
     }
 
     @Test
+    void theFailureContextOfARunNamesItsTasks() throws Exception {
+        var context = JSON.readTree(read("failure-context/" + WORKSPACE + "/" + NEWER));
+
+        assertEquals(FAILURE.toString(), context.path("failureId").asText());
+        assertEquals("CI failure", context.path("label").asText());
+        assertEquals("null", read("failure-context/" + FOREIGN_WORKSPACE + "/" + NEWER));
+        var other = new ScopedReads("notification", KEY, owner -> origin);
+        assertThrows(IllegalStateException.class, () -> other.get("gitci", "failure-context/" + WORKSPACE + "/" + NEWER));
+        assertThrows(IllegalStateException.class, () -> read("failure-context/" + WORKSPACE + "/not-a-run"));
+    }
+
+    @Test
     void anotherWorkspaceLearnsNothingAboutTheTask() throws Exception {
         assertEquals("null", read("task-attempt/" + FOREIGN_WORKSPACE + "/" + TASK));
         assertEquals("null", read("linked-attempt/" + FOREIGN_WORKSPACE + "/" + TASK + "/" + encoded("900")));

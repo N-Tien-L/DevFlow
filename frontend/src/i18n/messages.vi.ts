@@ -4,6 +4,8 @@ import { ciAnalysisVi } from './areas/ciAnalysis.vi';
 import { pagesVi } from './areas/pages.vi';
 import { shellVi } from './areas/shell.vi';
 import { sprintVi } from './areas/sprint.vi';
+import { assistantVi } from './areas/assistant.vi';
+import { taskDialogVi } from './areas/taskDialog.vi';
 
 export const messagesVi = {
   ...boardVi,
@@ -12,6 +14,8 @@ export const messagesVi = {
   ...pagesVi,
   ...shellVi,
   ...sprintVi,
+  ...taskDialogVi,
+  ...assistantVi,
   'shell.closeNav': 'Đóng điều hướng',
   'shell.mainNav': 'Điều hướng chính',
   'shell.openNav': 'Mở điều hướng',
@@ -186,27 +190,7 @@ export const messagesVi = {
   'reactions.error.unauthorized': 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
   'reactions.error.generic': 'Không thể cập nhật biểu cảm. Vui lòng thử lại.',
 
-  'ai.summary.title': 'Tóm tắt công việc AI',
-  'ai.summary.trigger': 'Tóm tắt',
-  'ai.summary.loading': 'Đang tóm tắt công việc…',
-  'ai.summary.regenerate': 'Tạo lại',
-  'ai.summary.discard': 'Hủy bỏ',
-  'ai.summary.idleHint': 'Tóm tắt nhanh luồng bình luận và ngữ cảnh Git/CI liên quan. Kết quả chỉ để xem và chỉnh sửa tạm, không tự động lưu vào board.',
-  'ai.summary.readOnlyNotice': 'Bản tóm tắt chỉ dùng để xem và chỉnh sửa tạm thời, không tự động ghi vào công việc.',
-  'ai.summary.coverageNewestFirst': 'Tóm tắt dựa trên {included}/{total} bình luận, ưu tiên bình luận mới nhất',
-  'ai.summary.coverageAll': 'Tóm tắt dựa trên toàn bộ {included}/{total} bình luận',
-  'ai.summary.coverageGitOnly': 'Tóm tắt dựa trên 0/0 bình luận (chỉ từ ngữ cảnh Git/CI)',
-  'ai.summary.truncatedNotice': 'Phạm vi tóm tắt một phần: nội dung đã được rút gọn để vừa giới hạn ngữ cảnh AI, một số bình luận cũ hơn hoặc đoạn dài có thể không được bao gồm đầy đủ.',
-  'ai.summary.gitIncluded': 'Đã bao gồm ngữ cảnh Git/CI',
-  'ai.summary.gitNotIncluded': 'Không có ngữ cảnh Git/CI',
-  'ai.summary.gitCiStale': 'CI có thể đã cũ so với commit mới nhất',
-  'ai.summary.section.overview': 'Tổng quan',
-  'ai.summary.section.decisions': 'Quyết định',
-  'ai.summary.section.openQuestions': 'Câu hỏi mở',
-  'ai.summary.section.nextActions': 'Bước tiếp theo',
   'ai.summary.addItem': 'Thêm mục',
-  'ai.summary.removeItem': 'Xóa mục',
-  'ai.summary.emptySection': 'Chưa có mục nào.',
 
   'ai.boardDraft.title': 'Tạo bản nháp board bằng AI',
   'ai.boardDraft.subtitle': 'Mô tả dự án để AI đề xuất tên board, các cột và công việc khởi đầu trong workspace {workspaceName}. Bạn sẽ xem xét và chỉnh sửa trước khi lưu.',

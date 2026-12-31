@@ -1,5 +1,6 @@
 package io.devflow.gitci.internal;
 
+import io.devflow.gitci.api.CiFailureContext;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
@@ -11,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -76,10 +78,16 @@ public class GitCiService implements GitCiApi {
 
     private final NamedParameterJdbcTemplate namedJdbc;
     private final TransactionTemplate readTx;
+    private final CiFailureContextQuery contexts;
     private final GitCiTaskSummaryQuery taskSummaryQuery;
 
     /** The workspace-scoped task reads alone, for a process that serves them outside the module's own context. */
     public static GitCiApi taskReads(DataSource data) {
+        return taskReads(data, false);
+    }
+
+    /** @param fixes whether saved fixes are turned on, for the failure context */
+    public static GitCiApi taskReads(DataSource data, boolean fixes) {
         var jdbc = new JdbcTemplate(data);
         jdbc.setQueryTimeout(2);
         // Without Spring's proxy the query has no transaction of its own, so its counts could disagree and its
@@ -89,13 +97,21 @@ public class GitCiService implements GitCiApi {
         snapshot.setReadOnly(true);
         snapshot.setIsolationLevel(TransactionTemplate.ISOLATION_REPEATABLE_READ);
         snapshot.setTimeout(2);
-        return new GitCiService(jdbc, transactions) {
+        var reads = new GitCiService(jdbc, transactions) {
             @Override
             public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
                 return snapshot.execute(status -> super.findTaskGitSummaries(workspaceId, taskIds));
             }
         };
+        ((GitCiService) reads).fixesEnabled = fixes;
+        return reads;
     }
+
+    @Value("${devflow.gitci.clustering.enabled:true}")
+    private boolean clustering = true;
+
+    @Value("${devflow.gitci.resolutions.enabled:false}")
+    private boolean fixesEnabled;
 
     GitCiService(JdbcTemplate jdbc, PlatformTransactionManager txManager) {
         this(jdbc, txManager, new GitCiTaskSummaryQuery(jdbc));
@@ -107,6 +123,7 @@ public class GitCiService implements GitCiApi {
             PlatformTransactionManager txManager,
             GitCiTaskSummaryQuery taskSummaryQuery) {
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.contexts = new CiFailureContextQuery(jdbc);
         TransactionTemplate template = new TransactionTemplate(txManager);
         template.setReadOnly(true);
         this.readTx = template;
@@ -127,7 +144,16 @@ public class GitCiService implements GitCiApi {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("workspaceId", workspaceId)
                 .addValue("taskId", taskId);
-        return readAttempt(ATTEMPT_SELECT + ORDER_AND_LIMIT, params);
+        // The same choice as the CI tab makes. A run without a failure record is not on the tab; it keeps the order
+        // by time.
+        return readTx.execute(status -> {
+            var current = CiTaskRuns.current(namedJdbc.getJdbcTemplate(), workspaceId, taskId);
+            if (current.isEmpty()) {
+                return readAttempt(ATTEMPT_SELECT + ORDER_AND_LIMIT, params);
+            }
+            params.addValue("attempt", current.get().pipelineId());
+            return readAttempt(ATTEMPT_SELECT + "  AND p.id = :attempt\n" + ORDER_AND_LIMIT, params);
+        });
     }
 
     @Override
@@ -141,6 +167,12 @@ public class GitCiService implements GitCiApi {
                 .addValue("taskId", taskId)
                 .addValue("pipelineId", pipelineId);
         return readAttempt(ATTEMPT_SELECT + PIPELINE_PREDICATE + ORDER_AND_LIMIT, params);
+    }
+
+    @Override
+    public Optional<CiFailureContext> findFailureContext(UUID workspaceId, UUID pipelineId) {
+        if (workspaceId == null || pipelineId == null) return Optional.empty();
+        return readTx.execute(status -> contexts.find(workspaceId, pipelineId, clustering, fixesEnabled));
     }
 
     @Override

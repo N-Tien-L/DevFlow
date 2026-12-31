@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage, ChatMessageStatus } from '../../types/chat';
-import { MAX_BODY_BYTES, recentTurns, withHistory } from './chatHistory';
+import { actionTurn, MAX_BODY_BYTES, recentTurns, withHistory } from './chatHistory';
 
 const turn = (question: string, answer: string, status: ChatMessageStatus = 'done', workspaceId = 'ws-1'): ChatMessage[] => [
   { id: `q-${question}`, role: 'user', content: question, timestamp: '' },
@@ -64,5 +64,12 @@ describe('withHistory', () => {
 
   it('adds nothing to a first question', () => {
     expect(withHistory(request, [])).toEqual(request);
+  });
+});
+
+describe('actionTurn', () => {
+  it('sends a draft with its last item', () => {
+    const draft = `${'- một bước của bản nháp\n'.repeat(30)}- bước cuối`;
+    expect(actionTurn('Tách bước 2', draft).answer.endsWith('bước cuối')).toBe(true);
   });
 });

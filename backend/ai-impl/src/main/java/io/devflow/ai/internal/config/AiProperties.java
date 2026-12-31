@@ -110,6 +110,8 @@ public class AiProperties {
     @Valid
     private final Risk risk = new Risk();
 
+    private final AutoAnalysis autoAnalysis = new AutoAnalysis();
+
     public Provider getProvider() {
         return provider;
     }
@@ -201,6 +203,46 @@ public class AiProperties {
 
     public Risk getRisk() {
         return risk;
+    }
+
+    public AutoAnalysis getAutoAnalysis() {
+        return autoAnalysis;
+    }
+
+    /** Analyses of failed CI runs without a request (ci-ai-flow-redesign). */
+    public static class AutoAnalysis {
+
+        /** {@code DEVFLOW_AI_AUTO_ANALYSIS_ENABLED}: the operator's switch for the whole installation. */
+        private boolean enabled;
+
+        /** The thread that works through the stored analyses, also those that people ask for. */
+        private boolean worker = true;
+
+        private Duration pollInterval = Duration.ofSeconds(2);
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public boolean isWorker() {
+            return worker;
+        }
+
+        public void setWorker(boolean worker) {
+            this.worker = worker;
+        }
+
+        public Duration getPollInterval() {
+            return pollInterval;
+        }
+
+        public void setPollInterval(Duration pollInterval) {
+            this.pollInterval = pollInterval;
+        }
     }
 
     /**

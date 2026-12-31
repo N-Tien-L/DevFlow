@@ -436,8 +436,8 @@
       "knownDeviations": [
         "Prototype sample detail much narrower than production modal; title limit 160 vs production 255 (GAP-060)"
       ],
-      "status": "APPROVED",
-      "supersededBy": null,
+      "status": "SUPERSEDED",
+      "supersededBy": "DEC-027",
       "evidence": [
         {
           "ref": "worktree",
@@ -1086,7 +1086,7 @@
       "id": "DEC-016",
       "scope": "AI chat entry and placement",
       "title": "Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat",
-      "selectedDesign": "Lazy ChatPanel overlay keyed by user/workspace scope; task proposals require confirmation; Triage AI button runs suggested fix, not project chat.",
+      "selectedDesign": "Lazy ChatPanel overlay keyed by user/workspace scope; task proposals require confirmation; Triage AI button runs suggested fix, not project chat. Since 2026-12-31 the AI tab of a task opens the same panel with the task as context and at most three actions.",
       "alternatives": [
         "Add separate chat as triage-only AI button"
       ],
@@ -1095,6 +1095,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/OWNER_APPROVALS.md",
           "note": "2026-12-23 owner confirmed keeping production ChatPanel for Q&A/breakdown."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-31 owner approved the mockup of the CI and AI flow"
         }
       ],
       "currentImplementation": {
@@ -1148,7 +1153,7 @@
           "path": "openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md"
         }
       ],
-      "notes": "Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat.",
+      "notes": "Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat. The suggested fix is now analysed automatically and shown in the AI tab.",
       "approvalScope": "DESIGN_DIRECTION",
       "driftStatus": "NOT_ASSESSED"
     },
@@ -1801,6 +1806,65 @@
       ],
       "notes": "GAP-041, GAP-051 and GAP-052 stay DEFERRED.",
       "approvalScope": "WORKFLOW",
+      "driftStatus": "NOT_ASSESSED"
+    },
+    {
+      "id": "DEC-027",
+      "scope": "Task detail layout and CI failure flow",
+      "title": "Task data on top, then tabs AI, Comments, Git and CI, Activity",
+      "selectedDesign": "The data of the task stays on top. Tabs follow: AI (first when CI fails), Comments with files, Git and CI, Activity. There is no files tab. The failure page is called CI failures and replaces AI analysis.",
+      "alternatives": [
+        "Task Detail A, one column with every section",
+        "Separate tab for files"
+      ],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-31 owner approved the mockup of the CI and AI flow"
+        }
+      ],
+      "currentImplementation": {
+        "productionFrontend": [
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/board/TaskDetailModal.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/board/taskDialog/TaskAiTab.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/pages/BoardCiAnalysisPage.tsx"
+          }
+        ]
+      },
+      "affectedScreenIds": [
+        "SCR-BOARD-007",
+        "SCR-BOARD-008",
+        "SCR-GITCI-001"
+      ],
+      "affectedComponents": [
+        "TaskDetailModal",
+        "TaskAiTab",
+        "TaskCommentsTab",
+        "BoardCiAnalysisPage"
+      ],
+      "knownDeviations": [
+        "The Gallery and the Prototype still show Task Detail A.",
+        "A row on the CI failures page shows repository and branch, the mockup shows the error line."
+      ],
+      "status": "APPROVED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "openspec/changes/ci-ai-flow-redesign/design.md"
+        }
+      ],
+      "notes": "Supersedes DEC-006. The mockup was approved outside the Gallery.",
+      "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "NOT_ASSESSED"
     }
   ]

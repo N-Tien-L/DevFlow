@@ -262,6 +262,8 @@ services:
       AI_RISK_SCAN_CRON: ${AI_RISK_SCAN_CRON:-0 15 * * * *}
       # Records what became of a suggested fix or checklist.
       DEVFLOW_AI_OUTCOMES_ENABLED: ${DEVFLOW_AI_OUTCOMES_ENABLED:-false}
+      # Analyses a failed run by itself. Each workspace can turn it off and has a daily limit.
+      DEVFLOW_AI_AUTO_ANALYSIS_ENABLED: ${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:-false}
     secrets:
       - {source: ai_runtime, target: db_password}
       - broker_password

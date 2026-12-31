@@ -273,6 +273,8 @@ export interface TaskComment {
   updatedAt: string;
   editedAt: string | null;
   version: number;
+  /** Files of this comment. */
+  attachments?: TaskAttachment[];
 }
 
 export interface TaskCommentPage {
@@ -292,6 +294,8 @@ export interface TaskAttachment {
   uploaderId: string;
   createdAt: string;
   image: boolean;
+  /** Set when the file belongs to a comment. */
+  commentId?: string | null;
 }
 
 export interface TaskAttachmentListResponse {

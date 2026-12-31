@@ -33,7 +33,8 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         GitCiReadControllerAdvice.class, GitCiReadService.class, TaskPullRequestService.class, GitCiTaskSummaryQuery.class,
         GitCiReadRateLimiter.class, WorkspaceWriteFence.class, CiFailureClusterController.class,
         CiFailureClusterReadService.class, CiFailureClusterStore.class, CiClusterDatabase.class,
-        CiFailureResolutionController.class, CiFailureResolutionStore.class,
+        CiFailureResolutionController.class, CiFailureResolutionStore.class, CiTeamController.class,
+        CiTeamReadStore.class,
         GitOutboxOpsController.class, GitOutboxOpsService.class, GitOutboxOpsRateLimiter.class})
 @ImportAutoConfiguration(PropertyPlaceholderAutoConfiguration.class)
 @EnableConfigurationProperties({RepositoryOnboardingProperties.class, GitHubPullRequestAppProperties.class})
@@ -156,14 +157,15 @@ public class GitCiRestConfiguration {
             return result;
         };
         Set<String> repositoryReads = Set.of("list", "test");
-        Set<String> resolutionReads = Set.of("read", "waiting");
+        Set<String> teamReads = Set.of("status", "groups");
         return new StaticMethodMatcherPointcutAdvisor(advice) {
             @Override
             public boolean matches(Method method, Class<?> type) {
                 if (!method.getDeclaringClass().equals(type)) return false;
                 return type == GitCiReadController.class || type == TaskPullRequestController.class
                         || type == CiFailureClusterController.class && method.getName().equals("list")
-                        || type == CiFailureResolutionController.class && resolutionReads.contains(method.getName())
+                        || type == CiFailureResolutionController.class && method.getName().equals("read")
+                        || type == CiTeamController.class && teamReads.contains(method.getName())
                         || type == GitOutboxOpsController.class && method.getName().equals("listFailed")
                         || type == GitHubRepositoryOnboardingController.class && repositoryReads.contains(method.getName());
             }

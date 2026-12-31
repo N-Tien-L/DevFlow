@@ -63,7 +63,7 @@ final class CiWorkflowIngestion {
     }
 
     record Attempt(String runId, int number, String sha, String branch, String status, String conclusion,
-                   Instant started, Instant updated) { }
+                   Instant started, Instant updated, Long workflowId) { }
 
     private record Stored(UUID id, String sha, String branch, String status, String conclusion,
                           Instant started, Instant updated) { }
@@ -102,7 +102,12 @@ final class CiWorkflowIngestion {
             case "failure" -> "FAILED";
             default -> CONCLUSIONS.contains(conclusion) ? conclusion.toUpperCase(java.util.Locale.ROOT) : "UNKNOWN";
         };
-        return new Attempt(Long.toString(id.longValue()), attempt.intValue(), sha, branch, status, conclusion, started, updated);
+        // Only used to prove recovery, so an absent or odd value is not a reason to refuse the delivery.
+        JsonNode workflow = run.path("workflow_id");
+        Long workflowId = workflow.isIntegralNumber() && workflow.canConvertToLong() && workflow.longValue() > 0
+                ? workflow.longValue() : null;
+        return new Attempt(Long.toString(id.longValue()), attempt.intValue(), sha, branch, status, conclusion, started,
+                updated, workflowId);
     }
 
     void persist(UUID repository, Attempt attempt) {
@@ -146,9 +151,10 @@ final class CiWorkflowIngestion {
         if (order > 0) {
             jdbc.update("""
                     UPDATE ci_pipelines SET branch=?,status=?,provider_status='completed',provider_conclusion=?,
-                        started_at=?,finished_at=?,provider_updated_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?
+                        started_at=?,finished_at=?,provider_updated_at=?,workflow_id=COALESCE(?,workflow_id),
+                        updated_at=CURRENT_TIMESTAMP WHERE id=?
                     """, attempt.branch(), attempt.status(), attempt.conclusion(), sqlTime(attempt.started()),
-                    sqlTime(attempt.updated()), sqlTime(attempt.updated()), previous.id());
+                    sqlTime(attempt.updated()), sqlTime(attempt.updated()), attempt.workflowId(), previous.id());
             if (!terminal && attempt.status().equals("FAILED")) enqueue(repository, previous.id());
             notifyLinkedTasks(repository, effectiveWorkspace, attempt.sha(),
                     !terminal && attempt.status().equals("FAILED") ? previous.id() : null);
@@ -282,11 +288,11 @@ final class CiWorkflowIngestion {
         UUID pipeline = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO ci_pipelines(id,repository_id,pipeline_id,run_attempt,commit_sha,branch,status,
-                    provider_status,provider_conclusion,started_at,finished_at,provider_updated_at)
-                VALUES (?,?,?,?,?,?,?,'completed',?,?,?,?)
+                    provider_status,provider_conclusion,started_at,finished_at,provider_updated_at,workflow_id)
+                VALUES (?,?,?,?,?,?,?,'completed',?,?,?,?,?)
                 """, pipeline, repository, attempt.runId(), attempt.number(), attempt.sha(), attempt.branch(),
                 attempt.status(), attempt.conclusion(), sqlTime(attempt.started()), sqlTime(attempt.updated()),
-                sqlTime(attempt.updated()));
+                sqlTime(attempt.updated()), attempt.workflowId());
         if (attempt.status().equals("FAILED")) enqueue(repository, pipeline);
         return pipeline;
     }

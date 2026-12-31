@@ -39,6 +39,21 @@ public interface TaskAttachmentRepository extends JpaRepository<TaskAttachmentEn
     List<TaskAttachmentEntity> findAllByTaskIdAndStatusOrderByCreatedAtAscIdAsc(
             UUID taskId, TaskAttachmentStatus status);
 
+    List<TaskAttachmentEntity> findAllByCommentIdInAndStatusOrderByCreatedAtAscIdAsc(
+            Collection<UUID> commentIds, TaskAttachmentStatus status);
+
+    List<TaskAttachmentEntity> findAllByCommentId(UUID commentId);
+
+    /** Links only the author's own confirmed files of the task that no comment holds yet. */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update TaskAttachmentEntity a set a.commentId = :commentId
+            where a.id in :ids and a.taskId = :taskId and a.uploaderId = :uploaderId and a.commentId is null
+              and a.status = io.devflow.board.internal.entity.TaskAttachmentStatus.READY
+            """)
+    int linkToComment(@Param("commentId") UUID commentId, @Param("taskId") UUID taskId,
+            @Param("uploaderId") UUID uploaderId, @Param("ids") Collection<UUID> ids);
+
     @Query("""
             select new io.devflow.board.internal.repository.TaskAttachmentCountRow(a.taskId, count(a.id))
             from TaskAttachmentEntity a

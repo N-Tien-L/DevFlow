@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Deletes the AI module's deadline-risk data for removed tasks and deleted workspaces (T-037, design D6). Plain SQL,
  * so a delete inside Board's transaction never flushes or clears Board's persistence context; workspace erasure also
- * removes the workspace's CI summaries (T-064) and its records of AI answers.
+ * removes the workspace's CI summaries (T-064) its records of AI answers and its stored CI analyses with
+ * their settings.
  */
 @Component
 public class RiskDataEraser implements RiskData.ExpiredFlags {
@@ -57,6 +58,9 @@ public class RiskDataEraser implements RiskData.ExpiredFlags {
         jdbc.update("DELETE FROM ai_deadline_risk_flags WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_task_completions WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_answer_outcomes WHERE workspace_id = :workspaceId", params);
+        jdbc.update("DELETE FROM ai_ci_analyses WHERE workspace_id = :workspaceId", params);
+        jdbc.update("DELETE FROM ai_ci_analysis_settings WHERE workspace_id = :workspaceId", params);
+        jdbc.update("DELETE FROM ai_ci_analysis_days WHERE workspace_id = :workspaceId", params);
         ciSummaries.deleteByWorkspaceId(workspaceId);
     }
 }

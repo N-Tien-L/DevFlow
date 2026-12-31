@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.core.env.Environment;
@@ -62,6 +63,19 @@ final class AiSummaryWorker implements SmartInitializingSingleton, AutoCloseable
         Gauge.builder("devflow.split.ai.jobs.uncertain", uncertain, AtomicReference::get)
                 .description("CI summaries whose provider result is unknown; each one needs an operator")
                 .register(meters);
+    }
+
+    /** Replaces a fallback summary if the provider answers now; the analysis goes on without it otherwise. */
+    void refresh(UUID workspace, UUID pipeline) {
+        try {
+            jobs.refresh(workspace, pipeline);
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
+        } catch (Exception unavailable) {
+            LoggerFactory.getLogger(AiSummaryWorker.class).warn(
+                    "CI summary could not be repeated workspaceId={} pipelineId={} exceptionType={}", workspace,
+                    pipeline, unavailable.getClass().getSimpleName());
+        }
     }
 
     private static Optional<AiCiSummaryJobs.Excerpt> excerpt(ScopedReads reads, AiCiSummaryJobs.Signal signal)

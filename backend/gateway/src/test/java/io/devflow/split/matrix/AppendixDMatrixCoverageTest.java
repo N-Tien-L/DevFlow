@@ -80,9 +80,9 @@ class AppendixDMatrixCoverageTest {
         List<RouteEntry> frozen = AppendixDRouteMatrix.ENTRIES;
 
         assertEquals(AppendixDRouteMatrix.EXPECTED_TOTAL, parsed.size(),
-                "Appendix D must contain exactly 203 route rows");
+                "Appendix D must contain exactly 210 route rows");
         assertEquals(AppendixDRouteMatrix.EXPECTED_TOTAL, frozen.size(),
-                "AppendixDRouteMatrix must contain exactly 203 route entries");
+                "AppendixDRouteMatrix must contain exactly 210 route entries");
         assertEquals(new HashSet<>(parsed), new HashSet<>(frozen),
                 "Appendix D rows and AppendixDRouteMatrix entries must be identical");
 
@@ -96,10 +96,10 @@ class AppendixDMatrixCoverageTest {
                         () -> new EnumMap<>(ServiceOwner.class),
                         Collectors.counting()));
         Map<ServiceOwner, Long> expectedByOwner = new EnumMap<>(ServiceOwner.class);
-        expectedByOwner.put(ServiceOwner.AI, 8L);
+        expectedByOwner.put(ServiceOwner.AI, 14L);
         expectedByOwner.put(ServiceOwner.AUTH, 52L);
         expectedByOwner.put(ServiceOwner.BOARD, 100L);
-        expectedByOwner.put(ServiceOwner.GITCI, 23L);
+        expectedByOwner.put(ServiceOwner.GITCI, 24L);
         expectedByOwner.put(ServiceOwner.NOTIFICATION, 20L);
         assertEquals(expectedByOwner, parsedByOwner, "Per-owner route counts must match Appendix D");
 

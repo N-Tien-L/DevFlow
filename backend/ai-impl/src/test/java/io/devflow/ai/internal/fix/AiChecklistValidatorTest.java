@@ -28,6 +28,8 @@ class AiChecklistValidatorTest {
     void validItemsAreAccepted() {
         assertThat(AiChecklistValidator.normalize(draft(List.of("  Run the tests  "))).items())
                 .containsExactly("Run the tests");
+        assertThat(AiChecklistValidator.normalize(draft(List.of("Run `npm ci` again"))).items())
+                .containsExactly("Run npm ci again");
         assertThat(AiChecklistValidator.normalize(draft(tenItems())).items()).hasSize(AiChecklistProposal.MAX_ITEMS);
     }
 

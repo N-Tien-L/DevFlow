@@ -186,7 +186,7 @@ class GatewayChatIntegrationTest {
         var probe = chatting(user);
         var body = JSON.createObjectNode().put("conversationId", conversation.toString())
                 .put("workspaceId", workspace.toString()).put("message", "Thế còn của Quốc Bảo?")
-                .put("timeZone", "Asia/Ho_Chi_Minh");
+                .put("timeZone", "Asia/Ho_Chi_Minh").put("contextTaskId", UUID.randomUUID().toString());
         var history = body.putArray("history");
         for (int i = 0; i < 3; i++) {
             history.addObject().put("question", "ệ".repeat(300)).put("answer", "ệ".repeat(400));

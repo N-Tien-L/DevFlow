@@ -1,5 +1,6 @@
 package io.devflow.split.gitci;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -106,6 +107,23 @@ class SplitGitHubWebhookConsistencyIntegrationTest {
             assertOverlapPersistsFailure(fixture, fixture.pullRequest(
                     "opened", "open", false, "T-001 Open", "feature/current", "main", PR_URL, NEW_SHA, BASE_TIME),
                     workflowFirst);
+        }
+    }
+
+    @Test
+    void storesTheWorkflowOfARunAndAcceptsARunWithoutOne() throws Exception {
+        try (var fixture = new Fixture()) {
+            assertAccepted(fixture.send(UUID.randomUUID().toString(), fixture.workflow(NEW_SHA)));
+            assertThat(jdbc.queryForObject("SELECT workflow_id FROM ci_pipelines WHERE repository_id=?", Long.class,
+                    fixture.repositoryId)).isEqualTo(4242L);
+        }
+        try (var fixture = new Fixture()) {
+            assertAccepted(fixture.send(UUID.randomUUID().toString(), new Delivery("workflow_run", Map.of(
+                    "action", "completed", "repository", Map.of("id", fixture.remoteId),
+                    "workflow_run", Map.of("id", 99, "run_attempt", 1, "head_sha", NEW_SHA, "head_branch", "main",
+                            "conclusion", "success", "updated_at", BASE_TIME.toString())))));
+            assertThat(jdbc.queryForObject("SELECT workflow_id FROM ci_pipelines WHERE repository_id=?", Long.class,
+                    fixture.repositoryId)).isNull();
         }
     }
 
@@ -372,7 +390,8 @@ class SplitGitHubWebhookConsistencyIntegrationTest {
                     "repository", Map.of("id", remoteId),
                     "workflow_run", Map.of(
                             "id", WORKFLOW_ID, "run_attempt", 1, "head_sha", sha,
-                            "head_branch", "main", "conclusion", "failure", "updated_at", BASE_TIME.toString())));
+                            "head_branch", "main", "conclusion", "failure", "updated_at", BASE_TIME.toString(),
+                            "workflow_id", 4242)));
         }
 
         private Delivery push(String sha) {
