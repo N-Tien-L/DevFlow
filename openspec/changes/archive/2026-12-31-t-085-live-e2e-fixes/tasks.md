@@ -6,3 +6,5 @@
 - [x] 4. Assistant: priorities, blocked tasks, list questions on large boards
 - [x] 5. GitHub App tokens ahead of the first read
 - [ ] 6. Full checks, live run on the split stack, independent review
+
+Archived on 31 December 2026 at the owner's request with task 6 open.

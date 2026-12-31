@@ -9721,11 +9721,11 @@
         "evidence": [
           {
             "ref": "develop",
-            "path": "openspec/changes/t-085-five-service-migration/design.md"
+            "path": "openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md"
           },
           {
             "ref": "develop",
-            "path": "openspec/changes/t-085-five-service-migration/proposal.md"
+            "path": "openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md"
           }
         ],
         "note": "Design/tasks only; 0/47 tasks; monolith remains baseline",
@@ -9763,7 +9763,7 @@
       "apiContracts": [],
       "eventContracts": [],
       "specReferences": [
-        "openspec/changes/t-085-five-service-migration/"
+        "openspec/changes/archive/2026-12-31-t-085-five-service-migration/"
       ],
       "testReferences": [],
       "evidence": [

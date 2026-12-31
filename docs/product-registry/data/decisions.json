@@ -1416,15 +1416,15 @@
       "evidence": [
         {
           "ref": "develop",
-          "path": "openspec/changes/t-085-five-service-migration/proposal.md"
+          "path": "openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md"
         },
         {
           "ref": "develop",
-          "path": "openspec/changes/t-085-five-service-migration/design.md"
+          "path": "openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md"
         },
         {
           "ref": "develop",
-          "path": "openspec/changes/t-085-five-service-migration/proposal.md",
+          "path": "openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md",
           "note": "owner approved a restricted hosted demo first"
         }
       ],

@@ -4,7 +4,7 @@
 >
 > Companion to `PRODUCT_SPEC.md` / `PRODUCT_SPEC_VI.md`. Read that first for *what* and *why*; this document covers *how* the system is structured.
 >
-> **Status:** Architecture style, module boundaries, and tech stack are decided (see Section 9). The system is moving from the modular monolith to five services under T-085. Sections 1 to 7 describe the monolith unless they say otherwise. For the split runtime, the [T-085 design](../openspec/changes/t-085-five-service-migration/design.md) takes precedence.
+> **Status:** Architecture style, module boundaries, and tech stack are decided (see Section 9). The system is moving from the modular monolith to five services under T-085. Sections 1 to 7 describe the monolith unless they say otherwise. For the split runtime, the [T-085 design](../openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md) takes precedence.
 
 ---
 
@@ -12,7 +12,7 @@
 
 **Original decision: modular monolith.** One codebase, one deployable backend service, internally split into modules with strict boundaries. The table below records the reasoning at that time.
 
-**Current direction (T-085, in progress): five services.** The module boundaries made the extraction path in [Section 8](#8-scaling-path--extracting-a-module) usable, so Auth, Board, GitCI, AI and Notification are being split into separate services behind one gateway. Each service has its own database, and distributed events go through RabbitMQ. `backend/app` keeps the monolith as an isolated comparison build.
+**Current direction (T-085, implementation merged, acceptance tasks open): five services.** The module boundaries made the extraction path in [Section 8](#8-scaling-path--extracting-a-module) usable, so Auth, Board, GitCI, AI and Notification are being split into separate services behind one gateway. Each service has its own database, and distributed events go through RabbitMQ. `backend/app` keeps the monolith as an isolated comparison build.
 
 **Why, given the constraints (2-person team, one semester, must ship a real, working, deployable product):**
 

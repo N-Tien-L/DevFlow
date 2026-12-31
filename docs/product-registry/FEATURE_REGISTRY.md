@@ -1993,14 +1993,14 @@
 - **Interactions:** —
 - **API contracts:** —
 - **Event contracts:** —
-- **Specs:** openspec/changes/t-085-five-service-migration/
+- **Specs:** openspec/changes/archive/2026-12-31-t-085-five-service-migration/
 - **Tests:** —
 - **Known limitations:** Does not gate full product parity; separate release verification required
 - **Next action:** INVESTIGATE · **Verification:** NOT_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | SPEC_ONLY · NOT_APPLICABLE | develop:openspec/changes/t-085-five-service-migration/design.md; develop:openspec/changes/t-085-five-service-migration/proposal.md |
+| backend | SPEC_ONLY · NOT_APPLICABLE | develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md; develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md |
 | productionFrontend | NOT_APPLICABLE · NOT_APPLICABLE | Profile is backend/gateway behavior; frontend must handle closed routes |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |

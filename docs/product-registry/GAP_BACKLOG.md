@@ -1220,10 +1220,10 @@ Assessment — Resolved in the product prototype on 2026-12-28. Limits follow DE
 - **Scope:** Restricted T-085 demo release profile (separate from full-product parity)
 - **Original finding:** Chỉ route cho phép được sử dụng, có bằng chứng ở hai biên và hai client. Không có profile gateway/service, demo còn mời, đổi role, rotate và gọi AI mẫu. **Hệ quả** — Có thể trình diễn sai quyền hoặc nhầm fixture thành chứng cứ.
 - **Root cause:** Five-service split/restricted profile is planned only (0/47 tasks); prototype demo controls do not enforce gateway/service policy.
-- **Dependencies:** openspec/changes/t-085-five-service-migration, Expo app from Xuan Le
+- **Dependencies:** openspec/changes/archive/2026-12-31-t-085-five-service-migration, Expo app from Xuan Le
 - **Acceptance criteria:** Restricted route matrix enforced at gateway/services, prebound synthetic identities, signed Git/CI -> AI summary -> one inbox notification verified on web and Expo, recovery/rollback evidence, owner sign-off.
 
 Assessment — Owner approved a restricted demo release before general production. The historical deferral and live gate status still need verification. · Deferral: PROPOSED
 - **Verification requirement:** Live stack/profile verification; required before T-085 GO.
-- **Evidence:** worktree:docs/component-gallery/audit/04-GAP_REGISTER.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:openspec/changes/t-085-five-service-migration/proposal.md, develop:openspec/changes/t-085-five-service-migration/design.md, worktree:docs/component-gallery/audit/08-DESIGN_FREEZE_CHECKLIST.md
+- **Evidence:** worktree:docs/component-gallery/audit/04-GAP_REGISTER.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md, develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md, worktree:docs/component-gallery/audit/08-DESIGN_FREEZE_CHECKLIST.md
 

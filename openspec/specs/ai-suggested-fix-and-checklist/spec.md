@@ -133,8 +133,8 @@ request data. REST SHALL return 403 for foreign-workspace tasks and 404 for unkn
 
 Both endpoints SHALL enforce the shared per-user AI rate limit (`429 AI_RATE_LIMITED` + `Retry-After`) and map provider
 outages and invalid output to `503 AI_PROVIDER_UNAVAILABLE` (+ `Retry-After`) and `502 AI_OUTPUT_INVALID`. The SPA
-SHALL apply a 30-second per-call timeout only to these two AI calls without changing the global 10-second timeout. No
-response or log SHALL expose prompts, keys, CI logs, or provider bodies.
+SHALL apply a 65-second per-call timeout only to AI calls without changing the global 10-second timeout, so that it does
+not give up before the 60-second deadline of the split gateway. No response or log SHALL expose prompts, keys, CI logs, or provider bodies.
 
 #### Scenario: Per-user AI budget exhausted
 
@@ -144,7 +144,7 @@ response or log SHALL expose prompts, keys, CI logs, or provider bodies.
 
 #### Scenario: Provider times out, circuit is open, or client request times out
 
-- **WHEN** the model provider exceeds its deadline, the circuit breaker is open, or the 30-second client timeout fires
+- **WHEN** the model provider exceeds its deadline, the circuit breaker is open, or the 65-second client timeout fires
   (status 0)
 - **THEN** the server returns HTTP 503 `AI_PROVIDER_UNAVAILABLE` with `Retry-After` (or the client maps status 0) and
   the modal shows a retryable error without unmounting the task modal
@@ -221,3 +221,14 @@ task edits.
 
 - **WHEN** the board is archived or the modal is in a read-only state
 - **THEN** the remediation may still be displayed, while the checklist generate and confirm controls are disabled
+
+### Requirement: Opening a task spends no AI quota without a failed CI run
+The task view SHALL request a suggested fix on its own only when the task has a linked failed CI run.
+
+#### Scenario: Task without a failed run
+- **WHEN** a member opens a task that has no linked failed CI run
+- **THEN** no suggested-fix request is sent and the panel says that there is no CI failure
+
+#### Scenario: CI data cannot be loaded
+- **WHEN** the task's Git and CI activity is unavailable
+- **THEN** no request is sent until the member asks for it

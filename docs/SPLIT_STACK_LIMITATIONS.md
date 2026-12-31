@@ -3,7 +3,7 @@
 What the five-service stack (T-085) does not do, does differently from the monolith, or needs an operator for.
 It comes from comparing the 39 main specs with the code of the split stack on 28 December 2026
 (task 14.9), and from the reviews of each slice. The route matrix is in Appendix D of
-`openspec/changes/t-085-five-service-migration/design.md`.
+`openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md`.
 
 ## 1. Closed
 
