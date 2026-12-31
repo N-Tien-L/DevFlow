@@ -285,8 +285,8 @@ final class QuestionRules {
         }
         if (today != null && (done || found.containsKey("completed"))) {
             conflicts.add(today);
-        } else if (today != null && !"IN_PROGRESS".equals(found.get("status"))) {
-            // What somebody is doing today is what is in progress, whenever it is due.
+        } else if (today != null && !("IN_PROGRESS".equals(found.get("status"))
+                && new Words(words.text(0, words.size())).has(QuestionPatterns.WHAT_IS_DONE))) {
             put("due", "TODAY", today);
         }
         if (isDeadline(found.get("due")) && ("DONE".equals(found.get("status")) || found.containsKey("completed"))) {

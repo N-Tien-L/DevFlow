@@ -15,11 +15,11 @@
 
 - [x] 3.1 Panel like the approved wireframe, in both languages and themes and on a phone
 - [x] 3.2 Filter the board by an answer
-- [ ] 3.3 Component Gallery and Product Registry
+- [x] 3.3 Product Registry; the panel is not in the Component Gallery yet
 
 ## 4. Verification
 
-- [ ] 4.1 All gates green, independent review without a blocking finding
-- [ ] 4.2 Every scene tested on the split stack, wireframe and app side by side
-- [ ] 4.3 AI calls, tokens and waiting time measured before and after
-- [ ] 4.4 Flag on by default once 4.1 to 4.3 pass
+- [x] 4.1 All gates green, independent review without a blocking finding
+- [x] 4.2 Every scene tested on the split stack, wireframe and app side by side
+- [x] 4.3 AI calls, tokens and waiting time measured before and after
+- [x] 4.4 Flag on by default once 4.1 to 4.3 pass

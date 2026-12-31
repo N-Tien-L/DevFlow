@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nProvider';
 
+export const SCOPE_CLASS = 'min-h-8 max-[700px]:min-h-11 max-w-[55%] truncate rounded-[7px] px-2.5 py-1';
 export const BUTTON_CLASS = 'min-h-9 max-[700px]:min-h-11 rounded-[9px] border border-[var(--df-border)] bg-[var(--df-surface)] px-[13px] py-1.5 text-left text-[13px] font-semibold hover:bg-[var(--df-surface-subtle)]';
 export const HEADING_CLASS = 'mb-1.5 mt-5 text-sm font-bold tracking-normal first:mt-0';
 export const CONCLUSION_CLASS = 'mb-2.5 text-base font-bold leading-[1.4] [overflow-wrap:anywhere]';

@@ -119,4 +119,5 @@ export interface ProjectExplanation {
 
 export interface AiFeatures {
   projectAsk: boolean;
+  taskHelp: boolean;
 }

@@ -20,7 +20,7 @@ const KINDS: ReadonlySet<string> = new Set(['LIST', 'CHANGES', 'JUDGEMENT', 'CHO
 type Json = Record<string, unknown>;
 
 /** The server writes `null` for absent fields; they are dropped here once, so the rest of the app sees `undefined`. */
-function dropNulls(value: unknown): unknown {
+export function dropNulls(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(dropNulls);
   if (typeof value !== 'object' || value === null) return value;
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)]));
@@ -117,8 +117,8 @@ export async function fetchProjectHome(
 export async function fetchAiFeatures(request: ApiRequest, signal?: AbortSignal): Promise<AiFeatures> {
   try {
     const raw = await request<unknown>('/api/v1/ai/features', { signal });
-    return { projectAsk: isObject(raw) && raw.projectAsk === true };
+    return { projectAsk: isObject(raw) && raw.projectAsk === true, taskHelp: isObject(raw) && raw.taskHelp === true };
   } catch {
-    return { projectAsk: false };
+    return { projectAsk: false, taskHelp: false };
   }
 }
