@@ -419,7 +419,9 @@ export default function ChatPanel() {
   const current = context && ci?.taskId === context.taskId ? ci : null;
   const lastAction = [...messages].reverse().find((message) => message.card)?.card?.action;
   const actions = current
-    ? actionsFor(current.state, !taskHelp && messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction)
+    ? actionsFor(current.state, !taskHelp && messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction
+      // The panel has answered it already, without AI.
+      && !(taskHelp && action === 'WHAT_BLOCKS'))
     : [];
 
   const intro = context && messages.length === 0 && (

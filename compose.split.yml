@@ -267,7 +267,7 @@ services:
       # "Ask the project": rules first, AI only for what they miss.
       DEVFLOW_AI_PROJECT_ASK_ENABLED: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:-true}
       # What blocks a task, a shared summary and a checklist without repeats.
-      DEVFLOW_AI_TASK_HELP_ENABLED: ${DEVFLOW_AI_TASK_HELP_ENABLED:-false}
+      DEVFLOW_AI_TASK_HELP_ENABLED: ${DEVFLOW_AI_TASK_HELP_ENABLED:-true}
     secrets:
       - {source: ai_runtime, target: db_password}
       - broker_password

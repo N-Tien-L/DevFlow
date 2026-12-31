@@ -193,7 +193,7 @@ understand. `DEVFLOW_AI_PROJECT_ASK_ENABLED=false` brings back the earlier chat 
 
 ## Help in a task
 
-`DEVFLOW_AI_TASK_HELP_ENABLED=true` (off by default) says what blocks a task without AI, keeps one summary of a task for
+`DEVFLOW_AI_TASK_HELP_ENABLED` (on by default) says what blocks a task without AI, keeps one summary of a task for
 the whole team and gives the checklist the description, comments and existing items. Off is the earlier assistant.
 
 ## What became of an AI answer
