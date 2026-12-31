@@ -45,7 +45,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class AppendixDMatrixCoverageTest {
 
     private static final String DESIGN_DOC_RELATIVE =
-            "openspec/changes/t-085-five-service-migration/design.md";
+            "openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md";
 
     private static final UUID SAMPLE_ID =
             UUID.fromString("00000000-0000-4000-8000-000000000085");

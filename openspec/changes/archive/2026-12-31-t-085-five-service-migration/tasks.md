@@ -1,5 +1,9 @@
 # T-085 implementation and acceptance
 
+> Archived on 31 December 2026 at the owner's request with 22 open tasks. The implementation is merged.
+> Hosted deployment, the mobile build, load and failure measurements, the candidate freeze and the
+> defense material were not accepted here. An open box means "not proven", not "done".
+
 Planning-only PR against `develop`. Keep all implementation boxes open after that PR.
 No archive until implementation and acceptance. Each group starts with a failing check
 or a documented rehearsal criterion. Use H2 for fast API tests, Testcontainers for

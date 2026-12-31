@@ -1,6 +1,6 @@
 # Split runtime (T-085)
 
-Read this before changing `backend/service-*`, `backend/gateway`, `backend/split` or a `*RestConfiguration`. The spec is `openspec/changes/t-085-five-service-migration/design.md`: section 2 (synchronous contracts), 4 (events), 6 (restricted profile) and Appendices A, C and D.
+Read this before changing `backend/service-*`, `backend/gateway`, `backend/split` or a `*RestConfiguration`. The spec is `openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md`: section 2 (synchronous contracts), 4 (events), 6 (restricted profile) and Appendices A, C and D.
 
 ## How a request is served
 

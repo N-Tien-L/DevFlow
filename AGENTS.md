@@ -9,7 +9,7 @@
 **DevFlow** is an intelligent developer coordination platform designed for software teams. It integrates Kanban board management, Git commit/PR tracking, CI pipeline failure triage, automated AI risk assessment, and smart developer notifications into a single cohesive workspace.
 
 - **Backend:** Modular Monolith in Java 21, Spring Boot 3.4.5, Gradle multi-project build, PostgreSQL 17, Spring Event Bus.
-- **Service split (T-085, in progress):** five `backend/service-*` runners and `backend/gateway` reuse the `*-impl` modules, with one database per service and RabbitMQ for events. `backend/app` stays as the monolith for comparison. Shared runtime code is in `backend/split/`, the stack is `compose.split.yml`, the local check is `scripts/split/check.sh` and a public host follows `docs/DEPLOY_SPLIT.md`. Read the relevant sections of `openspec/changes/t-085-five-service-migration/design.md` before changing any of these.
+- **Service split (T-085, archived 2026-12-31 with open acceptance tasks):** five `backend/service-*` runners and `backend/gateway` reuse the `*-impl` modules, with one database per service and RabbitMQ for events. `backend/app` stays as the monolith for comparison. Shared runtime code is in `backend/split/`, the stack is `compose.split.yml`, the local check is `scripts/split/check.sh` and a public host follows `docs/DEPLOY_SPLIT.md`. Read the relevant sections of `openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md` before changing any of these.
 - **Frontend:** Single Page Application (SPA) in React 19, TypeScript 5.8, Vite 6, TailwindCSS 4, React Router 7.
 - **Infrastructure:** Docker Compose with PostgreSQL, Prometheus, and Grafana.
 

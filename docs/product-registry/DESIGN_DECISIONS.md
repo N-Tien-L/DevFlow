@@ -389,7 +389,7 @@
 - **Affected components:** Gateway, Service split, Expo app
 - **Drift assessment:** NOT_ASSESSED
 - **Known deviations:** Design/proposal only; tasks 0/47; monolith is current baseline; Expo app external to this repo
-- **Evidence:** develop:openspec/changes/t-085-five-service-migration/proposal.md, develop:openspec/changes/t-085-five-service-migration/design.md, develop:openspec/changes/t-085-five-service-migration/proposal.md
+- **Evidence:** develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md, develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md, develop:openspec/changes/archive/2026-12-31-t-085-five-service-migration/proposal.md
 - **Notes:** Restricted demo scope must be tracked separately from full-product gaps (GAP-058).
 
 ### DEC-022 · Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core

@@ -4,7 +4,7 @@
 >
 > Companion to `PRODUCT_SPEC.md` / `PRODUCT_SPEC_VI.md`. Read that first for *what* and *why*; this document covers *how* the system is structured.
 >
-> **Status:** Architecture style, module boundaries, and tech stack are decided (see Section 9). The system is moving from the modular monolith to five services under T-085. Sections 1 to 7 describe the monolith unless they say otherwise. For the split runtime, the [T-085 design](../openspec/changes/t-085-five-service-migration/design.md) takes precedence.
+> **Status:** Architecture style, module boundaries, and tech stack are decided (see Section 9). The system is moving from the modular monolith to five services under T-085. Sections 1 to 7 describe the monolith unless they say otherwise. For the split runtime, the [T-085 design](../openspec/changes/archive/2026-12-31-t-085-five-service-migration/design.md) takes precedence.
 
 ---
 

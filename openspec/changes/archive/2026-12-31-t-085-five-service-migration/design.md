@@ -214,7 +214,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   the caller and revokes others. Password change invalidates prior families, PATs and
   handoffs. Enforce both account and family revocation on the next protected request,
   socket action or delivery including existing sessions.
-- Preserve [M-003 contracts](../m-003-mobile-backend-prereqs/specs/) except explicit
+- Preserve [M-003 contracts](../../m-003-mobile-backend-prereqs/specs/) except explicit
   demo restrictions. GET `/api/v1/auth/oauth/github/callback` serves both channels.
   Require browser binding for web, PKCE S256 and exact `devflow://oauth/github/callback`
   for mobile. Bind state, redirect and channel, use single-use 60-second mobile handoffs

@@ -1,7 +1,7 @@
 # D2 local acceptance record, 25 December 2026
 
 Comparison commit `f8c7b41c`, PostgreSQL 17, Temurin 21 and Docker Compose.
-The [rehearsal guide](../../../scripts/split/README.md) describes how to rerun
+The [rehearsal guide](../../../../scripts/split/README.md) describes how to rerun
 the checks. These observations cover process and schema isolation on a
 development host. They do not establish hosted performance or product readiness.
 
