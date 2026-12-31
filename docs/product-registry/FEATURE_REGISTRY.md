@@ -1499,7 +1499,7 @@
 - **Interactions:** —
 - **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/fix-prompt/dismissal`
 - **Event contracts:** —
-- **Specs:** openspec/changes/ci-ai-flow-redesign/specs/ci-team-fixes/spec.md
+- **Specs:** openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/specs/ci-team-fixes/spec.md
 - **Tests:** backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java; backend/app/src/test/java/io/devflow/gitci/internal/CiTeamIntegrationTest.java; frontend/src/components/board/TaskDetailModal.tabs.test.tsx
 - **Known limitations:** Solved failures from before the flag was turned on have no text.
 - **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
