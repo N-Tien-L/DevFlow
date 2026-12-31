@@ -1,5 +1,7 @@
 package io.devflow.ai.internal.ask;
 
+import static io.devflow.ai.internal.ask.QuestionPatterns.*;
+
 import io.devflow.ai.api.ProjectAnswer;
 import io.devflow.ai.api.ProjectFilter;
 import io.devflow.board.api.ProjectFacts;
@@ -14,6 +16,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Turns a Vietnamese or English question into a filter, without a model. Every word must be used by a rule or be a
@@ -22,187 +26,9 @@ import java.util.regex.Pattern;
  */
 final class QuestionRules {
     private static final int MAX_NAME_WORDS = 4;
+    private static final int MAX_SPRINT_WORDS = 6;
     private static final int MAX_TEXT = 100;
-
-    private static final String I = "(?:@me|toi|minh|em)";
-    private static final String TASK = "(?:viec|task|tasks|cards|tickets|issues)";
-    /** "tới" stays apart from "tôi". */
-    private static final String AHEAD = "(?:toi|tới|sap toi|sap tới|nua)";
-    private static final String WAIT = "(?:cho|chờ)";
-    private static final String DONE = "(?:xong|hoan thanh|hoan tat)";
-    private static final String DO = "(?:lam|phu trach|nhan|giu|xu ly|dam nhan|thuc hien)";
-    private static final String DUE = "(?:(?:co |den |toi |tới |dang )*(?:han chot|han|deadline)(?: la| vao| trong| ngay)*"
-            + "|(?:due|due in|due by|due within|due during))";
-
-    private static final String NAME_WORD = "(?!(?:dang|de|da|can|nao|duoc) )[^ |_]+";
-    private static final Pattern REVIEWERS = words("(?<=[^ ] )(?:" + WAIT + "|đợi|doi|moi|mời|nho|nhờ|can)(?: "
-            + NAME_WORD + "){1,3} (?:review|duyet|approve)"
-            + "|(?<!cua )" + I + "(?: dang)?(?: can| phai)+ (?:review|duyet|approve)"
-            + "|(?:nguoi|ai|who)(?: dang| is| s| se| should| can)* (?:review|reviewing|reviews|duyet|approve)"
-            + "|(?:waiting|pending|need|needs|awaiting)(?: for| on)? (?:my|me|[^ |_]+ s)(?: to)? "
-            + "(?:review|approval|approve)"
-            + "|waiting (?:for|on)(?: [^ |_]+){1,3} to (?:review|approve)"
-            + "|(?:i|me) (?:need|needs|have|should)(?: to)? (?:review|approve)|should i (?:review|approve)"
-            + "|review requests?|requested reviews?|reviewers?");
-
-    private static final Pattern CHANGES = words("(?:co )?(?:nhung |cai )?gi (?:la )?(?:dang |vua |da )*"
-            + "(?:moi|thay doi|xay ra)(?: nhat)?|(?:co )?(?:nhung |cac )?(?:thay doi|cap nhat|tin)(?: nao| gi)?(?: moi)?"
-            + "(?: nhat)?|(?:what|whats|what s|what is|anything|what are the)(?: has| have| is)? "
-            + "(?:new|changed|happened|changes)|(?:show |list )?(?:the )?(?:recent |latest )?(?:changes|updates)");
-    private static final Pattern CHANGES_REST = words("(?:trong |tu |in |during |over |since )?(?:the )?(?:tuan nay|"
-            + "tuan qua|7 ngay (?:qua|gan day|vua qua)|may ngay (?:qua|nay)|gan day|hom nay|hom qua|vua qua|this week|"
-            + "last 7 days|past week|last few days|recently|lately|today|yesterday)|da|vua|moi|latest|recent|thay doi|"
-            + "sprint(?: nay| hien tai)?|(?:this|current) sprint");
-
-    private static final Pattern JUDGEMENT = words("(?:xong |hoan thanh |ve dich )?kip(?: tien do| han| deadline| xong"
-            + "| hoan thanh| ve dich)*|dung (?:han|tien do|deadline)(?= (?:khong|hay khong|chu|chua) )"
-            + "|(?:bi )?tre tien do(?= khong )|on track|on schedule"
-            + "|make it(?: in time| on time)?|(?:finish|done|complete|finished|completed)(?: it| the sprint| this sprint"
-            + "| everything| all)?(?: on| in) time|(?:meet|make|hit) the deadline"
-            + "|will (?:we|it|this|the sprint|this sprint|the project|the team) (?:be )?(?:finish|done|finished)");
-    private static final Pattern SPRINT_DONE = words("(?:da |sap )?" + DONE + " chua");
-    private static final Pattern JUDGEMENT_REST = words("(?:cac |moi )?sprint(?: nay| hien tai)?|(?:the )?(?:this |current )"
-            + "sprint|(?:chung |nhom |doi )(?:ta|toi|minh|@me)?|nhom|doi|team|" + I + "|we|us|our|it|lieu|se|lam|xong|het|"
-            + DONE + "|khong|chua|chu|hay khong|on|in|finish|going to|gonna|able to|will|be|by the end|"
-            + "(?:the )?(?:whole )?project|everything|to");
-
-    private static final Pattern FOLLOW_UP = Pattern.compile("(?<=^ )(?:(?:the|vay)(?: the)?(?: thi)? con(?! bao nhieu| may)"
-            + "|con(?! bao nhieu| may| viec| gi| lai| nhung| cac| ai| nao| task| cong viec)|(?:and )?(?:what|how) about"
-            + "|and|va|the)(?= )|(?<=^ )con(?= .{1,200} thi sao $)");
-
-    private static final Pattern START = Pattern.compile("(?<=^ )(?:(?:hay |vui long |lam on |giup |please |can you "
-            + "|could you )*(?:(?:cho|giup) " + I + "(?: xem| biet| hoi)*|(?:show|give|tell|list|find|get)(?: me| us)?"
-            + "|liet ke|tim|xem)|" + I + " (?:muon|can) (?:xem|biet|tim|hoi)"
-            + "|i (?:want|need|would like|d like) to (?:see|know)|let me (?:see|know))(?= )");
-    private static final Pattern END = Pattern.compile("(?<= )(?:(?:hay )?khong|khong (?:a|nhi|vay)|or not)(?= $)");
-    private static final Pattern EVERYTHING = words("(?:tat ca|toan bo|moi|all|every|bao nhieu|how many|danh sach)"
-            + "(?: (?:cac|nhung|the|of|my|cong))* " + TASK);
-
-    private static final Pattern NEXT_SPRINT = words("sprint (?:sau|toi|tới|ke tiep|tiep theo|tiep|ke)"
-            + "|(?:the )?(?:next|upcoming) sprint");
-    private static final Pattern THIS_SPRINT = words("sprint(?: nay| hien tai| hien nay| dang chay)"
-            + "|(?:the )?(?:this|current|active) sprint|sprint");
-
-    private static final Pattern LABEL = Pattern.compile("nhan|label|labels|labelled|labeled|tag|tags|tagged");
-    private static final Pattern KEY = Pattern.compile("t(?:-0*(\\d{1,9})|0*(\\d{2,9}))");
-    private static final Pattern QUOTED = Pattern.compile("[\"“”„«»]([^\"“”„«»]{1,100})[\"“”„«»]");
-    private static final Pattern QUOTED_NAME = Pattern.compile(".*(?:^| )(?:nhan|labels?|tags?|labelled|labeled|tagged"
-            + "|sprint|cua|cho|of|to|for)", Pattern.DOTALL);
-    private static final Pattern ABOUT = words("ve|lien quan (?:den|toi|tới)|co (?:chu|tu|tu khoa)|(?:co )?tieu de"
-            + "(?: co| la)*|about|related to|regarding|concerning|mentioning|containing|titled");
-    private static final Pattern ABOUT_QUOTED = words("(?:ve|lien quan (?:den|toi|tới)|co (?:chu|tu|tu khoa)|(?:co )?"
-            + "tieu de(?: co| la)*|about|related to|regarding|concerning|mentioning|containing|titled)(?= \\|)");
-    private static final Set<String> TEXT_EDGE = Set.of("nao", "gi", "vay", "a", "nhe", "thi", "sao", "va", "and", "cua",
-            "that", "are", "is", "which", "dang", "nhung", "cac", "please", "viec", "the", "tasks", "task", "ma", "con",
-            "co", "la", "trong", "in");
-    private static final Set<String> NEGATIONS = Set.of("khong", "chua", "hoac", "hay", "tru", "ngoai", "not", "or",
-            "except", "but", "without", "no");
-
-    /** What stands around a person: "của Bảo", "giao cho bạn Bảo", "Bảo's", "Bảo phụ trách". */
-    private static final Pattern AROUND_PERSON = words("(?:(?:duoc |dang |da )*giao cho |(?<!dang )cho |cua |do "
-            + "|assigned to |owned by |of |for |(?<=(?:done|completed|finished|handled) )by )?(?:anh |chi |ban )?@p(?: s)?"
-            + "(?: " + DO + ")?");
-    private static final Pattern THE_CALLER = words("(?:(?:duoc |dang |da )*giao cho |cua |do |assigned to |of |for )?"
-            + "(?:@me|toi|em)(?: " + DO + ")?|(?<!cua )(?:(?:assigned to |of |for )?(?:my|me|mine|i m|i am|i))");
-    private static final Pattern ENGLISH = words("of|the|is|are|what|which|show|to|for|by|does|has");
-
-    /** Words that are no name even when nothing else explains them. */
-    private static final Set<String> NO_NAME = Set.of("yesterday", "today", "tomorrow", "last", "next", "this", "week",
-            "month", "year", "day", "days", "team", "project", "sprint", "board", "backlog", "everyone", "anyone",
-            "someone", "us", "our", "your", "their", "his", "her", "them", "all", "not", "or", "and", "but", "the",
-            "release", "hom", "mai", "thang", "nam", "khach", "hang", "sep");
-
-    private record Rule(Pattern words, String field, String value) {
-    }
-
-    private static Rule rule(String field, String value, String words) {
-        return new Rule(words(words), field, value);
-    }
-
-    /** Values that need the rest of the question before they mean something. */
-    private static final String WEEK = "@week";
-    private static final String TODAY = "@today";
-    private static final String PAST = "@past";
-
-    /** Order matters: a longer phrase stands before the phrase it contains. */
-    private static final List<Rule> BEFORE_SPRINTS = List.of(
-            rule(null, null, "the con|con (?=.{1,200} thi sao )|(?:what|how) about|bao nhieu|how many|cong viec"
-                    + "|giao cho ai|viec gi"),
-            rule("assignee", FilterEngine.NOBODY, "(?:van )?chua(?: duoc| ai)?(?: giao| phan cong| gan)"
-                    + "(?: cho)?(?: ai| nguoi nao| nguoi lam)?"
-                    + "|(?:van )?(?:chua|khong)(?: co)? (?:ai|nguoi)(?: nao)?(?: " + DO + ")?"
-                    + "|unassigned|not (?:yet )?assigned(?: to (?:anyone|anybody|someone))?"
-                    + "|(?:with no|without an|without|no) (?:assignees?|owners?)"
-                    + "|(?:nobody|no one)(?: is| has)?(?: working on| assigned| taken| picked up| owns)?"),
-            rule(null, null, "ai (?:dang |duoc |se |da )*(?:" + DO + "|giao)"
-                    + "|who (?:is |s |are )?(?:working on|doing|handling|has|owns|responsible for)"),
-            rule("sprint", FilterEngine.NOBODY, "(?:dang |nam |o )*ngoai (?:cac |moi )?sprint"
-                    + "|(?:chua|khong)(?: co| vao| thuoc| nam| xep| duoc xep| trong| o)* sprint(?: nao)?"
-                    + "|(?:trong |o |in )?(?:the )?backlog"
-                    + "|(?:not in|outside of|outside|without|no|out of)(?: a| any| the)? sprints?"));
-    private static final List<Rule> RULES = List.of(
-            rule("due", "NONE", "(?:khong|chua)(?: co| dat| duoc dat| gan)* (?:ngay )?(?:han chot|han|deadline)"
-                    + "|(?:with no|without a|without any|without|no) (?:due dates?|deadlines?)"),
-            rule("due", "SOON", "(?:dang )?sap (?:den han|toi han|tới han|het han|qua han|tre han|den deadline)"
-                    + "|(?:" + DUE + " )?(?:trong )?(?:vong )?(?:3|ba) ngay " + AHEAD
-                    + "|" + DUE + " (?:3|ba) ngay|due soon|upcoming(?: deadlines?)?"
-                    + "|(?:due )?(?:in |within |for |over )?(?:the )?next (?:3|three) days"
-                    + "|(?:due )?(?:in|within) (?:3|three) days"),
-            rule("due", "OVERDUE", "(?:dang |da |bi )*(?:qua han|tre han|tre deadline|qua deadline|het han|tre)"
-                    + "|overdue|over due|past due|late|past (?:the |their |its )?(?:due date|deadline)"),
-            rule("due", "TODAY", DUE + " (?:hom nay|today)"),
-            rule("due", "THIS_WEEK", DUE + " (?:tuan nay|this week)"),
-            rule(TODAY, TODAY, "(?:trong |ngay |for )?(?:hom nay|today)"),
-            rule(WEEK, WEEK, "(?:trong |in |during |for )?(?:tuan nay|this week)"),
-            rule(PAST, PAST, "(?:trong |in |over |during )?(?:vong )?(?:the )?(?:tuan qua|7 ngay (?:qua|gan day|vua qua)"
-                    + "|gan day|last (?:7|seven) days|past week|recently|lately)"),
-
-            rule("code", "CI_FAILED", "(?:bi |dang |co )*(?:loi|hong|fail|failed|failing|broken|do) (?:o )?"
-                    + "(?:ci|builds?|pipelines?)"
-                    + "|(?:ci|builds?|pipelines?)(?: nao| dang| bi| co| is| are| has| have| that)* "
-                    + "(?:loi|hong|fail|fails|failed|failing|failures?|errors?|do|broken|red|that bai)"),
-            rule("code", "PR_OPEN", "prs?(?: nao| dang| con| van| are| is| that| currently| still)* "
-                    + "(?:mo|open|chua merge|chua dong|chua duoc merge)|(?:open|unmerged) prs?"
-                    // "PR của Bảo đang mở": the state is read as an unfinished task, which is what it means here.
-                    + "|prs?(?= (?:[^ |_]+ |\\| ){1,5}(?:dang mo|mo|open) )"),
-            rule("blocked", "YES", "(?:dang |van |con )*bi (?:" + TASK + " khac )?(?:chan|block|blocked)"
-                    + "|(?:currently |still )*blocked"),
-
-            rule("status", "DONE", "(?:trang thai|cot) " + DONE),
-            rule("status", "TODO", "(?:o )?(?:trang thai|cot) can lam"),
-            rule("status", "OPEN", "chua (?:duoc )?(?:lam )?" + DONE + "|(?:can|phai|can phai) (?:lam )?" + DONE
-                    + "|(?:can phai|can|phai) lam|have to do|need to do|(?:van )?(?:dang do dang|do dang|dang mo|chua dong"
-                    + "|con lai|con ton|ton dong)|con (?:nhung |lai )?gi|con (?=(?:bao nhieu |may |nhung |cac |cong |\\| )*"
-                    + TASK + " )"
-                    + "|(?:not|isn t|aren t|hasn t been|haven t been|not been)(?: yet)? (?:done|finished|completed|complete)"
-                    + "(?: yet)?|unfinished|incomplete|uncompleted|outstanding|remaining|left"),
-            rule("status", "TODO", "chua (?:duoc )?(?:bat dau|lam|dong den|dung den)|not (?:yet )?started|unstarted|to do|"
-                    + "todo"),
-            rule("status", "IN_REVIEW", "(?:dang |can |con )*" + WAIT + " (?:duoc )?(?:duyet|review|approve)"
-                    + "|(?:dang |can )+(?:duoc )?(?:duyet|review)"
-                    + "|(?:waiting for|pending|awaiting|ready for|in|under|needs?|being)(?: a)? (?:review|reviewed)"),
-            rule(null, null, "(?:da |duoc |lam )*" + DONE + " chua"),
-            rule("completed", "LAST_7_DAYS", "(?:vua|moi)(?: duoc| lam)* " + DONE + "|(?:just|newly) (?:done|finished"
-                    + "|completed)"),
-            rule("status", "DONE", "(?:da |duoc |lam )*" + DONE + "(?: roi| het)?|done|finished|completed|closed"),
-            rule("status", "IN_PROGRESS", "dang (?:lam|thuc hien|tien hanh|xu ly|trien khai)(?: do)?|in progress"
-                    + "|being worked on|working on|doing|ongoing|wip"),
-            rule("status", "OPEN", "(?:still )?open"),
-
-            rule("priority", "URGENT", "(?:khan cap|khan|gap|cap bach)|urgent|critical"),
-            rule("priority", "HIGH_UP", "(?:muc |do )*uu tien (?:muc )?cao|quan trong|high priority|priority high|"
-                    + "important"),
-            rule("priority", "MEDIUM", "(?:muc |do )*uu tien (?:muc )?(?:vua|trung binh|binh thuong)|(?:medium|normal) "
-                    + "priority"),
-            rule("priority", "LOW", "(?:muc |do )*uu tien (?:muc )?thap|low priority"));
-
-    private static final Pattern FILLERS = words("nhung|cac|viec|task|tasks|cards?|tickets?|items|ones?|nao|gi|cua|dang|co|la"
-            + "|may|trong|o|thuoc|tren|liet ke|danh sach|tim|xem|con|thi sao|ra sao|thi|va|ai|duoc|vay|nhi|nhe|a|ạ|roi"
-            + "|nguoi nao|tat ca|toan bo|moi|het|tong so|so luong|so|hien tai|hien nay|hien gio|bay gio|hien|giup|voi (?=$)"
-            + "|(?:cho |cua |trong |toan |ca )?(?:du an|board|bang)(?: nay)?|(?:this |the |whole )*(?:board|project)|nhiem vu"
-            + "|the(?! nao )|an|of|in|on|for|what|which|who|whose|is|are|there|any|all|every|that|have|has|do|does|show|list"
-            + "|find|get|and|with|currently|now|still|please|s|re|assigned|number|count|total|been|was|were"
-            + "|(?<=\\| )(?:prs?|tag|label)");
+    private static final List<ProjectAnswer.Named> NO_CHOICE = List.of(new ProjectAnswer.Named(null, null, false));
 
     private final Words words;
     private final AskFacts facts;
@@ -218,10 +44,6 @@ final class QuestionRules {
         this.words = words;
         this.facts = facts;
         this.names = new PeopleNames(facts.names());
-    }
-
-    private static Pattern words(String words) {
-        return Words.pattern(words);
     }
 
     static Interpretation interpret(String question, ProjectFilter previous, AskFacts facts) {
@@ -253,8 +75,7 @@ final class QuestionRules {
             return false;
         }
         words.takeAll(rest, Words.TAKEN);
-        words.takeAll(END, Words.TAKEN);
-        words.takeAll(FILLERS, Words.FILLER);
+        takeFillers();
         return words.rest().isEmpty();
     }
 
@@ -272,28 +93,37 @@ final class QuestionRules {
 
     private Interpretation list(String quoted, ProjectFilter previous) {
         boolean everything = words.has(EVERYTHING);
+        boolean wasAssigned = words.has(WAS_ASSIGNED);
         boolean followUp = previous != null && words.take(FOLLOW_UP, Words.TAKEN) != null;
-        words.take(START, Words.TAKEN);
+        if (words.take(START, Words.TAKEN) != null && words.has(FOR_ME)) {
+            conflicts.add(words.text(words.find(FOR_ME)));
+        }
         if (quoted != null) {
             found.put("text", quoted);
             words.take(ABOUT_QUOTED, Words.TAKEN);
         }
         takeLabel();
+        takeTitleAbout();
         takeKeys();
         takeNames(false);
         BEFORE_SPRINTS.forEach(this::apply);
         takeSprint();
         takeSlotNames();
         RULES.forEach(this::apply);
-        if (words.has(THE_CALLER)) {
-            words.takeAll(THE_CALLER, Words.TAKEN);
-            mention(Set.of(facts.caller()), "");
+        Words.Span caller;
+        while ((caller = words.take(THE_CALLER, Words.TAKEN)) != null) {
+            mention(Set.of(facts.caller()), words.text(caller));
+        }
+        if (found.containsKey("code")) {
+            words.takeAll(PR, Words.FILLER);
         }
         takeAbout();
-        words.takeAll(END, Words.TAKEN);
-        words.takeAll(FILLERS, Words.FILLER);
-        resolveTimes();
+        takeFillers();
+        resolveTimes(wasAssigned);
         boolean unknownPerson = takeRest();
+        if (people != null && found.containsKey("assignee")) {
+            conflicts.add(names(people));
+        }
 
         String rest = String.join(" ", conflicts.isEmpty() ? List.of(words.rest()) : conflicts);
         if (unknownPerson && conflicts.isEmpty()) {
@@ -307,6 +137,16 @@ final class QuestionRules {
             return new Interpretation.Missing(ProjectAnswer.Missing.SPRINT);
         }
         return result(followUp ? previous : null);
+    }
+
+    private void takeFillers() {
+        words.takeAll(END, Words.TAKEN);
+        words.takeAll(facts.boardId() == null ? WORKSPACE : THIS_BOARD, Words.FILLER);
+        words.takeAll(FILLERS, Words.FILLER);
+    }
+
+    private String names(Set<UUID> ids) {
+        return String.join(", ", ids.stream().map(id -> facts.names().getOrDefault(id, "?")).toList());
     }
 
     private Interpretation result(ProjectFilter previous) {
@@ -336,8 +176,6 @@ final class QuestionRules {
         ProjectFilter filter = options.getFirst().filter();
         return new Interpretation.Filtered(filter, previous == null ? List.of() : changed(previous, filter));
     }
-
-    private static final List<ProjectAnswer.Named> NO_CHOICE = List.of(new ProjectAnswer.Named(null, null, false));
 
     private List<ProjectAnswer.Named> choices(Set<UUID> ids) {
         return ids == null ? NO_CHOICE : ids.stream()
@@ -380,10 +218,11 @@ final class QuestionRules {
         return fields.stream().filter(field -> !Objects.equals(before.get(field), after.get(field))).toList();
     }
 
-    private void apply(Rule rule) {
-        String text;
-        while ((text = words.take(rule.words(), Words.TAKEN)) != null) {
+    private void apply(QuestionPatterns.Rule rule) {
+        Words.Span span;
+        while ((span = words.take(rule.words(), Words.TAKEN)) != null) {
             if (rule.field() != null) {
+                String text = words.text(span);
                 put(rule.field(), rule.field().startsWith("@") ? text : rule.value(), text);
             }
         }
@@ -407,10 +246,14 @@ final class QuestionRules {
     }
 
     /** "Tuần này" is when a task is due, but for a finished task it is when it was finished. */
-    private void resolveTimes() {
+    private void resolveTimes(boolean wasAssigned) {
         String week = found.remove(WEEK);
         String past = found.remove(PAST);
         String today = found.remove(TODAY);
+        if (wasAssigned) {
+            Stream.of(week, past, today).filter(Objects::nonNull).forEach(conflicts::add);
+            return;
+        }
         boolean done = "DONE".equals(found.get("status"));
         if (past != null || week != null && (done || found.containsKey("completed"))) {
             if (done) {
@@ -508,46 +351,46 @@ final class QuestionRules {
         for (int i = from; i < from + length; i++) {
             typed.add(words.lower(i));
         }
-        Set<UUID> found = names.find(typed);
+        boolean slot = length > 1 || isPersonSlot(from);
+        Set<UUID> who = names.find(typed, slot);
         // Without accents "minh" is also how "mình" is typed.
         if (length == 1 && words.word(from).equals("minh") && !words.accented() && !words.word(from + 1).equals("s")
                 && !new Words(words.text(0, words.size())).has(ENGLISH)) {
-            found = new TreeSet<>(found);
-            found.add(facts.caller());
+            who = new TreeSet<>(who);
+            who.add(facts.caller());
         }
-        if (found.isEmpty()) {
+        if (who.isEmpty()) {
             return false;
         }
         String text = words.text(from, from + length);
         words.take(from, from + length, Words.PERSON);
-        words.take(Words.pattern("@p(?: @p)+"), Words.TAKEN);
-        mention(found, text);
+        mention(who, text);
         return true;
     }
 
     /** One word is a name where a person must stand, even if it is also a common word such as "Lâm". */
     private void takeSlotNames() {
         for (int i = 0; i < words.size(); i++) {
-            int name = Set.of("anh", "chi", "ban").contains(words.word(i)) && words.free(i + 1)
-                    && isPersonSlot(i) && !names.find(List.of(words.lower(i + 1))).isEmpty() ? i + 1 : i;
-            if (words.free(name) && (isPersonSlot(i) || words.word(i + 1).equals("s"))) {
+            int name = HONORIFICS.contains(words.word(i)) && words.free(i + 1)
+                    && isPersonSlot(i) && !names.find(List.of(words.lower(i + 1)), true).isEmpty() ? i + 1 : i;
+            boolean caller = words.word(i).equals(Words.ME)
+                    || Set.of("my", "me").contains(words.word(i)) && !words.word(i - 1).equals("cua");
+            if (!caller && words.free(name) && (isPersonSlot(i) || words.word(i + 1).equals("s"))) {
                 takeName(name, 1);
             }
         }
     }
 
-    /** Whether the word at this place comes after "của", "giao cho", "of" or "assigned to". */
+    /** Whether the word at this place comes after "của", "giao cho", "of", "assigned to" or "done by". */
     private boolean isPersonSlot(int index) {
         String before = words.word(index - 1);
         return before.equals("cua") || before.equals("of")
                 || before.equals("cho") && words.word(index - 2).equals("giao")
-                || before.equals("to") && words.word(index - 2).equals("assigned");
+                || before.equals("to") && words.word(index - 2).equals("assigned")
+                || before.equals("by") && FINISHED.contains(words.word(index - 2));
     }
 
     private void mention(Set<UUID> who, String text) {
-        if (FilterEngine.NOBODY.equals(found.get("assignee"))) {
-            conflicts.add(text);
-        }
         if (people == null) {
             people = who;
         } else {
@@ -564,17 +407,18 @@ final class QuestionRules {
 
     private void takeSprint() {
         List<ProjectFacts.Sprint> scope = FilterEngine.sprints(facts);
-        for (int length = 6; length > 0; length--) {
+        Map<String, List<ProjectFacts.Sprint>> names = scope.stream().collect(Collectors.groupingBy(
+                sprint -> String.join(" ", Words.split(Folding.fold(sprint.name()).replace('-', ' ')))));
+        for (int length = MAX_SPRINT_WORDS; length > 0; length--) {
             for (int i = 0; i + length <= words.size(); i++) {
                 // A name of one word needs the word "sprint" in front of it.
-                int from = length == 1 && words.word(i - 1).equals("sprint") ? i - 1 : i;
-                if (length == 1 && from == i || !free(from, i + length)) {
+                int from = length == 1 ? i - 1 : i;
+                if (length == 1 && !words.word(from).equals("sprint") || !free(from, i + length)) {
                     continue;
                 }
                 String typed = Folding.fold(words.text(i, i + length));
-                List<ProjectFacts.Sprint> named = scope.stream()
-                        .filter(sprint -> Folding.fold(sprint.name().replace('-', ' ')).equals(typed)).toList();
-                if (named.isEmpty() && length == 1 && typed.matches("\\d{1,9}")) {
+                List<ProjectFacts.Sprint> named = names.getOrDefault(typed, List.of());
+                if (named.isEmpty() && length == 1) {
                     named = scope.stream().filter(sprint -> typed.equals(number(sprint.name()))).toList();
                 }
                 if (!named.isEmpty()) {
@@ -618,50 +462,53 @@ final class QuestionRules {
         return numbers.size() == 1 ? numbers.getFirst() : null;
     }
 
+    /** "về X" where X up to the end stands in a title, even when it has words that a rule would use. */
+    private void takeTitleAbout() {
+        Words.Span intro = words.find(ABOUT);
+        if (intro != null && intro.to() < words.size() && free(intro.to(), words.size())
+                && !found.containsKey("text") && inTitle(intro.to(), words.size())) {
+            String text = words.text(intro.to(), words.size());
+            words.take(intro.from(), words.size(), Words.TAKEN);
+            put("text", text, text);
+        }
+    }
+
     /** "về X", "about X": what follows is part of a title, up to the next condition. */
     private void takeAbout() {
-        int intro = -1;
-        for (int i = 0; i < words.size() && intro < 0; i++) {
-            if (words.free(i) && words.take(ABOUT, Words.FILLER) != null) {
-                intro = i;
-            }
-        }
-        if (intro < 0) {
+        Words.Span intro = words.take(ABOUT, Words.FILLER);
+        if (intro == null) {
             return;
         }
-        while (words.free(intro)) {
-            intro++;
-        }
-        while (intro < words.size() && !words.free(intro)) {
-            intro++;
-        }
-        int to = intro;
+        int from = intro.to();
+        int to = from;
         while (words.free(to)) {
             to++;
         }
         boolean end = to == words.size();
-        if (end && to > intro && words.word(to - 1).equals("khong")) {
+        if (end && to > from && words.word(to - 1).equals("khong")) {
             to--;
         }
-        while (to > intro && TEXT_EDGE.contains(words.word(to - 1))) {
+        boolean negated = !end && to > from && NEGATIONS.contains(words.word(to - 1));
+        while (to > from && TEXT_EDGE.contains(words.word(to - 1))) {
             to--;
         }
-        while (intro < to && TEXT_EDGE.contains(words.word(intro))) {
-            intro++;
+        while (from < to && TEXT_EDGE.contains(words.word(from))) {
+            words.take(from, from + 1, Words.FILLER);
+            from++;
         }
-        String text = words.text(intro, to);
-        if (to == intro || text.length() > MAX_TEXT || !end && NEGATIONS.contains(words.word(to - 1))
-                || NEGATIONS.contains(words.word(intro)) || !inTitle(intro, to) && hasName(intro, to)) {
-            conflicts.add(text.isEmpty() ? "?" : text);
+        String text = words.text(from, to);
+        if (from == to || negated || NEGATIONS.contains(words.word(from)) || text.length() > MAX_TEXT
+                || !inTitle(from, to) && hasName(from, to)) {
+            conflicts.add(words.text(intro.from(), to));
             return;
         }
-        words.take(intro, to, Words.TAKEN);
+        words.take(from, to, Words.TAKEN);
         put("text", text, text);
     }
 
     private boolean hasName(int from, int to) {
         for (int i = from; i < to; i++) {
-            if (!names.find(List.of(words.lower(i))).isEmpty()) {
+            if (!names.find(List.of(words.lower(i)), false).isEmpty()) {
                 return true;
             }
         }
@@ -697,7 +544,7 @@ final class QuestionRules {
         }
         for (int i = from; i < to; i++) {
             String word = words.word(i);
-            if (Words.known(word) || NO_NAME.contains(word) || NEGATIONS.contains(word)
+            if (words.known(i) || NO_NAME.contains(word) || NEGATIONS.contains(word)
                     || !Character.isLetter(word.charAt(0))) {
                 return false;
             }
@@ -718,10 +565,20 @@ final class QuestionRules {
                 return;
             }
             String word = words.word(i);
-            meaningful |= !Words.known(word) && !NO_NAME.contains(word) && !NEGATIONS.contains(word) && word.length() > 2;
+            meaningful |= !words.known(i) && !NO_NAME.contains(word) && !NEGATIONS.contains(word) && word.length() > 2;
+        }
+        if (!meaningful || !inTitle(from, to)) {
+            return;
+        }
+        // "Tìm" in "tìm kiếm" was taken as a filler, but belongs to the title.
+        while (words.filler(from - 1) && inTitle(from - 1, to)) {
+            from--;
+        }
+        while (words.filler(to) && inTitle(from, to + 1)) {
+            to++;
         }
         String text = words.text(from, to);
-        if (meaningful && text.length() <= MAX_TEXT && inTitle(from, to)) {
+        if (text.length() <= MAX_TEXT) {
             words.take(from, to, Words.TAKEN);
             found.put("text", text);
         }

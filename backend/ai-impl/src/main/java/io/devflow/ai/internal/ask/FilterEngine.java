@@ -30,7 +30,7 @@ final class FilterEngine {
     private static final int MAX_LABELS = 50;
     private static final int SOON_DAYS = 3;
     private static final int OLD_SPRINT_DAYS = 60;
-    private static final Pattern KEY = Pattern.compile("t-\\d+");
+    private static final Pattern KEY = Pattern.compile("t-\\d{3,}");
     private static final List<String> PRIORITIES = List.of("URGENT", "HIGH", "MEDIUM", "LOW");
 
     private static final Comparator<ProjectFacts.Task> BY_KEY = Comparator.comparing(ProjectFacts.Task::key,
@@ -142,12 +142,18 @@ final class FilterEngine {
             case "blocked" -> task -> !task.blockers().isEmpty();
             case "completed" -> task -> isDoneSince(task, facts.now().minus(RECENT));
             case "label" -> {
-                String label = Folding.fold(value);
-                yield task -> task.labels().stream().anyMatch(name -> Folding.fold(name).equals(label));
+                String label = labelKey(value);
+                yield task -> task.labels().stream().anyMatch(name -> labelKey(name).equals(label));
             }
             case "text" -> hasText(value);
             default -> throw new IllegalArgumentException(field);
         };
+    }
+
+    /** A name without any Latin letter would fold to nothing. */
+    private static String labelKey(String name) {
+        String folded = Folding.fold(name);
+        return folded.isEmpty() ? name : folded;
     }
 
     private static boolean isDue(ProjectFacts.Task task, String value, AskFacts facts) {
@@ -232,7 +238,7 @@ final class FilterEngine {
     /** The label names in scope, each once however it is written. */
     static List<String> labels(AskFacts facts) {
         var labels = new TreeMap<String, String>();
-        facts.tasks().forEach(task -> task.labels().forEach(name -> labels.putIfAbsent(Folding.fold(name), name)));
+        facts.tasks().forEach(task -> task.labels().forEach(name -> labels.putIfAbsent(labelKey(name), name)));
         return List.copyOf(labels.values());
     }
 }

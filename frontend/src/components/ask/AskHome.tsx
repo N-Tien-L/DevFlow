@@ -12,8 +12,8 @@ const LINE = '-mx-2.5 flex min-h-11 w-[calc(100%+20px)] items-center gap-2.5 rou
 /** Each line sends its exact filter, so it never costs an AI turn. */
 const LINES: { count: (home: ProjectHome) => number; label: 'overdue' | 'ci' | 'blocked' | 'unassigned'; filter: ProjectFilter }[] = [
   { count: (home) => home.overdue, label: 'overdue', filter: { due: 'OVERDUE' } },
-  { count: (home) => home.ciFailing, label: 'ci', filter: { code: 'CI_FAILED' } },
-  { count: (home) => home.blocked, label: 'blocked', filter: { blocked: 'YES' } },
+  { count: (home) => home.ciFailing, label: 'ci', filter: { status: 'OPEN', code: 'CI_FAILED' } },
+  { count: (home) => home.blocked, label: 'blocked', filter: { status: 'OPEN', blocked: 'YES' } },
   { count: (home) => home.unassigned, label: 'unassigned', filter: { assignee: 'none', status: 'OPEN' } },
 ];
 

@@ -2,13 +2,13 @@ package io.devflow.ai.internal.ask;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /**
  * The words of one question. Rules take the words they understand; what nobody took was not understood.
@@ -25,15 +25,19 @@ final class Words {
     private static final Pattern WORD = Pattern.compile("[tT]-\\d{1,9}(?![\\p{L}\\p{N}])|[\\p{L}\\p{M}\\p{N}#]+");
     private static final String VOCABULARY = """
             việc công nhiệm vụ các những nào gì cái của và là ở trong trên thuộc có được đang đã sẽ cho xem biết hỏi hãy
-            giúp vui lòng làm ơn muốn cần phải liệt kê tìm danh sách tất cả toàn bộ mọi bao nhiêu mấy tổng số lượng
-            thế thì sao vậy còn lại với ạ à nhé nhỉ hiện tại giờ dự án này nay người ai
-            chưa không xong hoàn thành tất rồi hết vẫn dở dang mở đóng tồn đọng bắt đầu động đến thực hiện tiến hành xử lý
-            triển khai duyệt mới vừa gần đây qua tuần ngày hôm vòng ba nữa sắp hạn chót đặt quá trễ bị
+            giúp vui lòng làm ơn muốn cần phải liệt kê tìm danh sách tất cả toàn bộ bao nhiêu mấy tổng số lượng
+            thế thì sao vậy mà còn lại với ạ à nhé nhỉ hiện tại giờ dự án này nay người ai
+            chưa không xong hoàn thành tất rồi hết vẫn dở dang mở đóng tồn đọng bắt đầu động đến thực hiện tiến hành
+            xử lý triển khai duyệt mới vừa gần đây qua tuần ngày hôm vòng ba nữa sắp hạn chót đặt quá trễ bị
             giao phân gán nhận phụ trách giữ đảm khẩn cấp gấp bách ưu tiên cao quan trọng mức độ trung bình thường thấp
             ngoài vào nằm xếp sau tiếp theo kế chạy lỗi hỏng đỏ thất bại chặn khác nhãn gắn mang thẻ
-            về liên chữ từ khóa tiêu đề thay đổi cập nhật tin xảy ra kịp đúng tiến về đích liệu chúng ta nhóm đội cột
+            về liên chữ từ tiêu đề thay đổi cập nhật tin xảy ra kịp đúng tiến về đích liệu chúng ta nhóm đội cột
             trạng thái""";
     private static final Map<String, String> KNOWN = known();
+
+    /** @param to index after the last word */
+    record Span(int from, int to) {
+    }
 
     private final List<String> shown = new ArrayList<>();
     private final List<String> lower = new ArrayList<>();
@@ -90,26 +94,40 @@ final class Words {
         return index >= 0 && index < size() && state.get(index) == null;
     }
 
+    boolean filler(int index) {
+        return index >= 0 && index < size() && FILLER.equals(state.get(index));
+    }
+
     boolean taken(int index) {
-        return index >= 0 && index < size() && !free(index) && !FILLER.equals(state.get(index));
+        return !free(index) && !filler(index);
     }
 
     boolean has(Pattern pattern) {
         return pattern.matcher(line()).find();
     }
 
-    /** Marks the first match and returns its text as typed, or {@code null}. */
-    String take(Pattern pattern, String mark) {
+    /** The first match, or {@code null}. */
+    Span find(Pattern pattern) {
         String line = line();
         Matcher match = pattern.matcher(line);
-        if (!match.find() || match.start() == match.end()) {
+        if (!match.find()) {
             return null;
         }
-        int from = (int) line.substring(0, match.start()).chars().filter(c -> c == ' ').count() - 1;
-        int count = (int) match.group().chars().filter(c -> c == ' ').count() + 1;
-        String text = text(from, from + count);
-        take(from, from + count, mark);
-        return text;
+        int from = spaces(line.substring(0, match.start())) - 1;
+        return new Span(from, from + spaces(match.group()) + 1);
+    }
+
+    /** Marks the first match and returns it, or {@code null}. */
+    Span take(Pattern pattern, String mark) {
+        Span span = find(pattern);
+        if (span != null) {
+            take(span.from(), span.to(), mark);
+        }
+        return span;
+    }
+
+    private static int spaces(String text) {
+        return (int) text.chars().filter(c -> c == ' ').count();
     }
 
     void takeAll(Pattern pattern, String mark) {
@@ -122,6 +140,10 @@ final class Words {
         for (int i = from; i < to; i++) {
             state.set(i, mark);
         }
+    }
+
+    String text(Span span) {
+        return text(span.from(), span.to());
     }
 
     /** The words as typed. */
@@ -164,8 +186,8 @@ final class Words {
     }
 
     /** Whether the word belongs to the language of the rules, so it is no name. */
-    static boolean known(String word) {
-        return KNOWN.containsValue(word);
+    boolean known(int index) {
+        return accented ? KNOWN.containsKey(letters(lower.get(index))) : KNOWN.containsValue(words.get(index));
     }
 
     private static String canonical(String word) {
@@ -175,11 +197,17 @@ final class Words {
         return KNOWN.getOrDefault(letters(word), word);
     }
 
-    /** Letters and accents in a fixed order, so "hoà" equals "hòa". */
+    /** The letters, then the accents in a fixed order, so "hoà" equals "hòa". */
     private static String letters(String word) {
-        char[] letters = Normalizer.normalize(word, Normalizer.Form.NFD).toCharArray();
-        Arrays.sort(letters);
-        return new String(letters);
+        int[] parts = Normalizer.normalize(word, Normalizer.Form.NFD).chars().toArray();
+        var letters = new StringBuilder();
+        IntStream.of(parts).filter(c -> !isAccent(c)).forEach(c -> letters.append((char) c));
+        IntStream.of(parts).filter(Words::isAccent).sorted().forEach(c -> letters.append((char) c));
+        return letters.toString();
+    }
+
+    private static boolean isAccent(int c) {
+        return Character.getType(c) == Character.NON_SPACING_MARK;
     }
 
     private static Map<String, String> known() {

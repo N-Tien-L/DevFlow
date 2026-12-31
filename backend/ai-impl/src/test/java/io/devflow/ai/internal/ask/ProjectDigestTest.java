@@ -1,0 +1,120 @@
+package io.devflow.ai.internal.ask;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.devflow.ai.api.ProjectAnswer;
+import io.devflow.ai.api.ProjectHome;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ProjectDigestTest {
+    private final Sample sample = Sample.project();
+
+    private List<String> items(List<ProjectAnswer.Change> changes) {
+        return changes.stream().map(change -> change.key() + " " + change.kind()
+                + (change.status() == null ? "" : " " + change.status())
+                + (change.detail() == null ? "" : " " + change.detail())).toList();
+    }
+
+    @Test
+    void summarisesTheWeekOfTheWireframe() {
+        ProjectAnswer.Changes changes = ProjectDigest.changes(sample.facts());
+        assertThat(changes.completed()).isEqualTo(3);
+        assertThat(changes.ciFailed()).isEqualTo(1);
+        assertThat(items(changes.items())).containsExactly("T-007 CI_FAILED #8", "T-009 MOVED IN_REVIEW",
+                "T-018 BLOCKED T-017", "T-012 COMPLETED", "T-005 COMPLETED", "T-017 DUE_CHANGED", "T-004 COMPLETED");
+    }
+
+    @Test
+    void homeShowsWhatNeedsAttention() {
+        ProjectHome home = ProjectDigest.home(sample.facts());
+        assertThat(List.of(home.overdue(), home.ciFailing(), home.blocked(), home.unassigned()))
+                .containsExactly(2, 1, 1, 2);
+        assertThat(home.gitKnown()).isTrue();
+        assertThat(items(home.changes()))
+                .containsExactly("T-007 CI_FAILED #8", "T-009 MOVED IN_REVIEW", "T-018 BLOCKED T-017");
+    }
+
+    @Test
+    void yesterdayStartsAtMidnightOfTheReader() {
+        sample.changes.clear();
+        sample.git.clear();
+        sample.change("T-010", "CREATE", null, null, List.of(), "2026-12-30T17:00:00Z");
+        sample.change("T-016", "CREATE", null, null, List.of(), "2026-12-30T16:59:59Z");
+        assertThat(items(ProjectDigest.home(sample.facts()).changes())).containsExactly("T-010 CREATED");
+    }
+
+    @Test
+    void keepsOneItemPerTaskAndKind() {
+        sample.changes.clear();
+        sample.git.clear();
+        sample.move("T-012", "IN_REVIEW", "DONE", "2026-12-31T09:00:00Z");
+        sample.move("T-012", "DONE", "IN_REVIEW", "2026-12-31T08:00:00Z");
+        sample.move("T-012", "TODO", "DONE", "2026-12-31T07:00:00Z");
+        sample.move("T-012", "TODO", "IN_PROGRESS", "2026-12-31T06:00:00Z");
+        sample.move("T-011", "TODO", "TODO", "2026-12-31T05:00:00Z");
+        sample.change("T-011", "UPDATE", null, null, List.of("title"), "2026-12-31T04:00:00Z");
+        sample.change("T-011", "LINK_CREATED", null, null, List.of("links"), "2026-12-31T03:00:00Z");
+        sample.change("T-011", "LINK_DELETED", null, null, List.of("links"), "2026-12-31T02:00:00Z");
+        sample.change("T-021", "CREATE", null, null, List.of(), "2026-12-31T01:00:00Z");
+        sample.change("T-010", "CREATE", null, null, List.of(), "2026-12-25T03:00:00Z");
+        sample.change("T-016", "CREATE", null, null, List.of(), "2026-12-25T02:59:59Z");
+        assertThat(items(ProjectDigest.changes(sample.facts()).items()))
+                .containsExactly("T-012 COMPLETED", "T-012 REOPENED", "T-010 CREATED");
+    }
+
+    @Test
+    void aLinkMayBeRecordedOnTheBlockingTask() {
+        sample.changes.clear();
+        sample.git.clear();
+        sample.change("T-017", "LINK_CREATED", null, null, List.of("links"), "2026-12-31T03:00:00Z");
+        assertThat(items(ProjectDigest.changes(sample.facts()).items())).containsExactly("T-018 BLOCKED T-017");
+    }
+
+    @Test
+    void listsAtMostTwentyChanges() {
+        for (int i = 100; i < 130; i++) {
+            sample.task("T-" + i, "New", null, "TODO", "LOW", null, null, 1);
+            sample.change("T-" + i, "CREATE", null, null, List.of(), "2026-12-31T10:00:00Z");
+        }
+        assertThat(ProjectDigest.changes(sample.facts()).items()).hasSize(20);
+        assertThat(ProjectDigest.home(sample.facts()).changes()).hasSize(5);
+    }
+
+    @Test
+    void figuresOfTheActiveSprint() {
+        ProjectAnswer.Figures figures = ProjectDigest.figures(sample.facts()).orElseThrow();
+        assertThat(figures).usingRecursiveComparison().ignoringFields("atRisk").isEqualTo(new ProjectAnswer.Figures(
+                "Sprint 4", "POINTS", 40, 10, 10, LocalDate.parse("2027-01-03"), 2, List.of()));
+        assertThat(figures.atRisk()).extracting(ProjectAnswer.Task::key)
+                .containsExactly("T-007", "T-013", "T-018", "T-017");
+    }
+
+    @Test
+    void countsTasksWhenPointsAreMissing() {
+        sample.task("T-040", "No points", null, "TODO", "LOW", null, Sample.SPRINT_4, null);
+        ProjectAnswer.Figures figures = ProjectDigest.figures(sample.facts()).orElseThrow();
+        assertThat(List.of(figures.unit(), figures.total(), figures.done())).containsExactly("TASKS", 11, 3);
+        assertThat(ProjectDigest.figures(sample.facts(Instant.parse("2027-01-09T03:00:00Z"))).orElseThrow().daysLeft())
+                .isZero();
+    }
+
+    @Test
+    void theSprintThatEndsFirstStandsForTheWorkspace() {
+        sample.sprint("Hạ tầng 1", Sample.INFRA, "ACTIVE", "2026-12-21", "2027-01-02");
+        assertThat(ProjectDigest.figures(sample.facts()).orElseThrow().sprintName()).isEqualTo("Sprint 4");
+        sample.scope = null;
+        assertThat(ProjectDigest.figures(sample.facts()).orElseThrow().sprintName()).isEqualTo("Hạ tầng 1");
+    }
+
+    @Test
+    void anEmptyProjectHasNothingToShow() {
+        Sample empty = Sample.empty();
+        empty.git = null;
+        assertThat(ProjectDigest.home(empty.facts())).isEqualTo(new ProjectHome(false, 0, 0, 0, 0, List.of()));
+        assertThat(ProjectDigest.changes(empty.facts())).isEqualTo(new ProjectAnswer.Changes(0, 0, List.of()));
+        assertThat(ProjectDigest.figures(empty.facts())).isEmpty();
+    }
+}
