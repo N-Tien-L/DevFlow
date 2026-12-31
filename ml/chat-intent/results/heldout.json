@@ -1,0 +1,2078 @@
+{
+ "regex_before": {
+  "ms": null,
+  "challenge": {
+   "route_acc": 0.54375,
+   "route_ci": [
+    0.46875,
+    0.61875
+   ],
+   "n": 160,
+   "acc4": 0.29375,
+   "f1_4": 0.1780950281115643,
+   "f1_3": 0.328189206465163
+  },
+  "hard36": {
+   "route_acc": 0.4444444444444444,
+   "route_ci": [
+    0.2777777777777778,
+    0.6111111111111112
+   ],
+   "n": 36,
+   "acc4": 0.4444444444444444,
+   "f1_4": 0.4444444444444444,
+   "f1_3": 0.4444444444444444
+  },
+  "repo_tests": {
+   "route_acc": 0.8505154639175257,
+   "route_ci": [
+    0.7989690721649485,
+    0.8969072164948454
+   ],
+   "n": 194,
+   "acc4": 0.8505154639175257,
+   "f1_4": 0.8720558464223386,
+   "f1_3": 0.8720558464223386
+  },
+  "mcnemar": {
+   "model_only": 0,
+   "regex_only": 2,
+   "p": 0.5
+  },
+  "confusion": [
+   [
+    0,
+    40,
+    0,
+    0
+   ],
+   [
+    0,
+    40,
+    0,
+    0
+   ],
+   [
+    0,
+    33,
+    7,
+    0
+   ],
+   [
+    0,
+    40,
+    0,
+    0
+   ]
+  ],
+  "errors": [
+   [
+    "chào buổi sáng nha",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hi bạn",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "helo",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chào trợ lý",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ê bot",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "yo",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hế lô",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chào em nhé",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "cảm ơn bạn nhiều",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "thanks a lot!",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "cam on nha",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ok cảm ơn",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tuyệt vời, cảm ơn trợ lý",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "great, thank you",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tạm biệt",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bye bye",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hẹn gặp lại nhé",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bạn là ai?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bạn tên gì vậy",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "who are you?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "what can you do?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "em giúp được những gì?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bạn có thể giúp gì cho mình?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ban lam duoc nhung gi vay",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "how can you help me?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "are you there?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chúc ngủ ngon",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "good night",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chúc bạn một ngày tốt lành",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ok",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ừ được rồi",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hay quá",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "nice",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "sorry nhầm nhé",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "xin lỗi mình gõ nhầm",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hướng dẫn mình dùng trợ lý này với",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "nice to meet you",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hello, how are you today?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "dạo này khoẻ không bot",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "mình cần làm chức năng quét mã QR, chia việc giúp mình với",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "chia giúp mình phần thông báo đẩy thành mấy việc nhỏ",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "để làm được trang thống kê doanh thu thì cần những đầu việc gì",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "lên giúp danh sách task cho tính năng bình luận",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "muốn thêm đăng nhập bằng vân tay thì phải làm những bước nào",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "sinh task cho module kho hàng",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "soạn giúp các subtask cho việc nâng cấp database",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "tính năng chat nhóm nên chia ra làm sao",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "giup minh tach viec cho phan upload anh",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "bóc tách yêu cầu xuất hoá đơn PDF thành các task",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "đề xuất các bước triển khai tính năng mã giảm giá",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "mình được giao làm dark mode, lên việc chi tiết giúp mình",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "viết ra những việc cần làm để tích hợp Zalo OA",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "liệt kê các việc cần làm để thêm chức năng wishlist",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "cần thêm bộ lọc sản phẩm, gợi ý giúp mình các đầu việc",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "chia epic này ra thành 5 task nhỏ hơn",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "tạo checklist công việc cho việc chuyển server",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "khách hàng muốn có trang tra cứu đơn hàng, nên bắt đầu làm từ những việc gì",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "phần xác thực 2 lớp to quá, tách ra giúp mình",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "giúp mình lập kế hoạch thực hiện tính năng gợi ý sản phẩm",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "thêm tính năng xếp hạng người bán: cần các task nào",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "I need to build a referral program, what are the steps",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "help me break the search feature into tasks",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "what would it take to add two factor auth",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "give me a list of tasks to implement file upload",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "outline the work needed for dark mode",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "can you create tickets for the invoice export feature",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "we want to support Apple Pay, plan it out",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "turn this user story into dev tasks: as a user I can reset my password",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "what subtasks should I create for the admin dashboard",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "draft an implementation plan for push notifications",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "this story is too big, divide it for me",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "make a todo list for building the landing page",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "hôm nay trời có mưa không",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "thời tiết hà nội ngày mai thế nào",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "kể chuyện cười đi",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "viết giúp mình bài thơ về mùa thu",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "giá vàng hôm nay bao nhiêu",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "dịch câu này sang tiếng nhật giúp mình",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "tối nay ăn gì ngon",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "ai là tổng thống mỹ",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "đội nào vô địch world cup 2022",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "1 + 1 bằng mấy",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "cách nấu phở bò",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "gợi ý phim hay cuối tuần",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "bitcoin co nen mua khong",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "viết code python tính giai thừa",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "giải thích giúp mình thuật toán quicksort",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "mấy giờ rồi ở london",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "mở nhạc sơn tùng đi",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "đặt giúp mình vé máy bay đi đà nẵng",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "làm sao để giảm cân nhanh",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "viết email xin nghỉ phép giúp mình",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "quán cà phê nào gần đây đẹp",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "lịch sử việt nam bắt đầu từ khi nào",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "bao nhiêu calo trong một bát cơm",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "java với python cái nào dễ học hơn",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what's the weather in Tokyo",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "tell me a joke",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "who won the champions league last year",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "write a haiku about the sea",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "translate good morning to french",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what is the capital of australia",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "how do I cook pasta",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "recommend a good book to read",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "solve x squared equals 16",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what is a binary search tree",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "play some music",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "book a table for two tonight",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "how tall is mount everest",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "write a regex to validate an email",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "should I buy apple stock",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "regex_now": {
+  "ms": null,
+  "challenge": {
+   "route_acc": 0.55625,
+   "route_ci": [
+    0.475,
+    0.63125
+   ],
+   "n": 160,
+   "acc4": 0.30625,
+   "f1_4": 0.1965487765786943,
+   "f1_3": 0.3533292104720676
+  },
+  "hard36": {
+   "route_acc": 0.8333333333333334,
+   "route_ci": [
+    0.6944444444444444,
+    0.9444444444444444
+   ],
+   "n": 36,
+   "acc4": 0.8333333333333334,
+   "f1_4": 0.7955826008564345,
+   "f1_3": 0.7955826008564345
+  },
+  "repo_tests": {
+   "route_acc": 1.0,
+   "route_ci": [
+    1.0,
+    1.0
+   ],
+   "n": 194,
+   "acc4": 1.0,
+   "f1_4": 1.0,
+   "f1_3": 1.0
+  },
+  "mcnemar": {
+   "model_only": 0,
+   "regex_only": 0,
+   "p": 1.0
+  },
+  "confusion": [
+   [
+    0,
+    40,
+    0,
+    0
+   ],
+   [
+    0,
+    40,
+    0,
+    0
+   ],
+   [
+    0,
+    31,
+    9,
+    0
+   ],
+   [
+    0,
+    40,
+    0,
+    0
+   ]
+  ],
+  "errors": [
+   [
+    "chào buổi sáng nha",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hi bạn",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "helo",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chào trợ lý",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ê bot",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "yo",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hế lô",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chào em nhé",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "cảm ơn bạn nhiều",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "thanks a lot!",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "cam on nha",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ok cảm ơn",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tuyệt vời, cảm ơn trợ lý",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "great, thank you",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tạm biệt",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bye bye",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hẹn gặp lại nhé",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bạn là ai?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bạn tên gì vậy",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "who are you?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "what can you do?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "em giúp được những gì?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "bạn có thể giúp gì cho mình?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ban lam duoc nhung gi vay",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "how can you help me?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "are you there?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chúc ngủ ngon",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "good night",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "chúc bạn một ngày tốt lành",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ok",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "ừ được rồi",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hay quá",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "nice",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "sorry nhầm nhé",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "xin lỗi mình gõ nhầm",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hướng dẫn mình dùng trợ lý này với",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "nice to meet you",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "hello, how are you today?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "dạo này khoẻ không bot",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "mình cần làm chức năng quét mã QR, chia việc giúp mình với",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "chia giúp mình phần thông báo đẩy thành mấy việc nhỏ",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "để làm được trang thống kê doanh thu thì cần những đầu việc gì",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "lên giúp danh sách task cho tính năng bình luận",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "muốn thêm đăng nhập bằng vân tay thì phải làm những bước nào",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "sinh task cho module kho hàng",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "soạn giúp các subtask cho việc nâng cấp database",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "tính năng chat nhóm nên chia ra làm sao",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "giup minh tach viec cho phan upload anh",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "bóc tách yêu cầu xuất hoá đơn PDF thành các task",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "đề xuất các bước triển khai tính năng mã giảm giá",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "mình được giao làm dark mode, lên việc chi tiết giúp mình",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "viết ra những việc cần làm để tích hợp Zalo OA",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "liệt kê các việc cần làm để thêm chức năng wishlist",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "cần thêm bộ lọc sản phẩm, gợi ý giúp mình các đầu việc",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "tạo checklist công việc cho việc chuyển server",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "khách hàng muốn có trang tra cứu đơn hàng, nên bắt đầu làm từ những việc gì",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "phần xác thực 2 lớp to quá, tách ra giúp mình",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "thêm tính năng xếp hạng người bán: cần các task nào",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "I need to build a referral program, what are the steps",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "help me break the search feature into tasks",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "what would it take to add two factor auth",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "give me a list of tasks to implement file upload",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "outline the work needed for dark mode",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "can you create tickets for the invoice export feature",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "we want to support Apple Pay, plan it out",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "turn this user story into dev tasks: as a user I can reset my password",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "what subtasks should I create for the admin dashboard",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "draft an implementation plan for push notifications",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "this story is too big, divide it for me",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "make a todo list for building the landing page",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "hôm nay trời có mưa không",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "thời tiết hà nội ngày mai thế nào",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "kể chuyện cười đi",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "viết giúp mình bài thơ về mùa thu",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "giá vàng hôm nay bao nhiêu",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "dịch câu này sang tiếng nhật giúp mình",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "tối nay ăn gì ngon",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "ai là tổng thống mỹ",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "đội nào vô địch world cup 2022",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "1 + 1 bằng mấy",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "cách nấu phở bò",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "gợi ý phim hay cuối tuần",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "bitcoin co nen mua khong",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "viết code python tính giai thừa",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "giải thích giúp mình thuật toán quicksort",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "mấy giờ rồi ở london",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "mở nhạc sơn tùng đi",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "đặt giúp mình vé máy bay đi đà nẵng",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "làm sao để giảm cân nhanh",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "viết email xin nghỉ phép giúp mình",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "quán cà phê nào gần đây đẹp",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "lịch sử việt nam bắt đầu từ khi nào",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "bao nhiêu calo trong một bát cơm",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "java với python cái nào dễ học hơn",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what's the weather in Tokyo",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "tell me a joke",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "who won the champions league last year",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "write a haiku about the sea",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "translate good morning to french",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what is the capital of australia",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "how do I cook pasta",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "recommend a good book to read",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "solve x squared equals 16",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what is a binary search tree",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "play some music",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "book a table for two tonight",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "how tall is mount everest",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "write a regex to validate an email",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "should I buy apple stock",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "nb_word": {
+  "ms": 0.2908349997596815,
+  "challenge": {
+   "route_acc": 0.95,
+   "route_ci": [
+    0.9125,
+    0.98125
+   ],
+   "n": 160,
+   "acc4": 0.9375,
+   "f1_4": 0.9377007039398777,
+   "f1_3": 0.9470236030886122
+  },
+  "hard36": {
+   "route_acc": 0.9444444444444444,
+   "route_ci": [
+    0.8611111111111112,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9166666666666666,
+   "f1_4": 0.9209876543209877,
+   "f1_3": 0.9111111111111111
+  },
+  "repo_tests": {
+   "route_acc": 0.8247422680412371,
+   "route_ci": [
+    0.7680412371134021,
+    0.8762886597938144
+   ],
+   "n": 194,
+   "acc4": 0.8092783505154639,
+   "f1_4": 0.8189515271575507,
+   "f1_3": 0.8044503389330976
+  },
+  "mcnemar": {
+   "model_only": 65,
+   "regex_only": 2,
+   "p": 3.088620938868081e-17
+  },
+  "confusion": [
+   [
+    35,
+    0,
+    1,
+    4
+   ],
+   [
+    0,
+    38,
+    0,
+    2
+   ],
+   [
+    0,
+    1,
+    39,
+    0
+   ],
+   [
+    1,
+    0,
+    1,
+    38
+   ]
+  ],
+  "errors": [
+   [
+    "helo",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "yo",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "hế lô",
+    "GREETING",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "good night",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "hay quá",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "deadline của màn hình đăng ký là hôm nào",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "summarize yesterday's activity",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "draft an implementation plan for push notifications",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "viết email xin nghỉ phép giúp mình",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "translate good morning to french",
+    "OUT_OF_SCOPE",
+    "GREETING"
+   ]
+  ]
+ },
+ "logreg_word": {
+  "ms": 0.24856549862306565,
+  "challenge": {
+   "route_acc": 0.95625,
+   "route_ci": [
+    0.925,
+    0.9875
+   ],
+   "n": 160,
+   "acc4": 0.95,
+   "f1_4": 0.9501533442725425,
+   "f1_3": 0.9562878370941111
+  },
+  "hard36": {
+   "route_acc": 1.0,
+   "route_ci": [
+    1.0,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9722222222222222,
+   "f1_4": 0.9876543209876543,
+   "f1_3": 1.0
+  },
+  "repo_tests": {
+   "route_acc": 0.865979381443299,
+   "route_ci": [
+    0.8195876288659794,
+    0.9123711340206185
+   ],
+   "n": 194,
+   "acc4": 0.8402061855670103,
+   "f1_4": 0.8631855856284482,
+   "f1_3": 0.8700053758877289
+  },
+  "mcnemar": {
+   "model_only": 67,
+   "regex_only": 3,
+   "p": 9.694461487914918e-17
+  },
+  "confusion": [
+   [
+    37,
+    1,
+    0,
+    2
+   ],
+   [
+    2,
+    38,
+    0,
+    0
+   ],
+   [
+    0,
+    1,
+    39,
+    0
+   ],
+   [
+    1,
+    1,
+    0,
+    38
+   ]
+  ],
+  "errors": [
+   [
+    "helo",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "yo",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tuần rồi team hoàn thành được những gì",
+    "PROJECT_QA",
+    "GREETING"
+   ],
+   [
+    "summarize yesterday's activity",
+    "PROJECT_QA",
+    "GREETING"
+   ],
+   [
+    "draft an implementation plan for push notifications",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "translate good morning to french",
+    "OUT_OF_SCOPE",
+    "GREETING"
+   ],
+   [
+    "what is a binary search tree",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "logreg_char": {
+  "ms": 0.2691790014068829,
+  "challenge": {
+   "route_acc": 0.9625,
+   "route_ci": [
+    0.93125,
+    0.9875
+   ],
+   "n": 160,
+   "acc4": 0.93125,
+   "f1_4": 0.9311131109805073,
+   "f1_3": 0.9627482762169394
+  },
+  "hard36": {
+   "route_acc": 0.9722222222222222,
+   "route_ci": [
+    0.9166666666666666,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9444444444444444,
+   "f1_4": 0.9642579642579644,
+   "f1_3": 0.9775533108866442
+  },
+  "repo_tests": {
+   "route_acc": 0.8711340206185567,
+   "route_ci": [
+    0.8195876288659794,
+    0.9175257731958762
+   ],
+   "n": 194,
+   "acc4": 0.8711340206185567,
+   "f1_4": 0.88657956339485,
+   "f1_3": 0.88657956339485
+  },
+  "mcnemar": {
+   "model_only": 70,
+   "regex_only": 5,
+   "p": 9.817755603717254e-16
+  },
+  "confusion": [
+   [
+    39,
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    37,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    39,
+    0
+   ],
+   [
+    0,
+    4,
+    2,
+    34
+   ]
+  ],
+  "errors": [
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tuần rồi team hoàn thành được những gì",
+    "PROJECT_QA",
+    "GREETING"
+   ],
+   [
+    "tóm tắt giúp mình tình hình dự án",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "ai rảnh để nhận thêm việc",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "tao task lam trang gioi thieu cong ty",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "hôm nay trời có mưa không",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "làm sao để giảm cân nhanh",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "quán cà phê nào gần đây đẹp",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "who won the champions league last year",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what is a binary search tree",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "svm_word_char": {
+  "ms": 0.6588810010725865,
+  "challenge": {
+   "route_acc": 0.975,
+   "route_ci": [
+    0.95,
+    0.99375
+   ],
+   "n": 160,
+   "acc4": 0.96875,
+   "f1_4": 0.9686548019881353,
+   "f1_3": 0.9751002760848048
+  },
+  "hard36": {
+   "route_acc": 1.0,
+   "route_ci": [
+    1.0,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9722222222222222,
+   "f1_4": 0.9876543209876543,
+   "f1_3": 1.0
+  },
+  "repo_tests": {
+   "route_acc": 0.9020618556701031,
+   "route_ci": [
+    0.8608247422680413,
+    0.9381443298969072
+   ],
+   "n": 194,
+   "acc4": 0.8969072164948454,
+   "f1_4": 0.9095140929740532,
+   "f1_3": 0.9099850603161862
+  },
+  "mcnemar": {
+   "model_only": 70,
+   "regex_only": 3,
+   "p": 1.3742686052727396e-17
+  },
+  "confusion": [
+   [
+    39,
+    1,
+    0,
+    0
+   ],
+   [
+    1,
+    39,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    40,
+    0
+   ],
+   [
+    1,
+    1,
+    1,
+    37
+   ]
+  ],
+  "errors": [
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tuần rồi team hoàn thành được những gì",
+    "PROJECT_QA",
+    "GREETING"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "what's the weather in Tokyo",
+    "OUT_OF_SCOPE",
+    "GREETING"
+   ],
+   [
+    "what is a binary search tree",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "fasttext": {
+  "ms": 0.06733249756507576,
+  "challenge": {
+   "route_acc": 0.9395833333333334,
+   "route_ci": [
+    0.90625,
+    0.96875
+   ],
+   "n": 160,
+   "acc4": 0.9020833333333332,
+   "f1_4": 0.9009503886275709,
+   "f1_3": 0.9395031778318091
+  },
+  "hard36": {
+   "route_acc": 1.0,
+   "route_ci": [
+    1.0,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9722222222222222,
+   "f1_4": 0.9876543209876543,
+   "f1_3": 1.0
+  },
+  "repo_tests": {
+   "route_acc": 0.8762886597938144,
+   "route_ci": [
+    0.831615120274914,
+    0.9192439862542955
+   ],
+   "n": 194,
+   "acc4": 0.8642611683848798,
+   "f1_4": 0.88059469793912,
+   "f1_3": 0.884353539069333
+  },
+  "mcnemar": {
+   "model_only": 68,
+   "regex_only": 6,
+   "p": 2.1448756331687684e-14
+  },
+  "confusion": [
+   [
+    37,
+    2,
+    0,
+    1
+   ],
+   [
+    1,
+    36,
+    2,
+    1
+   ],
+   [
+    0,
+    0,
+    40,
+    0
+   ],
+   [
+    0,
+    4,
+    3,
+    33
+   ]
+  ],
+  "errors": [
+   [
+    "yo",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "who are you?",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "tuần rồi team hoàn thành được những gì",
+    "PROJECT_QA",
+    "GREETING"
+   ],
+   [
+    "ai rảnh để nhận thêm việc",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "when is the search feature due",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "which pull requests are still open",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "hôm nay trời có mưa không",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "bao nhiêu calo trong một bát cơm",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "who won the champions league last year",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "what is the capital of australia",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "what is a binary search tree",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "write a regex to validate an email",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ]
+  ]
+ },
+ "char_cnn": {
+  "ms": 0.39986599767871667,
+  "challenge": {
+   "route_acc": 0.9604166666666668,
+   "route_ci": [
+    0.9333333333333332,
+    0.9833333333333334
+   ],
+   "n": 160,
+   "acc4": 0.9458333333333333,
+   "f1_4": 0.9456004334196505,
+   "f1_3": 0.9603726352305838
+  },
+  "hard36": {
+   "route_acc": 0.9907407407407407,
+   "route_ci": [
+    0.972222222222222,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9722222222222222,
+   "f1_4": 0.9791073124406457,
+   "f1_3": 0.9873377651155429
+  },
+  "repo_tests": {
+   "route_acc": 0.9037800687285222,
+   "route_ci": [
+    0.8642611683848797,
+    0.9398625429553266
+   ],
+   "n": 194,
+   "acc4": 0.9037800687285223,
+   "f1_4": 0.909996037368884,
+   "f1_3": 0.909996037368884
+  },
+  "mcnemar": {
+   "model_only": 69,
+   "regex_only": 4,
+   "p": 2.4422670374772693e-16
+  },
+  "confusion": [
+   [
+    39,
+    0,
+    0,
+    1
+   ],
+   [
+    1,
+    37,
+    1,
+    1
+   ],
+   [
+    0,
+    1,
+    39,
+    0
+   ],
+   [
+    2,
+    1,
+    0,
+    37
+   ]
+  ],
+  "errors": [
+   [
+    "good night",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "cho mình danh sách bug đang mở",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "tuần rồi team hoàn thành được những gì",
+    "PROJECT_QA",
+    "GREETING"
+   ],
+   [
+    "when is the search feature due",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "what subtasks should I create for the admin dashboard",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA"
+   ],
+   [
+    "đội nào vô địch world cup 2022",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "GREETING"
+   ],
+   [
+    "what's the weather in Tokyo",
+    "OUT_OF_SCOPE",
+    "GREETING"
+   ]
+  ]
+ },
+ "char_bigru": {
+  "ms": 0.7670909981243312,
+  "challenge": {
+   "route_acc": 0.9416666666666667,
+   "route_ci": [
+    0.9104166666666667,
+    0.96875
+   ],
+   "n": 160,
+   "acc4": 0.9104166666666668,
+   "f1_4": 0.9107450927178148,
+   "f1_3": 0.9414178952113555
+  },
+  "hard36": {
+   "route_acc": 0.9537037037037036,
+   "route_ci": [
+    0.8888888888888888,
+    1.0
+   ],
+   "n": 36,
+   "acc4": 0.9351851851851851,
+   "f1_4": 0.9376582779360557,
+   "f1_3": 0.9468383982272871
+  },
+  "repo_tests": {
+   "route_acc": 0.8745704467353953,
+   "route_ci": [
+    0.8333333333333333,
+    0.9123711340206185
+   ],
+   "n": 194,
+   "acc4": 0.8625429553264605,
+   "f1_4": 0.8797834411758463,
+   "f1_3": 0.884830382780653
+  },
+  "mcnemar": {
+   "model_only": 67,
+   "regex_only": 3,
+   "p": 9.694461487914918e-17
+  },
+  "confusion": [
+   [
+    37,
+    1,
+    0,
+    2
+   ],
+   [
+    0,
+    38,
+    0,
+    2
+   ],
+   [
+    0,
+    0,
+    39,
+    1
+   ],
+   [
+    1,
+    2,
+    2,
+    35
+   ]
+  ],
+  "errors": [
+   [
+    "xin lỗi mình gõ nhầm",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "hướng dẫn mình dùng trợ lý này với",
+    "GREETING",
+    "PROJECT_QA"
+   ],
+   [
+    "dạo này khoẻ không bot",
+    "GREETING",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "any overdue items on my plate",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "when is the search feature due",
+    "PROJECT_QA",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "what would it take to add two factor auth",
+    "TASK_BREAKDOWN",
+    "OUT_OF_SCOPE"
+   ],
+   [
+    "tối nay ăn gì ngon",
+    "OUT_OF_SCOPE",
+    "GREETING"
+   ],
+   [
+    "đội nào vô địch world cup 2022",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "useEffect trong react dùng để làm gì",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ],
+   [
+    "quán cà phê nào gần đây đẹp",
+    "OUT_OF_SCOPE",
+    "PROJECT_QA"
+   ],
+   [
+    "who won the champions league last year",
+    "OUT_OF_SCOPE",
+    "TASK_BREAKDOWN"
+   ]
+  ]
+ }
+}

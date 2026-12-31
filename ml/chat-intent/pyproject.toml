@@ -1,0 +1,14 @@
+[project]
+name = "devflow-chat-intent"
+version = "0.1.0"
+description = "Small EN/VI intent model for the DevFlow AI chat router"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scikit-learn", "matplotlib", "torch"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }

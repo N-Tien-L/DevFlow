@@ -1,0 +1,10 @@
+# Câu kiểm thử do người thật viết. Mỗi dòng một câu, đặt dưới đúng nhãn. Đừng xem data/train.csv hay challenge.txt trước khi viết.
+# Viết như khi đang chat thật: không dấu, viết tắt, sai chính tả đều được. Mục tiêu: 25 câu mỗi nhãn, từ ít nhất 2 người.
+# GREETING: chào hỏi, cảm ơn, hỏi trợ lý là ai / làm được gì
+[GREETING]
+# PROJECT_QA: hỏi thông tin đã có trong dự án
+[PROJECT_QA]
+# TASK_BREAKDOWN: nhờ chia hoặc lên việc mới cho một tính năng
+[TASK_BREAKDOWN]
+# OUT_OF_SCOPE: không liên quan dự án
+[OUT_OF_SCOPE]

@@ -1,0 +1,302 @@
+{
+ "challenge": {
+  "n": 160,
+  "asked_model": 0.55625,
+  "regex": {
+   "acc": 0.55625,
+   "ci": [
+    0.48125,
+    0.63125
+   ],
+   "recall": {
+    "GREETING": 0.0,
+    "PROJECT_QA": 1.0,
+    "TASK_BREAKDOWN": 0.225,
+    "OUT_OF_SCOPE": 0.0
+   }
+  },
+  "model": {
+   "acc": 0.975,
+   "ci": [
+    0.95,
+    0.99375
+   ],
+   "recall": {
+    "GREETING": 0.975,
+    "PROJECT_QA": 0.975,
+    "TASK_BREAKDOWN": 1.0,
+    "OUT_OF_SCOPE": 0.925
+   }
+  },
+  "hybrid": {
+   "acc": 0.91875,
+   "ci": [
+    0.875,
+    0.95625
+   ],
+   "recall": {
+    "GREETING": 0.85,
+    "PROJECT_QA": 1.0,
+    "TASK_BREAKDOWN": 0.825,
+    "OUT_OF_SCOPE": 0.6
+   }
+  },
+  "mcnemar": {
+   "hybrid_only": 58,
+   "regex_only": 0,
+   "p": 6.938893903907228e-18
+  },
+  "errors": [
+   [
+    "bạn tên gì vậy",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "who are you?",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "em giúp được những gì?",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "ban lam duoc nhung gi vay",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "có ai ở đó không",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "are you there?",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "để làm được trang thống kê doanh thu thì cần những đầu việc gì",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "muốn thêm đăng nhập bằng vân tay thì phải làm những bước nào",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "liệt kê các việc cần làm để thêm chức năng wishlist",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "khách hàng muốn có trang tra cứu đơn hàng, nên bắt đầu làm từ những việc gì",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "thêm tính năng xếp hạng người bán: cần các task nào",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "give me a list of tasks to implement file upload",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "what subtasks should I create for the admin dashboard",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "hard36": {
+  "n": 36,
+  "asked_model": 0.08333333333333333,
+  "regex": {
+   "acc": 0.8333333333333334,
+   "ci": [
+    0.7222222222222222,
+    0.9444444444444444
+   ],
+   "recall": {
+    "GREETING": 0.5,
+    "PROJECT_QA": 1.0,
+    "TASK_BREAKDOWN": 0.8125
+   }
+  },
+  "model": {
+   "acc": 1.0,
+   "ci": [
+    1.0,
+    1.0
+   ],
+   "recall": {
+    "GREETING": 1.0,
+    "PROJECT_QA": 0.9285714285714286,
+    "TASK_BREAKDOWN": 1.0
+   }
+  },
+  "hybrid": {
+   "acc": 0.8888888888888888,
+   "ci": [
+    0.7777777777777778,
+    0.9722222222222222
+   ],
+   "recall": {
+    "GREETING": 0.6666666666666666,
+    "PROJECT_QA": 1.0,
+    "TASK_BREAKDOWN": 0.875
+   }
+  },
+  "mcnemar": {
+   "hybrid_only": 2,
+   "regex_only": 0,
+   "p": 0.5
+  },
+  "errors": [
+   [
+    "Tính năng hoàn tiền thì cần làm những gì?",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "What tasks do we need for a refund feature?",
+    "TASK_BREAKDOWN",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "Chào em, em làm được gì?",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ],
+   [
+    "Bạn làm được gì?",
+    "GREETING",
+    "PROJECT_QA",
+    "PROJECT_QA"
+   ]
+  ]
+ },
+ "repo_tests": {
+  "n": 194,
+  "asked_model": 0.1134020618556701,
+  "regex": {
+   "acc": 1.0,
+   "ci": [
+    1.0,
+    1.0
+   ],
+   "recall": {
+    "GREETING": 1.0,
+    "PROJECT_QA": 1.0,
+    "TASK_BREAKDOWN": 1.0
+   }
+  },
+  "model": {
+   "acc": 0.9020618556701031,
+   "ci": [
+    0.8556701030927835,
+    0.9432989690721649
+   ],
+   "recall": {
+    "GREETING": 0.9444444444444444,
+    "PROJECT_QA": 0.8089887640449438,
+    "TASK_BREAKDOWN": 0.9855072463768116
+   }
+  },
+  "hybrid": {
+   "acc": 0.9536082474226805,
+   "ci": [
+    0.9226804123711341,
+    0.979381443298969
+   ],
+   "recall": {
+    "GREETING": 1.0,
+    "PROJECT_QA": 0.8876404494382022,
+    "TASK_BREAKDOWN": 1.0
+   }
+  },
+  "mcnemar": {
+   "hybrid_only": 0,
+   "regex_only": 9,
+   "p": 0.00390625
+  },
+  "errors": [
+   [
+    "breakdown",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ],
+   [
+    "breaking down in production",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ],
+   [
+    "The build keeps breaking down",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ],
+   [
+    "Checkout has been split into 4 subtasks",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ],
+   [
+    "hi, ban user",
+    "PROJECT_QA",
+    "GREETING",
+    "DEFAULT"
+   ],
+   [
+    "hello-world",
+    "PROJECT_QA",
+    "GREETING",
+    "DEFAULT"
+   ],
+   [
+    "Help me plan the week",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ],
+   [
+    "Help me plan what to do today",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ],
+   [
+    "Help me plan my work for this week",
+    "PROJECT_QA",
+    "TASK_BREAKDOWN",
+    "DEFAULT"
+   ]
+  ]
+ }
+}
