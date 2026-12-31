@@ -279,6 +279,12 @@ class ProjectAskServiceTest {
         assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
         modelReads(new AskedFilter("SPRINT_OUTLOOK", null, null, null, null, "Sprint 99", null, null, null, null, null));
         assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("SPRINT_OUTLOOK", null, null, "URGENT", null, null, null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("CHANGES", "Lan", null, null, null, null, null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("CHANGES", "", null, null, "null", null, null, false, false, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.CHANGES);
         modelReads(new AskedFilter("LIST", null, "DONE", null, "OVERDUE", null, null, null, null, null, null));
         assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
     }

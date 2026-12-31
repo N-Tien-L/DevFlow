@@ -117,6 +117,9 @@ final class QuestionPatterns {
         return new Rule(words(words), field, value);
     }
 
+    /** Asks what somebody is doing, so "today" is no due date in it. */
+    static final Pattern WHAT_IS_DONE = words("(?:lam|xu ly) (?:nhung )?(?:viec |cai )?gi|what .{1,60}(?:working on|doing)");
+
     /** Values that need the rest of the question before they mean something. */
     static final String WEEK = "@week";
     static final String TODAY = "@today";
@@ -150,6 +153,7 @@ final class QuestionPatterns {
                     + "|" + DUE + " (?:3|ba) ngay|due soon|upcoming(?: deadlines?)?"
                     + "|(?:due )?(?:in |within |for |over )?(?:the )?next (?:3|three) days"
                     + "|(?:due )?(?:in|within) (?:3|three) days"),
+            rule("due", "TODAY", "(?:dang |se )?het han (?:hom nay|today)"),
             rule("due", "OVERDUE", "(?:dang |da |bi )*(?:qua han|tre han|tre deadline|qua deadline|het han|tre)"
                     + "|overdue|over due|past due|late|past (?:the |their |its )?(?:due date|deadline)"),
             rule("due", "TODAY", DUE + " (?:hom nay|today)"),

@@ -47,18 +47,36 @@ class AskModel {
                     if (answer.intent() == null) throw new AiMalformedOutputException("no intent");
                     return answer;
                 }).entity();
+        return interpret(asked, facts);
+    }
+
+    private static Interpretation interpret(AskedFilter answer, AskFacts facts) {
+        AskedFilter asked = plain(answer);
         return switch (asked.intent()) {
-            case "CHANGES" -> new Interpretation.Changes();
+            // Neither answer can be narrowed, so a condition would be lost without a word.
+            case "CHANGES" -> asked.equals(only("CHANGES", null)) ? new Interpretation.Changes()
+                    : new Interpretation.Unknown("");
             case "SPRINT_OUTLOOK" -> outlook(asked, facts);
             case "LIST" -> resolve(asked, facts);
             default -> new Interpretation.Unknown("");
         };
     }
 
+    private static AskedFilter only(String intent, String sprint) {
+        return new AskedFilter(intent, null, null, null, null, sprint, null, null, null, null, null);
+    }
+
+    /** The model writes an unused field as null, as an empty text or as false. */
+    private static AskedFilter plain(AskedFilter f) {
+        return new AskedFilter(f.intent(), blank(f.person()), blank(f.status()), blank(f.priority()), blank(f.due()),
+                blank(f.sprint()), blank(f.code()), Boolean.TRUE.equals(f.blocked()) ? true : null,
+                Boolean.TRUE.equals(f.completedLast7Days()) ? true : null, blank(f.label()), blank(f.text()));
+    }
+
     /** Figures exist only for a whole active sprint, so a question about anything else is not understood. */
     static Interpretation outlook(AskedFilter asked, AskFacts facts) {
         String sprint = blank(asked.sprint());
-        if (blank(asked.person()) != null) return new Interpretation.Unknown("");
+        if (!asked.equals(only("SPRINT_OUTLOOK", sprint))) return new Interpretation.Unknown("");
         if (sprint == null || sprint.equalsIgnoreCase("current")) return new Interpretation.Judgement(List.of());
         List<ProjectFacts.Sprint> named = sprints(sprint, facts);
         return named.isEmpty() || !named.stream().allMatch(found -> "ACTIVE".equals(found.status()))

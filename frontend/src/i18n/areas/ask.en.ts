@@ -46,7 +46,7 @@ export const askEn: Record<keyof typeof askVi, string> = {
   'ask.status.IN_REVIEW': 'In review',
   'ask.status.DONE': 'Done',
 
-  'ask.task.former': 'Former member',
+  'ask.task.former': 'Name unknown',
   'ask.task.unassigned': 'Unassigned',
   'ask.task.due': 'Due {date}',
   'ask.task.overdue': 'Overdue {date}',
