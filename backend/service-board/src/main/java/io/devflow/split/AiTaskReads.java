@@ -3,6 +3,7 @@ package io.devflow.split;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.devflow.board.internal.ProjectFactsReader;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,7 +21,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * missing one, and each one is capped in rows and characters. User IDs only: names and addresses belong to Auth.
  */
 final class AiTaskReads {
-    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules()
+    // Named, not discovered: the private port's threads cannot see the modules inside the packaged jar.
+    private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     /** A project answer counts every task, so a longer list is reported as incomplete and never silently cut. */
     static final int MAX_TASKS = 2_000;
