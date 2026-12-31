@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import clsx from 'clsx';
 import type { ApiRequest } from '../../api/boardApi';
 import type { ColumnResponse } from '../../types/board';
-import type { ChatMessage } from '../../types/chat';
+import type { ChatMessage, ProposedTask } from '../../types/chat';
 import { useI18n } from '../../i18n/I18nProvider';
 import { AlertCircleIcon, RefreshIcon, SparklesIcon } from '../common/Icons';
 import type { AssistantAction } from '../../types/ai';
@@ -22,6 +22,8 @@ interface MessageListProps {
   /** Set when the panel is about a task: it takes the place of the sample questions. */
   intro?: ReactNode;
   footer?: ReactNode;
+  /** Reviews proposed tasks in the planner instead of the card here. */
+  onReview?: (proposals: ProposedTask[]) => void;
   onRetryAction: (action: AssistantAction) => void;
   onDiscard: (messageId: string) => void;
   onRevise: (messageId: string, instruction: string, draft: string) => void;
@@ -41,6 +43,7 @@ function AssistantMessage({
   request,
   canRetry,
   onRetry,
+  onReview,
   onRetryAction,
   onDiscard,
   onRevise,
@@ -52,6 +55,7 @@ function AssistantMessage({
   request: ApiRequest;
   canRetry: boolean;
   onRetry: (text: string) => void;
+  onReview?: (proposals: ProposedTask[]) => void;
   onRetryAction: (action: AssistantAction) => void;
   onDiscard: (messageId: string) => void;
   onRevise: (messageId: string, instruction: string, draft: string) => void;
@@ -97,7 +101,12 @@ function AssistantMessage({
             </p>
           )}
 
-          {message.proposals && message.proposals.length > 0 && (
+          {message.proposals && message.proposals.length > 0 && onReview && (
+            <button type="button" onClick={() => onReview(message.proposals!)} className="df-tool df-tool-primary mt-2 !min-h-9 !px-3.5 !text-sm font-semibold">
+              {t('planning.review', { count: message.proposals.length })}
+            </button>
+          )}
+          {message.proposals && message.proposals.length > 0 && !onReview && (
             <TaskProposalCard
               proposals={message.proposals}
               columns={columns}
@@ -171,6 +180,7 @@ export function MessageList({
   canSend,
   onPrompt,
   onRetry,
+  onReview,
   intro,
   footer,
   onRetryAction,
@@ -234,6 +244,7 @@ export function MessageList({
                   request={request}
                   canRetry={canSend}
                   onRetry={onRetry}
+                  onReview={onReview}
                   onRetryAction={onRetryAction}
                   onDiscard={onDiscard}
                   onRevise={onRevise}

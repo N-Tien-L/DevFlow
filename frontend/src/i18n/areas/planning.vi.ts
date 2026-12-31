@@ -70,4 +70,8 @@ export const planningVi = {
   'planning.draft.days': '{count} ngày (tính cả hôm nay)',
   'planning.draft.comparison': 'Đây chỉ là phép so sánh số lượng. Các việc chưa được ước lượng điểm nên chưa kết luận được có kịp hay không.',
   'planning.draft.invalid': 'Thông tin đã nhập chưa hợp lệ. Hãy kiểm tra mô tả, số người và hạn.',
+  'planning.review': 'Duyệt {count} thẻ đề xuất',
+  'planning.split': 'Chia thành nhiều thẻ',
+  'planning.fromTask': 'Chia thẻ {key} ({title}) thành các thẻ nhỏ hơn',
+  'planning.open': 'Lập kế hoạch công việc',
 };

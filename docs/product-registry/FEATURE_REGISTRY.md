@@ -1598,10 +1598,10 @@
 - **Description:** Generate/read/edit/dismiss task summary from thread and Git context.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** —
+- **Business rules:** What blocks a task is computed without AI: open blocking tasks, the open pull request, failed CI, overdue, nobody assigned; One saved summary per task and language is shared; it is made only by a click and says when the task changed since
 - **Screens:** SCR-BOARD-007
 - **Interactions:** INT-AI-003
-- **API contracts:** `POST /api/v1/ai/tasks/{taskId}/summary`
+- **API contracts:** `POST /api/v1/ai/tasks/{taskId}/summary`, `GET /api/v1/ai/tasks/{taskId}/blockers`, `GET, POST /api/v1/ai/tasks/{taskId}/saved-summary`
 - **Event contracts:** —
 - **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
 - **Tests:** frontend/src/components/board/TaskSummarySection.test.tsx
@@ -1610,8 +1610,8 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java |
-| productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskSummarySection.tsx |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/taskhelp/TaskHelpController.java |
+| productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskSummarySection.tsx; worktree:frontend/src/components/taskHelp/TaskHelpPanel.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/TaskSummaryPanel.tsx |

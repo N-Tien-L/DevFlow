@@ -21,7 +21,10 @@ import io.devflow.ai.internal.llm.AiProviderInfo;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.plan.PlanController;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.taskhelp.TaskHelpController;
+import io.devflow.ai.internal.taskhelp.TaskSummaryStore;
 import io.devflow.common.security.AuthenticatedActor;
+import io.devflow.split.ai.AiTaskSummaries;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.transport.ErasedWorkspaces;
 import io.devflow.split.transport.RemovedTasks;
@@ -83,7 +86,7 @@ class AiOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class,
             ProjectQueryController.class, TaskSummaryController.class, SuggestedFixController.class,
             AiChecklistController.class, CiAnalysisController.class, AssistantController.class,
-            ProjectAskController.class, PlanController.class);
+            ProjectAskController.class, TaskHelpController.class, PlanController.class);
     /** The gateway's own limit for an AI write; its deadline can only shorten this. */
     private static final Duration LONGEST_ANSWER = Duration.ofSeconds(60);
     /** Time kept after the last provider call for the session and membership checks. */
@@ -186,6 +189,11 @@ class AiOwnerConfiguration {
     CiAnalysisStore ciAnalysisStore(ObjectProvider<DataSource> data) {
         return new CiAnalysisStore(data::getIfAvailable,
                 () -> new TransactionTemplate(new DataSourceTransactionManager(data.getObject())));
+    }
+
+    @Bean
+    TaskSummaryStore taskSummaryStore(ObjectProvider<DataSource> data) {
+        return AiTaskSummaries.store(data::getIfAvailable);
     }
 
     /** The marker of an erased workspace, checked while the fence of erasure is held. */

@@ -30,6 +30,7 @@ describe('ChatPanel with project questions', () => {
   let container: HTMLDivElement;
   let projectAsk: boolean;
   let taskHelp: boolean;
+  let planning: boolean;
 
   const render = async () => act(async () => {
     root.render(<MemoryRouter initialEntries={['/boards/b1']}><ChatPanel /></MemoryRouter>);
@@ -57,8 +58,9 @@ describe('ChatPanel with project questions', () => {
     mocks.status = 'connected';
     projectAsk = true;
     taskHelp = false;
+    planning = false;
     mocks.request.mockReset().mockImplementation(async (path: string) => {
-      if (path.endsWith('/ai/features')) return { projectAsk, taskHelp };
+      if (path.endsWith('/ai/features')) return { projectAsk, taskHelp, planning };
       if (path.includes('/project-home')) return { gitKnown: true, overdue: 2, ciFailing: 0, blocked: 0, unassigned: 0, changes: [] };
       if (path.endsWith('/project-questions')) return { kind: 'CHAT', gitKnown: true, ai: { state: 'NOT_USED' } };
       if (path.endsWith('/boards/b1')) return { id: 'b1', workspaceId: 'w1', name: 'FreshCart', archived: false, columns: [] };
@@ -165,5 +167,25 @@ describe('ChatPanel with project questions', () => {
     await click('Hỏi cả dự án');
     const asked = mocks.request.mock.calls.find(([path]) => String(path).endsWith('/project-questions'))!;
     expect(JSON.parse((asked[1] as { body: string }).body)).toMatchObject({ question: 'Việc nào quá hạn?' });
+  });
+
+  it('opens the planner from the panel and from a task, and only when the server offers it', async () => {
+    await render();
+    await click('Hỏi dự án');
+    expect(text()).not.toContain('Lập kế hoạch công việc');
+    await act(async () => { root.unmount(); });
+
+    planning = true;
+    root = createRoot(container);
+    await render();
+    await click('Hỏi dự án');
+    await click('Lập kế hoạch công việc');
+    expect(useAssistantStore.getState().planner).toEqual({ workspaceId: 'w1', boardId: 'b1' });
+    await act(async () => { useAssistantStore.getState().closePlanner(); });
+
+    await act(async () => { useAssistantStore.getState().openWithContext(context); });
+    await click('Chia thành nhiều thẻ');
+    expect(useAssistantStore.getState().planner?.request).toContain(context.title);
+    expect(mocks.request.mock.calls.some(([path]) => String(path).endsWith('/ai/plans'))).toBe(false);
   });
 });

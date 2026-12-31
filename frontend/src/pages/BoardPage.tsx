@@ -53,6 +53,7 @@ import { BoardTimelineView } from '../components/board/BoardTimelineView';
 import { BoardViewSwitcher } from '../components/board/BoardViewSwitcher';
 import { BulkActionToolbar, MAX_BULK_SELECTION, type BulkActionSubmission } from '../components/board/BulkActionToolbar';
 import { ColumnModal } from '../components/board/ColumnModal';
+import { useAssistantStore } from '../stores/assistantStore';
 import { AiBoardDraftModal } from '../components/board/AiBoardDraftModal';
 import { CreateBoardModal } from '../components/board/CreateBoardModal';
 import { CreateTaskModal } from '../components/board/CreateTaskModal';
@@ -218,6 +219,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   // Chosen on /workspaces; ignored unless it is one of the caller's workspaces.
   const [searchParams, setSearchParams] = useSearchParams();
   const pageActions = useContext(PageActionsContext);
+  const { planning, openPlanner } = useAssistantStore();
   const requestedWorkspaceId = searchParams.get('workspace');
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
@@ -2420,10 +2422,17 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
       />
 
       {workspaceId && pageActions && createPortal(
-        <button type="button" onClick={openAiBoardDraftModal} title={t('topbar.createBoardWithAiAria')}
-          className="df-draft-trigger df-tool shadow-md">
-          {t('shell.aiBoardDraft')}
-        </button>,
+        <>
+          {planning && boardId && (
+            <button type="button" onClick={() => openPlanner({ workspaceId, boardId })} className="df-draft-trigger df-tool shadow-md">
+              {t('planning.open')}
+            </button>
+          )}
+          <button type="button" onClick={openAiBoardDraftModal} title={t('topbar.createBoardWithAiAria')}
+            className="df-draft-trigger df-tool shadow-md">
+            {t('shell.aiBoardDraft')}
+          </button>
+        </>,
         pageActions,
       )}
 
@@ -3315,6 +3324,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           <AiBoardDraftModal
             workspaceId={workspaceId}
             workspaceName={activeWorkspace?.name ?? 'Workspace'}
+            planning={planning}
             onClose={closeAiBoardDraftModal}
             onCreated={(created) => handleBoardCreated(created)}
           />

@@ -11,8 +11,8 @@
 
 ## 3. Frontend
 
-- [ ] 3.1 Plan, questions, similar tasks and one table to review
-- [ ] 3.2 Open it from the board, a task and the panel; board draft fields
+- [x] 3.1 Plan, questions, similar tasks and one table to review
+- [x] 3.2 Open it from the board, a task and the panel; board draft fields
 
 ## 4. Verification
 

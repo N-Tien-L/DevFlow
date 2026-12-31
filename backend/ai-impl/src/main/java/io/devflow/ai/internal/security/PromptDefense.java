@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.security;
 
+import io.devflow.ai.internal.util.LogSanitizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -444,6 +445,18 @@ public final class PromptDefense {
             return datamarkBetweenLetters(sanitized);
         }
         return sanitized;
+    }
+
+    /**
+     * Text that a member wrote in a task, ready for a prompt. Secrets are removed before and after the markup, so that
+     * formatting cannot hide one.
+     */
+    public static String taskText(LogSanitizer secrets, String value, int maxChars) {
+        if (value == null) {
+            return "";
+        }
+        String safe = secrets.sanitize(AiTextSanitizer.sanitize(secrets.sanitize(value)));
+        return AiTextSanitizer.truncate(protectProse(safe), maxChars).strip();
     }
 
     /**

@@ -4,14 +4,14 @@
 
 ## 2. Backend
 
-- [ ] 2.1 Blockers from facts, with tests for access, Git down and a finished task
-- [ ] 2.2 Shared summary with hash and claim, with tests for concurrency, crash, deletion and access
-- [ ] 2.3 Checklist with task context and without repeats
+- [x] 2.1 Blockers from facts, with tests for access, Git down and a finished task
+- [x] 2.2 Shared summary with hash and claim, with tests for concurrency, crash, deletion and access
+- [x] 2.3 Checklist with task context and without repeats
 
 ## 3. Frontend
 
-- [ ] 3.1 Task scope in the panel, blockers, summary, checklist
-- [ ] 3.2 Component Gallery, prototype and Product Registry
+- [x] 3.1 Task scope in the panel, blockers, summary, checklist
+- [x] 3.2 Product Registry; the Component Gallery and the prototype do not show it yet
 
 ## 4. Verification
 

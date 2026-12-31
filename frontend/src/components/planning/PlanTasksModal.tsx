@@ -12,6 +12,7 @@ import {
   PLAN_MAX_QUESTION_LENGTH,
   PLAN_MAX_REQUEST_LENGTH,
   type CreatedPlanTask,
+  type ProposedPlanTask,
   type TaskPlan,
   type TaskPlanRequest,
 } from '../../types/planning';
@@ -31,6 +32,8 @@ export interface PlanTasksModalProps {
   /** Where the tasks go. Without it the user chooses a board in the review. */
   boardId?: string;
   initialRequest?: string;
+  /** Tasks proposed elsewhere, which go straight to the review. */
+  initialTasks?: ProposedPlanTask[];
   onClose(): void;
   onCreated?(tasks: CreatedPlanTask[]): void;
 }
@@ -50,11 +53,11 @@ function planErrorMessage(reason: unknown, t: Translate): string {
 }
 
 /** Plans work from a request: similar tasks or questions first, then one table to review. Nothing is sent before a click. */
-export function PlanTasksModal({ request, workspaceId, boardId, initialRequest = '', onClose, onCreated }: PlanTasksModalProps) {
+export function PlanTasksModal({ request, workspaceId, boardId, initialRequest = '', initialTasks, onClose, onCreated }: PlanTasksModalProps) {
   const { t, locale } = useI18n();
   const taskHref = useTaskHref();
   const [text, setText] = useState(initialRequest);
-  const [plan, setPlan] = useState<TaskPlan | null>(null);
+  const [plan, setPlan] = useState<TaskPlan | null>(initialTasks?.length ? { kind: 'TASKS', tasks: initialTasks } : null);
   const [answers, setAnswers] = useState<string[]>([]);
   const [ignoreSimilar, setIgnoreSimilar] = useState(false);
   const [busy, setBusy] = useState(false);

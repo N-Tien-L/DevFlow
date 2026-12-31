@@ -1922,6 +1922,50 @@
       "notes": "Extends DEC-016. The wireframe was approved outside the Gallery.",
       "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "NOT_ASSESSED"
+    },
+    {
+      "id": "DEC-029",
+      "scope": "The assistant panel opened from a task",
+      "title": "One panel with the scopes task, board and workspace",
+      "selectedDesign": "With a task the panel says what blocks it and shows one summary shared by everybody on the task. The scope can be changed to the board or the workspace. An answer says that it is about the task and can be asked again for the project.",
+      "alternatives": [
+        "A separate project question button inside the task"
+      ],
+      "approvalEvidence": [],
+      "currentImplementation": {
+        "productionFrontend": [
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/taskHelp/TaskHelpPanel.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/ChatPanel.tsx"
+          }
+        ]
+      },
+      "affectedScreenIds": [
+        "SCR-AI-001"
+      ],
+      "affectedComponents": [
+        "ChatPanel",
+        "TaskHelpPanel"
+      ],
+      "knownDeviations": [
+        "No wireframe was approved for this part; it waits for the owner's review.",
+        "The Gallery and the Prototype do not show it."
+      ],
+      "status": "PROPOSED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "openspec/changes/ai-task-help/design.md"
+        }
+      ],
+      "notes": "Extends DEC-028.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "NOT_ASSESSED"
     }
   ]
 }
