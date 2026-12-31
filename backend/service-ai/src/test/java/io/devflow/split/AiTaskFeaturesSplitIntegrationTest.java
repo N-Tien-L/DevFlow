@@ -517,6 +517,58 @@ class AiTaskFeaturesSplitIntegrationTest {
         assertThat(BOARD_READS).isEmpty();
     }
 
+    @Test
+    void workIsPlannedAfterLookingForSimilarTasks(CapturedOutput output) throws Exception {
+        var stack = stack(temp.resolve("provider.key"), "--devflow.ai.planning.enabled=true");
+        String plans = "/api/v1/ai/plans";
+
+        var similar = JSON.readTree(post(stack, plans, ASSIGNEE, plan(WORKSPACE, BOARD, "checkout fails")).body());
+        assertThat(similar.path("kind").asText()).as(similar.toString()).isEqualTo("SIMILAR");
+        assertThat(similar.path("similar").get(0).path("key").asText()).isEqualTo("T-1");
+        assertThat(similar.path("similar").get(0).path("boardName").asText()).isEqualTo("Shop board");
+        assertRefused(post(stack, plans, OUTSIDER, plan(WORKSPACE, null, "checkout fails")),
+                403, "WORKSPACE_ACCESS_DENIED");
+        assertRefused(post(stack, plans, ASSIGNEE, plan(WORKSPACE, UUID.randomUUID(), "checkout fails")),
+                404, "BOARD_NOT_FOUND");
+        assertThat(PROVIDER_CALLS).hasValue(0);
+
+        providerAnswer = """
+                {"questions":[],"tasks":[{"title":"Checkout fails","description":"","priority":null,"checklist":[]},
+                {"title":"Refund an order","description":"Money goes back.","priority":"HIGH","checklist":["Ask"]}]}""";
+        var planned = post(stack, plans, ASSIGNEE, plan(WORKSPACE, BOARD, "REQUEST-CANARY customers want money back"));
+        assertThat(planned.statusCode()).as(planned.body()).isEqualTo(200);
+        var tasks = JSON.readTree(planned.body()).path("tasks");
+        assertThat(tasks).hasSize(1);
+        assertThat(tasks.get(0).path("title").asText()).isEqualTo("Refund an order");
+        assertThat(PROMPTS).singleElement().asString().contains("REQUEST-CANARY", "json_schema");
+        assertThat(output.getAll()).doesNotContain("REQUEST-CANARY");
+
+        PROVIDER_CALLS.set(0);
+        providerAnswer = "{\"questions\":[],\"tasks\":[]}";
+        assertRefused(post(stack, plans, ASSIGNEE, plan(WORKSPACE, null, "Refunds")), 502, "AI_OUTPUT_INVALID");
+        assertThat(PROVIDER_CALLS).hasValue(2);
+        BOARD_UP.set(false);
+        assertThat(post(stack, plans, ASSIGNEE, plan(WORKSPACE, null, "Refunds")).statusCode()).isEqualTo(503);
+    }
+
+    @Test
+    void withoutItsFlagPlanningIsNotThereAndWithoutAKeyItStillPlans() throws Exception {
+        var off = stack(temp.resolve("absent.key"), "--devflow.ai.planning.enabled=false");
+        assertRefused(post(off, "/api/v1/ai/plans", ASSIGNEE, plan(WORKSPACE, null, "Refunds")),
+                404, "AI_FEATURE_DISABLED");
+        assertThat(BOARD_READS).isEmpty();
+
+        var on = stack(temp.resolve("absent.key"), "--devflow.ai.planning.enabled=true");
+        var planned = post(on, "/api/v1/ai/plans", ASSIGNEE, plan(WORKSPACE, null, "Refunds"));
+        assertThat(JSON.readTree(planned.body()).path("kind").asText()).as(planned.body()).isEqualTo("TASKS");
+    }
+
+    private static String plan(UUID workspace, UUID board, String request) {
+        var body = new LinkedHashMap<String, Object>(Map.of("workspaceId", workspace, "request", request));
+        body.put("boardId", board);
+        return json(body);
+    }
+
     private static HttpResponse<String> get(Stack stack, String path, UUID user) throws Exception {
         return HTTP.send(HttpRequest.newBuilder(URI.create(
                         "http://127.0.0.1:" + stack.gateway().getWebServer().getPort() + path))

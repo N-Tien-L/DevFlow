@@ -4,6 +4,7 @@ import io.devflow.ai.api.AiChecklistProposal;
 import io.devflow.ai.api.AiChecklistRequest;
 import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.api.BoardDraftProposal;
+import io.devflow.ai.api.BoardDraftRequest;
 import io.devflow.ai.api.EmbeddingInput;
 import io.devflow.ai.api.EmbeddingResult;
 import io.devflow.ai.api.CiFailureSummary;
@@ -122,7 +123,7 @@ public class AiService implements AiServiceApi {
     }
 
     @Override
-    public BoardDraftProposal proposeBoardDraft(UUID userId, UUID workspaceId, String description) {
-        return boardDraftService.propose(userId, workspaceId, description);
+    public BoardDraftProposal proposeBoardDraft(UUID userId, BoardDraftRequest request) {
+        return boardDraftService.propose(userId, request);
     }
 }

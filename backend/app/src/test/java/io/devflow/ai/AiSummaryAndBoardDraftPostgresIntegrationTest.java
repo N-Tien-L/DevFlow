@@ -41,6 +41,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -55,6 +56,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.jpa.hibernate.ddl-auto=validate",
         "devflow.ai.rate-limit.capacity=100",
         "devflow.ai.project-ask.enabled=true",
+        "devflow.ai.planning.enabled=true",
         "spring.ai.model.chat=none",
         "spring.ai.model.embedding=none",
         "spring.ai.model.image=none",
@@ -190,6 +192,32 @@ class AiSummaryAndBoardDraftPostgresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(question))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
+    @Test
+    @DisplayName("planning names the similar task first, then plans, and only for members")
+    void workIsPlannedInTheMonolith() throws Exception {
+        UUID taskId = insertTask("Thanh toán VNPay");
+        Map<String, Integer> before = boardCounts();
+
+        plan(bob, "Làm giúp mình chức năng thanh toán VNPay", false).andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("SIMILAR"))
+                .andExpect(jsonPath("$.similar[0].id").value(taskId.toString()))
+                .andExpect(jsonPath("$.similar[0].boardName").value("Delivery"));
+        plan(bob, "Làm giúp mình chức năng thanh toán VNPay", true).andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("TASKS"))
+                .andExpect(jsonPath("$.tasks.length()").value(2));
+        plan(outsider, "Thanh toán VNPay", false).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        assertThat(boardCounts()).as("planning is read-only").isEqualTo(before);
+    }
+
+    private ResultActions plan(TestUser user, String request, boolean ignoreSimilar)
+            throws Exception {
+        return mockMvc.perform(post("/api/v1/ai/plans").header(HttpHeaders.AUTHORIZATION, bearer(user))
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
+                        "workspaceId", workspaceId, "boardId", boardId, "request", request,
+                        "ignoreSimilar", ignoreSimilar, "language", "vi"))));
     }
 
     @Test

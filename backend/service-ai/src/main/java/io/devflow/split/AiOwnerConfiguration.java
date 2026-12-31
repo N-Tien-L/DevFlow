@@ -19,6 +19,7 @@ import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.llm.AiCallBudget;
 import io.devflow.ai.internal.llm.AiProviderInfo;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
+import io.devflow.ai.internal.plan.PlanController;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
@@ -82,7 +83,7 @@ class AiOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class,
             ProjectQueryController.class, TaskSummaryController.class, SuggestedFixController.class,
             AiChecklistController.class, CiAnalysisController.class, AssistantController.class,
-            ProjectAskController.class);
+            ProjectAskController.class, PlanController.class);
     /** The gateway's own limit for an AI write; its deadline can only shorten this. */
     private static final Duration LONGEST_ANSWER = Duration.ofSeconds(60);
     /** Time kept after the last provider call for the session and membership checks. */
