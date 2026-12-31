@@ -80,9 +80,9 @@ class AppendixDMatrixCoverageTest {
         List<RouteEntry> frozen = AppendixDRouteMatrix.ENTRIES;
 
         assertEquals(AppendixDRouteMatrix.EXPECTED_TOTAL, parsed.size(),
-                "Appendix D must contain exactly 214 route rows");
+                "Appendix D must contain exactly 217 route rows");
         assertEquals(AppendixDRouteMatrix.EXPECTED_TOTAL, frozen.size(),
-                "AppendixDRouteMatrix must contain exactly 214 route entries");
+                "AppendixDRouteMatrix must contain exactly 217 route entries");
         assertEquals(new HashSet<>(parsed), new HashSet<>(frozen),
                 "Appendix D rows and AppendixDRouteMatrix entries must be identical");
 

@@ -172,6 +172,11 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         return facts;
     }
 
+    @Override
+    public List<String> findTaskChecklist(UUID workspaceId, UUID taskId) {
+        return List.of(read("board", "ai-checklist", workspaceId, taskId.toString(), String[].class));
+    }
+
     /** Only the names read together with the project's tasks. Nothing else of a user exists here. */
     @Override
     public Optional<UserSummary> findUser(UUID userId) {

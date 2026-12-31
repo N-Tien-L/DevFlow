@@ -8,8 +8,8 @@ import java.util.List;
  */
 public final class AppendixDRouteMatrix {
 
-    public static final int EXPECTED_TOTAL = 214;
-    public static final int EXPECTED_REQUIRED = 208;
+    public static final int EXPECTED_TOTAL = 217;
+    public static final int EXPECTED_REQUIRED = 211;
     public static final int EXPECTED_OPTIONAL = 0;
     public static final int EXPECTED_CLOSED = 6;
 
@@ -17,7 +17,9 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/features", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/project-home", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/tasks/{taskId}/blockers", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/tasks/{taskId}/ci-analysis", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/tasks/{taskId}/saved-summary", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/workspaces/{workspaceId}/ci-analysis-settings", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/workspaces/{workspaceId}/ci-analysis-states", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/board-drafts", RouteDisposition.REQUIRED),
@@ -28,6 +30,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/assistant-actions", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/checklist", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/ci-analysis", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/saved-summary", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/suggested-fix", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/summary", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "PUT", "/api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome", RouteDisposition.REQUIRED),

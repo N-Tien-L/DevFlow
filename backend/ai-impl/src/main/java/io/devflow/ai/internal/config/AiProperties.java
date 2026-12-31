@@ -87,6 +87,7 @@ public class AiProperties {
     private final Qa qa = new Qa();
 
     private final ProjectAsk projectAsk = new ProjectAsk();
+    private final TaskHelp taskHelp = new TaskHelp();
 
     @Valid
     private final CiSummary ciSummary = new CiSummary();
@@ -213,6 +214,23 @@ public class AiProperties {
 
     public ProjectAsk getProjectAsk() {
         return projectAsk;
+    }
+
+    public TaskHelp getTaskHelp() {
+        return taskHelp;
+    }
+
+    /** What blocks a task without AI, a shared summary and a checklist that knows the task. Off: the earlier assistant. */
+    public static class TaskHelp {
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
     }
 
     /** Project questions answered by rules first. Off keeps the earlier chat answers. */

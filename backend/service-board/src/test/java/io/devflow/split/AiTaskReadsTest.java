@@ -209,6 +209,17 @@ class AiTaskReadsTest {
         assertEquals(new ProjectFacts(0, List.of(), List.of(), List.of(), List.of()), nobody);
     }
 
+    @Test
+    void theChecklistOfATaskOfTheWorkspaceComesInDisplayOrder() {
+        for (var item : List.of(List.of("Second", 2), List.of("First", 1))) {
+            jdbc.update("INSERT INTO task_checklist_items (task_id, title, position) VALUES (?, ?, ?)",
+                    task, item.get(0), item.get(1));
+        }
+
+        assertEquals("[\"First\",\"Second\"]", read("ai-checklist/" + WORKSPACE + "/" + task));
+        assertEquals("[]", read("ai-checklist/" + FOREIGN_WORKSPACE + "/" + task));
+    }
+
     private static void change(UUID subject, String action, String fields, int daysAgo, UUID workspace) {
         jdbc.update("""
                 INSERT INTO board_audit_events (actor_id, action, resource_type, resource_id, workspace_id,
@@ -220,7 +231,8 @@ class AiTaskReadsTest {
     @Test
     void onlyAiMayAskAndOnlyWithWellFormedArguments() {
         List<String> reads = List.of("task-home/" + task, "ai-task/" + WORKSPACE + "/" + task,
-                "ai-thread/" + WORKSPACE + "/" + task, "ai-tasks/" + WORKSPACE, "ai-facts/" + WORKSPACE);
+                "ai-thread/" + WORKSPACE + "/" + task, "ai-tasks/" + WORKSPACE, "ai-facts/" + WORKSPACE,
+                "ai-checklist/" + WORKSPACE + "/" + task);
         for (String caller : List.of("gateway", "auth", "gitci", "notification", "board")) {
             var other = new ScopedReads(caller, KEY, owner -> origin);
             for (String resource : reads) {
@@ -229,7 +241,7 @@ class AiTaskReadsTest {
         }
         for (String resource : List.of("task-home/" + WORKSPACE + "/" + task, "ai-task/" + WORKSPACE,
                 "ai-thread/" + WORKSPACE + "/not-a-task", "ai-tasks/" + WORKSPACE + "/" + task,
-                "ai-facts/" + WORKSPACE + "/" + task)) {
+                "ai-facts/" + WORKSPACE + "/" + task, "ai-checklist/" + WORKSPACE)) {
             assertThrows(IllegalStateException.class, () -> read(resource), resource);
         }
     }

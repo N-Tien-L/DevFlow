@@ -91,6 +91,15 @@ public class ProjectFactsReader {
                 row.getObject("start_date", LocalDate.class), row.getObject("end_date", LocalDate.class)), workspaceId);
     }
 
+    /** Titles in display order, at most 100. */
+    public List<String> checklist(UUID workspaceId, UUID taskId) {
+        return jdbc.queryForList("""
+                SELECT i.title FROM task_checklist_items i
+                JOIN tasks t ON t.id=i.task_id JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                WHERE b.workspace_id=? AND t.id=? ORDER BY i.position, i.id LIMIT 100
+                """, String.class, workspaceId, taskId);
+    }
+
     /** Only changes of tasks that still exist, because every entry leads to its task. */
     private List<ProjectFacts.Change> changes(UUID workspaceId) {
         Instant since = Instant.now().minus(ProjectFacts.CHANGE_DAYS, ChronoUnit.DAYS);
