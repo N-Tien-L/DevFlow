@@ -34,6 +34,10 @@ import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.summary.TaskSummaryController;
 import io.devflow.ai.internal.summary.TaskSummaryService;
+import io.devflow.ai.internal.taskhelp.SavedTaskSummaryService;
+import io.devflow.ai.internal.taskhelp.TaskBlockersService;
+import io.devflow.ai.internal.taskhelp.TaskHelpCalls;
+import io.devflow.ai.internal.taskhelp.TaskHelpController;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.gitci.api.GitCiApi;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -45,7 +49,7 @@ import org.springframework.context.annotation.Import;
 /**
  * Assembly for split REST: the two proposals, project questions, the three task features and chat. The monolith continues
  * to discover its own beans, so this class carries no stereotype. The owner supplies the other modules' APIs, the
- * stored CI summaries and the record of answers.
+ * stored CI summaries, the store of the shared task summaries and the record of answers.
  */
 @EnableConfigurationProperties
 // The offline responders and AskModel are package-private, so they are found by name.
@@ -60,6 +64,7 @@ import org.springframework.context.annotation.Import;
         ProjectQueryController.class, ProjectQueryService.class, TaskSummaryController.class, TaskSummaryService.class,
         SuggestedFixController.class, SuggestedFixService.class, AiChecklistController.class, AiChecklistService.class,
         AiFeaturesController.class, ProjectAskController.class, ProjectAskService.class,
+        TaskHelpController.class, TaskHelpCalls.class, TaskBlockersService.class, SavedTaskSummaryService.class,
         AnswerOutcomeController.class, AnswerIdJson.class,
         CiAnalysisService.class, CiAnalysisSettingsService.class, CiAnalysisController.class,
         AssistantService.class, AssistantController.class, TaskAiContextLoader.class,

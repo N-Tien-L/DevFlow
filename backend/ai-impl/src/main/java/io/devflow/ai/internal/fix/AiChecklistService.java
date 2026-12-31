@@ -15,13 +15,17 @@ import io.devflow.ai.internal.qa.PreviousTurns;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -40,12 +44,16 @@ import org.springframework.stereotype.Service;
  *
  * <p>The workspace always comes from {@link BoardApi#findTaskContext}, never from request data (O4). An answer outside
  * the checklist caps is asked for again up to {@code devflow.ai.ai-checklist.max-output-attempts} times in total, then
- * fails with 502 and no partial proposal. Logs carry ids and counts only — never prompts, keys or model output.
+ * fails with 502 and no partial proposal. With {@code devflow.ai.task-help.enabled} the model also sees what the task
+ * already says, and items that repeat the existing checklist are dropped. Logs carry ids and counts only — never
+ * prompts, keys or model output.
  */
 @Service
 public class AiChecklistService {
 
     private static final Logger log = LoggerFactory.getLogger(AiChecklistService.class);
+
+    private static final int MAX_COMMENTS = 8;
 
     private static final String RESULT_SUCCESS = "success";
     private static final String RESULT_RATE_LIMITED = "rate_limited";
@@ -63,20 +71,22 @@ public class AiChecklistService {
     private final TaskCiSummaryResolver resolver;
     private final AiProperties properties;
     private final AnswerOutcomes outcomes;
+    private final LogSanitizer secrets;
     private final MeterRegistry registry;
 
     @Autowired
     public AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter,
             WorkspaceMembershipChecker membership, BoardApi boardApi, TaskCiSummaryResolver resolver,
-            AiProperties properties, AnswerOutcomes outcomes, ObjectProvider<MeterRegistry> registryProvider) {
-        this(gateway, rateLimiter, membership, boardApi, resolver, properties, outcomes,
+            AiProperties properties, AnswerOutcomes outcomes, LogSanitizer secrets,
+            ObjectProvider<MeterRegistry> registryProvider) {
+        this(gateway, rateLimiter, membership, boardApi, resolver, properties, outcomes, secrets,
                 registryProvider.getIfAvailable(SimpleMeterRegistry::new));
     }
 
     /** Test seam: the same service over an explicit registry, so a slice test can assert on the bounded counter. */
     AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter, WorkspaceMembershipChecker membership,
             BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties,
-            AnswerOutcomes outcomes, MeterRegistry registry) {
+            AnswerOutcomes outcomes, LogSanitizer secrets, MeterRegistry registry) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
         this.membership = membership;
@@ -84,6 +94,7 @@ public class AiChecklistService {
         this.resolver = resolver;
         this.properties = properties;
         this.outcomes = outcomes;
+        this.secrets = secrets;
         this.registry = registry;
     }
 
@@ -148,19 +159,30 @@ public class AiChecklistService {
             Optional<ResolvedTaskCiSummary> ciContext, String language, String conversation) {
         TaskSummary task = taskOf(taskId);
         String storedSummary = ciContext.map(resolved -> resolved.summary().summaryMarkdown()).orElse(null);
-        String userPrompt = AiChecklistPrompts.user(
-                task == null ? null : task.title(),
-                task == null ? null : task.status(),
-                storedSummary) + PreviousTurns.block(conversation);
+        String title = task == null ? null : task.title();
+        String status = task == null ? null : task.status();
+        String turns = PreviousTurns.block(conversation);
         String rules = conversation.isEmpty() ? "" : PreviousTurns.CHANGE_RULE;
+        boolean detailed = properties.getTaskHelp().isEnabled();
+        String system = (detailed ? AiChecklistPrompts.systemWithDetails(language)
+                : AiChecklistPrompts.system(language)) + rules;
+        String userPrompt = AiChecklistPrompts.user(title, status, storedSummary, "") + turns;
+        List<String> existing = detailed ? existingItems(workspaceId, taskId) : List.of();
+        if (detailed) {
+            int room = properties.getChat().getMaxPromptChars() - system.length() - userPrompt.length()
+                    - AiChatGateway.structuredFormatOverheadChars(AiChecklistDraft.class) - 1;
+            userPrompt = AiChecklistPrompts.user(title, status, storedSummary, AiChecklistPrompts.details(secrets,
+                    existing, threadOf(workspaceId, taskId), Math.max(0, room))) + turns;
+        }
+        UnaryOperator<AiChecklistDraft> check = !detailed ? AiChecklistValidator::normalize
+                : draft -> AiChecklistValidator.withoutRepeats(AiChecklistValidator.normalize(draft), existing);
 
         int attempts = properties.getAiChecklist().getMaxOutputAttempts();
         for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
             try {
                 AiStructuredCompletion<AiChecklistDraft> completion = gateway.completeEntity(
-                        AiFeature.AI_CHECKLIST, AiChecklistPrompts.system(language) + rules, userPrompt,
-                        AiChecklistDraft.class,
-                        properties.getAiChecklist().getMaxOutputTokens(), AiChecklistValidator::normalize);
+                        AiFeature.AI_CHECKLIST, system, userPrompt, AiChecklistDraft.class,
+                        properties.getAiChecklist().getMaxOutputTokens(), check);
                 AiChecklistDraft draft = completion.entity();
                 log.info("AI checklist proposed userId={} workspaceId={} taskId={} items={} ciGrounded={} attempt={} "
                                 + "model={}", userId, workspaceId, taskId, draft.items().size(), ciContext.isPresent(),
@@ -190,6 +212,28 @@ public class AiChecklistService {
         }
         return context.orElseThrow(() -> AiApiException.notFound("TASK_NOT_FOUND",
                 "No task with this id exists."));
+    }
+
+    /** Without them the proposal would repeat what is there, so a failure ends the request. */
+    private List<String> existingItems(UUID workspaceId, UUID taskId) {
+        try {
+            return boardApi.findTaskChecklist(workspaceId, taskId);
+        } catch (RuntimeException failure) {
+            log.error("Checklist could not be read taskId={} exceptionType={}", taskId,
+                    failure.getClass().getSimpleName());
+            throw AiApiException.projectDataUnavailable();
+        }
+    }
+
+    /** Optional grounding, as {@link #taskOf}. */
+    private TaskCommentThread threadOf(UUID workspaceId, UUID taskId) {
+        try {
+            return boardApi.findTaskCommentThread(workspaceId, taskId, MAX_COMMENTS).orElse(null);
+        } catch (RuntimeException failure) {
+            log.warn("Description and comments could not be read for grounding taskId={} exceptionType={}", taskId,
+                    failure.getClass().getSimpleName());
+            return null;
+        }
     }
 
     /** Optional grounding only: a proposal does not require the task details to be readable. */
