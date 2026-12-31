@@ -16,5 +16,5 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Automated checks on the monolith and the five services
-- [ ] 4.2 Browser test on the demo, measurement, default of the flag
+- [x] 4.1 Automated checks on the monolith and the five services
+- [x] 4.2 Browser test on the demo, measurement, default of the flag
