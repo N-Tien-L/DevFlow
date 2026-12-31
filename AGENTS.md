@@ -80,7 +80,7 @@ Skills follow the open Agent Skills format. `.agents/skills/` is the source of t
 | [`backend-dev`](.agents/skills/backend-dev/SKILL.md) | DevFlow backend rules: module layout, the three event patterns, migrations, H2 vs Testcontainers tests | `./gradlew` |
 | [`frontend-dev`](.agents/skills/frontend-dev/SKILL.md) | DevFlow frontend rules: layout, ProblemDetail handling, auth/Turnstile, STOMP realtime | `npm` in `frontend/` |
 | [`trello-management`](.agents/skills/trello-management/SKILL.md) | Trello boards, sprint lists, cards, checklists | `node .agents/skills/trello-management/scripts/trello.js` |
-| [`devflow-qa`](.agents/skills/devflow-qa/SKILL.md) | Live E2E, test accounts, browser and Android workflows, T-085 regression replay | `scripts/qa/live.py`, `scripts/qa/run-all.sh` |
+| [`devflow-qa`](.agents/skills/devflow-qa/SKILL.md) | Five-service E2E and test accounts | [e2e_stack.py](scripts/qa/e2e_stack.py), [P0 smoke](docs/e2e/P0_SMOKE_VI.md) |
 | [`docker-local`](.agents/skills/docker-local/SKILL.md) | Containers, logs, PostgreSQL CLI, Prometheus/Grafana | `docker compose` |
 | [`devflow-apply`](.agents/skills/devflow-apply/SKILL.md) | Implement an OpenSpec change: apply loop + `./gradlew check`/npm gates, optional coders for disjoint slices, fresh `devflow-reviewer` | `openspec`, `./gradlew`, `npm` |
 | `openspec-*` (generated) | Spec-driven change workflow: explore, propose, apply, archive (see Section 8) | `openspec` CLI 2.2.0 |
@@ -119,7 +119,14 @@ Use the [Registry README](docs/product-registry/README.md) before UI, prototype,
 
 ## 6. Common Operational Commands
 
-### Backend
+### Five-service E2E
+
+Run `python3 scripts/qa/e2e_stack.py check` from the trusted checkout. Use only the reported
+`READY` origin and follow [P0](docs/e2e/P0_SMOKE_VI.md) and the [test design](docs/reviews/E2E_FULL_TEST_DESIGN_2026-12-31_VI.md).
+For fresh setup follow [devflow-qa](.agents/skills/devflow-qa/SKILL.md). Never change another session's stack.
+Real mail and Discord require approval. Legacy T-085 replay only uses `scripts/qa/{live.py,run-all.sh,setup-lab.sh,LIVE.md}`.
+
+### Backend development and legacy monolith
 ```bash
 # Verify architecture module boundaries and run all tests
 cd backend
@@ -159,7 +166,7 @@ npm run build
 npm run lint
 ```
 
-### Docker Compose
+### Docker Compose for the legacy monolith
 ```bash
 # Start all services (db, backend, frontend, prometheus, grafana) in background
 docker compose up -d
@@ -174,7 +181,7 @@ docker compose logs -f backend
 docker compose down
 ```
 
-### Smoke test (before deploy)
+### Deployment smoke (separate from E2E P0)
 ```bash
 # Full end-to-end smoke on a local/staging stack (writes and cleans up test data):
 ./scripts/smoke/smoke-test.sh
@@ -191,6 +198,9 @@ Latest execution report: [docs/smoke/REPORT-2026-12-10.md](docs/smoke/REPORT-202
 ---
 
 ## 7. Service & Port Matrix
+
+For split E2E, `e2e_stack.py check` discovers the edge, storage and Mailpit ports on loopback.
+Defaults are 8443, 9000 and 8026. The following table covers the legacy monolith and development tools.
 
 | Service | Port | Healthcheck / URL |
 |---|---|---|
@@ -230,6 +240,7 @@ DevFlow uses **OpenSpec** (spec-driven development) for every ticket that change
 4. **Implement**: `/openspec-apply-change`, task by task, test first. Follow `.agents/rules/coding-conventions.md`, `.agents/rules/module-boundaries.md` and the Section 4 checklist.
 4b. **Superpowers vs OpenSpec**: OpenSpec owns the plan (proposal, specs, design, tasks). Use superpowers only for `test-driven-development`, `systematic-debugging`, `verification-before-completion` and code review. Do not let `brainstorming` or `writing-plans` create a second plan when an OpenSpec change exists.
 5. **Verify**: `./gradlew check` in `backend/`; `npm run lint && npm test && npm run build` in `frontend/`; `openspec validate`. Run a security pass (`differential-review`) on auth, token, webhook and AI changes.
+5a. **E2E verification** follows [P0 smoke](docs/e2e/P0_SMOKE_VI.md) after `python3 scripts/qa/e2e_stack.py check` reports READY.
 6. **Open the PR against `develop`**: `gh pr create --base develop`. GitHub's default branch is `main`, so omitting `--base` targets the wrong branch. Use the template in `.github/pull_request_template.md`.
 7. **After merge**: `/openspec-archive-change` to fold the delta specs into `openspec/specs/`, then update the Trello checklist.
 

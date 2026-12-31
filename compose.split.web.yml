@@ -172,6 +172,7 @@ services:
       SPLIT_AI_DETERMINISTIC_FIXTURE: ${SPLIT_AI_DETERMINISTIC_FIXTURE:-false}
       # Which provider the key in the ai_provider_key file belongs to: gemini, openai or deterministic.
       AI_PROVIDER: ${DEVFLOW_AI_PROVIDER:-gemini}
+      AI_REQUIRE_PROVIDER: ${AI_REQUIRE_PROVIDER:-false}
       # The names of docker-compose.yml. An empty model means the one of the provider.
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}

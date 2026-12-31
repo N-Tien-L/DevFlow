@@ -9,13 +9,14 @@ encrypted SMTP server with a password file.
 --hosted [--metrics] is for compose.split.hosted.yml: one public host. It refuses every part that only a demo may use, and
 it reads two files of SPLIT_SECRETS, the certificate and the Turnstile secret, to refuse a demo value in them.
 """
-import ipaddress
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+from ai_url import dns_name, public_origin, reviewed_ai_url
 
 hosted_mode = sys.argv[1:2] == ['--hosted']
 web_mode = hosted_mode or sys.argv[1:2] == ['--web']
@@ -120,7 +121,6 @@ if hosted_mode:
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
-dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
 # Storage answers in plain HTTP, so its name must be one that never leaves the machine.
 local_origin = re.compile(r'http://([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+localhost:[1-9][0-9]{3,4}')
 # The characters and names of a Spring cron, so that no other word passes.
@@ -136,7 +136,6 @@ ai_models = {'GEMINI_MODEL', 'OPENAI_MODEL', 'AI_CHAT_MODEL', 'AI_QA_MODEL', 'AI
              'AI_CI_SUMMARY_MODEL', *(f'DEVFLOW_AI_{feature}_MODEL' for feature in
                                       ('SUGGESTEDFIX', 'AICHECKLIST', 'TASKSUMMARY', 'BOARDDRAFT'))}
 # The AI client adds /v1 itself.
-base_path = re.compile(r'(?!.*/v1/?$)(/[A-Za-z0-9._-]{1,31}){0,3}')
 mail_login = re.compile(r'[A-Za-z0-9._+-]{1,31}(@[a-z0-9.-]{4,100})?')
 mail_sender = re.compile(r'(?:[A-Za-z0-9 ._-]{1,40} <([^<>]+)>|([^<> ]+))')
 release_image = re.compile(r'devflow-split-([a-z]+):[0-9a-f]{12}')
@@ -199,26 +198,6 @@ def reviewed_mount(name, mount):
     return mount.get('type') == 'bind' and mount.get('read_only') is True and target in bind_mounts.get(name, ())
 
 
-def public_origin(value):
-    origin = re.fullmatch(r'https://([^:/?#@]+)(?::([0-9]{1,5}))?', value)
-    return origin is not None and dns_name.fullmatch(origin[1]) is not None \
-        and (origin[2] is None or 0 < int(origin[2]) < 65536)
-
-
-def reviewed_ai_url(value):
-    """The provider key travels to this address: over TLS, or in clear text to a private address only."""
-    private = re.fullmatch(r'http://([0-9.]{7,15}):([1-9][0-9]{1,4})', value)
-    if private:
-        try:
-            address = ipaddress.IPv4Address(private[1])
-        except ValueError:
-            return False
-        return int(private[2]) < 65536 and any(address in ipaddress.ip_network(block) for block in
-                                               ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
-    parts = re.fullmatch(r'(https://[^/]+)(/.*)?', value)
-    return parts is not None and public_origin(parts[1]) and base_path.fullmatch(parts[2] or '') is not None
-
-
 def reviewed_smtp(key, value):
     """One server with a sign-in, for Auth and Notification alike."""
     if key == 'MAIL_HOST':
@@ -241,7 +220,7 @@ def reviewed_value(project, name, key, value):
         return name == 'ai' and ai_model.fullmatch(str(value)) is not None
     if key == 'OPENAI_BASE_URL':
         return name == 'ai' and reviewed_ai_url(str(value))
-    if key == 'AI_STRUCTURED_OUTPUT_ENABLED':
+    if key in ('AI_STRUCTURED_OUTPUT_ENABLED', 'AI_REQUIRE_PROVIDER'):
         return name == 'ai' and value in ('true', 'false')
     if key == 'DEVFLOW_EDGE_HOST':
         return name == 'web' and dns_name.fullmatch(str(value)) is not None

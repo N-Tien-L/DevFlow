@@ -1,6 +1,13 @@
-# DevFlow QA replay
+# DevFlow QA
 
-See [Live E2E](LIVE.md) for real-user workflows, test accounts and the live runner.
+For five-service E2E run `python3 scripts/qa/e2e_stack.py check` and follow
+[P0 smoke](../../docs/e2e/P0_SMOKE_VI.md), [the full design](../../docs/reviews/E2E_FULL_TEST_DESIGN_2026-12-31_VI.md)
+and [devflow-qa](../../.agents/skills/devflow-qa/SKILL.md). Use only the READY address.
+
+## Legacy T-085 replay and lab fixtures only
+
+Everything below is historical. Do not use the lab, live.py or run-all.sh for E2E.
+Outbound messages require explicit permission.
 
 Use [devflow-qa](../../.agents/skills/devflow-qa/SKILL.md) with the
 [original report and patches](../../docs/reviews/2026-12-28-t085/README.md).

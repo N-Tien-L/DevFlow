@@ -997,7 +997,7 @@ class OverlayPolicyTests(unittest.TestCase):
                   'AI_CHAT_MODEL': 'a', 'AI_QA_MODEL': 'b', 'AI_BREAKDOWN_MODEL': 'c', 'AI_CI_SUMMARY_MODEL': 'd',
                   'DEVFLOW_AI_SUGGESTEDFIX_MODEL': 'e', 'DEVFLOW_AI_AICHECKLIST_MODEL': 'f',
                   'DEVFLOW_AI_TASKSUMMARY_MODEL': 'g', 'DEVFLOW_AI_BOARDDRAFT_MODEL': 'h',
-                  'AI_STRUCTURED_OUTPUT_ENABLED': 'false'}
+                  'AI_STRUCTURED_OUTPUT_ENABLED': 'false', 'AI_REQUIRE_PROVIDER': 'true'}
         config = rendered_with(**values)
         self.assertEqual(values, {key: config['services']['ai']['environment'][key] for key in values})
         self.accept(config)
@@ -1006,7 +1006,7 @@ class OverlayPolicyTests(unittest.TestCase):
             if not name.startswith('DEVFLOW_AI_'):  # Spring reads those without a placeholder.
                 self.assertIn('=${' + name + ':', properties)
         for name in ('auth', 'gateway', 'board'):
-            for key in ('OPENAI_BASE_URL', 'AI_QA_MODEL', 'AI_STRUCTURED_OUTPUT_ENABLED'):
+            for key in ('OPENAI_BASE_URL', 'AI_QA_MODEL', 'AI_STRUCTURED_OUTPUT_ENABLED', 'AI_REQUIRE_PROVIDER'):
                 self.reject(config, f'Unreviewed setting: {name} {key}',
                             lambda services, _: services[name]['environment'].update({key: values[key]}))
 

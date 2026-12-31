@@ -9,6 +9,7 @@ usage() {
     cat >&2 <<'TEXT'
 Usage: scripts/split/demo.sh COMMAND
   build    Compile the six services in the JDK 21 container
+  init     Create missing credentials without starting anything
   up       Create missing credentials, build the images and start everything
   seed     Create the demo users, a workspace and a board. Repeating it changes nothing
   status   Show the containers and their memory use
@@ -184,6 +185,7 @@ case $1 in
     build)
         docker compose -f docker-compose.test.yml run -T --rm backend-check \
             bash -ec './gradlew :splitBootJars --console=plain' ;;
+    init) create_credentials ;;
     up) up ;;
     seed) seed ;;
     status)
