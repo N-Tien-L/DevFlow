@@ -27,6 +27,8 @@ export const AI_REQUEST_TIMEOUT_MS = 65_000;
 
 export interface BoardDraftOptions {
   signal?: AbortSignal;
+  /** Only when planning is on. `deadline` is a calendar day, yyyy-mm-dd. */
+  planning?: { teamSize?: number; deadline?: string; language: Locale };
 }
 
 function malformed(message: string): ApiError {
@@ -47,6 +49,7 @@ export async function proposeBoardDraft(
     body: JSON.stringify({
       workspaceId: trimmedWorkspaceId,
       description: description.trim(),
+      ...options.planning,
     }),
     timeoutMs: AI_REQUEST_TIMEOUT_MS,
     ...(options.signal ? { signal: options.signal } : {}),

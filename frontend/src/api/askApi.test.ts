@@ -44,8 +44,9 @@ describe('askApi', () => {
   });
 
   it('treats any failure of the feature list as switched off', async () => {
-    expect(await fetchAiFeatures(as(answering({ projectAsk: true, taskHelp: true })))).toEqual({ projectAsk: true, taskHelp: true });
-    expect(await fetchAiFeatures(vi.fn().mockRejectedValue(new Error('404')) as unknown as ApiRequest)).toEqual({ projectAsk: false, taskHelp: false });
-    expect(await fetchAiFeatures(as(answering(undefined)))).toEqual({ projectAsk: false, taskHelp: false });
+    expect(await fetchAiFeatures(as(answering({ projectAsk: true, taskHelp: true, planning: true })))).toEqual({ projectAsk: true, taskHelp: true, planning: true });
+    expect(await fetchAiFeatures(as(answering({ projectAsk: true })))).toEqual({ projectAsk: true, taskHelp: false, planning: false });
+    expect(await fetchAiFeatures(vi.fn().mockRejectedValue(new Error('404')) as unknown as ApiRequest)).toEqual({ projectAsk: false, taskHelp: false, planning: false });
+    expect(await fetchAiFeatures(as(answering(undefined)))).toEqual({ projectAsk: false, taskHelp: false, planning: false });
   });
 });

@@ -5,8 +5,11 @@ import { proposeBoardDraft } from '../../api/aiApi';
 import { createBoardFromDraft } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, problemMessage, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { diffCalendarDays, formatIsoDate } from '../../board/scheduleDateUtils';
 import { useCountdown } from '../../hooks/useCountdown';
 import { useStableT } from '../../utils/useStableT';
+import { useI18n } from '../../i18n/I18nProvider';
+import { FIELD_CLASS } from '../planning/planningStyles';
 import {
   BOARD_DRAFT_COLUMN_CATEGORIES,
   BOARD_DRAFT_MAX_BOARD_NAME_LENGTH,
@@ -32,12 +35,15 @@ import {
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { type Translate } from '../../utils/translate';
+import { newId } from '../../utils/newId';
 
 export interface AiBoardDraftModalProps {
   workspaceId: string;
   workspaceName: string;
   onClose(): void;
   onCreated(board: BoardResponse): void;
+  /** Adds team size, deadline and what they compare to. */
+  planning?: boolean;
 }
 
 interface EditableColumn {
@@ -65,24 +71,6 @@ function isAbort(reason: unknown): boolean {
     (reason instanceof DOMException && reason.name === 'AbortError') ||
     (reason instanceof Error && reason.name === 'AbortError')
   );
-}
-
-function generateIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function validateEditableDraft(draft: EditableBoardDraft, t: Translate): string | null {
@@ -127,7 +115,7 @@ function validateEditableDraft(draft: EditableBoardDraft, t: Translate): string 
   return null;
 }
 
-function mapGenerateError(reason: unknown, t: Translate): { message: string; retryAfter?: number } {
+function mapGenerateError(reason: unknown, t: Translate, planning: boolean): { message: string; retryAfter?: number } {
   if (reason instanceof ApiError) {
     if (reason.status === 0) {
       return {
@@ -139,6 +127,8 @@ function mapGenerateError(reason: unknown, t: Translate): { message: string; ret
     }
     switch (problemCode(reason)) {
       case 'AI_DESCRIPTION_UNPLANNABLE':
+        // The server's reason is English, so with planning only the translated sentence is shown.
+        if (planning) return { message: t('aiBoardDraft.theProjectDescriptionIsNot') };
         return {
           message: problemMessage(
             reason.problem ?? { status: reason.status },
@@ -146,7 +136,9 @@ function mapGenerateError(reason: unknown, t: Translate): { message: string; ret
           ),
         };
       case 'VALIDATION_ERROR':
-        return { message: t('aiBoardDraft.theProjectDescriptionMustBe') };
+        return { message: t(planning ? 'planning.draft.invalid' : 'aiBoardDraft.theProjectDescriptionMustBe') };
+      case 'AI_FEATURE_DISABLED':
+        return { message: t(planning ? 'planning.error.off' : 'aiBoardDraft.couldNotCreateABoard') };
       case 'WORKSPACE_ACCESS_DENIED':
         return { message: t('aiBoardDraft.youDoNotHavePermission') };
       case 'AI_RATE_LIMITED':
@@ -224,9 +216,10 @@ export function AiBoardDraftModal(props: AiBoardDraftModalProps) {
   );
 }
 
-function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreated }: AiBoardDraftModalProps) {
+function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreated, planning = false }: AiBoardDraftModalProps) {
   const { request } = useAuth();
   const t = useStableT();
+  const { locale } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const focusRestoredRef = useRef(false);
@@ -235,6 +228,9 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
   const [promptError, setPromptError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
+  const [teamSize, setTeamSize] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [planFieldError, setPlanFieldError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<EditableBoardDraft | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -304,7 +300,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
 
   const updateDraft = useCallback((updater: (current: EditableBoardDraft) => EditableBoardDraft) => {
     setDraft((current) => (current ? updater(current) : current));
-    idempotencyKeyRef.current = generateIdempotencyKey();
+    idempotencyKeyRef.current = newId();
     setValidationError(null);
     setSaveError(null);
   }, []);
@@ -338,6 +334,16 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       return;
     }
 
+    const people = Number(teamSize);
+    if (planning && teamSize && !(Number.isInteger(people) && people >= 1 && people <= 100)) {
+      setPlanFieldError(t('planning.draft.badTeamSize'));
+      return;
+    }
+    if (planning && deadline && deadline < formatIsoDate(new Date())) {
+      setPlanFieldError(t('planning.draft.pastDeadline'));
+      return;
+    }
+
     generateControllerRef.current?.abort();
     const controller = new AbortController();
     generateControllerRef.current = controller;
@@ -348,22 +354,25 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     setGenerating(true);
 
     try {
-      const proposal = await proposeBoardDraft(request, workspaceId, trimmed, { signal: controller.signal });
+      const proposal = await proposeBoardDraft(request, workspaceId, trimmed, {
+        signal: controller.signal,
+        planning: planning ? { teamSize: teamSize ? people : undefined, deadline: deadline || undefined, language: locale } : undefined,
+      });
       if (controller.signal.aborted || seq !== generateSeqRef.current) return;
       setDraft(toEditableDraft(proposal));
-      idempotencyKeyRef.current = generateIdempotencyKey();
+      idempotencyKeyRef.current = newId();
       setValidationError(null);
       setSaveError(null);
     } catch (reason) {
       if (controller.signal.aborted || seq !== generateSeqRef.current || isAbort(reason)) return;
-      const mapped = mapGenerateError(reason, t);
+      const mapped = mapGenerateError(reason, t, planning);
       setGenerateError(mapped.message);
       if (mapped.retryAfter) generateWait.start(mapped.retryAfter);
     } finally {
       if (generateControllerRef.current === controller) generateControllerRef.current = null;
       if (!controller.signal.aborted && seq === generateSeqRef.current) setGenerating(false);
     }
-  }, [description, generateWait, generating, request, saving, toEditableDraft, workspaceId, t]);
+  }, [deadline, description, generateWait, generating, locale, planning, request, saving, teamSize, toEditableDraft, workspaceId, t]);
 
   const discardDraft = useCallback(() => {
     if (saving || savingRef.current) return;
@@ -387,7 +396,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     }
 
     if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current = generateIdempotencyKey();
+      idempotencyKeyRef.current = newId();
     }
     const idempotencyKey = idempotencyKeyRef.current;
 
@@ -426,7 +435,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       if (controller.signal.aborted || isAbort(reason)) return;
       const mapped = mapSaveError(reason, t);
       if (mapped.regenerateKey) {
-        idempotencyKeyRef.current = generateIdempotencyKey();
+        idempotencyKeyRef.current = newId();
       }
       if (mapped.retryAfter) saveWait.start(mapped.retryAfter);
       setSaveError(mapped.message);
@@ -554,6 +563,16 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     [updateDraft],
   );
 
+  // Numbers side by side only: the tasks have no points, so nothing can be concluded from them.
+  const days = deadline ? diffCalendarDays(new Date(), new Date(`${deadline}T00:00`)) + 1 : 0;
+  const comparison = planning && draft && (teamSize || days > 0)
+    ? [
+      t('planning.draft.tasks', { count: draft.tasks.length }),
+      ...(teamSize ? [t('planning.draft.people', { count: teamSize })] : []),
+      ...(days > 0 ? [t('planning.draft.days', { count: days })] : []),
+    ].join(', ')
+    : null;
+
   return (
     <dialog
       ref={dialogRef}
@@ -628,6 +647,35 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                 </span>
               </div>
 
+              {planning && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-[var(--df-ink-secondary)]">
+                    {t('planning.draft.teamSize')}
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={teamSize}
+                      disabled={generating || saving}
+                      onChange={(event) => { setTeamSize(event.target.value); setPlanFieldError(null); }}
+                      className={clsx(FIELD_CLASS, 'mt-1 font-normal')}
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--df-ink-secondary)]">
+                    {t('planning.draft.deadline')}
+                    <input
+                      type="date"
+                      min={formatIsoDate(new Date())}
+                      value={deadline}
+                      disabled={generating || saving}
+                      onChange={(event) => { setDeadline(event.target.value); setPlanFieldError(null); }}
+                      className={clsx(FIELD_CLASS, 'mt-1 font-normal')}
+                    />
+                  </label>
+                  {planFieldError && <p role="alert" className="text-xs font-medium text-[var(--destructive)] sm:col-span-2">{planFieldError}</p>}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
@@ -667,6 +715,9 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                   </button>
                 )}
               </div>
+              {planning && generating && (
+                <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('planning.draft.waiting')}</p>
+              )}
             </section>
 
             {generateError && (
@@ -700,6 +751,13 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                     <span data-testid="ai-board-draft-source-summary">{draft.sourceDescriptionSummary}</span>
                   </p>
                 </div>
+
+                {comparison && (
+                  <div className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3 text-sm" data-testid="ai-board-draft-comparison">
+                    <p className="font-semibold">{comparison}</p>
+                    <p className="mt-1 text-[var(--df-ink-muted)]">{t('planning.draft.comparison')}</p>
+                  </div>
+                )}
 
                 {validationError && (
                   <div

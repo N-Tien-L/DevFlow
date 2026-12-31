@@ -117,8 +117,12 @@ export async function fetchProjectHome(
 export async function fetchAiFeatures(request: ApiRequest, signal?: AbortSignal): Promise<AiFeatures> {
   try {
     const raw = await request<unknown>('/api/v1/ai/features', { signal });
-    return { projectAsk: isObject(raw) && raw.projectAsk === true, taskHelp: isObject(raw) && raw.taskHelp === true };
+    return {
+      projectAsk: isObject(raw) && raw.projectAsk === true,
+      taskHelp: isObject(raw) && raw.taskHelp === true,
+      planning: isObject(raw) && raw.planning === true,
+    };
   } catch {
-    return { projectAsk: false, taskHelp: false };
+    return { projectAsk: false, taskHelp: false, planning: false };
   }
 }
