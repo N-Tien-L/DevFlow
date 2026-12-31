@@ -16,6 +16,7 @@ import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
 import io.devflow.board.internal.repository.BoardCustomFieldRepository;
 import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
+import io.devflow.board.internal.repository.BoardPlanReceiptRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
 import io.devflow.board.internal.repository.BoardRepository;
@@ -90,6 +91,7 @@ public class AccountCleanupProcessor {
     private final BoardFilterPresetRepository filterPresetRepository;
     private final BoardRepository boardRepository;
     private final BoardDraftSaveReceiptRepository draftSaveReceiptRepository;
+    private final BoardPlanReceiptRepository planReceiptRepository;
     private final TaskChecklistItemRepository checklistItemRepository;
     private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final TaskWatcherRepository watcherRepository;
@@ -126,6 +128,7 @@ public class AccountCleanupProcessor {
             BoardFilterPresetRepository filterPresetRepository,
             BoardRepository boardRepository,
             BoardDraftSaveReceiptRepository draftSaveReceiptRepository,
+            BoardPlanReceiptRepository planReceiptRepository,
             TaskChecklistItemRepository checklistItemRepository,
             TaskCustomFieldValueRepository customFieldValueRepository,
             TaskWatcherRepository watcherRepository,
@@ -157,6 +160,7 @@ public class AccountCleanupProcessor {
         this.filterPresetRepository = filterPresetRepository;
         this.boardRepository = boardRepository;
         this.draftSaveReceiptRepository = draftSaveReceiptRepository;
+        this.planReceiptRepository = planReceiptRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.customFieldValueRepository = customFieldValueRepository;
         this.watcherRepository = watcherRepository;
@@ -282,6 +286,7 @@ public class AccountCleanupProcessor {
                 int recurringAssignees = recurringTaskRepository.unassignUser(subject);
                 int customFields = customFieldRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int draftReceipts = draftSaveReceiptRepository.deleteByActorId(subject);
+                int planReceipts = planReceiptRepository.deleteByActorId(subject);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
                         + " comments, " + mentions + " mentions, " + commentReactions
@@ -293,7 +298,7 @@ public class AccountCleanupProcessor {
                         + taskTemplates + " task templates, " + recurringCreators + " recurring creators, "
                         + recurringAssignees + " recurring assignees, "
                         + customFields + " custom fields, "
-                        + draftReceipts + " draft receipts deleted, "
+                        + draftReceipts + " draft receipts and " + planReceipts + " plan receipts deleted, "
                         + archives + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> eraseWorkspaceInCurrentTransaction(subject, false);

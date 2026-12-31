@@ -18,6 +18,7 @@ import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
+import io.devflow.board.internal.repository.BoardPlanReceiptRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -96,6 +97,7 @@ class BoardDraftSaveServiceUnitTest {
 
         service = new BoardDraftSaveService(
                 boardRepository, columnRepository, taskRepository, transitionRepository, receiptRepository,
+                mock(BoardPlanReceiptRepository.class),
                 actorProvider, permissionService, rateLimiter, auditService, taskEventPublisher,
                 txManager, clockProvider, null);
     }
@@ -212,6 +214,7 @@ class BoardDraftSaveServiceUnitTest {
         tightLimiter.check(ACTOR_ID);
         BoardDraftSaveService limitedService = new BoardDraftSaveService(
                 boardRepository, columnRepository, taskRepository, transitionRepository, receiptRepository,
+                mock(BoardPlanReceiptRepository.class),
                 actorProvider, permissionService, tightLimiter, auditService, taskEventPublisher,
                 new AbstractPlatformTransactionManager() {
                     @Override protected Object doGetTransaction() { return new Object(); }

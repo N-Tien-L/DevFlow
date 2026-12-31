@@ -13,6 +13,7 @@ import io.devflow.board.api.CreateRecurringTaskRequest;
 import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.CreateTaskFromTemplateRequest;
 import io.devflow.board.api.CreateTaskRequest;
+import io.devflow.board.api.PlannedTasksRequest;
 import io.devflow.board.api.UpdateTaskRequest;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardExportService;
@@ -61,7 +62,8 @@ final class BoardOwnerAccess implements AuthApi {
             "PATCH /api/v1/tasks/{taskId}/move", RuleBoard.TASK,
             "PATCH /api/v1/tasks/{taskId}/checklist-items/{itemId}", RuleBoard.TASK,
             "DELETE /api/v1/tasks/{taskId}/checklist-items/{itemId}", RuleBoard.TASK,
-            "POST /api/v1/boards/{boardId}/bulk-actions", RuleBoard.BOARD);
+            "POST /api/v1/boards/{boardId}/bulk-actions", RuleBoard.BOARD,
+            "POST /api/v1/boards/{boardId}/planned-tasks", RuleBoard.BOARD);
     private static final String ACCESS = BoardOwnerAccess.class.getName() + ".access";
     private static final String EXPORT_DEADLINE = BoardOwnerAccess.class.getName() + ".exportDeadline";
     private static final String NAMES_FAILURE = BoardOwnerAccess.class.getName() + ".namesFailure";
@@ -414,6 +416,10 @@ final class BoardOwnerAccess implements AuthApi {
             }
             if (argument instanceof CreateTaskFromTemplateRequest task) {
                 return assignees(null, task.getAssigneeId());
+            }
+            if (argument instanceof PlannedTasksRequest plan) {
+                return plan.tasks().stream().map(PlannedTasksRequest.Task::assigneeId).filter(Objects::nonNull)
+                        .distinct().toList();
             }
             if (argument instanceof BoardBulkActionRequest bulk && bulk.action() == BoardBulkActionType.ASSIGN) {
                 return assignees(bulk.assigneeIds(), bulk.assigneeId());
