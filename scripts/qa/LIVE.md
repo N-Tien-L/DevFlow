@@ -1,4 +1,13 @@
-# Live E2E operating guide
+# DevFlow QA
+
+For five-service E2E run `python3 scripts/qa/e2e_stack.py check` and follow
+[P0 smoke](../../docs/e2e/P0_SMOKE_VI.md), [the full design](../../docs/reviews/E2E_FULL_TEST_DESIGN_2026-12-31_VI.md)
+and [devflow-qa](../../.agents/skills/devflow-qa/SKILL.md). Use only the READY address.
+
+## Legacy T-085 replay and lab fixtures only
+
+Everything below is historical. Do not use the lab, live.py or run-all.sh for E2E.
+Outbound messages require explicit permission.
 
 Run commands from the trusted target checkout. Set QA to the absolute scripts/qa
 directory in the checkout containing this skill. Use a local JDK 21 and Docker

@@ -3,6 +3,53 @@ name: devflow-qa
 description: Run Live E2E tests of DevFlow features and PRs using dedicated test accounts, browsers, split stacks, GitHub, Discord, Brevo, Gmail, Turnstile and Android. Use for real-user testing, “test thật”, QA reports, T-085 regression replay and verifying fixes.
 ---
 
+## Five-service E2E
+
+Start with [e2e_stack.py](../../../scripts/qa/e2e_stack.py), [P0 smoke](../../../docs/e2e/P0_SMOKE_VI.md)
+and the [full design](../../../docs/reviews/E2E_FULL_TEST_DESIGN_2026-12-31_VI.md).
+Follow the target checkout's AGENTS.md. Work inline unless dispatch is approved.
+Use only the dedicated `devflow-e2e` project. Inspect ownership before changing a stack.
+Never stop, rebuild, seed or reset another session's stack.
+
+```bash
+QA="$(git rev-parse --show-toplevel)/scripts/qa"
+python3 "$QA/e2e_stack.py" status
+python3 "$QA/e2e_stack.py" check
+```
+
+1. Run from the trusted checkout under test. The build includes tracked edits and untracked build inputs.
+   For a fresh, authorized setup use `python3 "$QA/e2e_stack.py" up --mail local`.
+   This can recreate containers. Use `stop` only on your own stack with permission. It keeps data.
+   An old build without a fingerprint requires a full authorized build. Never edit the record to bypass it.
+2. For an alternate layout set **all four** variables for `up`. Defaults are `DEVFLOW_EDGE_PORT=8443`,
+   `DEVFLOW_STORAGE_PORT=9000`, `DEVFLOW_INBOX_PORT=8026` and `DEVFLOW_APPS_PREFIX=10.213.85` (/24).
+   Reserve the Mailpit port even with real SMTP. Both `check` and `e2e_account.py` discover the actual
+   layout. Any overrides, including `DEVFLOW_EDGE_PORT=8444`, must match. Only use the URL from `READY`.
+3. Stop on `BLOCKED` or `FAILED`. Readiness covers build, config, health, SMTP mode and the host AI
+   model list. Verify container egress, inference, mail delivery, OAuth and webhooks in separate cases.
+   Use `python3 "$QA/preflight.py" ai --testing-only --env-dir "$HOME/Projects/DevFlow"` for key presence.
+   QA reads the main checkout's `.env.testing` directly. Never source or print credentials.
+4. Run `python3 "$QA/e2e_account.py" owner` and repeat with `member`. Use the same label after interruption.
+   Credentials stay in `~/.local/state/devflow-e2e/accounts/`. Registration allows 3 per IP in 10 minutes.
+   Local mode seeds three fixtures and uses Mailpit. Only `--check-ai` makes a draft and may create a workspace.
+   Ask before sending real mail or Discord messages. Real mode needs `--mail real` at creation and on
+   account registration. Never change modes on existing data. SMTP has no recipient filter. Use only
+   plus-addresses of TEST_EMAIL_ADDRESS for every user and invitation, including UI actions.
+5. Trust the stack certificate `~/.local/state/devflow-e2e/secrets/tls_fullchain` only for this target.
+   Have the user accept the self-signed certificate in the dedicated test browser if needed. Keep TLS checks on.
+   The QA Playwright profile is `~/.local/state/devflow-lan-smoke/playwright`. Reuse signed-in test sessions.
+   Ask the user for sign-in or MFA. Never type third-party passwords. The test GitHub OAuth app covers 8443/8444.
+   Turnstile uses test keys. GitHub cannot deliver to loopback. For sandbox `TN-Lam/devflow-t085-sandbox`,
+   configure repository bindings per [split README](../../../scripts/split/README.md) before opting in to
+   `DEVFLOW_GITHUB_LOGS` or `DEVFLOW_GITHUB_APP` in test settings.
+6. Drive the UI, check persistence, denial, recovery and a second client for realtime. Keep sanitized
+   evidence in the private run directory. Record skips and clean up only data created by this run.
+
+## Legacy T-085 replay and isolated integration fixtures only
+
+`live.py`, [LIVE.md](../../../scripts/qa/LIVE.md), `setup-lab.sh` and `run-all.sh` are historical tools.
+They do not establish E2E readiness or coverage. The browser fixture can target a fixed port.
+
 Read `scripts/qa/README.md` and the matching section of
 `docs/reviews/2026-12-28-t085/README.md` from the QA checkout. Follow the target repo's AGENTS.md. Work inline unless dispatch is approved.
 
@@ -11,41 +58,3 @@ Read `scripts/qa/README.md` and the matching section of
 3. For conflicts, inspect the patch and the new tests. If already integrated, run the equivalent named tests in a private source copy. Otherwise adapt only the fixture in that copy and record the change. Preserve the assertion and recheck both revisions. Never weaken a test to turn it green.
 4. For lab or live coverage follow the runbook. Check the stack slot, isolation and authorized sandbox scope. Use only test credentials. Record skipped integrations individually. Clean up only resources created by this run.
 5. Append dated evidence when requested. Preserve historical findings. Include PR/finding, both SHAs, command, expected vs observed, counts, sanitized evidence, blockers, cleanup and next action. Distinguish FIX VERIFIED, STILL FAILING, BLOCKED and NOT RUN. Never claim complete coverage from a subset, setup, key presence or a patch applying.
-
-## Live E2E
-
-When asked to test a feature as a real user, **execute** the relevant steps below.
-Use the [live runbook](../../../scripts/qa/LIVE.md). Do not stop at preflight or replay.
-For new features derive expected outcomes from the PR and acceptance criteria.
-The T-085 report is optional for unrelated features.
-
-1. Identify actor, trigger, visible outcome, forbidden outcome and recovery.
-   Record the deployed build separately from the checkout. Inspect running
-   Compose projects before starting anything. Never stop someone else's stack.
-2. Discover the ignored test settings in the main checkout. Reuse the authorized
-   test identity and dedicated browser profile. Never use a developer login as a
-   fallback. Resolve ordinary prerequisites yourself. Continue independent cases
-   while waiting on MFA, a challenge, missing access or another concrete blocker.
-3. Use live.py for the relevant checks. Start a seeded lab if the slot is free.
-   Use a persistent disposable lab for multi-step scenarios. For a running
-   deployment, verify its origin and revision before authenticated mutations.
-4. Drive the actual UI on the intended build. Run a happy path, denied/invalid
-   case and retry or reconnect. Check persistence after reload, the relevant
-   database row and service logs, and a second client for realtime changes.
-   For live integrations follow the matching Group B cases through delivery.
-   Never infer end-to-end success from provider access or a foreground app.
-5. Clean up in reverse order even after failure. Write sanitized findings and
-   execution evidence under the private run directory. Append to the requested
-   report only after checking for secrets. Identify each untested step explicitly.
-
-For real authentication run `python3 "$QA/live.py" oauth turnstile` against
-the committed checkout. The default uses the private test browser profile,
-real providers and a temporary Auth/Gateway integration fixture. A running LAN
-deployment is optional. Respect manual provider challenges.
-
-For authorized outbound tests use `notifications --send-test --sandbox OWNER/REPO --run-id ID`
-with the live runner and add --mobile-dir and --expo-apk for Android. If the
-Compose slot is busy, exercise the real Discord and email workers separately
-with `notifications --receivers-only --send-test`. Report the reduced scope.
-Distinguish a locally signed replay from a GitHub redelivery and a Discord
-SENT row from human-visible content. See LIVE.md for credentials and assertions.
