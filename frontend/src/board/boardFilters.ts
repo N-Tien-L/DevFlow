@@ -16,6 +16,8 @@ export interface BoardFilterState {
   issueType?: '' | TaskIssueType;
   /** Optional blocked-only filter. */
   blockedOnly?: boolean;
+  /** Only these tasks, from "Filter the board by this result". Never part of a saved preset. */
+  onlyTaskIds?: readonly string[] | null;
 }
 
 export const EMPTY_BOARD_FILTERS: BoardFilterState = {
@@ -77,6 +79,7 @@ function matchesLabels(task: TaskListItem, labelIds: readonly string[]): boolean
 /** Shared predicate for the text, assignee, priority, label, due-date, issue-type and blocked filters. */
 export function matchesBoardFilters(task: TaskListItem, filters: BoardFilterState, now: Date = new Date()): boolean {
   if (task.archived) return false;
+  if (filters.onlyTaskIds && !filters.onlyTaskIds.includes(task.id)) return false;
   const term = filters.text.trim().toLocaleLowerCase();
   if (term && !task.title.toLocaleLowerCase().includes(term)
     && !task.taskKey.toLocaleLowerCase().includes(term)
@@ -112,7 +115,8 @@ export function activeFilterCount(filters: BoardFilterState): number {
     + (filters.labelIds.length > 0 ? 1 : 0)
     + (filters.due ? 1 : 0)
     + (filters.issueType ? 1 : 0)
-    + (filters.blockedOnly ? 1 : 0);
+    + (filters.blockedOnly ? 1 : 0)
+    + (filters.onlyTaskIds ? 1 : 0);
 }
 
 export function filterStateToCriteria(filters: BoardFilterState): BoardFilterCriteria {

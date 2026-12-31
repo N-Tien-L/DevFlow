@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import * as boardSyncModule from '../hooks/useBoardSync';
 import * as notificationSyncModule from '../hooks/useNotificationSync';
+import { useAskStore } from '../stores/askStore';
 import BoardPage from './BoardPage';
 
 vi.mock('@dnd-kit/react', () => ({
@@ -205,6 +206,22 @@ describe('BoardPage address and header', () => {
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 400)));
     expect(next()?.disabled ?? true).toBe(true);
     detail = null;
+  });
+
+  it('shows only the tasks of a project question until the filter is removed or the board is left', async () => {
+    await open(`/boards/${BOARD_ID}`);
+    const ask = () => act(async () => useAskStore.getState().setFilter({ boardId: BOARD_ID, taskIds: [TASK_1], label: 'Chưa xong' }));
+    await ask();
+    expect(container!.textContent).toContain('Đang lọc theo câu hỏi: Chưa xong');
+    expect(container!.textContent).toContain('API task');
+    expect(container!.textContent).not.toContain('UI task');
+    await act(async () => button('Bỏ lọc')!.click());
+    expect(container!.textContent).toContain('UI task');
+    expect(container!.textContent).not.toContain('Đang lọc theo câu hỏi');
+    await ask();
+    await act(async () => root!.unmount());
+    expect(useAskStore.getState().filter).toBeNull();
+    root = createRoot(container!);
   });
 
   it('opens the filters and the progress in a dialog over the board', async () => {

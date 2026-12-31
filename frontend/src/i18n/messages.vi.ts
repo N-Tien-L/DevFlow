@@ -1,3 +1,4 @@
+import { askVi } from './areas/ask.vi';
 import { boardVi } from './areas/board.vi';
 import { overviewVi } from './areas/overview.vi';
 import { ciAnalysisVi } from './areas/ciAnalysis.vi';
@@ -8,6 +9,7 @@ import { assistantVi } from './areas/assistant.vi';
 import { taskDialogVi } from './areas/taskDialog.vi';
 
 export const messagesVi = {
+  ...askVi,
   ...boardVi,
   ...overviewVi,
   ...ciAnalysisVi,

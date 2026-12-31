@@ -1,3 +1,4 @@
+import { askEn } from './areas/ask.en';
 import { boardEn } from './areas/board.en';
 import { overviewEn } from './areas/overview.en';
 import { ciAnalysisEn } from './areas/ciAnalysis.en';
@@ -9,6 +10,7 @@ import { taskDialogEn } from './areas/taskDialog.en';
 import type { MessageKey } from './messages.vi';
 
 export const messagesEn = {
+  ...askEn,
   ...boardEn,
   ...overviewEn,
   ...ciAnalysisEn,
