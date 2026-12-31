@@ -1,0 +1,107 @@
+# label | what a member asks for | title of an existing task. "same": the member should see that task first.
+same | Thanh toán VNPay | Thanh toán VNPay
+same | thanh toan vnpay | Thanh toán VNPay
+same | Làm giúp mình chức năng thanh toán VNPay | Thanh toán VNPay
+same | Mình cần thêm thanh toán VNPay cho đơn hàng trên web | Thanh toán VNPay
+same | Thanh toán qua VNPay | Thanh toán VNPay
+same | Tích hợp thanh toán VNPay | Thanh toán VNPay
+same | Thanh toán VNPay. Khách chọn VNPay ở bước cuối rồi quay lại trang đơn hàng. | Tích hợp thanh toán VNPay
+same | Thêm trang đăng nhập | Thêm trang đăng nhập
+same | them trang dang nhap | Thêm trang đăng nhập
+same | Làm trang đăng nhập | Thêm trang đăng nhập
+same | Tạo trang đăng nhập giúp mình nhé | Trang đăng nhập
+same | Trang đăng nhập | Thêm trang đăng nhập
+same | Xuất báo cáo ra Excel | Xuất báo cáo Excel
+same | Thêm nút xuất báo cáo Excel | Xuất báo cáo Excel
+same | Gửi email nhắc việc quá hạn | Gửi email nhắc việc đã quá hạn
+same | Gửi mail nhắc việc quá hạn | Gửi email nhắc việc quá hạn
+same | Tìm kiếm sản phẩm theo tên | Tìm kiếm sản phẩm theo tên
+same | tim kiem san pham theo ten | Tìm kiếm sản phẩm theo tên
+same | Mình muốn có chức năng tìm kiếm sản phẩm | Tìm kiếm sản phẩm
+same | Sửa lỗi giỏ hàng bị trống | Sửa lỗi giỏ hàng trống
+same | Fix lỗi giỏ hàng bị trống | Sửa lỗi giỏ hàng bị trống
+same | Phân quyền theo vai trò | Phân quyền người dùng theo vai trò
+same | Quên mật khẩu | Chức năng quên mật khẩu
+same | Làm chức năng quên mật khẩu qua email | Quên mật khẩu qua email
+same | Đổi giao diện tối | Thêm giao diện tối
+same | Hãy giúp mình xây dựng trang quản lý kho | Trang quản lý kho
+same | Triển khai lên máy chủ staging | Triển khai lên staging
+same | Viết tài liệu API | Viết tài liệu cho API
+same | Đồng bộ lịch Google | Đồng bộ với lịch Google
+same | Upload ảnh đại diện | Tải lên ảnh đại diện
+same | Add login page | Add login page
+same | Please add a login page | Add login page
+same | Create the login page | Add login page
+same | Login page | Implement login page
+same | I need a login page for the admin site | Login page
+same | Export board to CSV | Export the board to CSV
+same | Export boards to CSV | Export board to CSV
+same | We need to export a board to CSV for the finance team | Export board to CSV
+same | Implement password reset by email | Password reset by email
+same | password reset email | Password reset by email
+same | Reset password by email | Password reset by email
+same | Dark mode | Add dark mode
+same | Add dark mode support | Dark mode
+same | Rate limiting for public API | Rate limit the public API
+same | Upgrade to Spring Boot 3.5 | Upgrade Spring Boot to 3.5
+same | Upgrade Java to 25 | Upgrade to Java 25
+same | Fix cart total is wrong | Fix wrong cart total
+same | Fix empty cart after login | Fix cart empty after login
+same | Can you build a search page for products? | Product search page
+same | Set up CI pipeline | Setup CI pipeline
+same | Intergrate Stripe payments | Integrate Stripe payments
+same | Stripe payment integration | Integrate Stripe payments
+same | Send weekly report email | Send weekly report by email
+same | User profile page | Add user profile page
+other | Thanh toán VNPay | Hoàn tiền đơn VNPay
+other | Hoàn tiền đơn thanh toán VNPay | Thanh toán VNPay
+other | Thanh toán VNPay | Thanh toán MoMo
+other | Thanh toán VNPay | Thanh toán
+other | Thanh toán VNPay | Đối soát giao dịch VNPay
+other | Viết test cho thanh toán VNPay | Thanh toán VNPay
+other | Thêm trang đăng nhập | Thêm trang đăng ký
+other | Trang đăng nhập | Trang đăng ký
+other | Thêm trang đăng nhập | Sửa lỗi trang đăng nhập
+other | Đăng nhập bằng Google | Đăng nhập bằng Facebook
+other | Đăng nhập bằng Google | Đăng nhập
+other | Đăng nhập | Đăng xuất
+other | Sau khi đăng nhập thì hiện bảng doanh thu theo tháng | Đăng nhập
+other | Thêm thẻ tín dụng | Xoá thẻ tín dụng
+other | Thêm thành viên vào nhóm | Xoá thành viên khỏi nhóm
+other | Thêm sản phẩm vào giỏ hàng | Xoá sản phẩm khỏi giỏ hàng
+other | Xuất báo cáo Excel | Nhập báo cáo Excel
+other | Xuất báo cáo Excel | Xuất báo cáo PDF
+other | Báo cáo doanh thu tháng 5 | Báo cáo doanh thu tháng 6
+other | Tìm kiếm sản phẩm theo tên | Tìm kiếm khách hàng theo tên
+other | Gửi email nhắc việc quá hạn | Gửi email mời thành viên
+other | Trang quản lý kho | Trang quản lý đơn hàng
+other | Quản lý bàn | Quản lý bạn
+other | Quên mật khẩu | Đổi mật khẩu
+other | Phân quyền theo vai trò | Phân trang danh sách vai trò
+other | Tối ưu trang chủ | Thiết kế trang chủ
+other | Triển khai lên staging | Triển khai lên production
+other | Viết tài liệu API | Viết test API
+other | Làm cho app tốt hơn | Làm app mobile
+other | Làm giúp mình chức năng chat | Chức năng tìm kiếm
+other | Add login page | Add logout button
+other | Add login page | Add signup page
+other | Login page | Fix login page layout on Safari
+other | Export board to CSV | Import board from CSV
+other | Export board to CSV | Export board to PDF
+other | Add dark mode | Remove dark mode
+other | Password reset by email | Change password
+other | Upgrade to Java 21 | Upgrade to Java 25
+other | Release 1.2 | Release 1.3
+other | Create user API | Delete user API
+other | Create user API | Update user API
+other | Integrate Stripe payments | Refund Stripe payments
+other | Integrate Stripe payments | Integrate PayPal payments
+other | Add unit tests for cart | Add unit tests for checkout
+other | Send weekly report email | Send welcome email
+other | Send weekly report email | Send monthly report email
+other | User profile page | User settings page
+other | Show a chart of finished tasks after login page loads | Login page
+other | Enable two-factor authentication | Disable two-factor authentication
+other | Set up CI pipeline | Set up CD pipeline
+other | Write the installation guide | Write the user guide
+other | Fix cart total is wrong | Fix cart empty after login

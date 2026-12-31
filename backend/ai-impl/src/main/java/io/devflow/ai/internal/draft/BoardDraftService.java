@@ -14,6 +14,7 @@ import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,7 +78,9 @@ public class BoardDraftService {
         this.registry = registry;
     }
 
-    public BoardDraftProposal propose(UUID userId, UUID workspaceId, String description) {
+    public BoardDraftProposal propose(UUID userId, BoardDraftRequest request) {
+        UUID workspaceId = request.workspaceId();
+        String description = request.description();
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -100,12 +103,19 @@ public class BoardDraftService {
                     "description must not exceed " + BoardDraftRequest.MAX_DESCRIPTION_LENGTH + " characters.");
         }
 
+        // A day of the installation: the request has no time zone.
+        LocalDate today = LocalDate.now(properties.getDefaultTimeZone());
+        if (request.deadline() != null && request.deadline().isBefore(today)) {
+            throw AiApiException.badRequest("VALIDATION_ERROR", "deadline must not be in the past.");
+        }
+
         String result = RESULT_ERROR;
         try {
             // D1: Check live workspace membership strictly before rate limit or LLM invocation.
             membership.requireMember(userId, workspaceId);
             rateLimiter.check(userId, AiFeature.BOARD_DRAFT.tag());
 
+            String systemPrompt = BoardDraftPrompts.system(request, today);
             String userPrompt = BoardDraftPrompts.user(sanitized);
             int attempts = properties.getBoardDraft().getMaxOutputAttempts();
             int maxTokens = properties.getBoardDraft().getMaxOutputTokens();
@@ -114,7 +124,7 @@ public class BoardDraftService {
                 try {
                     AiStructuredCompletion<BoardDraftLlmOutput> completion = gateway.completeEntityWithSystemSchema(
                             AiFeature.BOARD_DRAFT,
-                            BoardDraftPrompts.SYSTEM,
+                            systemPrompt,
                             userPrompt,
                             BoardDraftLlmOutput.class,
                             maxTokens,

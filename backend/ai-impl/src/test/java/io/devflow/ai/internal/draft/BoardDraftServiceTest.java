@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.api.BoardDraftColumnCategory;
 import io.devflow.ai.api.BoardDraftProposal;
+import io.devflow.ai.api.BoardDraftRequest;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.draft.BoardDraftLlmOutput.RawColumn;
 import io.devflow.ai.internal.draft.BoardDraftLlmOutput.RawTask;
@@ -30,6 +31,8 @@ import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +42,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -70,7 +74,7 @@ class BoardDraftServiceTest {
     @Test
     @DisplayName("checks workspace membership before rate limit and LLM, and populates server workspaceId")
     void enforcesCheckOrderAndReturnsProposal() {
-        BoardDraftProposal proposal = service.propose(USER, WORKSPACE, "Todo app");
+        BoardDraftProposal proposal = service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app"));
 
         InOrder order = inOrder(membership, rateLimiter, gateway);
         order.verify(membership).requireMember(USER, WORKSPACE);
@@ -87,13 +91,45 @@ class BoardDraftServiceTest {
     }
 
     @Test
+    @DisplayName("team size, deadline and language are told to the model, and only when they are given")
+    void factsOfTheFormReachTheModel() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        var plain = new BoardDraftRequest(WORKSPACE, "Todo app");
+        assertThat(BoardDraftPrompts.system(plain, today)).isEqualTo(BoardDraftPrompts.SYSTEM);
+
+        service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app", 2, today.plusDays(10), "vi"));
+
+        var system = ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntityWithSystemSchema(any(), system.capture(), anyString(), any(), anyInt(), any());
+        assertThat(system.getValue()).startsWith(BoardDraftPrompts.SYSTEM)
+                .contains("do the work: 2.", "by " + today.plusDays(10), "fewer and smaller tasks", "Vietnamese");
+        assertThat(BoardDraftPrompts.system(new BoardDraftRequest(WORKSPACE, "x", null, null, "en"), today))
+                .contains("English").doesNotContain("days from today", "fewer");
+    }
+
+    @Test
+    @DisplayName("a deadline in the past is refused before anything is read, today is accepted")
+    void aPastDeadlineIsRefused() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+
+        assertThatThrownBy(() -> service.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, today.minusDays(2), null)))
+                .isInstanceOfSatisfying(AiApiException.class, api -> {
+                    assertThat(api.status().value()).isEqualTo(400);
+                    assertThat(api.code()).isEqualTo("VALIDATION_ERROR");
+                });
+        verifyNoInteractions(membership, rateLimiter, gateway);
+        assertThat(service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app", null, today, null))).isNotNull();
+    }
+
+    @Test
     @DisplayName("plannable=false throws 400 AI_DESCRIPTION_UNPLANNABLE immediately without retrying")
     void unplannableThrows400WithoutRetry() {
         givenModelAnswer(new BoardDraftLlmOutput(
                 Boolean.FALSE, "Input is just a greeting with no software project scope.",
                 null, null, List.of(), List.of()));
 
-        assertThatThrownBy(() -> service.propose(USER, WORKSPACE, "hello there"))
+        assertThatThrownBy(() -> service.propose(USER, new BoardDraftRequest(WORKSPACE, "hello there")))
                 .isInstanceOfSatisfying(AiApiException.class, api -> {
                     assertThat(api.status().value()).isEqualTo(400);
                     assertThat(api.code()).isEqualTo("AI_DESCRIPTION_UNPLANNABLE");
@@ -112,7 +148,7 @@ class BoardDraftServiceTest {
                 List.of(new RawColumn("Todo", "TODO"), new RawColumn("todo", "DONE")),
                 List.of(new RawTask(0, "Task", null))));
 
-        assertThatThrownBy(() -> service.propose(USER, WORKSPACE, "Build an internal wiki"))
+        assertThatThrownBy(() -> service.propose(USER, new BoardDraftRequest(WORKSPACE, "Build an internal wiki")))
                 .isInstanceOfSatisfying(AiApiException.class, api -> {
                     assertThat(api.status().value()).isEqualTo(502);
                     assertThat(api.code()).isEqualTo("AI_INVALID_RESPONSE");
@@ -126,7 +162,7 @@ class BoardDraftServiceTest {
     void foreignWorkspaceDeniedBeforeRateLimitAndLlm() {
         doThrow(AiApiException.forbidden()).when(membership).requireMember(USER, WORKSPACE);
 
-        assertThatThrownBy(() -> service.propose(USER, WORKSPACE, "Build a CRM"))
+        assertThatThrownBy(() -> service.propose(USER, new BoardDraftRequest(WORKSPACE, "Build a CRM")))
                 .isInstanceOfSatisfying(AiApiException.class, api -> {
                     assertThat(api.status().value()).isEqualTo(403);
                     assertThat(api.code()).isEqualTo("WORKSPACE_ACCESS_DENIED");
@@ -139,7 +175,7 @@ class BoardDraftServiceTest {
     @DisplayName("blank, HTML-only, or >4000 char description rejected with 400 VALIDATION_ERROR before membership")
     void invalidInputsRejectedFirst() {
         for (String bad : List.of("   ", "<script>alert(1)</script>", "x".repeat(4001))) {
-            assertThatThrownBy(() -> service.propose(USER, WORKSPACE, bad))
+            assertThatThrownBy(() -> service.propose(USER, new BoardDraftRequest(WORKSPACE, bad)))
                     .isInstanceOfSatisfying(AiApiException.class, api -> {
                         assertThat(api.status().value()).isEqualTo(400);
                         assertThat(api.code()).isEqualTo("VALIDATION_ERROR");
@@ -152,7 +188,7 @@ class BoardDraftServiceTest {
     @DisplayName("rate limit 429 and provider outage 503 surface cleanly with metrics")
     void rateLimitAndProviderOutage() {
         doThrow(AiApiException.rateLimited(25)).when(rateLimiter).check(USER, AiFeature.BOARD_DRAFT.tag());
-        assertThatThrownBy(() -> service.propose(USER, WORKSPACE, "Todo app"))
+        assertThatThrownBy(() -> service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app")))
                 .isInstanceOfSatisfying(AiApiException.class, api -> {
                     assertThat(api.status().value()).isEqualTo(429);
                     assertThat(api.code()).isEqualTo("AI_RATE_LIMITED");
@@ -164,7 +200,7 @@ class BoardDraftServiceTest {
         org.mockito.Mockito.reset(rateLimiter);
         doThrow(new AiProviderUnavailableException(30, new IllegalStateException("circuit open")))
                 .when(gateway).completeEntityWithSystemSchema(any(), anyString(), anyString(), any(), anyInt(), any());
-        assertThatThrownBy(() -> service.propose(USER, WORKSPACE, "Todo app"))
+        assertThatThrownBy(() -> service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app")))
                 .isInstanceOf(AiProviderUnavailableException.class);
         assertThat(result("provider_unavailable")).isEqualTo(1.0);
     }

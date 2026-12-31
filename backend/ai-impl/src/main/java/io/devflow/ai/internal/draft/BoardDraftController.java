@@ -30,7 +30,6 @@ public class BoardDraftController {
     @PostMapping(path = "/board-drafts", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public BoardDraftProposal proposeBoardDraft(@Valid @RequestBody BoardDraftRequest request) {
-        return aiService.proposeBoardDraft(actorProvider.requireUserId(), request.workspaceId(),
-                request.description());
+        return aiService.proposeBoardDraft(actorProvider.requireUserId(), request);
     }
 }

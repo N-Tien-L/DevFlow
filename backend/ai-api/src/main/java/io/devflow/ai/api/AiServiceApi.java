@@ -131,11 +131,10 @@ public interface AiServiceApi {
      * Generates a reviewable board draft (columns with status categories and starter tasks) from a project
      * description (T-073; {@code POST /api/v1/ai/board-drafts}). Read-only: never creates boards, columns, or tasks.
      *
-     * @param userId      the authenticated caller; must be a live member of {@code workspaceId}
-     * @param workspaceId workspace the draft is prepared for
-     * @param description project brief, at most {@link BoardDraftRequest#MAX_DESCRIPTION_LENGTH} characters
+     * @param userId  the authenticated caller; must be a live member of the workspace
+     * @param request the project brief, and optionally the team size, deadline and language
      */
-    default BoardDraftProposal proposeBoardDraft(UUID userId, UUID workspaceId, String description) {
+    default BoardDraftProposal proposeBoardDraft(UUID userId, BoardDraftRequest request) {
         throw new UnsupportedOperationException("proposeBoardDraft is not implemented");
     }
 }
