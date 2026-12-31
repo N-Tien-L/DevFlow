@@ -477,6 +477,59 @@ class AiTaskFeaturesSplitIntegrationTest {
     }
 
     @Test
+    void projectQuestionsAreAnsweredFromTheOwnersWithoutTheModel() throws Exception {
+        var stack = stack(temp.resolve("provider.key"), "--devflow.ai.project-ask.enabled=true");
+        String home = "/api/v1/ai/project-home?workspaceId=" + WORKSPACE;
+
+        var features = JSON.readTree(get(stack, "/api/v1/ai/features", ASSIGNEE).body());
+        assertThat(features.path("projectAsk").asBoolean()).isTrue();
+        var counts = get(stack, home, ASSIGNEE);
+        assertThat(counts.statusCode()).as(counts.body()).isEqualTo(200);
+        assertThat(JSON.readTree(counts.body()).path("overdue").asInt()).isEqualTo(1);
+        var found = post(stack, "/api/v1/ai/project-questions", ASSIGNEE, ask(WORKSPACE, null, "việc quá hạn của Sam"));
+        assertThat(found.statusCode()).as(found.body()).isEqualTo(200);
+        var list = JSON.readTree(found.body()).path("list");
+        assertThat(list.path("tasks").get(0).path("key").asText()).isEqualTo("T-1");
+        assertThat(list.path("tasks").get(0).path("assignees").get(0).asText()).isEqualTo("Sam Assignee");
+
+        assertRefused(post(stack, "/api/v1/ai/project-questions", OUTSIDER, ask(WORKSPACE, null, "việc quá hạn")),
+                403, "WORKSPACE_ACCESS_DENIED");
+        assertRefused(post(stack, "/api/v1/ai/project-questions", ASSIGNEE, ask(FOREIGN_WORKSPACE, null, "việc quá hạn")),
+                403, "WORKSPACE_ACCESS_DENIED");
+        assertRefused(post(stack, "/api/v1/ai/project-questions", ASSIGNEE,
+                ask(WORKSPACE, UUID.randomUUID(), "việc quá hạn")), 404, "BOARD_NOT_FOUND");
+
+        GITCI_UP.set(false);
+        assertThat(JSON.readTree(get(stack, home, ASSIGNEE).body()).path("gitKnown").asBoolean()).isFalse();
+        BOARD_UP.set(false);
+        assertThat(get(stack, home, ASSIGNEE).statusCode()).isEqualTo(503);
+        assertThat(PROVIDER_CALLS).hasValue(0);
+    }
+
+    @Test
+    void withoutItsFlagTheProjectAssistantIsNotThere() throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+
+        assertThat(JSON.readTree(get(stack, "/api/v1/ai/features", ASSIGNEE).body()).path("projectAsk").asBoolean())
+                .isFalse();
+        assertRefused(post(stack, "/api/v1/ai/project-questions", ASSIGNEE, ask(WORKSPACE, null, "việc quá hạn")),
+                404, "AI_FEATURE_DISABLED");
+        assertThat(BOARD_READS).isEmpty();
+    }
+
+    private static HttpResponse<String> get(Stack stack, String path, UUID user) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(
+                        "http://127.0.0.1:" + stack.gateway().getWebServer().getPort() + path))
+                .header("Authorization", "Bearer " + user).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String ask(UUID workspace, UUID board, String question) {
+        var body = new LinkedHashMap<String, Object>(Map.of("workspaceId", workspace, "question", question));
+        body.put("boardId", board);
+        return json(body);
+    }
+
+    @Test
     void theFeaturesShareTheRateLimit() throws Exception {
         var stack = stack(temp.resolve("absent.key"), "--devflow.ai.rate-limit.capacity=2");
         UUID user = UUID.randomUUID();
@@ -641,12 +694,25 @@ class AiTaskFeaturesSplitIntegrationTest {
             case "ai-task" -> theTask ? json(Map.of("title", "Checkout fails", "status", "IN_PROGRESS",
                     "dueDate", "2026-12-31", "assigneeIds", List.of(ASSIGNEE))) : "null";
             case "ai-thread" -> theTask ? thread(TASK.toString().equals(path[6])) : "null";
+            case "ai-facts" -> json(projectFacts(own));
             case "ai-tasks" -> json(Map.of("total", own ? projectTotal : 0, "tasks", own
                     ? List.of(Map.of("id", TASK, "title", "Checkout fails", "status", "IN_PROGRESS",
                             "dueDate", "2026-12-31", "assigneeIds", List.of(ASSIGNEE)))
                     : List.of()));
             default -> "[]";
         };
+    }
+
+    /** One overdue task of the assignee; a field this version does not know must not matter. */
+    private static Map<String, Object> projectFacts(boolean own) {
+        if (!own) return Map.of("totalTasks", 0, "boards", List.of(), "sprints", List.of(), "tasks", List.of(),
+                "changes", List.of());
+        var task = new LinkedHashMap<String, Object>(Map.of("id", TASK, "key", "T-1", "title", "Checkout fails",
+                "boardId", BOARD, "status", "IN_PROGRESS", "assigneeIds", List.of(ASSIGNEE),
+                "dueAt", "2026-12-01T10:00:00Z", "priority", "HIGH", "labels", List.of(), "blockers", List.of()));
+        task.put("addedLater", true);
+        return Map.of("totalTasks", 1, "boards", List.of(Map.of("id", BOARD, "name", "Shop board")),
+                "sprints", List.of(), "tasks", List.of(task), "changes", List.of());
     }
 
     private static String thread(boolean active) {
@@ -678,6 +744,7 @@ class AiTaskFeaturesSplitIntegrationTest {
             context.put("repeated", false);
             return json(context);
         }
+        if ("project-git".equals(path[4])) return json(Map.of("complete", true, "tasks", List.of()));
         boolean known = WORKSPACE.toString().equals(path[5]) && TASK.toString().equals(path[6]);
         var attempt = new LinkedHashMap<String, Object>();
         attempt.put("pipelineId", PIPELINE);

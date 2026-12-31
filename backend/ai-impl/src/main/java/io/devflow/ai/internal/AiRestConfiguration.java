@@ -4,6 +4,8 @@ import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.internal.analysis.CiAnalysisController;
 import io.devflow.ai.internal.analysis.CiAnalysisService;
 import io.devflow.ai.internal.analysis.CiAnalysisSettingsService;
+import io.devflow.ai.internal.ask.ProjectAskController;
+import io.devflow.ai.internal.ask.ProjectAskService;
 import io.devflow.ai.internal.assistant.AssistantController;
 import io.devflow.ai.internal.assistant.AssistantService;
 import io.devflow.ai.internal.assistant.TaskAiContextLoader;
@@ -46,17 +48,18 @@ import org.springframework.context.annotation.Import;
  * stored CI summaries and the record of answers.
  */
 @EnableConfigurationProperties
-// The offline responders are package-private, so they are found by name.
+// The offline responders and AskModel are package-private, so they are found by name.
 @ComponentScan(basePackages = "io.devflow.ai.internal", useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
                 pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|AiChecklist|Assistant)"
-                + "Responder"))
+                + "Responder|.*\\.ask\\.AskModel"))
 @Import({AiProperties.class, AiChatClientConfig.class, AiChatGateway.class, AiMetrics.class, AiRateLimiter.class,
         AiActorProvider.class, WorkspaceMembershipChecker.class, LogSanitizer.class,
         BoardDraftController.class, BoardDraftService.class,
         TaskBreakdownController.class, TaskBreakdownService.class,
         ProjectQueryController.class, ProjectQueryService.class, TaskSummaryController.class, TaskSummaryService.class,
         SuggestedFixController.class, SuggestedFixService.class, AiChecklistController.class, AiChecklistService.class,
+        AiFeaturesController.class, ProjectAskController.class, ProjectAskService.class,
         AnswerOutcomeController.class, AnswerIdJson.class,
         CiAnalysisService.class, CiAnalysisSettingsService.class, CiAnalysisController.class,
         AssistantService.class, AssistantController.class, TaskAiContextLoader.class,

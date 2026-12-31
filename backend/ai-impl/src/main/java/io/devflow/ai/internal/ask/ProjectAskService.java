@@ -1,0 +1,234 @@
+package io.devflow.ai.internal.ask;
+
+import io.devflow.ai.api.ProjectAnswer;
+import io.devflow.ai.api.ProjectAnswer.Ai;
+import io.devflow.ai.api.ProjectAnswer.AiState;
+import io.devflow.ai.api.ProjectAnswer.Kind;
+import io.devflow.ai.api.ProjectExplanation;
+import io.devflow.ai.api.ProjectFilter;
+import io.devflow.ai.api.ProjectHome;
+import io.devflow.ai.api.ProjectQuestionRequest;
+import io.devflow.ai.internal.ChatIntentClassifier;
+import io.devflow.ai.internal.ChatIntentClassifier.ChatIntent;
+import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.exception.AiApiException;
+import io.devflow.ai.internal.exception.AiPromptRejectedException;
+import io.devflow.ai.internal.exception.AiProviderUnavailableException;
+import io.devflow.ai.internal.llm.AiFeature;
+import io.devflow.ai.internal.llm.AiMalformedOutputException;
+import io.devflow.ai.internal.qa.ReaderTime;
+import io.devflow.ai.internal.security.AiRateLimiter;
+import io.devflow.ai.internal.security.AiTextSanitizer;
+import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.auth.api.AuthApi;
+import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.ProjectFacts;
+import io.devflow.gitci.api.GitCiApi;
+import io.devflow.gitci.api.ProjectGitFacts;
+import io.devflow.gitci.api.TaskGitSummary;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Answers project questions: rules first, the model only for a question they do not understand in full. The question
+ * itself is never logged or stored; the metrics hold what kind of answer it got.
+ */
+@Service
+public class ProjectAskService {
+    private static final Logger log = LoggerFactory.getLogger(ProjectAskService.class);
+    /** Lookups call no model, so they have their own, wider limit. */
+    private static final int LOOKUPS_PER_MINUTE = 60;
+
+    private final BoardApi board;
+    private final GitCiApi git;
+    private final AuthApi auth;
+    private final WorkspaceMembershipChecker membership;
+    private final AskModel model;
+    private final AiRateLimiter aiLimit;
+    private final AiRateLimiter lookupLimit;
+    private final AiProperties properties;
+    private final MeterRegistry meters;
+    private final Clock clock;
+
+    @Autowired
+    ProjectAskService(BoardApi board, GitCiApi git, AuthApi auth, WorkspaceMembershipChecker membership, AskModel model,
+            AiRateLimiter aiLimit, AiProperties properties, ObjectProvider<MeterRegistry> meters) {
+        this(board, git, auth, membership, model, aiLimit, properties, meters.getIfAvailable(SimpleMeterRegistry::new),
+                Clock.systemUTC());
+    }
+
+    ProjectAskService(BoardApi board, GitCiApi git, AuthApi auth, WorkspaceMembershipChecker membership, AskModel model,
+            AiRateLimiter aiLimit, AiProperties properties, MeterRegistry meters, Clock clock) {
+        this.board = board;
+        this.git = git;
+        this.auth = auth;
+        this.membership = membership;
+        this.model = model;
+        this.aiLimit = aiLimit;
+        this.lookupLimit = new AiRateLimiter(LOOKUPS_PER_MINUTE, Duration.ofMinutes(1), meters);
+        this.properties = properties;
+        this.meters = meters;
+        this.clock = clock;
+    }
+
+    public ProjectHome home(UUID user, UUID workspace, UUID boardId, String timeZone) {
+        return ProjectDigest.home(facts(user, workspace, boardId, timeZone));
+    }
+
+    public ProjectAnswer answer(UUID user, ProjectQuestionRequest request) {
+        String question = AiTextSanitizer.sanitize(request.question() == null ? "" : request.question());
+        if (request.filter() == null && question.isEmpty()) {
+            throw AiApiException.badRequest("AI_QUESTION_REQUIRED", "Question is required.");
+        }
+        AskFacts facts = facts(user, request.workspaceId(), request.boardId(), request.timeZone());
+        ProjectAnswer answer = request.filter() != null
+                ? list(request.filter(), List.of(), facts, Ai.NOT_USED)
+                : understand(user, question, request.previous(), facts);
+        meters.counter("devflow.ai.project_ask", "kind", answer.kind().name(), "ai", answer.ai().state().name())
+                .increment();
+        return answer;
+    }
+
+    /** Costs one AI turn. The figures are computed again, so the client cannot have the model explain other numbers. */
+    public ProjectExplanation explain(UUID user, ProjectQuestionRequest request) {
+        AskFacts facts = facts(user, request.workspaceId(), request.boardId(), request.timeZone());
+        ProjectAnswer.Figures figures = ProjectDigest.figures(facts).orElseThrow(() ->
+                AiApiException.notFound("AI_NO_ACTIVE_SPRINT", "There is no active sprint to explain."));
+        aiLimit.check(user, AiFeature.PROJECT_EXPLANATION.tag());
+        try {
+            return model.explain(figures, request.language());
+        } catch (AiMalformedOutputException unusable) {
+            log.warn("Sprint explanation unusable workspaceId={} reason={}", request.workspaceId(), unusable.getMessage());
+            throw AiApiException.outputInvalid();
+        }
+    }
+
+    private ProjectAnswer understand(UUID user, String question, ProjectFilter previous, AskFacts facts) {
+        Interpretation read = QuestionRules.interpret(question, previous, facts);
+        if (!(read instanceof Interpretation.Unknown unknown)) return answer(read, facts, Ai.NOT_USED);
+        if (ChatIntentClassifier.classify(question) != ChatIntent.PROJECT_QA) {
+            return simple(Kind.CHAT, facts, null, null, Ai.NOT_USED);
+        }
+        try {
+            aiLimit.check(user, AiFeature.PROJECT_FILTER.tag());
+        } catch (AiApiException limited) {
+            return unknown(facts, unknown.rest(), new Ai(AiState.LIMITED, limited.retryAfterSeconds()));
+        }
+        try {
+            Interpretation asked = model.read(question, facts);
+            return asked instanceof Interpretation.Unknown
+                    ? unknown(facts, unknown.rest(), new Ai(AiState.USED, null))
+                    : answer(asked, facts, new Ai(AiState.USED, null));
+        } catch (AiMalformedOutputException unusable) {
+            log.warn("Question filter unusable reason={}", unusable.getMessage());
+            return unknown(facts, unknown.rest(), new Ai(AiState.USED, null));
+        } catch (AiProviderUnavailableException | AiPromptRejectedException unavailable) {
+            log.warn("Question filter unavailable exceptionType={}", unavailable.getClass().getSimpleName());
+            return unknown(facts, unknown.rest(), new Ai(AiState.UNAVAILABLE, null));
+        }
+    }
+
+    private ProjectAnswer answer(Interpretation read, AskFacts facts, Ai ai) {
+        return switch (read) {
+            case Interpretation.Filtered found -> list(found.filter(), found.changed(), facts, ai);
+            case Interpretation.Changes ignored -> new ProjectAnswer(Kind.CHANGES, facts.git() != null, null,
+                    ProjectDigest.changes(facts), null, null, null, null, ai);
+            case Interpretation.Judgement ignored -> ProjectDigest.figures(facts)
+                    .map(figures -> new ProjectAnswer(Kind.JUDGEMENT, facts.git() != null, null, null, figures, null,
+                            null, null, ai))
+                    .orElseGet(() -> simple(Kind.MISSING, facts, null, ProjectAnswer.Missing.SPRINT, ai));
+            case Interpretation.Choose choose -> simple(Kind.CHOICE, facts, choose.options(), null, ai);
+            case Interpretation.Missing missing -> simple(Kind.MISSING, facts, null, missing.what(), ai);
+            case Interpretation.Unknown unknown -> unknown(facts, unknown.rest(), ai);
+        };
+    }
+
+    private static ProjectAnswer list(ProjectFilter filter, List<String> changed, AskFacts facts, Ai ai) {
+        if (facts.git() == null && FilterEngine.needsGit(filter)) {
+            throw AiApiException.serviceUnavailable("GITCI_DATA_UNAVAILABLE",
+                    "Pull requests and CI could not be loaded. Please try again later.");
+        }
+        return new ProjectAnswer(Kind.LIST, facts.git() != null, FilterEngine.answer(filter, changed, facts), null,
+                null, null, null, null, ai);
+    }
+
+    private static ProjectAnswer simple(Kind kind, AskFacts facts, List<ProjectAnswer.Option> options,
+            ProjectAnswer.Missing missing, Ai ai) {
+        return new ProjectAnswer(kind, facts.git() != null, null, null, null, options, missing, null, ai);
+    }
+
+    private static ProjectAnswer unknown(AskFacts facts, String rest, Ai ai) {
+        return new ProjectAnswer(Kind.UNKNOWN, facts.git() != null, null, null, null, null, null, rest, ai);
+    }
+
+    /** Membership comes before everything else, so nobody learns whether a workspace or board exists. */
+    private AskFacts facts(UUID user, UUID workspace, UUID boardId, String timeZone) {
+        requireEnabled();
+        ZoneId zone = ReaderTime.zone(timeZone, properties.getDefaultTimeZone());
+        membership.requireMember(user, workspace);
+        lookupLimit.check(user, "project_lookup");
+        ProjectFacts project;
+        try {
+            project = board.findProjectFacts(workspace);
+        } catch (RuntimeException failure) {
+            log.error("Project facts could not be loaded workspaceId={} exceptionType={}", workspace,
+                    failure.getClass().getSimpleName());
+            throw AiApiException.projectDataUnavailable();
+        }
+        if (project.totalTasks() > project.tasks().size()) {
+            // Every number would be wrong.
+            throw AiApiException.conflict("AI_PROJECT_TOO_LARGE", "This workspace has too many tasks to search here.");
+        }
+        if (boardId != null && project.boards().stream().noneMatch(found -> found.id().equals(boardId))) {
+            throw AiApiException.notFound("BOARD_NOT_FOUND", "The board was not found.");
+        }
+        var people = new HashSet<UUID>();
+        people.add(user);
+        project.tasks().forEach(task -> people.addAll(task.assigneeIds()));
+        return new AskFacts(project, gitFacts(workspace), names(people), user, boardId, clock.instant(), zone);
+    }
+
+    private void requireEnabled() {
+        if (!properties.getProjectAsk().isEnabled()) {
+            throw AiApiException.notFound("AI_FEATURE_DISABLED", "This feature is switched off.");
+        }
+    }
+
+    /** Null when Git cannot tell the state of every task: a partial list would be read as a complete one. */
+    private Map<UUID, TaskGitSummary> gitFacts(UUID workspace) {
+        try {
+            ProjectGitFacts facts = git.findProjectGitFacts(workspace);
+            return facts.complete() ? facts.tasks().stream()
+                    .collect(Collectors.toMap(TaskGitSummary::taskId, Function.identity(), (first, same) -> first)) : null;
+        } catch (RuntimeException failure) {
+            log.warn("Project Git facts could not be loaded workspaceId={} exceptionType={}", workspace,
+                    failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private Map<UUID, String> names(HashSet<UUID> people) {
+        try {
+            return auth.findUsers(people).values().stream()
+                    .filter(user -> user.displayName() != null && !user.displayName().isBlank())
+                    .collect(Collectors.toMap(user -> user.id(), user -> user.displayName().strip()));
+        } catch (RuntimeException failure) {
+            log.warn("Member names could not be loaded exceptionType={}", failure.getClass().getSimpleName());
+            throw AiApiException.projectDataUnavailable();
+        }
+    }
+}

@@ -3,6 +3,7 @@ package io.devflow.split;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -118,6 +119,17 @@ class AiTaskGitReadsTest {
     }
 
     @Test
+    void theProjectReadListsEveryLinkedTaskOfOneWorkspace() throws Exception {
+        var facts = JSON.readTree(read("project-git/" + WORKSPACE));
+
+        assertTrue(facts.path("complete").asBoolean());
+        assertEquals(JSON.readTree(read("task-git/" + WORKSPACE + "/" + TASK)).path("items"), facts.path("tasks"));
+        var foreign = JSON.readTree(read("project-git/" + FOREIGN_WORKSPACE));
+        assertTrue(foreign.path("complete").asBoolean());
+        assertEquals(0, foreign.path("tasks").size());
+    }
+
+    @Test
     void theFailureContextOfARunNamesItsTasks() throws Exception {
         var context = JSON.readTree(read("failure-context/" + WORKSPACE + "/" + NEWER));
 
@@ -142,7 +154,7 @@ class AiTaskGitReadsTest {
     void onlyAiMayAskAndOnlyWithWellFormedArguments() {
         List<String> reads = List.of("task-attempt/" + WORKSPACE + "/" + TASK,
                 "linked-attempt/" + WORKSPACE + "/" + TASK + "/" + encoded("900"),
-                "task-git/" + WORKSPACE + "/" + TASK);
+                "task-git/" + WORKSPACE + "/" + TASK, "project-git/" + WORKSPACE);
         for (String caller : List.of("gateway", "auth", "board", "notification", "gitci")) {
             var other = new ScopedReads(caller, KEY, owner -> origin);
             for (String resource : reads) {

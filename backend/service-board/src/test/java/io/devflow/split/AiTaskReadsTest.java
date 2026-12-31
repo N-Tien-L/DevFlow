@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import io.devflow.board.api.ProjectFacts;
 import io.devflow.split.board.BoardSplitJdbcStore;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -175,9 +177,50 @@ class AiTaskReadsTest {
     }
 
     @Test
+    void theFactsNameBoardsLabelsBlockersAndRecentChangesOfOneWorkspace() throws Exception {
+        UUID label = UUID.randomUUID();
+        jdbc.update("INSERT INTO task_tags (id, board_id, name, color) VALUES (?,?,'Payment','#ffffff')", label, BOARD);
+        jdbc.update("INSERT INTO task_tag_mappings (task_id, tag_id) VALUES (?,?)", task, label);
+        change(task, "UPDATE", "[\"dueDate\"]", 1, WORKSPACE);
+        change(plain, "UPDATE", "[]", 20, WORKSPACE);
+        change(archived, "UPDATE", "[]", 1, WORKSPACE);
+        change(foreign, "UPDATE", "[]", 1, FOREIGN_WORKSPACE);
+
+        String body = read("ai-facts/" + WORKSPACE);
+        var facts = JSON.copy().findAndRegisterModules().readValue(body, ProjectFacts.class);
+
+        assertEquals(2, facts.totalTasks());
+        assertEquals(List.of(new ProjectFacts.Board(BOARD, "Current board")), facts.boards());
+        var first = facts.tasks().getFirst();
+        assertEquals(List.of("Payment"), first.labels());
+        assertEquals(List.of(FIRST_ASSIGNEE, SECOND_ASSIGNEE), first.assigneeIds());
+        assertEquals(List.of(plain), first.blockers().stream().map(ProjectFacts.Blocker::id).toList());
+        var second = facts.tasks().get(1);
+        assertEquals(List.of(), second.blockers(), "an archived blocker no longer blocks");
+        assertEquals(List.of(SECOND_ASSIGNEE), second.assigneeIds(), "an old task has only the first assignee");
+        assertEquals(Instant.parse("2026-12-31T23:30:00Z"), second.dueAt());
+        assertEquals(List.of(List.of("dueDate")), facts.changes().stream()
+                .filter(change -> "UPDATE".equals(change.action())).map(ProjectFacts.Change::fields).toList());
+        assertFalse(body.contains("Foreign"));
+        assertFalse(body.contains("Steps to reproduce"), "no description");
+
+        var nobody = JSON.copy().findAndRegisterModules()
+                .readValue(read("ai-facts/" + UUID.randomUUID()), ProjectFacts.class);
+        assertEquals(new ProjectFacts(0, List.of(), List.of(), List.of(), List.of()), nobody);
+    }
+
+    private static void change(UUID subject, String action, String fields, int daysAgo, UUID workspace) {
+        jdbc.update("""
+                INSERT INTO board_audit_events (actor_id, action, resource_type, resource_id, workspace_id,
+                    correlation_id, changed_fields, created_at)
+                VALUES (?, ?, 'TASK', ?, ?, ?, ?, now() - make_interval(days => ?))
+                """, AUTHOR, action, subject, workspace, UUID.randomUUID(), fields, daysAgo);
+    }
+
+    @Test
     void onlyAiMayAskAndOnlyWithWellFormedArguments() {
         List<String> reads = List.of("task-home/" + task, "ai-task/" + WORKSPACE + "/" + task,
-                "ai-thread/" + WORKSPACE + "/" + task, "ai-tasks/" + WORKSPACE);
+                "ai-thread/" + WORKSPACE + "/" + task, "ai-tasks/" + WORKSPACE, "ai-facts/" + WORKSPACE);
         for (String caller : List.of("gateway", "auth", "gitci", "notification", "board")) {
             var other = new ScopedReads(caller, KEY, owner -> origin);
             for (String resource : reads) {
@@ -185,7 +228,8 @@ class AiTaskReadsTest {
             }
         }
         for (String resource : List.of("task-home/" + WORKSPACE + "/" + task, "ai-task/" + WORKSPACE,
-                "ai-thread/" + WORKSPACE + "/not-a-task", "ai-tasks/" + WORKSPACE + "/" + task)) {
+                "ai-thread/" + WORKSPACE + "/not-a-task", "ai-tasks/" + WORKSPACE + "/" + task,
+                "ai-facts/" + WORKSPACE + "/" + task)) {
             assertThrows(IllegalStateException.class, () -> read(resource), resource);
         }
     }

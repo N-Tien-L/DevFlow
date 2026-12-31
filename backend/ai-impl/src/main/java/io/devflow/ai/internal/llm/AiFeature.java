@@ -10,7 +10,9 @@ public enum AiFeature {
     SUGGESTED_FIX("suggested_fix"),
     AI_CHECKLIST("ai_checklist"),
     TASK_SUMMARY("task_summary"),
-    BOARD_DRAFT("board_draft");
+    BOARD_DRAFT("board_draft"),
+    PROJECT_FILTER("project_filter"),
+    PROJECT_EXPLANATION("project_explanation");
 
     private final String tag;
 

@@ -8,18 +8,22 @@ import java.util.List;
  */
 public final class AppendixDRouteMatrix {
 
-    public static final int EXPECTED_TOTAL = 210;
-    public static final int EXPECTED_REQUIRED = 204;
+    public static final int EXPECTED_TOTAL = 214;
+    public static final int EXPECTED_REQUIRED = 208;
     public static final int EXPECTED_OPTIONAL = 0;
     public static final int EXPECTED_CLOSED = 6;
 
     public static final List<RouteEntry> ENTRIES = List.of(
+            new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/features", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/project-home", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/tasks/{taskId}/ci-analysis", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/workspaces/{workspaceId}/ci-analysis-settings", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/workspaces/{workspaceId}/ci-analysis-states", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/board-drafts", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/project-query", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/project-questions", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/project-questions/explanation", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/task-breakdown", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/assistant-actions", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/checklist", RouteDisposition.REQUIRED),

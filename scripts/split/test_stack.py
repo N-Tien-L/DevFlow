@@ -520,7 +520,8 @@ class WebPolicyTests(unittest.TestCase):
                             lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
 
     def test_paid_ai_and_its_record_are_off_and_only_ai_can_turn_them_on(self):
-        for key in ('DEVFLOW_AI_OUTCOMES_ENABLED', 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED'):
+        for key in ('DEVFLOW_AI_OUTCOMES_ENABLED', 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED',
+                    'DEVFLOW_AI_PROJECT_ASK_ENABLED'):
             self.assertEqual('false', self.config['services']['ai']['environment'][key])
             for service, value in (('ai', 'yes'), ('ai', ''), ('gitci', 'true'), ('gateway', 'false')):
                 with self.subTest(key=key, service=service, value=value):

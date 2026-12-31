@@ -356,6 +356,9 @@ devflow:
     # One analysis of a failed CI run without a request, shared by the workspace. Off unless the operator turns it on.
     auto-analysis:
       enabled: ${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:false}
+    # "Ask the project": questions answered by rules first, AI only for what they miss. Off keeps the earlier chat.
+    project-ask:
+      enabled: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:false}
     chat:
       model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}
