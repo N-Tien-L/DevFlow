@@ -1860,7 +1860,7 @@
       "evidence": [
         {
           "ref": "worktree",
-          "path": "openspec/changes/ci-ai-flow-redesign/design.md"
+          "path": "openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/design.md"
         }
       ],
       "notes": "Supersedes DEC-006. The mockup was approved outside the Gallery.",

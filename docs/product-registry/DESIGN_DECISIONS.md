@@ -491,5 +491,5 @@
 - **Affected components:** TaskDetailModal, TaskAiTab, TaskCommentsTab, BoardCiAnalysisPage
 - **Drift assessment:** NOT_ASSESSED
 - **Known deviations:** The Gallery and the Prototype still show Task Detail A.; A row on the CI failures page shows repository and branch, the mockup shows the error line.
-- **Evidence:** worktree:openspec/changes/ci-ai-flow-redesign/design.md
+- **Evidence:** worktree:openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/design.md
 - **Notes:** Supersedes DEC-006. The mockup was approved outside the Gallery.

@@ -150,7 +150,7 @@ Every request SHALL enforce server-side input, prompt-budget, output-token, and 
 
 ### Requirement: Review UI for summary and draft
 
-The UI SHALL present one MVP **Tóm tắt** trigger on the task detail view and a board-draft generator modal/panel on the workspace board view, both backed by `frontend/src/api/aiApi.ts` (`AI_REQUEST_TIMEOUT_MS`) with runtime response validation, explicit review/edit/regenerate/discard/save states, and zero automatic writes.
+The UI SHALL present the task summary as an action of the assistant opened on a task, not as a block in the task detail view, and a board-draft generator modal/panel on the workspace board view, both backed by `frontend/src/api/aiApi.ts` (`AI_REQUEST_TIMEOUT_MS`) with runtime response validation, explicit review/edit/regenerate/discard/save states, and zero automatic writes.
 
 #### Scenario: Summary coverage banner is visible
 - **WHEN** a summary is returned for a card thread

@@ -7290,7 +7290,7 @@
       ],
       "eventContracts": [],
       "specReferences": [
-        "openspec/changes/ci-ai-flow-redesign/specs/ci-team-fixes/spec.md"
+        "openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/specs/ci-team-fixes/spec.md"
       ],
       "testReferences": [
         "backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java",
