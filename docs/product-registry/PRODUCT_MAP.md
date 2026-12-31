@@ -22,7 +22,7 @@
 | Logical screens | 47 |
 | Capabilities | 74 |
 | Interactions | 81 |
-| Design decisions | 27 |
+| Design decisions | 28 |
 | Gaps (incl. GAP-058 restricted demo) | 60 |
 
 ## Screen inventory by module

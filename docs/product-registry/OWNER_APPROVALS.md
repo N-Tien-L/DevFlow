@@ -69,3 +69,7 @@ Scope covers these architectural/contract decisions only. Per-PR implementation 
 ## 2026-12-31: CI and AI flow (DEC-027)
 
 The owner approved the mockup of four screens (task detail with tabs, assistant beside the task, saving a fix, CI failures page) and asked for the proposal and the implementation. DEC-027 supersedes DEC-006 and extends DEC-016. The scope is the design direction of [ci-ai-flow-redesign](../../openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/proposal.md). Release and the update of the Gallery and the Prototype remain separate.
+
+## 2027-01-01: Ask the project (DEC-028)
+
+The owner approved the wireframe of the panel with nine scenes and the design of four AI feature groups. DEC-028 extends DEC-016. The scope is the design direction of [ai-project-ask](../../openspec/changes/ai-project-ask/proposal.md). Release and the update of the Gallery and the Prototype remain separate.
