@@ -10,6 +10,7 @@ import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.ProjectFacts;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -44,14 +45,17 @@ public class PlanService {
     private final AiRateLimiter lookupLimit;
     private final AiProperties properties;
     private final MeterRegistry meters;
+    private final LogSanitizer secrets;
 
     public PlanService(BoardApi board, WorkspaceMembershipChecker membership, AiChatGateway gateway,
-            AiRateLimiter aiLimit, AiProperties properties, ObjectProvider<MeterRegistry> meters) {
+            AiRateLimiter aiLimit, AiProperties properties, ObjectProvider<MeterRegistry> meters,
+            LogSanitizer secrets) {
         this.board = board;
         this.membership = membership;
         this.gateway = gateway;
         this.aiLimit = aiLimit;
         this.properties = properties;
+        this.secrets = secrets;
         this.meters = meters.getIfAvailable(SimpleMeterRegistry::new);
         this.lookupLimit = new AiRateLimiter(LOOKUPS_PER_MINUTE, Duration.ofMinutes(1), this.meters);
     }
@@ -68,7 +72,8 @@ public class PlanService {
         var titles = new SimilarTitles(text, facts.tasks());
         List<ProjectFacts.Task> similar = request.ignoreSimilar() ? List.of() : titles.similar(MAX_SIMILAR);
         TaskPlan plan = similar.isEmpty()
-                ? withoutExisting(propose(user, request, text, titles), titles, facts) : similar(similar, facts);
+                ? withoutExisting(propose(user, request, text, titles), titles, facts,
+                        request.ignoreSimilar()) : similar(similar, facts);
         meters.counter("devflow.ai.plan", "kind", plan.kind().name()).increment();
         return plan;
     }
@@ -97,7 +102,7 @@ public class PlanService {
         boolean mayAsk = answers.isEmpty();
         aiLimit.check(user, AiFeature.TASK_BREAKDOWN.tag());
         String system = PlanPrompts.system(mayAsk, request.language());
-        String prompt = PlanPrompts.user(text, answers, titles.closest(MAX_SIMILAR));
+        String prompt = PlanPrompts.user(secrets, text, answers, titles.closest(MAX_SIMILAR));
         String retry = "";
         int attempts = properties.getBreakdown().getMaxOutputAttempts();
         for (int attempt = 1; attempt <= attempts; attempt++) {
@@ -116,8 +121,12 @@ public class PlanService {
         throw AiApiException.outputInvalid();
     }
 
-    /** Drops what the team already has to do. When that is everything, those tasks are the answer. */
-    private static TaskPlan withoutExisting(TaskPlan plan, SimilarTitles titles, ProjectFacts facts) {
+    /**
+     * Drops what the team already has to do. When that is everything, those tasks are the answer. Who has seen the
+     * similar tasks and still wants a plan gets every proposal, because the same answer again would lead nowhere.
+     */
+    private static TaskPlan withoutExisting(TaskPlan plan, SimilarTitles titles, ProjectFacts facts,
+            boolean keepExisting) {
         if (plan.kind() != TaskPlan.Kind.TASKS) return plan;
         Map<String, ProjectFacts.Task> open = titles.openByTitle();
         var seen = new HashSet<String>();
@@ -126,7 +135,7 @@ public class PlanService {
         for (TaskPlan.Task task : plan.tasks()) {
             String title = SimilarTitles.normal(task.title());
             if (!title.isEmpty() && !seen.add(title)) continue;
-            if (open.containsKey(title)) {
+            if (!keepExisting && open.containsKey(title)) {
                 existing.add(open.get(title));
             } else {
                 fresh.add(task);

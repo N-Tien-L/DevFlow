@@ -193,7 +193,7 @@ understand. `DEVFLOW_AI_PROJECT_ASK_ENABLED=false` brings back the earlier chat 
 
 ## Planning
 
-`DEVFLOW_AI_PLANNING_ENABLED=true` (off by default) looks for similar tasks before it asks AI, asks back when a request is
+`DEVFLOW_AI_PLANNING_ENABLED=true` (on by default) looks for similar tasks before it asks AI, asks back when a request is
 vague and creates the reviewed tasks at once. Off is the earlier breakdown.
 
 ## Help in a task

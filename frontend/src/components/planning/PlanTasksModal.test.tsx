@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiRequest, ApiRequestInit } from '../../api/boardApi';
 import { I18nProvider } from '../../i18n/I18nProvider';
@@ -291,5 +291,48 @@ describe('PlanTasksModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await click('Đóng và bỏ');
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the content be edited when retries stay unclear, and then sends a new plan', async () => {
+    creates = [timeout(), timeout(), created];
+    await review();
+    await click('Tạo 2 thẻ');
+    expect(button('Sửa lại rồi tạo')).toBeUndefined();
+    await click('Thử lại');
+    await click('Sửa lại rồi tạo');
+    expect(frozen()).toBe(false);
+    await click('Tạo 2 thẻ');
+    expect(createCalls()[2].body!.planId).not.toBe(createCalls()[0].body!.planId);
+  });
+
+  it('names the refused task by its row', async () => {
+    creates = [new ApiError('x', 400, { status: 400, code: 'INVALID_ASSIGNEE', detail: 'tasks[0]: not a member' })];
+    await review();
+    await click(container.querySelectorAll('input[type=checkbox]')[0]);
+    await click('Tạo 1 thẻ');
+    expect(text()).toContain('Việc 2: ');
+  });
+
+  it('moves the focus to the answer', async () => {
+    await review();
+    expect(document.activeElement?.textContent).toBe('Duyệt 2 thẻ đề xuất');
+  });
+
+  it('holds the Back button while there are edits', async () => {
+    const router = createMemoryRouter([
+      { path: '/a', element: <p>trang trước</p> },
+      { path: '/b', element: <PlanTasksModal request={request} workspaceId="ws" boardId="b1" initialRequest="x" onClose={onClose} /> },
+    ], { initialEntries: ['/a', '/b'] });
+    await act(async () => { root.render(<I18nProvider initialLocale="vi"><RouterProvider router={router} /></I18nProvider>); });
+    await click('Lập kế hoạch');
+    await click(container.querySelectorAll('input[type=checkbox]')[0]);
+    await act(async () => { await router.navigate(-1); });
+    expect(router.state.location.pathname).toBe('/b');
+    expect(text()).toContain('Bỏ nội dung chưa lưu?');
+    await click('Hủy');
+    expect(router.state.location.pathname).toBe('/b');
+    await act(async () => { await router.navigate(-1); });
+    await click('Đóng và bỏ');
+    expect(router.state.location.pathname).toBe('/a');
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import type { ApiRequest } from '../../api/boardApi';
@@ -16,6 +16,7 @@ import {
   type TaskPlan,
   type TaskPlanRequest,
 } from '../../types/planning';
+import { LeaveGuard } from '../board/LeaveGuard';
 import type { Translate } from '../../utils/translate';
 import { Countdown, useTaskHref } from '../ask/askShared';
 import { linkClass, primaryButtonClass, secondaryButtonClass } from '../auth/FormControls';
@@ -76,6 +77,20 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
   }, [opener]);
 
   const reviewing = plan?.kind === 'TASKS' && !done;
+  type Held = Parameters<ComponentProps<typeof LeaveGuard>['onBlocked']>[0];
+  const [held, setHeld] = useState<Held | null>(null);
+  /** The person has agreed to leave, or follows a link that closes the planner. */
+  const leaving = useRef(false);
+
+  // The button that was pressed is gone or disabled, so the focus goes to what it brought.
+  const body = useRef<HTMLDivElement>(null);
+  const shown = useRef<unknown>(plan);
+  useEffect(() => {
+    const now = done ?? plan;
+    if (shown.current === now) return;
+    shown.current = now;
+    if (now) body.current?.querySelector<HTMLElement>('[data-plan-heading]')?.focus();
+  }, [plan, done]);
 
   const run = async (extra: Pick<TaskPlanRequest, 'answers' | 'ignoreSimilar'>) => {
     if (busy || wait.active || !text.trim()) return;
@@ -121,19 +136,32 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
   const planAnswered = () => void run({ answers: answered, ignoreSimilar });
   const retry = plan?.kind === 'SIMILAR' ? planAnyway : answered.length > 0 ? planAnswered : planFresh;
 
+  const unsaved = () => !leaving.current && !done
+    && (reviewing ? guard.current.dirty : answered.length > 0 || text !== initialRequest);
+
+  // Without a dependency list: it reads what the last render knows.
+  useEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => { if (unsaved()) event.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  });
+
   const requestClose = () => {
     if (guard.current.busy) return;
-    const unsaved = !done && (reviewing ? guard.current.dirty : answered.length > 0 || text !== initialRequest);
-    if (unsaved) setConfirming(true);
+    if (unsaved()) setConfirming(true);
     else onClose();
   };
 
   const follow = (event: MouseEvent<HTMLElement>) => {
-    if (isPlainLeftClick(event)) onClose();
+    if (!isPlainLeftClick(event)) return;
+    leaving.current = true;
+    onClose();
   };
 
   return (
     <ToolDialog open title={t('planning.title')} className={reviewing ? 'max-w-6xl' : 'max-w-xl'} onClose={requestClose}>
+      <LeaveGuard blocks={unsaved} onBlocked={(blocker) => { setHeld(blocker); setConfirming(true); }} />
+      <div ref={body} className="space-y-4">
       {confirming && (
         // Without `preventDefault`, Escape would also reach the dialog and ask again.
         <div onKeyDownCapture={(event) => { if (event.key === 'Escape') event.preventDefault(); }}>
@@ -142,15 +170,23 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
             title={t('planning.close.title')}
             body={t(guard.current.unknown ? 'planning.close.unknownBody' : 'planning.close.body')}
             confirmLabel={t('planning.close.confirm')}
-            onConfirm={onClose}
-            onCancel={() => setConfirming(false)}
+            onConfirm={() => {
+              leaving.current = true;
+              onClose();
+              held?.proceed();
+            }}
+            onCancel={() => {
+              held?.reset();
+              setHeld(null);
+              setConfirming(false);
+            }}
           />
         </div>
       )}
 
       {done ? (
         <section className="space-y-3">
-          <h3 role="status" className="text-base font-bold">{t('planning.done.title', { count: done.tasks.length })}</h3>
+          <h3 role="status" tabIndex={-1} data-plan-heading className="text-base font-bold outline-none">{t('planning.done.title', { count: done.tasks.length })}</h3>
           <ul className="space-y-2">
             {done.tasks.map((task) => (
               <li key={task.id} className="min-w-0 [overflow-wrap:anywhere]">
@@ -208,7 +244,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
 
           {plan?.kind === 'SIMILAR' && (
             <section className="space-y-2">
-              <h3 className="text-sm font-bold">{t('planning.similar.title')}</h3>
+              <h3 tabIndex={-1} data-plan-heading className="text-sm font-bold outline-none">{t('planning.similar.title')}</h3>
               <ul className="space-y-2">
                 {plan.similar.map((task) => (
                   <li key={task.id} className="min-w-0 rounded-xl border border-[var(--df-border)] p-3 text-sm [overflow-wrap:anywhere]">
@@ -228,7 +264,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
 
           {plan?.kind === 'QUESTIONS' && (
             <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (answered.length > 0) planAnswered(); }}>
-              <h3 className="text-sm font-bold">{t('planning.questions.title')}</h3>
+              <h3 tabIndex={-1} data-plan-heading className="text-sm font-bold outline-none">{t('planning.questions.title')}</h3>
               {plan.questions.map((question, index) => (
                 <label key={index} className="block text-sm [overflow-wrap:anywhere]">
                   {question}
@@ -266,6 +302,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
           )}
         </>
       )}
+      </div>
     </ToolDialog>
   );
 }

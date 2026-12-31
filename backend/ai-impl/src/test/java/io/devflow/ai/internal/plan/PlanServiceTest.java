@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.api.TaskPlan;
 import io.devflow.ai.api.TaskPlan.Kind;
 import io.devflow.ai.api.TaskPlanRequest;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
@@ -65,7 +66,7 @@ class PlanServiceTest {
         var beans = new StaticListableBeanFactory();
         beans.addBean("meters", meters);
         service = new PlanService(board, membership, gateway, limit, properties,
-                beans.getBeanProvider(MeterRegistry.class));
+                beans.getBeanProvider(MeterRegistry.class), new LogSanitizer(properties));
     }
 
     @Test
@@ -119,6 +120,16 @@ class PlanServiceTest {
         TaskPlan nothingNew = service.plan(ME, ask("Làm cửa hàng"));
         assertThat(nothingNew.kind()).isEqualTo(Kind.SIMILAR);
         assertThat(nothingNew.similar()).extracting(TaskPlan.Similar::title).containsExactly("Trang chủ");
+
+        TaskPlan anyway = service.plan(ME, new TaskPlanRequest(WORKSPACE, null, "Làm cửa hàng", List.of(), true, "vi"));
+        assertThat(anyway.tasks()).extracting(TaskPlan.Task::title).containsExactly("Trang chủ");
+    }
+
+    @Test
+    void noSecretReachesTheModel() {
+        modelReturns(tasks(planned("Sửa deploy")));
+        service.plan(ME, ask("Sửa deploy với password=hunter2-secret"));
+        assertThat(prompts(1).getFirst()).contains("deploy").doesNotContain("hunter2");
     }
 
     @Test

@@ -3,6 +3,7 @@ package io.devflow.ai.internal.plan;
 import io.devflow.ai.api.TaskPlanRequest;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.PromptDefense;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.ProjectFacts;
 import java.security.SecureRandom;
 import java.util.HexFormat;
@@ -53,7 +54,7 @@ final class PlanPrompts {
                 PlanOutput.MAX_CHECKLIST, PlanOutput.MAX_CHECKLIST_ITEM, written);
     }
 
-    static String user(String request, List<TaskPlanRequest.Answer> answers, List<ProjectFacts.Task> existing) {
+    static String user(LogSanitizer secrets, String request, List<TaskPlanRequest.Answer> answers, List<ProjectFacts.Task> existing) {
         byte[] bytes = new byte[12];
         RANDOM.nextBytes(bytes);
         String id = HexFormat.of().formatHex(bytes);
@@ -61,14 +62,14 @@ final class PlanPrompts {
         if (!existing.isEmpty()) {
             block(prompt, "EXISTING TASKS", id, existing.stream()
                     .map(task -> "- " + PromptDefense.protectSnapshotValue(
-                            AiTextSanitizer.sanitizeSingleLine(task.title())))
+                            AiTextSanitizer.sanitizeSingleLine(secrets.sanitize(task.title()))))
                     .toList());
         }
-        block(prompt, "REQUEST", id, List.of(PromptDefense.protectProse(request)));
+        block(prompt, "REQUEST", id, List.of(PromptDefense.protectProse(secrets.sanitize(request))));
         if (!answers.isEmpty()) {
             block(prompt, "ANSWERS", id, answers.stream().map(answer -> "Question: "
                     + PromptDefense.protectProse(answer.question()) + "\nAnswer: "
-                    + PromptDefense.protectProse(answer.answer())).toList());
+                    + PromptDefense.protectProse(secrets.sanitize(answer.answer()))).toList());
         }
         return prompt.append(PromptDefense.sandwichReminder(id, "Plan the request as the system message says."))
                 .toString();

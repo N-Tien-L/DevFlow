@@ -117,11 +117,20 @@ function plannedTasks(rows: Row[], t: Translate): PlannedTaskInput[] | string {
   return tasks;
 }
 
-function createErrorMessage(reason: unknown, t: Translate): string {
+/** The server names the refused task by its place in what was sent: `tasks[1]: …`. */
+function createErrorMessage(reason: unknown, rows: Row[], t: Translate): string {
+  const place = reason instanceof ApiError ? /^tasks\[(\d+)\]/.exec(reason.problem?.detail ?? '') : null;
+  const at = place ? rows.map((row, index) => (row.selected ? index : -1)).filter((index) => index >= 0)[Number(place[1])] : undefined;
+  const message = refusal(reason, t);
+  return at === undefined ? message : t('planning.create.refusedTask', { index: at + 1, message });
+}
+
+function refusal(reason: unknown, t: Translate): string {
   switch (problemCode(reason)) {
     case 'BOARD_NOT_FOUND': return t('planning.error.boardGone');
     case 'INVALID_SPRINT_STATE':
     case 'INVALID_TARGET_SPRINT': return t('planning.create.sprintClosed');
+    case 'INVALID_ASSIGNEE':
     case 'ASSIGNEE_NOT_MEMBER': return t('boardValidation.theSelectedAssigneeIsNo');
     case AuthErrorCode.RateLimitExceeded: return t('planning.error.limit');
     default: return boardCrudErrorMessage(reason, t('planning.create.failed'), t);
@@ -145,6 +154,8 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<{ message: string; conflict?: boolean; until?: number } | null>(null);
+  /** Tries that ended without a clear answer. */
+  const [unclear, setUnclear] = useState(0);
   const wait = useCountdown();
   /** The last body that was sent: an unchanged retry keeps its planId. */
   const sent = useRef<{ boardId: string; content: string; body: PlannedTasksRequest } | null>(null);
@@ -238,12 +249,13 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
       const conflict = problemCode(reason) === 'PLAN_CONFLICT';
       const unknown = !(reason instanceof ApiError) || reason.uncertain || reason.status === 0;
       // A limit on the retry says nothing about the first attempt.
+      if (unknown) setUnclear((count) => count + 1);
       setLocked(unknown || (locked && reason instanceof ApiError && reason.status === 429));
       const limited = reason instanceof ApiError && reason.status === 429;
       const seconds = limited ? retryAfterSeconds(reason) ?? 5 : 0;
       if (seconds) wait.start(seconds);
       setError(unknown ? null : {
-        message: conflict ? t('planning.create.conflict') : createErrorMessage(reason, t),
+        message: conflict ? t('planning.create.conflict') : createErrorMessage(reason, rows, t),
         conflict,
         until: seconds ? Date.now() + seconds * 1000 : undefined,
       });
@@ -257,6 +269,7 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
 
   return (
     <form className="space-y-3" noValidate onSubmit={(event) => { event.preventDefault(); void create(); }}>
+      <h3 tabIndex={-1} data-plan-heading className="sr-only">{t('planning.review', { count: rows.length })}</h3>
       <fieldset disabled={frozen} className="min-w-0 space-y-3">
         <div className="grid gap-2 sm:grid-cols-2">
           {!fixedBoardId && (
@@ -382,6 +395,23 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
         </div>
       )}
       {locked && !busy && <p role="alert" className={ALERT_CLASS}>{t('planning.create.unknown')}</p>}
+      {locked && !busy && unclear > 1 && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <p className="min-w-0 flex-1 basis-60">{t('planning.create.editAnywayHint')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              sent.current = null;
+              setLocked(false);
+              setUnclear(0);
+              setTouched(true);
+            }}
+            className={secondaryButtonClass}
+          >
+            {t('planning.create.editAnyway')}
+          </button>
+        </div>
+      )}
       {error && (
         <div role="alert" className={ALERT_CLASS}>
           <p>{error.message}</p>
