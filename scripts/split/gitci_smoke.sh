@@ -3,7 +3,7 @@ gitci_sql() { stack exec -T postgres psql -U postgres -d devflow_gitci -XAt -v O
 await_value() {
     local expected=$1 actual=''
     shift
-    for _ in $(seq 1 45); do
+    for _ in $(seq 1 "${AWAIT_ATTEMPTS:-45}"); do
         actual=$("$@")
         [[ "$actual" == "$expected" ]] && return 0
         sleep 1
@@ -67,12 +67,14 @@ delivery=$(openssl rand -hex 16)
 body=$(printf '{"repository":{"id":41001},"action":"completed","workflow_run":{"id":5001,"run_attempt":1,"head_sha":"%s","head_branch":"main","conclusion":"failure","updated_at":"%s"}}' "$sha" "$(date -u +%FT%TZ)")
 [[ "$(push_event workflow_run)" == 204 ]]
 await_value 1 gitci_sql -c "SELECT count(*) FROM ci_failures WHERE log_status='READY' AND raw_log_snippet LIKE '%AssertionFailedError%' AND raw_log_snippet NOT LIKE '%sample_canary%'"
-await_value 1 notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND recipient_id='$user_id' AND type='ci.task_failed'"
+# AI is stopped, so the alert waits for its result instead of reaching the inbox.
+await_value 1 notif_sql -c "SELECT count(*) FROM ci_held_alerts WHERE task_id='$git_task'"
+[[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 0 ]]
 if ! stack logs gitci notification | awk '/sample_canary/ { leaked=1 } END { exit leaked }'; then
     echo "Synthetic CI secret appeared in runtime logs" >&2
     exit 1
 fi
-echo "D5.1 isolated log fetch, redaction and CI inbox: PASS"
+echo "D5.1 isolated log fetch, redaction and held CI alert: PASS"
 
 # Resume AI to consume the durable failure event and relay a labeled fixture summary.
 stack start ai
@@ -84,6 +86,11 @@ if ! await_value 1 ai_sql -c "SELECT count(*) FROM ai_ci_summaries WHERE workspa
     ai_sql -c "SELECT source, count(*) FROM ai_ci_summaries GROUP BY source" >&2
     exit 1
 fi
+# Automatic analysis is off here. AI reports that after its first wait of 45 seconds, and the alert goes out because of
+# this result, not because its own limit of five minutes has passed.
+AWAIT_ATTEMPTS=100 await_value 'SKIPPED|OFF' ai_sql -c "SELECT state, reason FROM ai_ci_analyses WHERE workspace_id='$workspace_id'"
+await_value OFF notif_sql -c "SELECT result FROM ci_analysis_results WHERE workspace_id='$workspace_id'"
+await_value 0 notif_sql -c "SELECT count(*) FROM ci_held_alerts WHERE task_id='$git_task'"
 await_value 1 notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND recipient_id='$user_id' AND type='ci.task_failed' AND content LIKE 'Deterministic QA fixture%' AND content LIKE '%AssertionFailedError%'"
 [[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
 # Verify AI actually ACKed its broker delivery (no retry loop on devflow.split.q.ai).
@@ -164,7 +171,12 @@ chmod 444 "$log"
 delivery=$(openssl rand -hex 16)
 body=$(printf '{"repository":{"id":41001},"action":"completed","workflow_run":{"id":5001,"run_attempt":2,"head_sha":"%s","head_branch":"main","conclusion":"failure","updated_at":"%s"}}' "$sha" "$(date -u +%FT%TZ)")
 [[ "$(push_event workflow_run)" == 204 ]]
-await_value 5 notif_sql -c "SELECT attempts FROM split_transport_quarantine WHERE event_type='ci.task_failed' AND reason='CONSUMER_RETRY_EXHAUSTED' AND aggregate_id='$git_task'"
+# An alert about a run is held and has retries of its own, so an opened pull request exhausts the ones of the consumer.
+delivery=$(openssl rand -hex 16)
+body=$(printf '{"repository":{"id":41001},"action":"opened","number":7,"pull_request":{"number":7,"title":"fix %s","state":"open","merged":false,"head":{"ref":"fix/smoke","sha":"%s"},"base":{"ref":"main","repo":{"id":41001}},"created_at":"%s","updated_at":"%s"}}' "$key" "$sha" "$(date -u +%FT%TZ)" "$(date -u +%FT%TZ)")
+[[ "$(push_event pull_request)" == 204 ]]
+await_value 5 notif_sql -c "SELECT attempts FROM split_transport_quarantine WHERE event_type='git.pr_opened' AND reason='CONSUMER_RETRY_EXHAUSTED' AND aggregate_id='$git_task'"
+[[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='git.pr_opened'")" == 0 ]]
 [[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
 # Prove attempt #1 did not head-of-line block devflow.split.q.ai: AI must consume and summarize attempt #2.
 await_value 1 ai_sql -c "SELECT count(*) FROM ai_ci_summaries WHERE workspace_id='$workspace_id' AND run_attempt=2 AND source='FALLBACK' AND summary_markdown LIKE '%AssertionFailedError on rerun%'"
