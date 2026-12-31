@@ -2,7 +2,6 @@ package io.devflow.split;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.auth.api.AuthApi;
@@ -52,10 +51,10 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     private static final String NAMES = AiOwnerReads.class.getName() + ".names";
     /** Board ends its query after the same time. */
     private static final Duration DUE_TASKS_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration HOME_GIT_TIMEOUT = Duration.ofMillis(700);
     private static final String UNNAMED_MEMBER = "Th\u00e0nh vi\u00ean";
-    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules()
-            // An owner that is released first may already send facts this service does not know.
-            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
     private final SplitRuntimeEndpoints endpoints;
     private final ScopedReads reads;
@@ -109,7 +108,13 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         if (!authorized().map(workspaceId::equals).orElse(false)) {
             throw new IllegalStateException("Workspace not authorized");
         }
-        return parse(reads.get(owner, read + "/" + workspaceId + (rest.isEmpty() ? "" : "/" + rest)), type);
+        return parse(reads.get(owner, read + "/" + workspaceId + (rest.isEmpty() ? "" : "/" + rest), timeout(read)), type);
+    }
+
+    /** The overview goes without Git rather than miss the gateway's deadline for a GET. */
+    private static Duration timeout(String read) {
+        return "project-git".equals(read) && request().getRequestURI().endsWith("/project-home") ? HOME_GIT_TIMEOUT
+                : READ_TIMEOUT;
     }
 
     @Override

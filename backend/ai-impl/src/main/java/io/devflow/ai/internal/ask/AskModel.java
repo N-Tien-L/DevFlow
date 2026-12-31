@@ -12,6 +12,8 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.board.api.ProjectFacts;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -47,10 +49,21 @@ class AskModel {
                 }).entity();
         return switch (asked.intent()) {
             case "CHANGES" -> new Interpretation.Changes();
-            case "SPRINT_OUTLOOK" -> new Interpretation.Judgement();
+            case "SPRINT_OUTLOOK" -> outlook(asked, facts);
             case "LIST" -> resolve(asked, facts);
             default -> new Interpretation.Unknown("");
         };
+    }
+
+    /** Figures exist only for a whole active sprint, so a question about anything else is not understood. */
+    static Interpretation outlook(AskedFilter asked, AskFacts facts) {
+        String sprint = blank(asked.sprint());
+        if (blank(asked.person()) != null) return new Interpretation.Unknown("");
+        if (sprint == null || sprint.equalsIgnoreCase("current")) return new Interpretation.Judgement(List.of());
+        List<ProjectFacts.Sprint> named = sprints(sprint, facts);
+        return named.isEmpty() || !named.stream().allMatch(found -> "ACTIVE".equals(found.status()))
+                ? new Interpretation.Unknown("")
+                : new Interpretation.Judgement(named.stream().map(ProjectFacts.Sprint::id).toList());
     }
 
     /** Every name is looked up here. One that does not exist is said to be missing and never dropped. */
@@ -59,15 +72,26 @@ class AskModel {
         String sprint = blank(asked.sprint());
         String sprintId = null;
         if (sprint != null) {
-            sprintId = sprint(sprint, facts);
-            if (sprintId == null) return new Interpretation.Missing(ProjectAnswer.Missing.SPRINT);
+            List<ProjectFacts.Sprint> named = sprints(sprint, facts);
+            if (sprint.equalsIgnoreCase("none")) {
+                sprintId = "none";
+            } else if (named.size() == 1) {
+                sprintId = named.getFirst().id().toString();
+            } else if (named.isEmpty() && sprint.equalsIgnoreCase("current")) {
+                return new Interpretation.Missing(ProjectAnswer.Missing.SPRINT);
+            } else if (named.isEmpty() || person != null) {
+                return new Interpretation.Unknown("");
+            } else {
+                return new Interpretation.Choose(named.stream().map(found -> new ProjectAnswer.Option(
+                        FilterEngine.sprintName(found, facts), filter(asked, found.id().toString()))).toList());
+            }
         }
-        var filter = new ProjectFilter(null, one(asked.status(), "OPEN", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"),
-                one(asked.priority(), "URGENT", "HIGH_UP", "MEDIUM", "LOW"),
-                one(asked.due(), "OVERDUE", "TODAY", "SOON", "THIS_WEEK", "NONE"), sprintId,
-                one(asked.code(), "CI_FAILED", "PR_OPEN"), Boolean.TRUE.equals(asked.blocked()) ? "YES" : null,
-                Boolean.TRUE.equals(asked.completedLast7Days()) ? "LAST_7_DAYS" : null,
-                cut(asked.label(), 50), cut(asked.text(), 100));
+        ProjectFilter filter = filter(asked, sprintId);
+        // A finished task is never due, so the list would always be empty.
+        if (("DONE".equals(filter.status()) || filter.completed() != null) && filter.due() != null
+                && !"NONE".equals(filter.due())) {
+            return new Interpretation.Unknown("");
+        }
         if (person == null) {
             return filter.equals(ProjectFilter.EMPTY) ? new Interpretation.Unknown("")
                     : new Interpretation.Filtered(filter, List.of());
@@ -83,11 +107,20 @@ class AskModel {
         };
     }
 
+    private static ProjectFilter filter(AskedFilter asked, String sprintId) {
+        return new ProjectFilter(null, one(asked.status(), "OPEN", "TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"),
+                one(asked.priority(), "URGENT", "HIGH_UP", "MEDIUM", "LOW"),
+                one(asked.due(), "OVERDUE", "TODAY", "SOON", "THIS_WEEK", "NONE"), sprintId,
+                one(asked.code(), "CI_FAILED", "PR_OPEN"), Boolean.TRUE.equals(asked.blocked()) ? "YES" : null,
+                Boolean.TRUE.equals(asked.completedLast7Days()) ? "LAST_7_DAYS" : null,
+                cut(asked.label(), 50), cut(asked.text(), 100));
+    }
+
     /**
      * @return the explanation, with the keys of the tasks the model was given
      * @throws AiMalformedOutputException when it names a task that it was not given
      */
-    ProjectExplanation explain(ProjectAnswer.Figures figures, String language) {
+    ProjectExplanation explain(ProjectAnswer.Figures figures, String language, ZoneId zone) {
         Set<String> given = figures.atRisk().stream()
                 .flatMap(task -> java.util.stream.Stream.concat(java.util.stream.Stream.of(task.key()),
                         task.blockedBy().stream()))
@@ -96,7 +129,7 @@ class AskModel {
                 figures.total() - figures.done(), figures.doneLast7Days(), figures.daysLeft(),
                 figures.atRisk().stream().map(task -> new DataTask(task.key(), protect(task.title()), task.status(),
                         task.assignees().stream().map(AskModel::protect).toList(),
-                        task.dueAt() == null ? null : task.dueAt().toString().substring(0, 10), task.overdue(),
+                        task.dueAt() == null ? null : LocalDate.ofInstant(task.dueAt(), zone).toString(), task.overdue(),
                         task.points(), task.ciStatus(), task.prStatus(), task.blockedBy())).toList()));
         String text = gateway.completeEntity(AiFeature.PROJECT_EXPLANATION,
                 AskPrompts.EXPLAIN.formatted("vi".equals(language) ? "Vietnamese" : "English"), AskPrompts.data(data),
@@ -142,15 +175,13 @@ class AskModel {
                 .map(java.util.Map.Entry::getKey).sorted().toList();
     }
 
-    private static String sprint(String name, AskFacts facts) {
-        if (name.equalsIgnoreCase("none")) return "none";
+    /** "4" also finds "Sprint 4". */
+    private static List<ProjectFacts.Sprint> sprints(String name, AskFacts facts) {
         String wanted = Folding.fold(name);
-        List<ProjectFacts.Sprint> found = facts.project().sprints().stream()
-                .filter(sprint -> facts.boardId() == null || facts.boardId().equals(sprint.boardId()))
+        return FilterEngine.sprints(facts).stream()
                 .filter(sprint -> name.equalsIgnoreCase("current") ? "ACTIVE".equals(sprint.status())
-                        : Folding.fold(sprint.name()).equals(wanted))
+                        : !wanted.isEmpty() && Set.of(wanted, "sprint " + wanted).contains(Folding.fold(sprint.name())))
                 .toList();
-        return found.size() == 1 ? found.getFirst().id().toString() : null;
     }
 
     /** A value outside the list would be a condition that code does not know. */

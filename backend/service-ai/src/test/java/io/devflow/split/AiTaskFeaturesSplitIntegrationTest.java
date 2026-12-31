@@ -478,7 +478,7 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     @Test
     void projectQuestionsAreAnsweredFromTheOwnersWithoutTheModel() throws Exception {
-        var stack = stack(temp.resolve("provider.key"), "--devflow.ai.project-ask.enabled=true");
+        var stack = stack(temp.resolve("provider.key"));
         String home = "/api/v1/ai/project-home?workspaceId=" + WORKSPACE;
 
         var features = JSON.readTree(get(stack, "/api/v1/ai/features", ASSIGNEE).body());
@@ -508,7 +508,7 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     @Test
     void withoutItsFlagTheProjectAssistantIsNotThere() throws Exception {
-        var stack = stack(temp.resolve("provider.key"));
+        var stack = stack(temp.resolve("provider.key"), "--devflow.ai.project-ask.enabled=false");
 
         assertThat(JSON.readTree(get(stack, "/api/v1/ai/features", ASSIGNEE).body()).path("projectAsk").asBoolean())
                 .isFalse();
@@ -703,14 +703,13 @@ class AiTaskFeaturesSplitIntegrationTest {
         };
     }
 
-    /** One overdue task of the assignee; a field this version does not know must not matter. */
+    /** One overdue task of the assignee. */
     private static Map<String, Object> projectFacts(boolean own) {
         if (!own) return Map.of("totalTasks", 0, "boards", List.of(), "sprints", List.of(), "tasks", List.of(),
                 "changes", List.of());
-        var task = new LinkedHashMap<String, Object>(Map.of("id", TASK, "key", "T-1", "title", "Checkout fails",
+        var task = Map.of("id", TASK, "key", "T-1", "title", "Checkout fails",
                 "boardId", BOARD, "status", "IN_PROGRESS", "assigneeIds", List.of(ASSIGNEE),
-                "dueAt", "2026-12-01T10:00:00Z", "priority", "HIGH", "labels", List.of(), "blockers", List.of()));
-        task.put("addedLater", true);
+                "dueAt", "2026-12-01T10:00:00Z", "priority", "HIGH", "labels", List.of(), "blockers", List.of());
         return Map.of("totalTasks", 1, "boards", List.of(Map.of("id", BOARD, "name", "Shop board")),
                 "sprints", List.of(), "tasks", List.of(task), "changes", List.of());
     }

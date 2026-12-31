@@ -37,6 +37,8 @@ export interface AnswerTask {
   boardName?: string;
   status: TaskStatusCategory;
   assignees: string[];
+  /** People who still have the task but whose name is no longer known here. */
+  formerAssignees: number;
   dueAt?: string;
   overdue: boolean;
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
@@ -78,6 +80,7 @@ export interface ProjectChange {
 }
 
 export interface SprintFigures {
+  sprintId: string;
   sprintName: string;
   unit: 'POINTS' | 'TASKS';
   total: number;
@@ -92,7 +95,7 @@ export interface ProjectAnswer {
   kind: 'LIST' | 'CHANGES' | 'JUDGEMENT' | 'CHOICE' | 'MISSING' | 'UNKNOWN' | 'CHAT';
   gitKnown: boolean;
   list?: AnswerList;
-  changes?: { completed: number; ciFailed: number; items: ProjectChange[] };
+  changes?: { completed: number; ciFailed: number; items: ProjectChange[]; more: boolean };
   figures?: SprintFigures;
   options?: { label: string; filter: ProjectFilter }[];
   missing?: 'REVIEWERS' | 'SPRINT' | 'PERSON';

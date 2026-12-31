@@ -1866,6 +1866,62 @@
       "notes": "Supersedes DEC-006. The mockup was approved outside the Gallery.",
       "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "NOT_ASSESSED"
+    },
+    {
+      "id": "DEC-028",
+      "scope": "Project questions in the assistant panel",
+      "title": "Ask the project answers with tasks and conditions",
+      "selectedDesign": "The panel opens on what needs attention, changes since yesterday and recent questions. An answer is one conclusion, a list of tasks, conditions that can be changed and a button that filters the board. The default scope is the open board.",
+      "alternatives": [
+        "Chat bubbles with generated text",
+        "Three fixed sample questions"
+      ],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2027-01-01 owner approved the wireframe with nine scenes"
+        }
+      ],
+      "currentImplementation": {
+        "productionFrontend": [
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/ask/AskPanelBody.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/ChatPanel.tsx"
+          }
+        ]
+      },
+      "affectedScreenIds": [
+        "SCR-AI-001"
+      ],
+      "affectedComponents": [
+        "ChatPanel",
+        "AskPanelBody"
+      ],
+      "knownDeviations": [
+        "The Gallery and the Prototype still show the project chat.",
+        "The board hides cards outside the answer as its other filters do; the wireframe dims them.",
+        "Status dots use the colours of the app."
+      ],
+      "status": "APPROVED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/wireframes/ai-qa-redesign/index.html"
+        },
+        {
+          "ref": "worktree",
+          "path": "openspec/changes/ai-project-ask/design.md"
+        }
+      ],
+      "notes": "Extends DEC-016. The wireframe was approved outside the Gallery.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     }
   ]
 }

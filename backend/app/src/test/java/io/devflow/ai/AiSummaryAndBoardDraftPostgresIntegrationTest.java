@@ -1,6 +1,7 @@
 package io.devflow.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,6 +54,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.flyway.enabled=true",
         "spring.jpa.hibernate.ddl-auto=validate",
         "devflow.ai.rate-limit.capacity=100",
+        "devflow.ai.project-ask.enabled=true",
         "spring.ai.model.chat=none",
         "spring.ai.model.embedding=none",
         "spring.ai.model.image=none",
@@ -158,6 +160,34 @@ class AiSummaryAndBoardDraftPostgresIntegrationTest {
         assertThat(boardCounts()).as("summary is read-only").isEqualTo(before);
 
         mockMvc.perform(post(SUMMARY_PATH, taskId).header(HttpHeaders.AUTHORIZATION, bearer(outsider)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
+    @Test
+    @DisplayName("project questions read the board, Git and CI of the workspace, and only for its members")
+    void projectQuestionsAreAnsweredInTheMonolith() throws Exception {
+        UUID taskId = insertTask("Stabilise checkout");
+        linkGitAndCi(taskId);
+
+        mockMvc.perform(get("/api/v1/ai/project-home").param("workspaceId", workspaceId.toString())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(bob)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ciFailing").value(1))
+                .andExpect(jsonPath("$.unassigned").value(1));
+
+        String question = objectMapper.writeValueAsString(Map.of("workspaceId", workspaceId,
+                "question", "Việc nào CI đang lỗi?", "language", "vi", "timeZone", "Asia/Ho_Chi_Minh"));
+        mockMvc.perform(post("/api/v1/ai/project-questions").header(HttpHeaders.AUTHORIZATION, bearer(bob))
+                        .contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("LIST"))
+                .andExpect(jsonPath("$.ai.state").value("NOT_USED"))
+                .andExpect(jsonPath("$.list.total").value(1))
+                .andExpect(jsonPath("$.list.tasks[0].id").value(taskId.toString()))
+                .andExpect(jsonPath("$.list.tasks[0].prNumber").value(7));
+        mockMvc.perform(post("/api/v1/ai/project-questions").header(HttpHeaders.AUTHORIZATION, bearer(outsider))
+                        .contentType(MediaType.APPLICATION_JSON).content(question))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
     }

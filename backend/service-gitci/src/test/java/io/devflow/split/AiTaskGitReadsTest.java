@@ -129,6 +129,34 @@ class AiTaskGitReadsTest {
         assertEquals(0, foreign.path("tasks").size());
     }
 
+    /** More than one batch of the board's own summary, and more than the earlier limit of 500. */
+    @Test
+    void aProjectWithManyLinkedTasksStaysComplete() throws Exception {
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+                POSTGRES.getPassword()));
+        UUID workspace = UUID.randomUUID();
+        UUID repository = UUID.randomUUID();
+        UUID commit = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO repositories (id, workspace_id, provider, remote_repo_id, name, repository_url,
+                        webhook_secret_ref)
+                VALUES (?, ?, 'GITHUB', '8', 'acme/large', 'https://github.com/acme/large', 'ref')
+                """, repository, workspace);
+        jdbc.update("""
+                INSERT INTO git_commits (id, repository_id, sha, message, committed_at)
+                VALUES (?, ?, ?, 'T-1 many', '2026-12-01T09:00:00Z')
+                """, commit, repository, "b".repeat(40));
+        jdbc.update("""
+                INSERT INTO git_commit_task_links (commit_id, task_id, source_kind)
+                SELECT ?, gen_random_uuid(), 'MESSAGE' FROM generate_series(1, 700)
+                """, commit);
+
+        var facts = JSON.readTree(read("project-git/" + workspace));
+
+        assertTrue(facts.path("complete").asBoolean());
+        assertEquals(700, facts.path("tasks").size());
+    }
+
     @Test
     void theFailureContextOfARunNamesItsTasks() throws Exception {
         var context = JSON.readTree(read("failure-context/" + WORKSPACE + "/" + NEWER));

@@ -46,6 +46,7 @@ class AiErasureTest extends ErasureContract {
     Map<String, String> values() {
         return Map.ofEntries(
                 Map.entry("ai_deadline_risk_flags.severity", "'LOW'"),
+                Map.entry("ai_task_summaries.claim_id", "null"),
                 Map.entry("ai_answer_outcomes.feature", "'suggested_fix'"),
                 Map.entry("ai_answer_outcomes.outcome", "'SHOWN'"),
                 Map.entry("ai_answer_outcomes.reported_at", "NULL"));

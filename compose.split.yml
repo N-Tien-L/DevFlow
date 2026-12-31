@@ -265,7 +265,7 @@ services:
       # Analyses a failed run by itself. Each workspace can turn it off and has a daily limit.
       DEVFLOW_AI_AUTO_ANALYSIS_ENABLED: ${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:-false}
       # "Ask the project": rules first, AI only for what they miss.
-      DEVFLOW_AI_PROJECT_ASK_ENABLED: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:-false}
+      DEVFLOW_AI_PROJECT_ASK_ENABLED: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:-true}
       # What blocks a task, a shared summary and a checklist without repeats.
       DEVFLOW_AI_TASK_HELP_ENABLED: ${DEVFLOW_AI_TASK_HELP_ENABLED:-false}
     secrets:

@@ -1546,20 +1546,20 @@
 - **Description:** Conversational assistant inside app for natural-language project questions with grounded answers and stream cancel.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server
+- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server; Rules answer a question only when they understand all of it, without AI; AI fills a filter for the others and never sees the board; Every count is computed by code and every task in an answer opens the task; A judgement shows computed figures first; the AI explanation takes one turn and can be stopped; Only recent questions are kept, in the browser of the person
 - **Screens:** SCR-AI-001
 - **Interactions:** INT-AI-001, INT-AI-005
-- **API contracts:** `POST /api/v1/ai/project-query`, `STOMP /app/chat, /app/chat/cancel, /user/queue/chat`
+- **API contracts:** `POST /api/v1/ai/project-query`, `STOMP /app/chat, /app/chat/cancel, /user/queue/chat`, `GET /api/v1/ai/features`, `GET /api/v1/ai/project-home`, `POST /api/v1/ai/project-questions`, `POST /api/v1/ai/project-questions/explanation`
 - **Event contracts:** —
-- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md
-- **Tests:** frontend/src/components/ChatPanel.test.tsx; frontend/src/components/chat/chatHistory.test.ts
-- **Known limitations:** Scripted replies; no LLM or SSE.
+- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md; openspec/changes/ai-project-ask/specs/project-assistant/spec.md
+- **Tests:** frontend/src/components/ChatPanel.test.tsx; frontend/src/components/chat/chatHistory.test.ts; frontend/src/components/ask/AskPanelBody.test.tsx; frontend/src/components/ChatPanel.ask.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/ask/ProjectAskServiceTest.java
+- **Known limitations:** Scripted replies; no LLM or SSE.; Who was asked to review a pull request is not known. Projects with more than 2000 active tasks are refused.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md |
-| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts; worktree:frontend/src/components/chat/chatHistory.ts |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/ask/ProjectAskController.java |
+| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts; worktree:frontend/src/components/chat/chatHistory.ts; worktree:frontend/src/components/ask/AskPanelBody.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/AiSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |

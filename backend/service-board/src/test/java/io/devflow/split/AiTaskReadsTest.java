@@ -185,6 +185,8 @@ class AiTaskReadsTest {
         change(plain, "UPDATE", "[]", 20, WORKSPACE);
         change(archived, "UPDATE", "[]", 1, WORKSPACE);
         change(foreign, "UPDATE", "[]", 1, FOREIGN_WORKSPACE);
+        change(task, "UPDATE", "[\"labels\"]", 1, WORKSPACE);
+        change(task, "LINK_DELETED", "[\"links\"]", 1, WORKSPACE);
 
         String body = read("ai-facts/" + WORKSPACE);
         var facts = JSON.copy().findAndRegisterModules().readValue(body, ProjectFacts.class);
@@ -201,6 +203,7 @@ class AiTaskReadsTest {
         assertEquals(Instant.parse("2026-12-31T23:30:00Z"), second.dueAt());
         assertEquals(List.of(List.of("dueDate")), facts.changes().stream()
                 .filter(change -> "UPDATE".equals(change.action())).map(ProjectFacts.Change::fields).toList());
+        assertTrue(facts.changes().stream().noneMatch(change -> "LINK_DELETED".equals(change.action())));
         assertFalse(body.contains("Foreign"));
         assertFalse(body.contains("Steps to reproduce"), "no description");
 

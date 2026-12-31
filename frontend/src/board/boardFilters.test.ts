@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeFilterCount,
+  areFilterStatesEqual,
   EMPTY_BOARD_FILTERS,
+  filterStateToCriteria,
   filterBoardTasks,
   startOfLocalDay,
   startOfLocalWeek,
@@ -138,5 +140,21 @@ describe('board filters', () => {
     const archived = task({ id: 'archived', archived: true });
     expect(filterBoardTasks([active, archived], EMPTY_BOARD_FILTERS, NOW).map((item) => item.id))
       .toEqual(['active']);
+  });
+});
+
+describe('the filter of a project question', () => {
+  const tasks = [task({ id: '1', priority: 'HIGH' }), task({ id: '2', priority: 'LOW' }), task({ id: '3', priority: 'HIGH' })];
+  const asked = { ...EMPTY_BOARD_FILTERS, onlyTaskIds: ['1', '2'] };
+
+  it('keeps only the tasks of the answer, together with the other filters', () => {
+    expect(filterBoardTasks(tasks, asked, NOW).map((item) => item.id)).toEqual(['1', '2']);
+    expect(filterBoardTasks(tasks, { ...asked, priority: 'HIGH' }, NOW).map((item) => item.id)).toEqual(['1']);
+    expect(activeFilterCount(asked)).toBe(1);
+  });
+
+  it('is never saved in a preset', () => {
+    expect(filterStateToCriteria(asked)).toEqual(filterStateToCriteria(EMPTY_BOARD_FILTERS));
+    expect(areFilterStatesEqual(asked, EMPTY_BOARD_FILTERS)).toBe(true);
   });
 });
