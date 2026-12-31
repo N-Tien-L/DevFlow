@@ -339,13 +339,13 @@ describe('AskPanelBody', () => {
     expect(body?.filter).toEqual({ sprint: 's4' });
   });
 
-  it('says that a former member still has a task', async () => {
+  it('does not call a task unassigned when the name is unknown', async () => {
     const former = listAnswer();
     former.list!.tasks = [task('T-001', { assignees: [], formerAssignees: 1 })];
     answers = [former];
     await render();
     await ask('việc quá hạn');
-    expect(text()).toContain('Người đã rời nhóm');
+    expect(text()).toContain('Người không rõ tên');
   });
 
   it('stops the explanation and keeps the figures', async () => {

@@ -439,6 +439,8 @@ class QuestionRulesTest {
     @Test
     void whatSomebodyDoesTodayIsNotWhatIsDueToday() {
         understands("Quốc Bảo đang làm gì hôm nay?", "assignee=Quốc Bảo, status=IN_PROGRESS");
+        understands("Việc đang làm phải xong hôm nay", "status=IN_PROGRESS, due=TODAY");
+        understands("Việc đang làm hết hạn hôm nay", "status=IN_PROGRESS, due=TODAY");
     }
 
     @Test

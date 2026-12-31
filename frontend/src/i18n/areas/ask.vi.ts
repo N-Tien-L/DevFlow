@@ -44,7 +44,7 @@ export const askVi = {
   'ask.status.IN_REVIEW': 'Chờ duyệt',
   'ask.status.DONE': 'Hoàn thành',
 
-  'ask.task.former': 'Người đã rời nhóm',
+  'ask.task.former': 'Người không rõ tên',
   'ask.task.unassigned': 'Chưa giao',
   'ask.task.due': 'Hạn {date}',
   'ask.task.overdue': 'Quá hạn {date}',

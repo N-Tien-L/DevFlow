@@ -51,15 +51,16 @@ final class ProjectDigest {
     }
 
     /**
-     * Empty without an active sprint. Of several it is the one that ends first; the answer always names it.
+     * Empty without an active sprint. Of several it is the one that ends next; the answer always names it.
      *
      * @param among IDs of the sprints that may be meant, empty for any
      */
     static Optional<ProjectAnswer.Figures> figures(AskFacts facts, List<UUID> among) {
         return FilterEngine.sprints(facts).stream().filter(sprint -> "ACTIVE".equals(sprint.status()))
                 .filter(sprint -> among.isEmpty() || among.contains(sprint.id()))
-                .min(Comparator.comparing(ProjectFacts.Sprint::endDate,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .min(Comparator.comparing((ProjectFacts.Sprint sprint) ->
+                                sprint.endDate() != null && sprint.endDate().isBefore(facts.today()))
+                        .thenComparing(ProjectFacts.Sprint::endDate, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(sprint -> figures(sprint, facts));
     }
 
