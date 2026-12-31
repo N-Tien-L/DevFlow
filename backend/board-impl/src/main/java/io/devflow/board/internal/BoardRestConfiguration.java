@@ -11,6 +11,7 @@ import io.devflow.board.internal.entity.BoardCustomFieldEntity;
 import io.devflow.board.internal.entity.BoardDraftSaveReceiptEntity;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.BoardFilterPresetEntity;
+import io.devflow.board.internal.entity.BoardPlanReceiptEntity;
 import io.devflow.board.internal.entity.BoardRecurringTaskEntity;
 import io.devflow.board.internal.entity.BoardRecurringTaskRunEntity;
 import io.devflow.board.internal.entity.BoardTaskTemplateEntity;
@@ -82,7 +83,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardScheduleService.class, BoardReportsController.class, BoardReportsService.class,
         BoardExportController.class, BoardExportService.class, BoardPdfExporter.class, BoardCsvExporter.class,
         BoardRecurringTaskController.class, BoardRecurringTaskService.class, BoardRecurringTaskScheduler.class,
-        BoardDraftSaveService.class,
+        BoardDraftSaveService.class, PlannedTasksController.class, PlannedTasksService.class,
         WorkspaceMembershipPermissionService.class, BoardWorkspaceWriteFence.class,
         AuthenticatedActorProvider.class, UserWriteLock.class, TaskMutationRequestGuard.class,
         BoardRateLimiter.class, BoardAnalyticsRateLimiter.class, BoardDiscoveryRateLimiter.class, BoardLabelRateLimiter.class,
@@ -97,7 +98,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 @EnableJpaRepositories(basePackageClasses = BoardRepository.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern =
                 "(?!.*\\.(AccountCleanupJob|AttachmentDeletionOutbox|Board(Audit|AutomationExecution|AutomationRule|CustomField|DraftSaveReceipt|FilterPreset"
-                + "|RecurringTask|RecurringTaskRun|TaskTemplate)?|Column|Comment|CommentMention|Sprint|Task(Assignee"
+                + "|PlanReceipt|RecurringTask|RecurringTaskRun|TaskTemplate)?|Column|Comment|CommentMention|Sprint|Task(Assignee"
                 + "|Attachment|ChecklistItem|CommentReaction|CustomFieldValue|Label|LabelMapping|Link|StatusTransition"
                 + "|Watcher)?)Repository$).*"))
 public class BoardRestConfiguration {
@@ -157,7 +158,8 @@ public class BoardRestConfiguration {
                 AccountCleanupJobEntity.class,
                 AttachmentDeletionOutboxEntity.class, BoardAuditEntity.class, BoardAutomationExecutionEntity.class, BoardAutomationRuleEntity.class,
                 BoardCustomFieldEntity.class, BoardDraftSaveReceiptEntity.class, BoardEntity.class,
-                BoardFilterPresetEntity.class, BoardRecurringTaskEntity.class, BoardRecurringTaskRunEntity.class,
+                BoardFilterPresetEntity.class, BoardPlanReceiptEntity.class, BoardRecurringTaskEntity.class,
+                BoardRecurringTaskRunEntity.class,
                 BoardTaskTemplateEntity.class, ColumnEntity.class, CommentEntity.class, CommentMentionEntity.class,
                 SprintEntity.class, TaskAssigneeEntity.class, TaskAttachmentEntity.class,
                 TaskChecklistItemEntity.class, TaskCommentReactionEntity.class, TaskCustomFieldValueEntity.class,

@@ -55,6 +55,8 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
             Pattern.compile("^/api/v1/boards/[^/]+/filter-presets$");
     private static final Pattern BOARD_BULK_ACTIONS =
             Pattern.compile("^/api/v1/boards/[^/]+/bulk-actions$");
+    private static final Pattern PLANNED_TASKS =
+            Pattern.compile("^/api/v1/boards/[^/]+/planned-tasks$");
     private static final Pattern BACKLOG_RANK =
             Pattern.compile("^/api/v1/boards/[^/]+/backlog/rank$");
     private static final Pattern SPRINT_COLLECTION =
@@ -145,6 +147,7 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || ("POST".equals(method) && TASK_ATTACHMENT_CONFIRM.matcher(path).matches())
                 || ("POST".equals(method) && BOARD_FILTER_PRESETS.matcher(path).matches())
                 || ("POST".equals(method) && BOARD_BULK_ACTIONS.matcher(path).matches())
+                || ("POST".equals(method) && PLANNED_TASKS.matcher(path).matches())
                 || ("PATCH".equals(method) && BACKLOG_RANK.matcher(path).matches())
                 || ("POST".equals(method) && SPRINT_COLLECTION.matcher(path).matches())
                 || ("PATCH".equals(method) && SPRINT_ITEM.matcher(path).matches())

@@ -354,8 +354,8 @@ class BoardAutomationSplitIntegrationTest {
                 Map.of("assigneeId", assignee));
         ASKED.clear();
         exerciseWrites(board, member);
-        // Create, from a template, move, PUT, complete and delete a checklist item, bulk.
-        assertThat(ASKED).hasSize(7).allSatisfy(users -> assertThat(users).containsExactly(assignee));
+        // Create, from a template, a plan, move, PUT, complete and delete a checklist item, bulk.
+        assertThat(ASKED).hasSize(8).allSatisfy(users -> assertThat(users).containsExactly(assignee));
 
         // The person a request names is asked about first and alone. The acting user is already known.
         ASKED.clear();
@@ -376,6 +376,8 @@ class BoardAutomationSplitIntegrationTest {
         var templates = json(call("GET", board.path() + "/task-templates", member, null, 200));
         UUID other = id(json(call("POST", board.tasks() + "/from-template", member,
                 Map.of("templateId", templates.get(0).path("id").asText(), "title", "From a template"), 201)));
+        call("POST", board.path() + "/planned-tasks", member, Map.of("planId", UUID.randomUUID(), "columnId", board.todo(),
+                "tasks", List.of(Map.of("title", "Planned"))), 201);
         call("PATCH", path + "/move", member, Map.of("columnId", board.review(), "position", 0), 200);
         replace(task, member, Map.of("title", "Written", "priority", "LOW"));
         UUID first = id(json(call("POST", path + "/checklist-items", member, Map.of("title", "One"), 201)));
