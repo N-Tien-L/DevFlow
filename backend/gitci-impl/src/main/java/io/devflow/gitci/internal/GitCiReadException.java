@@ -112,11 +112,6 @@ public final class GitCiReadException extends RuntimeException {
                 "This text has changed since you read it. Load it again.", null);
     }
 
-    static GitCiReadException resolutionApproved() {
-        return new GitCiReadException(HttpStatus.CONFLICT, "CI_RESOLUTION_APPROVED",
-                "An approved text cannot be changed. An OWNER or ADMIN can withdraw it.", null);
-    }
-
     static GitCiReadException clusterUnavailable() {
         return new GitCiReadException(HttpStatus.SERVICE_UNAVAILABLE, "CI_FAILURE_CLUSTER_UNAVAILABLE",
                 "CI failure clustering is temporarily unavailable.", null);

@@ -280,42 +280,6 @@ describe('TaskDetailModal', () => {
     ]);
   });
 
-  it.each([
-    ['no failed run', 'SUCCESS', 0],
-    ['a failed run', 'FAILED', 1],
-  ])('offers an AI fix only for a failed run and asks only after a click: %s', async (_label, status, expected) => {
-    const posts: string[] = [];
-    mockAuth(async (path, init) => {
-      if (path === '/api/v1/tasks/task-1') return baseTask;
-      if (path.includes('/gitci/') && path.includes('/activity')) {
-        return {
-          workspaceId: baseTask.workspaceId, taskId: baseTask.id, summary: null,
-          totalCommits: 0, commits: [], totalPullRequests: 0, pullRequests: [], totalCiRuns: 1,
-          ciRuns: [{
-            status, providerConclusion: null, runId: '987', runAttempt: 1, commitSha: 'a'.repeat(40),
-            repositoryId: null, repositoryName: 'devflow', failureId: null, url: null, startedAt: null, finishedAt: null,
-          }],
-        };
-      }
-      if (init?.method === 'POST' && path.includes('suggested-fix')) posts.push(path);
-      return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
-    });
-
-    await act(async () => {
-      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
-    });
-    await settle();
-    await settle();
-
-    // Every request counts against the AI quota, so opening the task must not send one.
-    expect(posts).toHaveLength(0);
-    const ask = Array.from(container!.querySelectorAll('button')).filter((button) => button.textContent?.trim() === 'Phân tích bằng AI');
-    expect(ask).toHaveLength(expected);
-    await act(async () => { ask[0]?.click(); });
-    await settle();
-    expect(posts).toHaveLength(expected);
-  });
-
   it('keeps the task open when the comments response is missing its page envelope', async () => {
     mockAuth(async (path) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;
@@ -426,11 +390,11 @@ describe('TaskDetailModal', () => {
       await settle();
     };
     await render(0);
-    const input = container?.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Nhập bình luận"]');
+    const input = container?.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Viết bình luận"]');
     expect(input).toBeDefined();
     await act(async () => { if (input) setNativeValue(input, confirmed.content); });
     const send = Array.from(container?.querySelectorAll('button') ?? [])
-      .find((button) => button.textContent?.trim() === 'Gửi bình luận');
+      .find((button) => button.textContent?.trim() === 'Gửi');
     expect(send).toBeDefined();
     await act(async () => send?.click());
     expect(container?.textContent).toContain(confirmed.content);
@@ -478,11 +442,11 @@ describe('TaskDetailModal', () => {
       await settle();
     };
     await render(0);
-    const input = container?.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Nhập bình luận"]');
+    const input = container?.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Viết bình luận"]');
     expect(input).toBeDefined();
     await act(async () => { if (input) setNativeValue(input, confirmed.content); });
     const send = Array.from(container?.querySelectorAll('button') ?? [])
-      .find((button) => button.textContent?.trim() === 'Gửi bình luận');
+      .find((button) => button.textContent?.trim() === 'Gửi');
     expect(send).toBeDefined();
     await act(async () => send?.click());
     await settle();
@@ -573,7 +537,7 @@ describe('TaskDetailModal', () => {
     });
     await act(async () => root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />));
     await settle();
-    const input = container!.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Nhập bình luận"]')!;
+    const input = container!.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Viết bình luận"]')!;
     await act(async () => setNativeValue(input, 'Chào bạn'));
     const press = (isComposing: boolean) => act(async () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing, bubbles: true, cancelable: true }));
@@ -1022,7 +986,7 @@ describe('TaskDetailModal', () => {
     expect((commentInput as HTMLTextAreaElement).value).toContain('@AliceNguyen');
 
     const sendButton = Array.from(container?.querySelectorAll('button') ?? [])
-      .find((button) => button.textContent?.includes('Gửi bình luận'));
+      .find((button) => button.textContent?.includes('Gửi'));
     await act(async () => {
       sendButton?.click();
     });
@@ -1121,7 +1085,7 @@ describe('TaskDetailModal', () => {
       setNativeValue(commentInput as HTMLTextAreaElement, 'plain note');
     });
     const sendButton = Array.from(container?.querySelectorAll('button') ?? [])
-      .find((button) => button.textContent?.includes('Gửi bình luận'));
+      .find((button) => button.textContent?.includes('Gửi'));
     await act(async () => {
       sendButton?.click();
     });
@@ -1428,11 +1392,11 @@ describe('TaskDetailModal', () => {
 
     const description = container!.querySelector('[data-testid="task-description-text"]')!;
     const checklist = container!.querySelector('[data-testid="task-checklist-section"]')!;
-    const discussion = container!.querySelector('#task-discussion-title')!;
+    const tabs = container!.querySelector('[role="tablist"]')!;
     expect(description.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(checklist.compareDocumentPosition(discussion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(checklist.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(checklist.closest('[role="tabpanel"]')).toBeNull();
-    expect(Array.from(container!.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent)).toEqual(['Tệp', 'Lịch sử']);
+    expect(Array.from(container!.querySelectorAll('[role="tab"]')).map((tab) => tab.textContent)).toEqual(['AI', 'Bình luận', 'Git và CI', 'Hoạt động']);
   });
 
   it('preserves unsaved edits and restores keyboard focus when cancelling the discard safeguard via button or Escape', async () => {
@@ -1677,112 +1641,6 @@ describe('TaskDetailModal', () => {
     } finally {
       opener.remove();
     }
-  });
-
-  describe('with a written fix of a CI failure', () => {
-    const [ws, id, failureId, repositoryId, nextId] = [1, 2, 3, 4, 5].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
-    const onClose = vi.fn();
-    const onSelectTask = vi.fn();
-    const field = () => container!.querySelector<HTMLTextAreaElement>('[data-testid="ci-resolution-card"] textarea')!;
-    const question = () => container!.querySelector('#discard-title');
-    const press = async (label: string) => {
-      await act(async () => Array.from(container!.querySelectorAll('button')).find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label)!.click());
-      await settle();
-    };
-    const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
-    const open = async (value: string) => {
-      onClose.mockClear();
-      onSelectTask.mockClear();
-      mockAuth(async (path) => {
-        if (path === `/api/v1/tasks/${id}`) return { ...baseTask, id, workspaceId: ws };
-        if (path.endsWith('/resolution')) return { enabled: true, grouped: true, canApprove: false, own: null, similar: [] };
-        if (path.includes(`/tasks/${id}/activity?commitsLimit`)) {
-          return {
-            workspaceId: ws, taskId: id, summary: null, totalCommits: 0, commits: [], totalPullRequests: 0, pullRequests: [], totalCiRuns: 1,
-            ciRuns: [{ status: 'FAILED', providerConclusion: null, runId: '7', runAttempt: 1, commitSha: 'a'.repeat(40), repositoryId, repositoryName: 'org/api', failureId, url: null, startedAt: null, finishedAt: null }],
-          };
-        }
-        return { items: [], page: 0, totalPages: 0, totalElements: 0 };
-      });
-      await act(async () => root?.render(<TaskDetailModal taskId={id} canEdit onClose={onClose} onSaved={vi.fn()} onSelectTask={onSelectTask} taskOrder={[id, nextId]} />));
-      await settle();
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field(), value);
-        field().dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    };
-    const ways: [string, () => Promise<void>, () => void][] = [
-      ['Escape', async () => {
-        await act(async () => { container!.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
-      }, () => expect(onClose).toHaveBeenCalledTimes(1)],
-      ['the close button', () => press('Đóng cửa sổ chi tiết'), () => expect(onClose).toHaveBeenCalledTimes(1)],
-      ['the next task', () => press('Công việc sau'), () => expect(onSelectTask).toHaveBeenCalledWith(nextId)],
-    ];
-
-    it.each(ways)('asks before %s drops it', async (_way, leave, left) => {
-      await open('Set Java 21');
-      await leave();
-      expect(question()).not.toBeNull();
-      await press('Tiếp tục sửa');
-      expect(question()).toBeNull();
-      expect(field().value).toBe('Set Java 21');
-      expect(onClose).not.toHaveBeenCalled();
-      expect(onSelectTask).not.toHaveBeenCalled();
-      await leave();
-      await press('Bỏ thay đổi');
-      left();
-      // Given up: nothing is left to ask about.
-      expect(field().value).toBe('');
-      expect(unload()).toBe(false);
-    });
-
-    it('asks before the browser leaves, and not without a text', async () => {
-      await open('Set Java 21');
-      expect(unload()).toBe(true);
-      await open('');
-      expect(unload()).toBe(false);
-      await press('Đóng cửa sổ chi tiết');
-      expect(question()).toBeNull();
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('saves how a CI failure was solved without saving the task or nesting a form', async () => {
-    const consoleError = vi.spyOn(console, 'error');
-    const [ws, id, failureId, repositoryId] = [1, 2, 3, 4].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
-    const writes: string[] = [];
-    mockAuth(async (path, init) => {
-      if (init?.method && init.method !== 'GET' && !path.endsWith('/suggested-fix')) writes.push(`${init.method} ${path}`);
-      if (path === `/api/v1/tasks/${id}`) return { ...baseTask, id, workspaceId: ws };
-      if (path.endsWith('/resolution')) {
-        if (init?.method !== 'PUT') return { enabled: true, grouped: true, canApprove: false, own: null, similar: [] };
-        return {
-          failureId, ...(JSON.parse(String(init.body)) as object), status: 'PENDING', version: 0, confirmedBy: null,
-          confirmedAt: '2026-12-27T08:00:00Z', approvedBy: null, approvedAt: null,
-          source: { repositoryName: 'org/api', runId: '7', runAttempt: 1, commitSha: 'a'.repeat(40), url: null, occurredAt: '2026-12-27T08:00:00Z', taskId: null },
-        };
-      }
-      if (path.includes(`/tasks/${id}/activity?commitsLimit`)) {
-        return {
-          workspaceId: ws, taskId: id, summary: null, totalCommits: 0, commits: [], totalPullRequests: 0, pullRequests: [], totalCiRuns: 1,
-          ciRuns: [{ status: 'FAILED', providerConclusion: null, runId: '7', runAttempt: 1, commitSha: 'a'.repeat(40), repositoryId, repositoryName: 'org/api', failureId, url: null, startedAt: null, finishedAt: null }],
-        };
-      }
-      return { items: [], page: 0, totalPages: 0, totalElements: 0 };
-    });
-    await act(async () => root?.render(<TaskDetailModal taskId={id} canEdit onClose={vi.fn()} onSaved={vi.fn()} />));
-    await settle();
-    const card = container!.querySelector('[data-testid="ci-resolution-card"]')!;
-    const field = card.querySelector('textarea')!;
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, 'Set Java 21 in the workflow.');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => Array.from(card.querySelectorAll('button')).find((item) => item.textContent === 'Lưu cách sửa')?.click());
-    await settle();
-    expect(writes).toEqual([`PUT /api/v1/gitci/workspaces/${ws}/failures/${failureId}/resolution`]);
-    expect(card.textContent).toContain('Chờ duyệt');
-    expect(consoleError.mock.calls.filter(([message]) => String(message).includes('descendant') || String(message).includes('nested'))).toEqual([]);
   });
 
 });

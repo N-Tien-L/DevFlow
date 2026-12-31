@@ -696,6 +696,7 @@ Continuous integration test suite executions.
 | `run_attempt` | `INT` | NOT NULL, DEFAULT 1, CHECK > 0 | One row per run attempt; unique with repository and external run ID |
 | `commit_sha` | `VARCHAR(64)` | NOT NULL | Target commit hash |
 | `branch` | `VARCHAR(255)` | NULL | Git branch trigger; nullable from V19 (`ck_ci_pipelines_branch` rejects blank strings) |
+| `workflow_id` | `BIGINT` | NULL | GitHub workflow of the run (V83). NULL on older runs, which therefore never count as fixed |
 | `status` | `VARCHAR(50)` | NOT NULL | `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`, `SKIPPED`, `TIMED_OUT`, `ACTION_REQUIRED`, `NEUTRAL`, `STALE`, `UNKNOWN` |
 | `provider_status`, `provider_conclusion` | `VARCHAR(50)` each | NULL | Preserve original provider state independently of normalized status |
 | `failure_event_enqueued` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Guard flag ensuring at most one CI failure outbox entry per attempt *(V19, T-025)* |
@@ -861,19 +862,31 @@ Transactional outbox committed atomically with a `READY` redacted CI log excerpt
 ---
 
 #### Table `ci_failure_resolutions` *(V79, V80 in the split)*
-How a person says a CI failure was solved: one text per failure, waiting until an owner or admin approves it. Off unless
+How the team fixed a CI failure. Since V83 it needs no approval and there is one current fix per repository and failure group. Off unless
 `DEVFLOW_GITCI_RESOLUTIONS_ENABLED=true`. Group, repository, workspace and task are joined through the failure.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
 |---|---|---|---|
 | `failure_id` | `UUID` | PK, FK, NOT NULL | Internal FK referencing `ci_failures(id)` ON DELETE CASCADE |
 | `summary` | `VARCHAR(1000)` | NOT NULL, not blank | Text after redaction with the rules for CI logs |
-| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `APPROVED`. A refused text is deleted |
+| `sign` / `cause` / `reference` | `VARCHAR(200)` / `(500)` / `(200)` | NULL | How to recognise the failure, its cause and a commit or pull request (V83) |
+| `verified_at` | `TIMESTAMPTZ` | NULL | Set when CI had already passed at the time of saving (V83) |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | Not read since V83, like `approved_by` and `approved_at` |
 | `confirmed_by` | `UUID` | NULL | **Soft Reference** to `users.id` (Auth). Set to NULL when the account is deleted |
 | `confirmed_at` | `TIMESTAMPTZ` | NOT NULL | Time of the current text |
 | `approved_by` | `UUID` | NULL | **Soft Reference** to `users.id` (Auth). Set to NULL when the account is deleted |
 | `approved_at` | `TIMESTAMPTZ` | NULL | Non-null iff `status = 'APPROVED'` |
 | `version` | `SERIAL` | NOT NULL | Each write takes the next number of one sequence, so a number never names two texts, also after a deletion |
+
+---
+
+#### Table `ci_fix_prompt_dismissals` *(V83, V84 in the split)*
+The team is asked once whether to save the fix after CI passes again. A row means the question was answered. No user is stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `failure_id` | `UUID` | PK, FK, NOT NULL | `ci_failures(id)` ON DELETE CASCADE |
+| `dismissed_at` | `TIMESTAMPTZ` | NOT NULL | When it was answered |
 
 ---
 
@@ -953,7 +966,31 @@ What became of one suggested fix or AI checklist. Filled only while `devflow.ai.
 
 ---
 
+#### Table `ai_ci_analyses` *(V85, V86 in `service-ai`)*
+One analysis for each failed run, shared by the workspace. Runs of one failure group reuse the text of the first.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `pipeline_id` | `UUID` | PK | **Soft Reference** to `ci_pipelines.id` (GitCI) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** to `workspaces.id` (Auth) |
+| `failure_id` / `group_id` | `UUID` | NULL | **Soft Reference** to GitCI |
+| `state` / `reason` | `VARCHAR(16)` / `VARCHAR(32)` | `state` NOT NULL | `WAITING`, `RUNNING`, `READY`, `TEAM_FIX`, `SKIPPED`, `FAILED`. `reason` says why it was skipped |
+| `source_pipeline_id` | `UUID` | FK, NULL | Row that holds the text for this group |
+| `content` / `model` | `TEXT` / `VARCHAR(255)` | NULL | Analysis as JSON and the model that wrote it |
+| `last_attempt_failed` / `attempts` | `BOOLEAN` / `INTEGER` | NOT NULL | Result and number of attempts |
+| `due_at` / `lease_until` | `TIMESTAMPTZ` | NULL | Next step and lease of the worker |
+
+- **Indexes:** `idx_ai_ci_analyses_due`, `idx_ai_ci_analyses_group`.
+- `ai_ci_analysis_settings` holds `enabled`, `daily_limit` (1 to 500) and `language` for a workspace. `ai_ci_analysis_days` counts the calls of a workspace per day.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
+
+#### Table `ci_held_alerts` and `ci_analysis_results` *(V89, V90 in `service-notification`)*
+Alerts about a failed run wait here for the analysis, so that people are told once. `ci_held_alerts` holds one row per event with `payload` and `due_at`. `ci_analysis_results` holds a result that arrived before the alert and is deleted after a day.
+
+---
 
 #### Table `notifications` *(V11, T-040A)*
 In-app alerts and activity notifications dispatched to developers (persisted and pushed over STOMP `/user/queue/notifications`).
@@ -1069,6 +1106,10 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V66` | `V66__gitci_repository_disconnect.sql` | GitCI | `repositories.disconnected_at`, relaxed `ck_repositories_secret_source` |
 | `V79` | `V79__gitci_failure_resolutions.sql` | GitCI | `ci_failure_resolutions` |
 | `V81` | `V81__ai_answer_outcomes.sql` (service-ai: `V82`) | AI | `ai_answer_outcomes` |
+| `V83` | `V83__gitci_ci_failure_context_and_team_fixes.sql` (service-gitci: `V84`) | GitCI | `ci_pipelines.workflow_id`, `ci_failure_resolutions.sign/cause/reference/verified_at`, `ci_fix_prompt_dismissals` |
+| `V85` | `V85__ai_ci_analyses.sql` (service-ai: `V86`) | AI | `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` |
+| `V87` | `V87__board_comment_attachments.sql` (service-board: `V88`) | Board | `task_attachments.comment_id` |
+| `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
 
 ---
 
@@ -1078,7 +1119,7 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45`, `V65` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens`, `oauth_mobile_completions` | 12 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 11 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions` | 12 |
-| **AI** | `V14`, `V20`, `V23`, `V81` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes` | 4 |
-| **Notification** | `V11` | `notifications` | 1 |
-| **Total** | **V1–V27, V45, V79 and V81** | **Tables listed above** | **39** |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
+| **AI** | `V14`, `V20`, `V23`, `V81`, `V85` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` | 7 |
+| **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
+| **Total** | **V1–V27, V45, V79, V81, V83, V85 and V89** | **Tables listed above** | **45** |

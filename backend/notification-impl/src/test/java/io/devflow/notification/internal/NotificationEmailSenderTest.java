@@ -79,6 +79,7 @@ class NotificationEmailSenderTest {
                 Map.of(Category.CI_FAILURE, 2L), List.of(item), 2, "vi"));
 
         assertThat(message.getSubject()).isEqualTo("Bản tin hằng ngày của DevFlow");
+        assertThat(part(message, 0)).contains("?task=" + item.task() + "&tab=ai");
         assertThat(part(message, 0)).contains("CI thất bại (2)", "Mở DevFlow để xem thêm hoạt động");
     }
 

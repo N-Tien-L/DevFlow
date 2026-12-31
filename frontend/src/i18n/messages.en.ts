@@ -4,6 +4,8 @@ import { ciAnalysisEn } from './areas/ciAnalysis.en';
 import { pagesEn } from './areas/pages.en';
 import { shellEn } from './areas/shell.en';
 import { sprintEn } from './areas/sprint.en';
+import { assistantEn } from './areas/assistant.en';
+import { taskDialogEn } from './areas/taskDialog.en';
 import type { MessageKey } from './messages.vi';
 
 export const messagesEn = {
@@ -13,6 +15,8 @@ export const messagesEn = {
   ...pagesEn,
   ...shellEn,
   ...sprintEn,
+  ...taskDialogEn,
+  ...assistantEn,
   'shell.closeNav': 'Close navigation',
   'shell.mainNav': 'Main navigation',
   'shell.openNav': 'Open navigation',
@@ -187,27 +191,7 @@ export const messagesEn = {
   'reactions.error.unauthorized': 'Your session has expired. Please sign in again.',
   'reactions.error.generic': 'Could not update reaction. Please try again.',
 
-  'ai.summary.title': 'AI Task Summary',
-  'ai.summary.trigger': 'Summarize',
-  'ai.summary.loading': 'Summarizing task…',
-  'ai.summary.regenerate': 'Regenerate',
-  'ai.summary.discard': 'Discard',
-  'ai.summary.idleHint': 'Summarize the comment thread and linked Git/CI context. Output is editable for review only and never writes to the board automatically.',
-  'ai.summary.readOnlyNotice': 'This summary is for temporary review and editing only; nothing is written to the board automatically.',
-  'ai.summary.coverageNewestFirst': 'Summary based on {included}/{total} comments, prioritizing newest comments',
-  'ai.summary.coverageAll': 'Summary based on all {included}/{total} comments',
-  'ai.summary.coverageGitOnly': 'Summary based on 0/0 comments (from Git/CI context only)',
-  'ai.summary.truncatedNotice': 'Partial coverage: content was truncated to fit the AI context budget; older comments or long passages may not be fully covered.',
-  'ai.summary.gitIncluded': 'Git/CI context included',
-  'ai.summary.gitNotIncluded': 'No Git/CI context',
-  'ai.summary.gitCiStale': 'CI may be stale for the latest commit',
-  'ai.summary.section.overview': 'Overview',
-  'ai.summary.section.decisions': 'Decisions',
-  'ai.summary.section.openQuestions': 'Open questions',
-  'ai.summary.section.nextActions': 'Next actions',
   'ai.summary.addItem': 'Add item',
-  'ai.summary.removeItem': 'Remove item',
-  'ai.summary.emptySection': 'No items.',
 
   'ai.boardDraft.title': 'AI Board Draft Generator',
   'ai.boardDraft.subtitle': 'Describe your project so AI can propose a board name, columns, and starter tasks in {workspaceName}. You review and edit everything before saving.',

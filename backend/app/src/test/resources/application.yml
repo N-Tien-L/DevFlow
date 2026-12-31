@@ -55,6 +55,9 @@ devflow:
       enabled: false
       retention-enabled: false
   notification:
+    # Tests expect CI alerts at once. The tests of holding set the delay themselves.
+    ci-alert:
+      delay: PT0S
     email:
       retention-cron: "-"
       orphan-cleanup-cron: "-"

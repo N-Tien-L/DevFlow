@@ -434,7 +434,8 @@ class AiCiSummaryProviderIntegrationTest {
 
         assertThat(Thread.getAllStackTraces().keySet().stream().map(Thread::getName)
                 .filter(name -> name.endsWith("-broker") || name.startsWith("ai-ci") || name.endsWith("-count")))
-                .containsExactlyInAnyOrder("ai-broker", "ai-relay-broker", "ai-ci-summary-jobs", "ai-uncertain-count");
+                .containsExactlyInAnyOrder("ai-broker", "ai-relay-broker", "ai-ci-summary-jobs", "ai-ci-analysis",
+                        "ai-uncertain-count");
         assertThat(app.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks())
                 .extracting(Object::toString).containsExactlyInAnyOrder(
                         "io.devflow.ai.internal.risk.DeadlineRiskScanJob.scheduledScan",

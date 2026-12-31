@@ -7,9 +7,7 @@ import { ApiError } from '../types/board';
 import {
   AI_REQUEST_TIMEOUT_MS,
   proposeBoardDraft,
-  requestAiChecklist,
-  requestSuggestedFix,
-  summarizeTask,
+  runAssistantAction,
 } from './aiApi';
 import type { ApiRequest, ApiRequestInit } from './boardApi';
 
@@ -17,25 +15,6 @@ import type { ApiRequest, ApiRequestInit } from './boardApi';
 
 const STORAGE_KEY = 'devflow.session.v1';
 const user = { id: 'u1', email: 'an@devflow.dev', fullName: 'An', avatarUrl: null };
-
-const suggestedFixPayload = {
-  workspaceId: 'ws-1',
-  taskId: 'task-1',
-  pipelineId: '12345',
-  providerRunId: '987',
-  runAttempt: 2,
-  summary: 'Thiếu import nên build thất bại.',
-  steps: ['Thêm import còn thiếu', 'Chạy lại gradlew test'],
-  diff: '--- a/A.java\n+++ b/A.java\n@@ -1 +1 @@\n-old\n+new\n',
-  confidence: 'MEDIUM',
-  caveats: ['Chưa xác nhận với môi trường CI thật.'],
-};
-
-const checklistPayload = {
-  workspaceId: 'ws-1',
-  taskId: 'task-1',
-  items: ['Kiểm tra log build', 'Bổ sung unit test'],
-};
 
 function recordingRequest(result: unknown) {
   const calls: { path: string; init?: ApiRequestInit }[] = [];
@@ -47,110 +26,30 @@ function recordingRequest(result: unknown) {
 }
 
 describe('aiApi', () => {
-  it('posts a suggested-fix request with the AI per-call timeout and parses the fix', async () => {
-    const { request, calls } = recordingRequest(suggestedFixPayload);
+  const card = { action: 'EXPLAIN_MORE', kind: 'TEXT', text: 'Giải thích' } as const;
 
-    await expect(requestSuggestedFix(request, 'task-1', { pipelineId: '12345', language: 'vi' })).resolves.toEqual(suggestedFixPayload);
+  it('posts an assistant action with the AI per-call timeout and the caller AbortSignal', async () => {
+    const { request, calls } = recordingRequest(card);
+    const controller = new AbortController();
+
+    await expect(runAssistantAction(request, 'task/1', { action: 'EXPLAIN_MORE', language: 'vi' }, controller.signal)).resolves.toEqual(card);
 
     expect(AI_REQUEST_TIMEOUT_MS).toBe(65_000);
-    expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/suggested-fix');
-    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 65_000 });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ pipelineId: '12345', language: 'vi' });
-  });
-
-  it('posts an AI checklist request with no pipelineId as an empty JSON body', async () => {
-    const { request, calls } = recordingRequest(checklistPayload);
-
-    await expect(requestAiChecklist(request, 'task-1')).resolves.toEqual(checklistPayload);
-
-    expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/checklist');
-    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 65_000 });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
+    expect(calls[0].path).toBe('/api/v1/ai/tasks/task%2F1/assistant-actions');
+    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 65_000, signal: controller.signal });
   });
 
   it('keeps the ProblemDetail code and retryAfterSeconds a 429 reports', async () => {
-    const request = vi.fn(async () => {
-      throw new ApiError('AI đang bận.', 429, { status: 429, code: 'AI_RATE_LIMITED', retryAfterSeconds: 42 });
-    }) as unknown as ApiRequest;
+    const limited = new ApiError('limit', 429, { status: 429, code: 'AI_RATE_LIMITED', retryAfterSeconds: 30 });
+    const request = vi.fn(async () => { throw limited; }) as unknown as ApiRequest;
 
-    await expect(requestSuggestedFix(request, 'task-1')).rejects.toMatchObject({
-      status: 429,
-      problem: { code: 'AI_RATE_LIMITED', retryAfterSeconds: 42 },
-    });
-  });
-
-  it('passes the caller AbortSignal to both AI calls', async () => {
-    const controller = new AbortController();
-    const request = vi.fn(async (_path: string, init?: ApiRequestInit) => {
-      expect(init?.signal).toBe(controller.signal);
-      throw new DOMException('aborted', 'AbortError');
-    }) as unknown as ApiRequest;
-
-    await expect(requestSuggestedFix(request, 'task-1', { signal: controller.signal })).rejects.toBeInstanceOf(DOMException);
-    await expect(requestAiChecklist(request, 'task-1', { signal: controller.signal })).rejects.toBeInstanceOf(DOMException);
+    await expect(runAssistantAction(request, 'task-1', { action: 'EXPLAIN_MORE' })).rejects.toBe(limited);
   });
 
   it('turns a malformed body into a retryable error instead of returning bad data', async () => {
-    const { request } = recordingRequest({ workspaceId: 'ws-1', taskId: 'task-1', summary: 42 });
+    const { request } = recordingRequest({ ...card, action: 'DRAFT_FIX' });
 
-    await expect(requestSuggestedFix(request, 'task-1')).rejects.toMatchObject({ status: 0 });
-    await expect(requestAiChecklist(request, 'task-1')).rejects.toMatchObject({ status: 0 });
-  });
-
-  it('posts a task summary request with AI_REQUEST_TIMEOUT_MS, optional workspaceId, and parses the response', async () => {
-    const summaryPayload = {
-      workspaceId: 'ws-1',
-      taskId: 'task-1',
-      overview: 'Tóm tắt ngắn gọn luồng thảo luận.',
-      decisions: ['Chốt thiết kế API'],
-      openQuestions: [],
-      nextActions: ['Viết test tích hợp'],
-      includedCommentCount: 12,
-      totalCommentCount: 18,
-      truncated: true,
-      selectionStrategy: 'NEWEST_FIRST',
-      gitContextIncluded: false,
-      gitContext: null,
-    };
-    const { request, calls } = recordingRequest(summaryPayload);
-    const controller = new AbortController();
-
-    await expect(
-      summarizeTask(request, 'task-1', { workspaceId: 'ws-1', signal: controller.signal }),
-    ).resolves.toEqual(summaryPayload);
-
-    expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/summary');
-    expect(calls[0].init).toMatchObject({
-      method: 'POST',
-      timeoutMs: AI_REQUEST_TIMEOUT_MS,
-      signal: controller.signal,
-    });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ workspaceId: 'ws-1' });
-  });
-
-  it('posts an empty JSON object for summarizeTask when workspaceId is omitted and rejects malformed summaries', async () => {
-    const valid = {
-      workspaceId: 'ws-1',
-      taskId: 'task/1',
-      overview: 'Tổng quan',
-      decisions: [],
-      openQuestions: [],
-      nextActions: [],
-      includedCommentCount: 2,
-      totalCommentCount: 2,
-      truncated: false,
-      selectionStrategy: 'ALL',
-      gitContextIncluded: false,
-      gitContext: null,
-    };
-    const { request, calls } = recordingRequest(valid);
-
-    await expect(summarizeTask(request, 'task/1')).resolves.toEqual(valid);
-    expect(calls[0].path).toBe('/api/v1/ai/tasks/task%2F1/summary');
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
-
-    const malformed = recordingRequest({ ...valid, selectionStrategy: 'UNKNOWN' });
-    await expect(summarizeTask(malformed.request, 'task/1')).rejects.toMatchObject({ status: 0 });
+    await expect(runAssistantAction(request, 'task-1', { action: 'EXPLAIN_MORE' })).rejects.toMatchObject({ status: 0 });
   });
 
   it('posts a board draft request with AI_REQUEST_TIMEOUT_MS, trimmed description, AbortSignal, and strict validation', async () => {

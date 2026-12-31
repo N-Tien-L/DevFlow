@@ -519,13 +519,13 @@ class WebPolicyTests(unittest.TestCase):
                 self.reject(f'Unreviewed setting: {service} AI_PROVIDER',
                             lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
 
-    def test_the_record_of_ai_answers_is_off_and_only_ai_can_turn_it_on(self):
-        key = 'DEVFLOW_AI_OUTCOMES_ENABLED'
-        self.assertEqual('false', self.config['services']['ai']['environment'][key])
-        for service, value in (('ai', 'yes'), ('ai', ''), ('gitci', 'true'), ('gateway', 'false')):
-            with self.subTest(service=service, value=value):
-                self.reject(f'Unreviewed setting: {service} {key}',
-                            lambda config: config['services'][service]['environment'].update({key: value}))
+    def test_paid_ai_and_its_record_are_off_and_only_ai_can_turn_them_on(self):
+        for key in ('DEVFLOW_AI_OUTCOMES_ENABLED', 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED'):
+            self.assertEqual('false', self.config['services']['ai']['environment'][key])
+            for service, value in (('ai', 'yes'), ('ai', ''), ('gitci', 'true'), ('gateway', 'false')):
+                with self.subTest(key=key, service=service, value=value):
+                    self.reject(f'Unreviewed setting: {service} {key}',
+                                lambda config: config['services'][service]['environment'].update({key: value}))
 
     def test_the_deadline_scan_has_only_the_two_settings_of_the_monolith(self):
         environment = self.config['services']['ai']['environment']
@@ -1121,18 +1121,21 @@ class OverlayPolicyTests(unittest.TestCase):
                 self.assertNotIn(f'compose.split.{overlay}.yml', calls())
                 self.assertIn(f'-f compose.split.{overlay}.yml', calls(**{flag: 'true'}))
 
-    def test_the_memory_switch_of_the_demo_turns_both_flags_on_and_keeps_an_explicit_no(self):
+    def test_the_memory_switch_of_the_demo_turns_all_flags_on_and_keeps_an_explicit_no(self):
         fix, answers = 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED'
+        analysis = 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED'
         with tempfile.TemporaryDirectory() as directory:
             docker = Path(directory, 'docker')
-            docker.write_text(f'#!/bin/sh\necho "flags ${{{fix}-unset}} ${{{answers}-unset}}"\n')
+            docker.write_text(f'#!/bin/sh\necho "flags ${{{fix}-unset}} ${{{answers}-unset}} ${{{analysis}-unset}}"\n')
             docker.chmod(0o755)
-            env = {key: value for key, value in os.environ.items() if key not in ('DEVFLOW_CI_MEMORY', fix, answers)}
+            env = {key: value for key, value in os.environ.items() if key not in ('DEVFLOW_CI_MEMORY', fix, answers, analysis)}
             env.update(PATH=f'{directory}:{os.environ["PATH"]}', DEVFLOW_DEMO_STATE=directory)
-            for extra, flags in (({}, 'unset unset'), ({'DEVFLOW_CI_MEMORY': 'false'}, 'unset unset'),
-                                 ({'DEVFLOW_CI_MEMORY': 'true'}, 'true true'),
-                                 ({'DEVFLOW_CI_MEMORY': 'true', answers: 'false'}, 'true false'),
-                                 ({'DEVFLOW_CI_MEMORY': 'true', fix: 'false'}, 'false true')):
+            for extra, flags in (({}, 'unset unset unset'),
+                                 ({'DEVFLOW_CI_MEMORY': 'false'}, 'unset unset unset'),
+                                 ({'DEVFLOW_CI_MEMORY': 'true'}, 'true true true'),
+                                 ({'DEVFLOW_CI_MEMORY': 'true', answers: 'false'}, 'true false true'),
+                                 ({'DEVFLOW_CI_MEMORY': 'true', analysis: 'false'}, 'true true false'),
+                                 ({'DEVFLOW_CI_MEMORY': 'true', fix: 'false'}, 'false true true')):
                 with self.subTest(extra=extra):
                     output = subprocess.run(['bash', 'scripts/split/demo.sh', 'status'], cwd=ROOT, env={**env, **extra},
                                             check=True, capture_output=True, text=True).stdout

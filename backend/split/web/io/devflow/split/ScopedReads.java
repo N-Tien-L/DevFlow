@@ -121,7 +121,7 @@ final class ScopedReads {
                 default -> false;
             };
             case "gitci" -> "ai".equals(caller) && switch (read) {
-                case "excerpt", "task-git", "task-attempt", "linked-attempt" -> true;
+                case "excerpt", "task-git", "task-attempt", "linked-attempt", "failure-context" -> true;
                 default -> false;
             };
             case "board" -> switch (read) {

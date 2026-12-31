@@ -87,6 +87,7 @@ class AiTaskFeaturesSplitIntegrationTest {
     private static volatile Runnable duringCall = () -> {};
     private static volatile List<String> comments = List.of();
     private static volatile int projectTotal = 1;
+    private static volatile String role = "MEMBER";
 
     @TempDir static Path temp;
     private static HttpServer auth;
@@ -149,6 +150,11 @@ class AiTaskFeaturesSplitIntegrationTest {
         duringCall = () -> {};
         comments = List.of("Cart total is wrong", COMMENT);
         projectTotal = 1;
+        role = "MEMBER";
+        var jdbc = new JdbcTemplate(data);
+        jdbc.update("DELETE FROM ai_ci_analyses");
+        jdbc.update("DELETE FROM ai_ci_analysis_settings");
+        jdbc.update("DELETE FROM split_transport_outbox WHERE event_type = 'ci.analysis_finished'");
     }
 
     @AfterEach
@@ -483,6 +489,86 @@ class AiTaskFeaturesSplitIntegrationTest {
         assertThat(limited.headers().firstValue("Retry-After")).isPresent();
     }
 
+    @Test
+    void theAnalysisSettingsAndAssistantRoutesReachTheOwner() throws Exception {
+        var stack = stack(temp.resolve("absent.key"));
+        UUID user = UUID.randomUUID();
+        String settings = "/api/v1/ai/workspaces/" + WORKSPACE + "/ci-analysis-settings";
+        String change = "{\"enabled\":false,\"dailyLimit\":7,\"language\":\"en\"}";
+
+        var read = send(stack, "GET", task(TASK, "ci-analysis"), user, null);
+        assertThat(read.statusCode()).as(read.body()).isEqualTo(200);
+        assertThat(JSON.readTree(read.body()).path("state").asText()).isEqualTo("SKIPPED");
+        assertThat(JSON.readTree(read.body()).path("summaryMarkdown").asText()).isEqualTo(CI_SUMMARY);
+        assertRefused(send(stack, "GET", task(TASK, "ci-analysis"), OUTSIDER, null), 403, "WORKSPACE_ACCESS_DENIED");
+
+        var listed = send(stack, "GET", "/api/v1/ai/workspaces/" + WORKSPACE + "/ci-analysis-states?pipelineIds="
+                + PIPELINE, user, null);
+        assertThat(listed.statusCode()).as(listed.body()).isEqualTo(200);
+        assertThat(JSON.readTree(listed.body()).path("items")).hasSize(1);
+
+        var current = send(stack, "GET", settings, user, null);
+        assertThat(current.statusCode()).as(current.body()).isEqualTo(200);
+        assertThat(JSON.readTree(current.body()).path("canEdit").asBoolean()).isFalse();
+        assertThat(JSON.readTree(current.body()).path("available").asBoolean()).isFalse();
+        assertRefused(send(stack, "PUT", settings, user, change), 403, "WORKSPACE_ADMIN_REQUIRED");
+        role = "ADMIN";
+        var saved = send(stack, "PUT", settings, user, change);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(JSON.readTree(saved.body()).path("dailyLimit").asInt()).isEqualTo(7);
+
+        var explained = post(stack, task(TASK, "assistant-actions"), user, "{\"action\":\"EXPLAIN_MORE\"}");
+        assertThat(explained.statusCode()).as(explained.body()).isEqualTo(200);
+        assertThat(JSON.readTree(explained.body()).path("kind").asText()).isEqualTo("TEXT");
+        assertRefused(post(stack, task(TASK, "assistant-actions"), user, "{\"action\":\"NOPE\"}"), 400,
+                "AI_ACTION_INVALID");
+        assertRefused(post(stack, task(FOREIGN_TASK, "assistant-actions"), user, "{\"action\":\"WHAT_BLOCKS\"}"),
+                403, "WORKSPACE_ACCESS_DENIED");
+    }
+
+    @Test
+    void theWorkerAnalysesAWaitingRunAndWritesOneEventToTheOutbox() throws Exception {
+        stack(temp.resolve("absent.key"), "--devflow.ai.auto-analysis.enabled=true",
+                "--devflow.ai.auto-analysis.poll-interval=100ms");
+        var jdbc = new JdbcTemplate(data);
+        jdbc.update("""
+                INSERT INTO ai_ci_analyses (pipeline_id, workspace_id, failure_id, state, due_at)
+                VALUES (?, ?, ?, 'WAITING', now())
+                """, PIPELINE, WORKSPACE, UUID.randomUUID());
+
+        UUID event = io.devflow.common.event.CiAnalysisFinishedEvent.idFor(PIPELINE);
+        await(() -> jdbc.queryForObject("SELECT count(*) FROM split_transport_deliveries WHERE event_id = ? "
+                + "AND destination = 'notification'", Integer.class, event) == 1);
+
+        assertThat(jdbc.queryForObject("SELECT state FROM ai_ci_analyses WHERE pipeline_id = ?", String.class,
+                PIPELINE)).isEqualTo("READY");
+        var payload = JSON.readTree(jdbc.queryForObject(
+                "SELECT payload_json::text FROM split_transport_outbox WHERE event_id = ?", String.class, event));
+        assertThat(payload.path("result").asText()).isEqualTo("READY");
+        assertThat(payload.path("taskIds").get(0).asText()).isEqualTo(TASK.toString());
+        assertThat(payload.path("workspaceId").asText()).isEqualTo(WORKSPACE.toString());
+        assertThat(payload.path("repeated").asBoolean()).isFalse();
+    }
+
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long until = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("condition within 20 seconds").isLessThan(until);
+            Thread.sleep(50);
+        }
+    }
+
+    private static HttpResponse<String> send(Stack stack, String method, String path, UUID user, String body)
+            throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(
+                        "http://127.0.0.1:" + stack.gateway().getWebServer().getPort() + path))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + user)
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(body));
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private static String task(UUID task, String feature) {
         return "/api/v1/ai/tasks/" + task + "/" + feature;
     }
@@ -576,6 +662,22 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     private static String gitRead(String[] path) {
         if (!GITCI_UP.get()) throw new IllegalStateException("GitCI is down");
+        if ("failure-context".equals(path[4])) {
+            if (!WORKSPACE.toString().equals(path[5]) || !PIPELINE.toString().equals(path[6])) return "null";
+            var context = new LinkedHashMap<String, Object>();
+            context.put("pipelineId", PIPELINE);
+            context.put("failureId", UUID.randomUUID());
+            context.put("repositoryId", UUID.randomUUID());
+            context.put("groupId", null);
+            context.put("groupingFinished", true);
+            context.put("label", "build");
+            context.put("taskIds", List.of(TASK));
+            context.put("superseded", false);
+            context.put("teamFixFailureId", null);
+            context.put("teamFixFailed", false);
+            context.put("repeated", false);
+            return json(context);
+        }
         boolean known = WORKSPACE.toString().equals(path[5]) && TASK.toString().equals(path[6]);
         var attempt = new LinkedHashMap<String, Object>();
         attempt.put("pipelineId", PIPELINE);
@@ -648,6 +750,11 @@ class AiTaskFeaturesSplitIntegrationTest {
             }
             UUID actor = UUID.fromString(headers.getFirst("Authorization").substring("Bearer ".length()));
             String expires = Instant.now().plusSeconds(3).toString();
+            if (path.equals("/internal/auth/me/workspaces")) {
+                respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires, "workspaces",
+                        List.of(Map.of("id", WORKSPACE, "name", "Shop", "role", role))));
+                return;
+            }
             if (!path.startsWith("/internal/auth/workspaces/")) {
                 respond(exchange, 200, Map.of("id", actor, "actorUserId", actor, "expiresAt", expires));
                 return;

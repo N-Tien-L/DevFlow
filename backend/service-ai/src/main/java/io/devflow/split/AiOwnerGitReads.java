@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import io.devflow.gitci.api.CiFailureContext;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
@@ -41,6 +42,12 @@ final class AiOwnerGitReads implements GitCiApi {
                 .encodeToString(pipelineId.getBytes(StandardCharsets.UTF_8));
         return Optional.ofNullable(reads.read("gitci", "linked-attempt", workspaceId, taskId + "/" + encoded,
                 TaskFailedCiAttempt.class));
+    }
+
+    @Override
+    public Optional<CiFailureContext> findFailureContext(UUID workspaceId, UUID pipelineId) {
+        return Optional.ofNullable(reads.read("gitci", "failure-context", workspaceId, pipelineId.toString(),
+                CiFailureContext.class));
     }
 
     @Override

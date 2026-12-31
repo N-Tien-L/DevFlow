@@ -2,8 +2,8 @@ package io.devflow.ai.internal.fix;
 
 import io.devflow.ai.api.CiFailureSummary;
 import io.devflow.ai.api.SuggestedFix;
-import io.devflow.ai.api.SuggestedFixConfidence;
 import io.devflow.ai.api.SuggestedFixRequest;
+import io.devflow.ai.internal.analysis.CiAnalysisSources.TaskText;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver.ResolvedTaskCiSummary;
 import io.devflow.ai.internal.config.AiProperties;
@@ -11,8 +11,6 @@ import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
 import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
-import io.devflow.ai.internal.llm.AiMalformedOutputException;
-import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
@@ -61,12 +59,11 @@ public class SuggestedFixService {
     private static final String RESULT_PROVIDER_UNAVAILABLE = "provider_unavailable";
     private static final String RESULT_ERROR = "error";
 
-    private final AiChatGateway gateway;
+    private final SuggestedFixGenerator generator;
     private final AiRateLimiter rateLimiter;
     private final WorkspaceMembershipChecker membership;
     private final BoardApi boardApi;
     private final TaskCiSummaryResolver resolver;
-    private final AiProperties properties;
     private final AnswerOutcomes outcomes;
     private final MeterRegistry registry;
 
@@ -82,12 +79,11 @@ public class SuggestedFixService {
     SuggestedFixService(AiChatGateway gateway, AiRateLimiter rateLimiter, WorkspaceMembershipChecker membership,
             BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties,
             AnswerOutcomes outcomes, MeterRegistry registry) {
-        this.gateway = gateway;
+        this.generator = new SuggestedFixGenerator(gateway, properties);
         this.rateLimiter = rateLimiter;
         this.membership = membership;
         this.boardApi = boardApi;
         this.resolver = resolver;
-        this.properties = properties;
         this.outcomes = outcomes;
         this.registry = registry;
     }
@@ -140,35 +136,19 @@ public class SuggestedFixService {
         TaskFailedCiAttempt attempt = resolved.attempt();
         CiFailureSummary summary = resolved.summary();
         TaskSummary task = taskOf(taskId);
-        String userPrompt = SuggestedFixPrompts.user(
-                task == null ? null : task.title(),
-                task == null ? null : task.status(),
+        SuggestedFixGenerator.Generated generated = generator.generate(language,
+                task == null ? null : new TaskText(task.title(), task.status()),
                 summary.repo(), summary.commitSha(), summary.providerRunId(), summary.runAttempt(),
                 summary.summaryMarkdown());
-
-        int attempts = properties.getSuggestedFix().getMaxOutputAttempts();
-        for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
-            try {
-                AiStructuredCompletion<SuggestedFixDraft> completion = gateway.completeEntity(
-                        AiFeature.SUGGESTED_FIX, SuggestedFixPrompts.system(language), userPrompt,
-                        SuggestedFixDraft.class,
-                        properties.getSuggestedFix().getMaxOutputTokens(), SuggestedFixValidator::normalize);
-                SuggestedFixDraft draft = completion.entity();
-                log.info("Suggested fix proposed userId={} workspaceId={} taskId={} pipelineId={} steps={} "
-                                + "diffChars={} caveats={} attempt={} model={}",
-                        userId, workspaceId, taskId, attempt.pipelineId(), draft.steps().size(),
-                        draft.diff() == null ? 0 : draft.diff().length(), draft.caveats().size(), attemptNumber,
-                        completion.model());
-                return new SuggestedFix(workspaceId, taskId, attempt.pipelineId().toString(),
-                        attempt.providerRunId(), attempt.runAttempt(), draft.summary(), draft.steps(), draft.diff(),
-                        SuggestedFixConfidence.valueOf(draft.confidence()), draft.caveats(),
-                        outcomes.shown(AiFeature.SUGGESTED_FIX, workspaceId, completion.model()));
-            } catch (AiMalformedOutputException malformed) {
-                log.warn("Suggested fix answer unusable userId={} workspaceId={} taskId={} attempt={}/{} reason={}",
-                        userId, workspaceId, taskId, attemptNumber, attempts, malformed.getMessage());
-            }
-        }
-        throw AiApiException.outputInvalid();
+        log.info("Suggested fix proposed userId={} workspaceId={} taskId={} pipelineId={} steps={} diffChars={} "
+                        + "caveats={} model={}",
+                userId, workspaceId, taskId, attempt.pipelineId(), generated.steps().size(),
+                generated.diff() == null ? 0 : generated.diff().length(), generated.caveats().size(),
+                generated.model());
+        return new SuggestedFix(workspaceId, taskId, attempt.pipelineId().toString(),
+                attempt.providerRunId(), attempt.runAttempt(), generated.summary(), generated.steps(),
+                generated.diff(), generated.confidence(), generated.caveats(),
+                outcomes.shown(AiFeature.SUGGESTED_FIX, workspaceId, generated.model()));
     }
 
     /**

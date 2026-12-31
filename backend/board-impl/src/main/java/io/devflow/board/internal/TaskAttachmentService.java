@@ -612,6 +612,10 @@ public class TaskAttachmentService {
     }
 
     private TaskAttachmentResponse toResponse(TaskAttachmentEntity entity) {
+        return toResponse(entity, contentValidator);
+    }
+
+    static TaskAttachmentResponse toResponse(TaskAttachmentEntity entity, AttachmentContentValidator contentValidator) {
         return new TaskAttachmentResponse(
                 entity.getId(),
                 entity.getTaskId(),
@@ -620,7 +624,8 @@ public class TaskAttachmentService {
                 entity.getByteSize(),
                 entity.getUploaderId(),
                 entity.getCreatedAt(),
-                contentValidator.isSafeRasterImage(entity.getContentType()));
+                contentValidator.isSafeRasterImage(entity.getContentType()),
+                entity.getCommentId());
     }
 
     static String buildObjectKey(UUID workspaceId, UUID taskId, UUID attachmentId) {

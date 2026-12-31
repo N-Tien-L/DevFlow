@@ -5,6 +5,7 @@ import io.devflow.ai.api.ChatMessageResponse;
 import io.devflow.ai.api.ProjectQueryAnswer;
 import io.devflow.ai.api.TaskBreakdownProposal;
 import io.devflow.ai.internal.ChatIntentClassifier.ChatIntent;
+import io.devflow.ai.internal.assistant.AssistantService;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
@@ -96,6 +97,7 @@ public class ChatStreamService implements DisposableBean {
     private final TaskBreakdownService taskBreakdownService;
     private final ProjectQueryService projectQueryService;
     private final AiProperties properties;
+    private final AssistantService assistant;
     private final ThreadPoolExecutor executor;
     private final ConcurrentHashMap<StreamKey, ActiveStream> activeStreams = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Integer> streamsPerUser = new ConcurrentHashMap<>();
@@ -103,7 +105,21 @@ public class ChatStreamService implements DisposableBean {
     /** Without a broker: every question must bring its own outlet. */
     ChatStreamService(WorkspaceMembershipChecker membershipChecker, TaskBreakdownService taskBreakdownService,
             ProjectQueryService projectQueryService, AiProperties properties) {
-        this(null, membershipChecker, taskBreakdownService, projectQueryService, properties);
+        this(membershipChecker, taskBreakdownService, projectQueryService, properties, (AssistantService) null);
+    }
+
+    ChatStreamService(WorkspaceMembershipChecker membershipChecker, TaskBreakdownService taskBreakdownService,
+            ProjectQueryService projectQueryService, AiProperties properties, AssistantService assistant) {
+        this(null, membershipChecker, taskBreakdownService, projectQueryService, properties, assistant);
+    }
+
+    public ChatStreamService(
+            SimpMessagingTemplate messagingTemplate,
+            WorkspaceMembershipChecker membershipChecker,
+            TaskBreakdownService taskBreakdownService,
+            ProjectQueryService projectQueryService,
+            AiProperties properties) {
+        this(messagingTemplate, membershipChecker, taskBreakdownService, projectQueryService, properties, null);
     }
 
     @Autowired
@@ -112,7 +128,9 @@ public class ChatStreamService implements DisposableBean {
             WorkspaceMembershipChecker membershipChecker,
             TaskBreakdownService taskBreakdownService,
             ProjectQueryService projectQueryService,
-            AiProperties properties) {
+            AiProperties properties,
+            AssistantService assistant) {
+        this.assistant = assistant;
         this.messagingTemplate = messagingTemplate;
         this.membershipChecker = membershipChecker;
         this.taskBreakdownService = taskBreakdownService;
@@ -247,6 +265,20 @@ public class ChatStreamService implements DisposableBean {
             // 2. Classify intent and detect language (never log raw user messages).
             ChatIntent intent = ChatIntentClassifier.classify(message);
             Language language = LanguageDetector.detect(message);
+
+            UUID taskId = request.contextTaskId();
+            if (taskId != null) {
+                if (assistant == null) {
+                    throw AiApiException.forbidden();
+                }
+                assistant.requireTaskOf(workspaceId, taskId);
+                // A conversation about a task asks about that task; breakdown and project answers do not apply.
+                if (intent != ChatIntent.GREETING) {
+                    streamChunks(stream, assistant.discuss(userId, workspaceId, taskId, message,
+                            language == Language.VI ? "vi" : "en", request.history()));
+                    return;
+                }
+            }
 
             switch (intent) {
                 case GREETING -> {

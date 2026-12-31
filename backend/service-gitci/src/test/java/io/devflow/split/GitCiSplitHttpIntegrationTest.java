@@ -111,7 +111,6 @@ class GitCiSplitHttpIntegrationTest {
     private static final String CLUSTERS = "/api/v1/gitci/failures/clusters";
     private static final String CLUSTER = "/api/v1/gitci/failures/cluster";
     private static final String FAILED_EVENTS = WORKSPACE_API + "/outbox/failed";
-    private static final String WAITING = WORKSPACE_API + "/failure-resolutions";
     private static final String HOOK = "/api/v1/gitci/webhook/github";
     private static final GitCiScopedReadGateway BOARD_SERVICE = mock(GitCiScopedReadGateway.class);
 
@@ -869,7 +868,7 @@ class GitCiSplitHttpIntegrationTest {
     }
 
     @Test
-    void aTextAboutASolvedFailureIsApprovedAndShownAtTheNextFailureOfItsGroup() throws Exception {
+    void aFixIsShownAtOnceAtTheNextFailureOfItsGroupWithTheStateAndListOfItsBoard() throws Exception {
         var repo = connected("acme/solved", 9191);
         UUID first = readyFailure(repo.id(), "8201", stackTrace("2026-12-28T12:00:01Z", 41));
         UUID next = readyFailure(repo.id(), "8202", stackTrace("2026-12-28T12:05:09Z", 57));
@@ -878,42 +877,32 @@ class GitCiSplitHttpIntegrationTest {
         while (recovery.recoverOne(Instant.now().plusSeconds(5)) != null) { }
 
         var written = JSON.readTree(call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(null), 200, null).body());
-        int waitingVersion = written.path("version").asInt(-1);
-        assertThat(written.path("status").asText()).isEqualTo("PENDING");
+        int version = written.path("version").asInt(-1);
         assertThat(written.path("summary").asText()).isEqualTo("Set Java 21 in the workflow. [redacted]");
         assertThat(written.path("confirmedBy").asText()).isEqualTo(MEMBER.toString());
-        assertThat(JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body())
-                .path("similar")).isEmpty();
-        var waiting = call(gateway, "GET", WAITING, OWNER_USER, null, 200, null);
-        assertThat(waiting.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
-        assertThat(JSON.readTree(waiting.body()).path("items").findValuesAsText("failureId")).contains(first.toString());
-        call(gateway, "GET", WAITING, MEMBER, null, 403, "WORKSPACE_ADMIN_REQUIRED");
-
-        String approval = "{\"version\":" + waitingVersion + "}";
-        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", MEMBER, approval, 403, "WORKSPACE_ADMIN_REQUIRED");
-        int approvedVersion = JSON.readTree(call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", ADMIN, approval, 200,
-                null).body()).path("version").asInt(-1);
-        assertThat(approvedVersion).isGreaterThan(waitingVersion);
-        call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(approvedVersion), 409, "CI_RESOLUTION_APPROVED");
         var shown = JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body());
         assertThat(shown.path("grouped").asBoolean()).isTrue();
-        assertThat(shown.path("canApprove").asBoolean()).isFalse();
-        assertThat(shown.path("similar")).hasSize(1);
-        var source = shown.path("similar").get(0).path("source");
-        assertThat(source.path("repositoryName").asText()).isEqualTo("acme/solved");
-        assertThat(source.path("url").asText()).isEqualTo("https://github.com/acme/solved/actions/runs/8201/attempts/1");
+        assertThat(shown.path("fix").path("source").path("url").asText())
+                .isEqualTo("https://github.com/acme/solved/actions/runs/8201/attempts/1");
 
-        call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=" + waitingVersion, ADMIN, null, 409,
-                "CI_RESOLUTION_CHANGED");
+        UUID board = jdbc.queryForObject("SELECT board_id FROM repositories WHERE id=?", UUID.class, repo.id());
+        var listed = call(gateway, "GET", API + WORKSPACE + "/boards/" + board + "/failure-groups", MEMBER, null, 200, null);
+        assertThat(listed.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(JSON.readTree(listed.body()).path("items").findValuesAsText("failureId")).contains(next.toString());
+        assertThat(JSON.readTree(call(gateway, "GET", API + WORKSPACE + "/tasks/" + UUID.randomUUID() + "/ci-status",
+                MEMBER, null, 200, null).body()).path("state").asText()).isEqualTo("NONE");
+        call(gateway, "POST", API + WORKSPACE + "/failures/" + next + "/fix-prompt/dismissal", MEMBER, "", 204, null);
+
+        call(gateway, "DELETE", resolution(WORKSPACE, next) + "?version=" + version, UUID.randomUUID(), null, 403,
+                "CI_RESOLUTION_NOT_YOURS");
         for (int repeat = 0; repeat < 2; repeat++) {
-            call(gateway, "DELETE", resolution(WORKSPACE, first) + "?version=" + approvedVersion, ADMIN, null, 204, null);
+            call(gateway, "DELETE", resolution(WORKSPACE, next) + "?version=" + version, ADMIN, null, 204, null);
         }
         assertThat(JSON.readTree(call(gateway, "GET", resolution(WORKSPACE, next), MEMBER, null, 200, null).body())
-                .path("similar")).isEmpty();
+                .path("fix").isNull()).isTrue();
         // Written again, the failure never gets a number that somebody has read before.
         assertThat(JSON.readTree(call(gateway, "PUT", resolution(WORKSPACE, first), MEMBER, solved(null), 200, null).body())
-                .path("version").asInt(-1)).isGreaterThan(approvedVersion);
-        call(gateway, "POST", resolution(WORKSPACE, first) + "/approval", ADMIN, approval, 409, "CI_RESOLUTION_CHANGED");
+                .path("version").asInt(-1)).isGreaterThan(version);
     }
 
     @Test
@@ -931,7 +920,6 @@ class GitCiSplitHttpIntegrationTest {
         String own = resolution(FOREIGN_WORKSPACE, failure);
         call(gateway, "GET", own, FOREIGN_USER, null, 404, "CI_FAILURE_NOT_FOUND");
         call(gateway, "PUT", own, FOREIGN_USER, solved(null), 404, "CI_FAILURE_NOT_FOUND");
-        call(gateway, "POST", own + "/approval", FOREIGN_USER, "{\"version\":0}", 404, "CI_FAILURE_NOT_FOUND");
         call(gateway, "DELETE", own + "?version=0", FOREIGN_USER, null, 404, "CI_FAILURE_NOT_FOUND");
         var anonymous = HttpRequest.newBuilder(URI.create(base(gateway) + path)).build();
         assertThat(HTTP.send(anonymous, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
@@ -939,15 +927,14 @@ class GitCiSplitHttpIntegrationTest {
             AUTH_FAILED.set(true);
             call(gateway, "GET", path, MEMBER, null, 503, null);
             call(gateway, "PUT", path, MEMBER, solved(null), 503, null);
-            call(gateway, "GET", WAITING, OWNER_USER, null, 503, null);
+            call(gateway, "GET", API + WORKSPACE + "/tasks/" + UUID.randomUUID() + "/ci-status", OWNER_USER, null, 503,
+                    null);
         } finally {
             AUTH_FAILED.set(false);
         }
         assertThat(texts(failure)).isZero();
 
         int version = JSON.readTree(call(gateway, "PUT", path, MEMBER, solved(null), 200, null).body()).path("version").asInt(-1);
-        UUID colleague = UUID.randomUUID();
-        call(gateway, "PUT", path, colleague, solved(version), 403, "CI_RESOLUTION_NOT_YOURS");
         call(gateway, "PUT", path, ADMIN, solved(version + 7), 409, "CI_RESOLUTION_CHANGED");
         assertThat(jdbc.queryForObject("SELECT confirmed_by || '|' || version FROM ci_failure_resolutions WHERE failure_id=?",
                 String.class, failure)).isEqualTo(MEMBER + "|" + version);
@@ -958,11 +945,8 @@ class GitCiSplitHttpIntegrationTest {
         try (var closed = startOwner(); var edge = startGateway(closed)) {
             String path = resolution(WORKSPACE, UUID.randomUUID());
             assertThat(JSON.readTree(call(edge, "GET", path, OWNER_USER, null, 200, null).body())).isEqualTo(JSON.readTree(
-                    "{\"enabled\":false,\"grouped\":false,\"canApprove\":false,\"own\":null,\"similar\":[]}"));
-            assertThat(JSON.readTree(call(edge, "GET", WAITING, OWNER_USER, null, 200, null).body())).isEqualTo(
-                    JSON.readTree("{\"enabled\":false,\"items\":[],\"hasMore\":false}"));
+                    "{\"enabled\":false,\"grouped\":false,\"fix\":null}"));
             call(edge, "PUT", path, OWNER_USER, solved(null), 404, "CI_RESOLUTIONS_DISABLED");
-            call(edge, "POST", path + "/approval", OWNER_USER, "{\"version\":0}", 404, "CI_RESOLUTIONS_DISABLED");
             call(edge, "DELETE", path + "?version=0", OWNER_USER, null, 404, "CI_RESOLUTIONS_DISABLED");
         }
     }

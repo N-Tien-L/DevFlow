@@ -48,6 +48,7 @@ overlays=(-f compose.split.yml -f compose.split.web.yml)
 if [[ "${DEVFLOW_CI_MEMORY:-false}" == true ]]; then
     export DEVFLOW_GITCI_RESOLUTIONS_ENABLED=${DEVFLOW_GITCI_RESOLUTIONS_ENABLED:-true}
     export DEVFLOW_AI_OUTCOMES_ENABLED=${DEVFLOW_AI_OUTCOMES_ENABLED:-true}
+    export DEVFLOW_AI_AUTO_ANALYSIS_ENABLED=${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:-true}
     overlays+=(-f compose.split.local-logs.yml)
 fi
 # Sends all email through a real server. See "Real email" in README.md.

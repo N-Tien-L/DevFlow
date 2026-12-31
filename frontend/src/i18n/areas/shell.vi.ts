@@ -120,6 +120,8 @@ export const shellVi = {
   'notification.type.prMerged.body': 'Một pull request liên kết với công việc của bạn vừa được merge.',
   'notification.type.ciFailed.title': 'CI thất bại',
   'notification.type.ciFailed.body': 'Một lần chạy CI liên kết với công việc của bạn đã thất bại.',
+  'notification.type.ciTeamFix.title': 'Team từng sửa lỗi CI này',
+  'notification.type.ciTeamFix.body': 'Một lỗi CI của công việc bạn theo dõi đã có cách sửa của team. Mở công việc để xem.',
   'notification.type.ciAnalyzed.title': 'Đã phân tích lỗi CI',
   'notification.type.ciAnalyzed.body': 'Một lỗi CI liên kết với công việc của bạn đã được phân tích. Mở công việc để xem chi tiết.',
   'notification.type.deadlineRisk.title': 'Nguy cơ trễ hạn',

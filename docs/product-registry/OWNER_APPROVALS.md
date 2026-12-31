@@ -65,3 +65,7 @@ Owner confirmed the remaining open migration decisions to unblock PR-2, PR-3 and
 - **DEC-016:** Keep production `ChatPanel` for Q&A/breakdown (do not treat triage AI as chat).
 
 Scope covers these architectural/contract decisions only. Per-PR implementation verification, security review and release gates remain separate.
+
+## 2026-12-31: CI and AI flow (DEC-027)
+
+The owner approved the mockup of four screens (task detail with tabs, assistant beside the task, saving a fix, CI failures page) and asked for the proposal and the implementation. DEC-027 supersedes DEC-006 and extends DEC-016. The scope is the design direction of [ci-ai-flow-redesign](../../openspec/changes/ci-ai-flow-redesign/proposal.md). Release and the update of the Gallery and the Prototype remain separate.

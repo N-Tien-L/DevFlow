@@ -126,6 +126,8 @@ class OwnerRuntimeContractTest {
 
         var workspaces = board.listWorkspaces(session(), deadline);
         assertEquals(List.of(new MembershipReads.WorkspaceItem(WORKSPACE, "Demo", "OWNER")), workspaces.items());
+        // The settings of the automatic analysis ask for the caller's role.
+        assertEquals(workspaces.items(), owner("ai").listWorkspaces(session(), deadline).items());
 
         var members = board.checkMembers(session(), WORKSPACE, List.of(MEMBER, STRANGER, MEMBER), deadline);
         assertEquals(Map.of(MEMBER, true, STRANGER, false), members.members());

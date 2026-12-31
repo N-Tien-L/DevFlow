@@ -1,41 +1,44 @@
 package io.devflow.gitci.internal;
 
 import io.devflow.gitci.api.CiFailureResolution;
-import io.devflow.gitci.api.CiFailureResolution.Status;
-import io.devflow.gitci.api.CiFailureResolutionPage;
 import io.devflow.gitci.api.CiFailureResolutionView;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * One text per CI failure. Group, repository, workspace and source come from joins, so nothing can disagree with the
- * failure, and each statement names the workspace.
+ * One current fix per CI failure group, the latest confirmed one. Group, repository, workspace and source come from
+ * joins, so nothing can disagree with the failure, and each statement names the workspace. A failure without a group has
+ * only its own text.
  * <p>Each write takes a new version from the default of the column, a sequence. Never count up from the stored version: a
  * text that is deleted and written again would get a number that somebody has read for the old text.
  */
 @Component
 class CiFailureResolutionStore {
-    static final int MAX_SIMILAR = 3;
-    static final int MAX_WAITING = 50;
     private static final String SCOPE = """
              FROM ci_failures f JOIN ci_pipelines p ON p.id=f.pipeline_id
              JOIN repositories r ON r.id=p.repository_id
             """;
-    private static final String TEXTS = """
-            SELECT s.*,r.name,r.repository_url,p.pipeline_id AS run_id,p.run_attempt,p.commit_sha,
-                COALESCE(p.finished_at,f.created_at) AS occurred_at,
-                (SELECT l.task_id FROM ci_failed_task_links l WHERE l.pipeline_id=p.id ORDER BY l.task_id LIMIT 1) AS task_id
-            """ + SCOPE + """
-             JOIN ci_failure_resolutions s ON s.failure_id=f.id
-             WHERE r.workspace_id=?
-            """;
+    /**
+     * The proof is the latest failure of the group that the author could have seen. A fix that was saved while that one
+     * still failed is not verified by an older recovery.
+     */
+    private static final String VERIFIED = "s.verified_at IS NOT NULL OR EXISTS(SELECT 1 FROM ("
+            + CiRunSql.withRecovery("SELECT vp.* "
+            + "FROM ci_failures vf JOIN ci_pipelines vp ON vp.id=vf.pipeline_id WHERE vp.repository_id=p.repository_id"
+            + " AND (vf.id=f.id OR vf.cluster_id=f.cluster_id AND COALESCE(vp.finished_at,vf.created_at)<=s.confirmed_at)"
+            + " ORDER BY " + CiRunSql.newestFirst("vp") + " LIMIT 1") + ") proof WHERE proof.fixed_at IS NOT NULL)";
+    private static final String TEXTS = "SELECT s.*,(" + VERIFIED + ") AS verified,r.name,r.repository_url,"
+            + "p.pipeline_id AS run_id,p.run_attempt,p.commit_sha,COALESCE(p.finished_at,f.created_at) AS occurred_at,"
+            + "(SELECT l.task_id FROM ci_failed_task_links l WHERE l.pipeline_id=p.id ORDER BY l.task_id LIMIT 1) AS task_id"
+            + SCOPE + " JOIN ci_failure_resolutions s ON s.failure_id=f.id WHERE r.workspace_id=?";
     private final JdbcTemplate jdbc;
     private final TransactionTemplate reads;
     private final TransactionTemplate writes;
@@ -52,105 +55,114 @@ class CiFailureResolutionStore {
     /** @param admin whether the person is an owner or admin of the workspace */
     record Actor(UUID userId, boolean admin) { }
 
-    private record Failure(UUID clusterId) { }
+    /** The cleaned texts of a request. */
+    record Text(String sign, String cause, String summary, String reference) {
+        boolean sameAs(CiFailureResolution fix) {
+            return Objects.equals(sign, fix.sign()) && Objects.equals(cause, fix.cause())
+                    && summary.equals(fix.summary()) && Objects.equals(reference, fix.reference());
+        }
+    }
 
-    CiFailureResolutionView view(UUID workspace, UUID failure, boolean canApprove) {
+    CiFailureResolutionView view(UUID workspace, UUID failure, Actor actor) {
         return reads.execute(status -> {
             CiLogFetchWorker.timeouts(jdbc);
-            UUID cluster = failure(workspace, failure, "").clusterId();
-            List<CiFailureResolution> similar = cluster == null ? List.of() : jdbc.query(TEXTS + """
-                     AND f.cluster_id=? AND f.id<>? AND s.status='APPROVED'
-                     ORDER BY s.approved_at DESC,s.failure_id LIMIT ?
-                    """, CiFailureResolutionStore::text, workspace, cluster, failure, MAX_SIMILAR);
-            return new CiFailureResolutionView(true, cluster != null, canApprove, text(workspace, failure), similar);
+            UUID cluster = cluster(workspace, failure, "");
+            return new CiFailureResolutionView(true, cluster != null, current(workspace, failure, cluster, actor));
         });
     }
 
-    CiFailureResolutionPage waiting(UUID workspace) {
-        return reads.execute(status -> {
-            CiLogFetchWorker.timeouts(jdbc);
-            var rows = jdbc.query(TEXTS + " AND s.status='PENDING' ORDER BY s.confirmed_at,s.failure_id LIMIT ?",
-                    CiFailureResolutionStore::text, workspace, MAX_WAITING + 1);
-            return new CiFailureResolutionPage(true, rows.stream().limit(MAX_WAITING).toList(), rows.size() > MAX_WAITING);
-        });
-    }
-
-    CiFailureResolution confirm(UUID workspace, UUID failure, Actor actor, String summary, Integer version) {
-        return write(workspace, failure, (locked, stored) -> {
-            if (locked.clusterId() == null) throw GitCiReadException.failureNotGrouped();
+    CiFailureResolution confirm(UUID workspace, UUID failure, Actor actor, Text text, Integer version) {
+        return write(workspace, failure, actor, (cluster, stored) -> {
+            if (cluster == null) throw GitCiReadException.failureNotGrouped();
+            // Saving also ends the question after recovery.
+            dismiss(failure);
             if (stored == null) {
                 if (version != null) throw GitCiReadException.resolutionChanged();
                 jdbc.update("""
-                        INSERT INTO ci_failure_resolutions(failure_id,summary,confirmed_by,confirmed_at)
-                        VALUES (?,?,?,CURRENT_TIMESTAMP)
-                        """, failure, summary, actor.userId());
-                return text(workspace, failure);
+                        INSERT INTO ci_failure_resolutions(failure_id,sign,cause,summary,reference,confirmed_by,confirmed_at)
+                        VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP)
+                        """, failure, text.sign(), text.cause(), text.summary(), text.reference(), actor.userId());
+                markVerified(failure, failure);
+            } else {
+                // The first request may have arrived although its answer was lost.
+                if (actor.userId().equals(stored.confirmedBy()) && text.sameAs(stored)) return stored;
+                requireCurrent(stored, version);
+                jdbc.update("""
+                        UPDATE ci_failure_resolutions SET sign=?,cause=?,summary=?,reference=?,confirmed_by=?,
+                            confirmed_at=CURRENT_TIMESTAMP,verified_at=NULL,version=DEFAULT WHERE failure_id=?
+                        """, text.sign(), text.cause(), text.summary(), text.reference(), actor.userId(),
+                        stored.failureId());
+                markVerified(stored.failureId(), failure);
             }
-            if (stored.status() == Status.APPROVED) throw GitCiReadException.resolutionApproved();
-            boolean author = actor.userId().equals(stored.confirmedBy());
-            // The first request may have arrived although its answer was lost.
-            if (author && summary.equals(stored.summary())) return stored;
-            requireCurrent(stored, version);
-            if (!author && !actor.admin()) throw GitCiReadException.resolutionNotYours();
-            jdbc.update("""
-                    UPDATE ci_failure_resolutions
-                    SET summary=?,confirmed_by=?,confirmed_at=CURRENT_TIMESTAMP,version=DEFAULT WHERE failure_id=?
-                    """, summary, actor.userId(), failure);
-            return text(workspace, failure);
+            return current(workspace, failure, cluster, actor);
         });
     }
 
-    CiFailureResolution approve(UUID workspace, UUID failure, UUID approver, int version) {
-        return write(workspace, failure, (locked, stored) -> {
-            if (stored == null) throw GitCiReadException.failureNotFound();
-            requireCurrent(stored, version);
-            if (stored.status() == Status.APPROVED) return stored;
-            jdbc.update("""
-                    UPDATE ci_failure_resolutions
-                    SET status='APPROVED',approved_by=?,approved_at=CURRENT_TIMESTAMP,version=DEFAULT WHERE failure_id=?
-                    """, approver, failure);
-            return text(workspace, failure);
+    /** Stores the proof when CI has already passed for the failure that the person saved from. */
+    private void markVerified(UUID fix, UUID failure) {
+        jdbc.update("UPDATE ci_failure_resolutions SET verified_at=CURRENT_TIMESTAMP WHERE failure_id=? AND EXISTS("
+                + "SELECT 1 FROM (" + CiRunSql.withRecovery("SELECT p.* FROM ci_failures f JOIN ci_pipelines p"
+                        + " ON p.id=f.pipeline_id WHERE f.id=?") + ") proof WHERE proof.fixed_at IS NOT NULL)", fix, failure);
+    }
+
+    void dismiss(UUID workspace, UUID failure) {
+        writes.executeWithoutResult(status -> {
+            writeFence.require(workspace);
+            CiLogFetchWorker.timeouts(jdbc);
+            cluster(workspace, failure, "");
+            dismiss(failure);
         });
     }
 
-    /** @return whether there was a text */
+    private void dismiss(UUID failure) {
+        jdbc.update("INSERT INTO ci_fix_prompt_dismissals(failure_id) VALUES (?) ON CONFLICT DO NOTHING", failure);
+    }
+
+    /** @return whether there was a fix */
     boolean withdraw(UUID workspace, UUID failure, Actor actor, Integer version) {
-        return write(workspace, failure, (locked, stored) -> {
+        return write(workspace, failure, actor, (cluster, stored) -> {
             if (stored == null) return false;
             requireCurrent(stored, version);
-            if (!actor.admin() && !actor.userId().equals(stored.confirmedBy())) {
-                throw GitCiReadException.resolutionNotYours();
-            }
-            if (stored.status() == Status.APPROVED && !actor.admin()) throw GitCiReadException.workspaceAdminRequired();
-            jdbc.update("DELETE FROM ci_failure_resolutions WHERE failure_id=?", failure);
+            if (!stored.canDelete()) throw GitCiReadException.resolutionNotYours();
+            // Older texts of the group go too, or one of them would take the place of the deleted one.
+            jdbc.update("""
+                    DELETE FROM ci_failure_resolutions WHERE failure_id IN (
+                        SELECT id FROM ci_failures WHERE id=? OR cluster_id=?)
+                    """, failure, cluster);
             return true;
         });
     }
 
-    @FunctionalInterface
-    private interface Change<T> {
-        T apply(Failure locked, CiFailureResolution stored);
-    }
-
-    /** The lock on the failure also orders two first texts, when there is no row to lock yet. */
-    private <T> T write(UUID workspace, UUID failure, Change<T> change) {
+    /**
+     * Locks the group, so that two first fixes of different runs cannot both be stored. The clustering worker also locks
+     * a group before it writes a failure. A failure without a group is locked itself.
+     */
+    private <T> T write(UUID workspace, UUID failure, Actor actor, BiFunction<UUID, CiFailureResolution, T> change) {
         return writes.execute(status -> {
             writeFence.require(workspace);
             CiLogFetchWorker.timeouts(jdbc);
-            Failure locked = failure(workspace, failure, " FOR UPDATE OF f");
-            return change.apply(locked, text(workspace, failure));
+            UUID cluster = cluster(workspace, failure, "");
+            if (cluster == null) {
+                cluster = cluster(workspace, failure, " FOR UPDATE OF f");
+            }
+            if (cluster != null) {
+                jdbc.queryForList("SELECT id FROM ci_failure_clusters WHERE id=? FOR NO KEY UPDATE", UUID.class, cluster);
+            }
+            return change.apply(cluster, current(workspace, failure, cluster, actor));
         });
     }
 
-    private Failure failure(UUID workspace, UUID failure, String lock) {
+    private UUID cluster(UUID workspace, UUID failure, String lock) {
         var rows = jdbc.query("SELECT f.cluster_id" + SCOPE + " WHERE r.workspace_id=? AND f.id=?" + lock,
-                (rs, n) -> new Failure(rs.getObject("cluster_id", UUID.class)), workspace, failure);
+                (rs, n) -> new UUID[] {rs.getObject("cluster_id", UUID.class)}, workspace, failure);
         if (rows.isEmpty()) throw GitCiReadException.failureNotFound();
-        return rows.getFirst();
+        return rows.getFirst()[0];
     }
 
-    private CiFailureResolution text(UUID workspace, UUID failure) {
-        var rows = jdbc.query(TEXTS + " AND f.id=?", CiFailureResolutionStore::text, workspace, failure);
+    private CiFailureResolution current(UUID workspace, UUID failure, UUID cluster, Actor actor) {
+        // Both sides of the OR are indexed, and a null group matches only the failure itself.
+        var rows = jdbc.query(TEXTS + " AND (f.id=? OR f.cluster_id=?) ORDER BY s.confirmed_at DESC,s.failure_id LIMIT 1",
+                (rs, n) -> fix(rs, actor), workspace, failure, cluster);
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
@@ -159,14 +171,14 @@ class CiFailureResolutionStore {
         if (version == null || version != stored.version()) throw GitCiReadException.resolutionChanged();
     }
 
-    private static CiFailureResolution text(ResultSet rs, int row) throws SQLException {
+    private static CiFailureResolution fix(ResultSet rs, Actor actor) throws SQLException {
         String runId = rs.getString("run_id");
         int attempt = rs.getInt("run_attempt");
-        Timestamp approved = rs.getTimestamp("approved_at");
-        return new CiFailureResolution(rs.getObject("failure_id", UUID.class), rs.getString("summary"),
-                Status.valueOf(rs.getString("status")), rs.getInt("version"),
-                rs.getObject("confirmed_by", UUID.class), rs.getTimestamp("confirmed_at").toInstant(),
-                rs.getObject("approved_by", UUID.class), approved == null ? null : approved.toInstant(),
+        UUID author = rs.getObject("confirmed_by", UUID.class);
+        return new CiFailureResolution(rs.getObject("failure_id", UUID.class), rs.getString("sign"),
+                rs.getString("cause"), rs.getString("summary"), rs.getString("reference"), rs.getInt("version"),
+                rs.getBoolean("verified"), author, rs.getTimestamp("confirmed_at").toInstant(),
+                actor.admin() || actor.userId().equals(author),
                 new CiFailureResolution.Source(GitHubUrlBuilder.sanitizeInlineText(rs.getString("name"), 255), runId,
                         attempt, rs.getString("commit_sha"),
                         GitHubUrlBuilder.ciAttemptUrl(rs.getString("repository_url"), runId, attempt),

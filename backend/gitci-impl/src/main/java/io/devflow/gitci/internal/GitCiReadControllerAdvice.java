@@ -29,7 +29,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {GitCiReadController.class, GitOutboxOpsController.class,
         GitHubRepositoryOnboardingController.class, TaskPullRequestController.class, CiFailureClusterController.class,
-        CiFailureResolutionController.class})
+        CiFailureResolutionController.class, CiTeamController.class})
 class GitCiReadControllerAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(GitCiReadControllerAdvice.class);
@@ -95,7 +95,8 @@ class GitCiReadControllerAdvice {
                     ? "repository_onboarding"
                     : uri != null && uri.endsWith("/failures/cluster") ? "failure_cluster_submission"
                     : uri != null && uri.endsWith("/failures/clusters") ? "failure_clusters"
-                    : uri != null && (uri.contains("/resolution") || uri.endsWith("/failure-resolutions")) ? "failure_resolutions"
+                    : uri != null && uri.contains("/resolution") ? "failure_resolutions"
+                    : uri != null && uri.endsWith("/failure-groups") ? "failure_groups"
                     : uri != null && uri.endsWith("/activity") ? "task_activity"
                     : uri != null && uri.endsWith("/pull-request") ? "task_pull_requests"
                     : uri != null && uri.endsWith("/checks") ? "task_pull_request_checks" : "task_summaries";

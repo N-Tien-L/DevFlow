@@ -44,7 +44,7 @@ public enum EventClassification {
             "ci.failure_recorded", Pattern.LOCAL_HINT,
             List.of("gitci"), List.of("gitci"), true),
 
-    // 14 distributed events (13 durable outbox + 1 distributed hint)
+    // 15 distributed events (14 durable outbox + 1 distributed hint)
     TASK_REFERENCES_REMOVED(
             "task.references_removed", Pattern.DISTRIBUTED_OUTBOX,
             List.of("board"), List.of("gitci", "ai"), true),
@@ -83,6 +83,9 @@ public enum EventClassification {
             List.of("gitci"), List.of("ai"), true),
     CI_FAILURE_SUMMARIZED(
             "ci.failure_summarized", Pattern.DISTRIBUTED_OUTBOX,
+            List.of("ai"), List.of("notification"), true),
+    CI_ANALYSIS_FINISHED(
+            "ci.analysis_finished", Pattern.DISTRIBUTED_OUTBOX,
             List.of("ai"), List.of("notification"), true),
     RISK_DEADLINE_FLAGGED(
             "risk.deadline_flagged", Pattern.DISTRIBUTED_OUTBOX,

@@ -2,14 +2,13 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
-import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, getTaskWatchers, listTaskComments, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, subscribeTaskWatcher, unsubscribeTaskWatcher, updateTaskDetail } from '../../api/boardApi';
+import { deleteTask, getTaskDetail, getTaskWatchers, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, subscribeTaskWatcher, unsubscribeTaskWatcher, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { NotificationMuteMenu } from '../notification/NotificationMuteMenu';
-import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, FIBONACCI_STORY_POINTS, type CommentReactionSummary, type TaskComment, type TaskCustomFieldEntry, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
+import { ApiError, FIBONACCI_STORY_POINTS, type TaskCustomFieldEntry, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import { removeTaskPullRequests, removeWorkspacePullRequests } from '../../stores/taskPullRequestCache';
 import {
   AlertCircleIcon,
@@ -20,38 +19,29 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  EditPencilIcon,
-  HistoryIcon,
   LockIcon,
-  MessageSquareIcon,
-  PaperclipIcon,
   RefreshIcon,
   SearchIcon,
-  SettingsIcon,
   TrashIcon,
   XIcon,
 } from '../common/Icons';
 import {
-  Avatar,
   Badge,
   ISSUE_TYPE_KEY,
   LoadingSpinner,
   PRIORITY_KEY,
   StatusCategoryBadge,
+  STATUS_CATEGORY_META,
 } from '../common/UiPrimitives';
-import { CommentReactionsBar } from './CommentReactionsBar';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
-import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskConfigPanel } from './TaskConfigPanel';
+import { useAssistantStore } from '../../stores/assistantStore';
 import { LeaveGuard } from './LeaveGuard';
 import { TaskMetaSummary } from './TaskMetaSummary';
-import { TaskGitActivitySection, type FailedCiState } from './TaskGitActivitySection';
-import { CiTaskAnalysis } from '../ciAnalysis/CiTaskAnalysis';
-import { CiResolutionCard } from '../ciAnalysis/CiResolutionCard';
-import { TaskSummarySection } from './TaskSummarySection';
+import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
@@ -59,6 +49,13 @@ import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardVal
 import { useStableT } from '../../utils/useStableT';
 import { type Translate } from '../../utils/translate';
 import { taskPanelClass } from './taskPanel';
+import { errorText } from './taskDialog/errorText';
+import { iconButtonClass, menuItemClass, MoreMenu } from './taskDialog/MoreMenu';
+import { TaskAiTab } from './taskDialog/TaskAiTab';
+import { TaskCommentsTab } from './taskDialog/TaskCommentsTab';
+import { isTaskTab, panelId, tabId, TaskTabs, type TaskTab } from './taskDialog/TaskTabs';
+import { useTaskCiStatus } from './taskDialog/useTaskCiStatus';
+import { useTaskComments } from './taskDialog/useTaskComments';
 
 type LeaveBlocker = Parameters<Parameters<typeof LeaveGuard>[0]['onBlocked']>[0];
 /** What the person was about to do when unsaved changes made the dialog ask: open a task, step, or leave the address. */
@@ -81,7 +78,6 @@ const SCOPE_FIELDS: Record<SaveScope, Array<keyof Draft>> = {
   properties: ['priority', 'assigneeIds', 'startLocal', 'dueLocal'],
 };
 
-const WORK_TABS = ['files', 'history'] as const;
 /** A section that brings its own card, shown inside another one. */
 const FLAT_SECTION = '[&>section]:rounded-none [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0 [&>section]:shadow-none';
 const CONFIG_HEADING = 'text-xs font-semibold uppercase tracking-wide text-[var(--df-ink-secondary)]';
@@ -130,24 +126,6 @@ function rebaseDraft(draft: Draft, oldBase: Draft, nextBase: Draft): Draft {
   return takeFields(nextBase, draft, (Object.keys(draft) as Array<keyof Draft>).filter((field) => !sameField(draft, oldBase, field)));
 }
 
-function errorText(reason: unknown, t: Translate) {
-  if (reason instanceof ApiError) {
-    const code = problemCode(reason);
-    if (code === 'INVALID_DATE_RANGE') return t('boardValidation.theStartDateMustBe');
-    if (reason.status === 401) return t('taskDetail.yourSessionHasExpiredSign');
-    if (reason.status === 403) return t('taskDetail.youDoNotHavePermission');
-    if (reason.status === 404) return t('taskDetail.theTaskNoLongerExists');
-    if (reason.status === 409) return t('taskDetail.theBoardIsBeingUpdated');
-    if (reason.status === 412) return t('taskDetail.someoneElseUpdatedTheTask');
-    if (reason.status === 413) return t('taskDetail.theContentIsLargerThan');
-    if (reason.status === 428) return t('boardValidation.loadTheLatestVersionOf');
-    if (reason.status === 429) return t('boardBulkErrors.youAreDoingThatToo', { value: reason.problem?.retryAfterSeconds ?? 5 });
-    if (reason.status === 0 || reason.uncertain) return t('taskDetail.itIsUnknownWhetherThe');
-    return boardCrudErrorMessage(reason, undefined, t);
-  }
-  if (reason instanceof Error && reason.message) return reason.message;
-  return t('taskDetail.couldNotReachTheServer');
-}
 
 function estimationErrorText(reason: unknown, t: Translate): string {
   const code = problemCode(reason);
@@ -189,64 +167,6 @@ function sameSavedValues(task: TaskDetail, draft: Draft) {
     && sameAssigneeIdList(resolveTaskAssigneeIds(task), draft.assigneeIds)
     && (task.startDate ?? null) === startDate
     && task.dueDate === dueDate;
-}
-
-function commentTimestamp(comment: TaskComment) {
-  // The server sorts by the full Instant, which can have more precision than Date.
-  return comment.createdAt.replace(/(?:\.(\d+))?Z$/, (_suffix, fraction: string | undefined) =>
-    `.${(fraction ?? '').padEnd(9, '0')}Z`);
-}
-
-function compareComments(left: TaskComment, right: TaskComment) {
-  return commentTimestamp(left).localeCompare(commentTimestamp(right)) || left.id.localeCompare(right.id);
-}
-
-async function findOffPageComment(
-  comment: TaskComment, firstPage: number, totalPages: number, readPage: (page: number) => Promise<TaskCommentPage>,
-) {
-  let low = firstPage;
-  let high = totalPages - 1;
-  while (low <= high) {
-    const page = low + Math.floor((high - low) / 2);
-    const { items } = await readPage(page);
-    if (!items.length || compareComments(comment, items[0]) < 0) {
-      high = page - 1;
-    } else if (compareComments(comment, items[items.length - 1]) > 0) {
-      low = page + 1;
-    } else {
-      return items.find((item) => item.id === comment.id);
-    }
-  }
-}
-
-async function readCommentWindow(
-  pageCount: number,
-  sent: Iterable<TaskComment>,
-  fetchPage: (page: number) => Promise<TaskCommentPage>,
-  isCurrent: () => boolean,
-) {
-  const reads = new Map<number, Promise<TaskCommentPage>>();
-  const readPage = (page: number) => {
-    const current = reads.get(page);
-    if (current) return current;
-    const next = fetchPage(page);
-    reads.set(page, next);
-    return next;
-  };
-  const pages = await Promise.all(Array.from({ length: pageCount }, (_, page) => readPage(page)));
-  if (!isCurrent()) return null;
-  const totalPages = pages[0]?.totalPages ?? 0;
-  const latest = new Map(pages.flatMap((page) => page.items).map((comment) => [comment.id, comment]));
-  const confirmed = new Map<string, TaskComment>();
-  let missing = false;
-  for (const comment of sent) {
-    if (latest.has(comment.id)) continue;
-    const current = await findOffPageComment(comment, pageCount, totalPages, readPage);
-    if (!isCurrent()) return null;
-    if (current) confirmed.set(current.id, current);
-    else missing = true;
-  }
-  return { latest, confirmed, totalPages, missing };
 }
 
 interface TaskDetailModalProps {
@@ -304,7 +224,10 @@ export function TaskDetailModal({
   const t = useStableT();
   const { request, user, sessionGeneration } = useAuth();
   const tabsId = useId();
-  const [workTab, setWorkTab] = useState<(typeof WORK_TABS)[number]>('files');
+  /** The tab that was chosen, by the member or by the first answer about CI. */
+  const [chosenTab, setChosenTab] = useState<{ taskId: string; tab: TaskTab } | null>(null);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [pullRequestOpen, setPullRequestOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -312,17 +235,13 @@ export function TaskDetailModal({
   const [customFields, setCustomFields] = useState<TaskCustomFieldEntry[]>([]);
   const [moving, setMoving] = useState(false);
   const closingRef = useRef(false);
-  const editTitleRef = useRef<HTMLButtonElement>(null);
-  const editDescriptionRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const focusRestoredRef = useRef(false);
   const confirmCloseReturnFocusRef = useRef<HTMLElement | null>(null);
-  const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const discardCancelBtnRef = useRef<HTMLButtonElement>(null);
   const [task, setTask] = useState<TaskDetail | null>(null);
-  const [failedCi, setFailedCi] = useState<{ taskId: string; state: FailedCiState } | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [remoteTask, setRemoteTask] = useState<TaskDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -343,29 +262,10 @@ export function TaskDetailModal({
   const [memberTotalPages, setMemberTotalPages] = useState(0);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState<string | null>(null);
-  const [comments, setComments] = useState<TaskComment[]>([]);
-  const [commentPage, setCommentPage] = useState(0);
-  const [commentTotalPages, setCommentTotalPages] = useState(0);
-  const [commentsLoading, setCommentsLoading] = useState(false);
-  const [commentsError, setCommentsError] = useState<string | null>(null);
-  const [commentEdit, setCommentEdit] = useState<{ base: TaskComment; draft: string } | null>(null);
-  const [commentToDelete, setCommentToDelete] = useState<TaskComment | null>(null);
-  const [commentActionBusy, setCommentActionBusy] = useState(false);
-  const [commentActionError, setCommentActionError] = useState<string | null>(null);
-  const commentWait = useCountdown();
   const [archiving, setArchiving] = useState(false);
   const archiveWait = useCountdown();
   const actionControllerRef = useRef<AbortController | null>(null);
   const estimationControllerRef = useRef<AbortController | null>(null);
-  const [commentDraft, setCommentDraft] = useState('');
-  const [draftMentions, setDraftMentions] = useState<DraftMention[]>([]);
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [mentionResults, setMentionResults] = useState<WorkspaceMember[]>([]);
-  const [mentionIndex, setMentionIndex] = useState(0);
-  const [mentionLoading, setMentionLoading] = useState(false);
-  const [mentionError, setMentionError] = useState<string | null>(null);
-  const [sendingComment, setSendingComment] = useState(false);
-  const [commentNotice, setCommentNotice] = useState<string | null>(null);
   const [remoteUnavailable, setRemoteUnavailable] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -374,42 +274,27 @@ export function TaskDetailModal({
   const [localDetailRefreshVersion, setLocalDetailRefreshVersion] = useState(0);
   const [localCommentsRefreshVersion, setLocalCommentsRefreshVersion] = useState(0);
   const [localLinksRefreshVersion, setLocalLinksRefreshVersion] = useState(0);
-  const [localChecklistRefreshVersion, setLocalChecklistRefreshVersion] = useState(0);
   const [watchers, setWatchers] = useState<TaskWatchersResponse | null>(null);
   const [watchersLoading, setWatchersLoading] = useState(false);
   const [watchersLoadFailed, setWatchersLoadFailed] = useState(false);
   const [watchersReloadKey, setWatchersReloadKey] = useState(0);
   const [watcherBusy, setWatcherBusy] = useState(false);
   const [customFieldsDirty, setCustomFieldsDirty] = useState(false);
-  const [ciFixDirty, setCiFixDirty] = useState(false);
-  /** Counts the times a written CI fix was given up, to start its card anew. */
-  const [ciFixDiscards, setCiFixDiscards] = useState(0);
   const [watcherError, setWatcherError] = useState<string | null>(null);
   const watcherWait = useCountdown();
   const watcherControllerRef = useRef<AbortController | null>(null);
   const activeTaskIdRef = useRef(taskId);
   const taskRef = useRef(task);
   const draftRef = useRef(draft);
-  const commentPageRef = useRef(commentPage);
-  // Successful sends can land beyond the oldest-first pages the viewer has opened.
-  const confirmedSendsRef = useRef(new Map<string, TaskComment>());
   const savingRef = useRef(false);
-  const sendingCommentRef = useRef(false);
   const pendingDetailRefreshRef = useRef(false);
-  const pendingCommentsRefreshRef = useRef(false);
   const detailRequestSequenceRef = useRef(0);
-  const commentsRequestSequenceRef = useRef(0);
 
   taskRef.current = task;
   draftRef.current = draft;
-  commentPageRef.current = commentPage;
   activeTaskIdRef.current = taskId;
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
-  const commentDirty = Boolean(commentDraft.trim());
-  const hasUnsaved = dirty || commentDirty || customFieldsDirty || checklistDirty || ciFixDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
-  const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
-  const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
   // The save button sits below a scrolled task, so bring the answer to a failed save into view.
   const alertStripRef = useRef<HTMLDivElement>(null);
   const [failedSaves, setFailedSaves] = useState(0);
@@ -425,6 +310,42 @@ export function TaskDetailModal({
   const membersById = useMemo(() => new Map(members.map((member) => [member.userId, member])), [members]);
   const detailRefreshKey = detailRefreshVersion + localDetailRefreshVersion;
   const commentsRefreshKey = commentsRefreshVersion + localCommentsRefreshVersion;
+
+  const thread = useTaskComments({
+    taskId, workspaceId: task?.workspaceId, canEdit, isArchived, archiving, remoteDeleted, remoteUnavailable,
+    refreshKey: commentsRefreshKey, filesRefreshVersion: attachmentsRefreshVersion, actionControllerRef,
+    onSent: () => {
+      if (pendingDetailRefreshRef.current) {
+        pendingDetailRefreshRef.current = false;
+        setLocalDetailRefreshVersion((version) => version + 1);
+      }
+    },
+    onReloadComments: () => setLocalCommentsRefreshVersion((version) => version + 1),
+  });
+  const { sendingComment, commentActionBusy } = thread;
+  const hasUnsaved = dirty || thread.dirty || customFieldsDirty || checklistDirty;
+
+  const fileCount = thread.files.items?.length;
+  useEffect(() => {
+    if (fileCount !== undefined) setTask((current) => current && current.attachmentCount !== fileCount ? { ...current, attachmentCount: fileCount } : current);
+  }, [fileCount]);
+
+  const ci = useTaskCiStatus(task?.workspaceId, task?.id === taskId ? task.id : undefined, gitActivityRefreshVersion);
+  // A link that names a tab wins over the choice by CI state.
+  const linkedTab = useMemo(() => {
+    const query = new URLSearchParams(window.location.search);
+    const tab = query.get('tab');
+    const linked = query.get('task');
+    return isTaskTab(tab) && (!linked || linked === taskId) ? tab : null;
+  }, [taskId]);
+  const chosen = chosenTab?.taskId === taskId ? chosenTab.tab : null;
+  const activeTab: TaskTab = chosen ?? linkedTab ?? (ci.data?.state === 'FAILING' ? 'ai' : 'comments');
+  const ciAnswered = Boolean(ci.data) || ci.failed;
+  // Only the first answer chooses: a later change of CI does not move the member.
+  useEffect(() => {
+    if (ciAnswered && !chosen) setChosenTab({ taskId, tab: activeTab });
+  }, [activeTab, chosen, ciAnswered, taskId]);
+  const keepTab = () => { if (!chosen) setChosenTab({ taskId, tab: activeTab }); };
 
   useEffect(() => () => {
     actionControllerRef.current?.abort();
@@ -466,6 +387,7 @@ export function TaskDetailModal({
     }
   }, [request, taskId, workspaceId, t]);
 
+
   useEffect(() => {
     if (!remoteDeleted) return;
     setRemoteUnavailable(true);
@@ -486,11 +408,8 @@ export function TaskDetailModal({
     setPatchingEstimation(false);
     setEstimationError(null);
     setLocalLinksRefreshVersion(0);
-    setCommentDraft('');
-    setDraftMentions([]);
-    setMentionQuery(null);
-    setMentionResults([]);
-    setMentionError(null);
+    setChecklistOpen(false);
+    setDescriptionExpanded(false);
     setWatchers(null);
     setWatchersLoadFailed(false);
     setWatcherError(null);
@@ -536,11 +455,6 @@ export function TaskDetailModal({
   useEffect(() => {
     const controller = new AbortController();
     void loadTask(controller.signal);
-    confirmedSendsRef.current.clear();
-    setComments([]);
-    setCommentPage(0);
-    setCommentTotalPages(0);
-    setCommentsError(null);
     return () => controller.abort();
   }, [loadTask]);
 
@@ -562,56 +476,6 @@ export function TaskDetailModal({
     }, memberQuery ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [memberQuery, request, task?.workspaceId, t]);
-
-  useEffect(() => {
-    if (mentionQuery === null || !task?.workspaceId) {
-      setMentionLoading(false);
-      setMentionResults([]);
-      return undefined;
-    }
-    let active = true;
-    setMentionLoading(true);
-    setMentionError(null);
-    const timer = window.setTimeout(() => {
-      void listWorkspaceMembers(request, task.workspaceId, mentionQuery, 0).then((result) => {
-        if (!active) return;
-        setMentionResults(result.items.slice(0, 6));
-        setMentionIndex(0);
-      }).catch(() => {
-        if (!active) return;
-        setMentionResults([]);
-        setMentionError(t('taskDetail.couldNotLoadTheMember2'));
-      }).finally(() => {
-        if (active) setMentionLoading(false);
-      });
-    }, 200);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [mentionQuery, request, task?.workspaceId, t]);
-
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    if (remoteDeleted || remoteUnavailable) {
-      commentsRequestSequenceRef.current += 1;
-      setCommentsLoading(false);
-      return () => { active = false; controller.abort(); };
-    }
-    const sequence = ++commentsRequestSequenceRef.current;
-    setCommentsLoading(true);
-    setCommentsError(null);
-    void listTaskComments(request, taskId, 0, controller.signal).then((result: TaskCommentPage) => {
-      if (!active || sequence !== commentsRequestSequenceRef.current) return;
-      if (!Array.isArray(result?.items)) throw new Error(t('taskDetail.couldNotLoadCommentsPlease'));
-      setComments(result.items);
-      setCommentPage(0);
-      setCommentTotalPages(result.totalPages);
-    }).catch((reason: unknown) => { if (active && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); })
-      .finally(() => { if (active && sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); });
-    return () => { active = false; controller.abort(); };
-  }, [remoteDeleted, remoteUnavailable, request, taskId, t]);
 
   useEffect(() => {
     if (remoteDeleted || remoteUnavailable) {
@@ -729,6 +593,7 @@ export function TaskDetailModal({
     });
   }, [pendingLeave]);
 
+
   const requestClose = useCallback(() => {
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
     if (confirmDelete) {
@@ -781,9 +646,7 @@ export function TaskDetailModal({
     setConfirmClose(false);
     setPendingLeave(null);
     setDraft(task ? draftFrom(task) : null);
-    setCommentDraft('');
-    setCommentEdit(null);
-    if (ciFixDirty) setCiFixDiscards((count) => count + 1);
+    thread.discard();
     const target = !leave ? undefined
       : 'taskId' in leave ? leave.taskId
         : 'step' in leave ? (leave.step === 'next' ? nextTaskId : previousTaskId) : undefined;
@@ -896,24 +759,6 @@ export function TaskDetailModal({
       setMemberTotalPages(result.totalPages);
     } catch (reason) { setMembersError(errorText(reason, t)); }
     finally { setMembersLoading(false); }
-  };
-
-  const loadMoreComments = async () => {
-    if (commentsLoading || sendingCommentRef.current || remoteDeleted || remoteUnavailable
-        || commentPage + 1 >= commentTotalPages) return;
-    const sequence = ++commentsRequestSequenceRef.current;
-    setCommentsLoading(true);
-    try {
-      const nextPage = commentPage + 1;
-      const result = await listTaskComments(request, taskId, nextPage);
-      if (sequence !== commentsRequestSequenceRef.current) return;
-      for (const item of result.items) confirmedSendsRef.current.delete(item.id);
-      setComments((current) => [...new Map([...current, ...result.items].map((item) => [item.id, item])).values()]
-        .sort(compareComments));
-      setCommentPage(nextPage);
-      setCommentTotalPages(result.totalPages);
-    } catch (reason) { if (sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); }
-    finally { if (sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
   };
 
   /** Saves one part of the task. What is unfinished in the other parts stays in the editor and is not sent. */
@@ -1044,13 +889,13 @@ export function TaskDetailModal({
   const cancelTitle = () => {
     setDraft((current) => current && task ? { ...current, title: task.title } : current);
     setEditingTitle(false);
-    requestAnimationFrame(() => editTitleRef.current?.focus());
+    requestAnimationFrame(() => menuButtonRef.current?.focus());
   };
 
   const cancelDescription = () => {
     setDraft((current) => current && task ? { ...current, description: task.description ?? '' } : current);
     setEditingDescription(false);
-    requestAnimationFrame(() => editDescriptionRef.current?.focus());
+    requestAnimationFrame(() => menuButtonRef.current?.focus());
   };
 
   /** What was typed is on the server, so this part goes back to reading. */
@@ -1058,8 +903,7 @@ export function TaskDetailModal({
     if (!scope || scope === 'title') setEditingTitle(false);
     if (!scope || scope === 'description') setEditingDescription(false);
     if ((!scope || scope === 'properties') && !customFieldsDirty) setConfigOpen(false);
-    const opener = scope === 'title' ? editTitleRef : scope === 'description' ? editDescriptionRef : null;
-    if (opener) requestAnimationFrame(() => opener.current?.focus());
+    if (scope === 'title' || scope === 'description') requestAnimationFrame(() => menuButtonRef.current?.focus());
   };
 
   const moveToColumn = async (columnId: string) => {
@@ -1076,150 +920,6 @@ export function TaskDetailModal({
     setNotice(t('taskDetail.loadedTheLatestVersionAnd'));
   };
 
-  const mentionOptions = mentionResults.filter(
-    (member) => !draftMentions.some((mention) => mention.userId === member.userId),
-  );
-  const activeMention = mentionOptions[Math.min(mentionIndex, Math.max(0, mentionOptions.length - 1))];
-
-  const handleCommentChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const next = event.target.value;
-    setCommentDraft(next);
-    setDraftMentions((current) => pruneDraftMentions(next, current));
-    const caret = event.target.selectionStart ?? next.length;
-    const trigger = findMentionTrigger(next, caret);
-    setMentionQuery(trigger ? trigger.query : null);
-  };
-
-  const selectMention = (member: WorkspaceMember) => {
-    if (draftMentions.some((mention) => mention.userId === member.userId)) {
-      setMentionQuery(null);
-      return;
-    }
-    if (draftMentions.length >= MAX_COMMENT_MENTIONS) {
-      setCommentNotice(t('taskDetail.aCommentCanMentionAt', { maxCommentMentions: MAX_COMMENT_MENTIONS }));
-      setMentionQuery(null);
-      return;
-    }
-    const input = commentInputRef.current;
-    const caret = input?.selectionStart ?? commentDraft.length;
-    const inserted = insertMention(commentDraft, caret, { userId: member.userId, label: member.fullName });
-    if (!inserted) return;
-    setCommentDraft(inserted.text);
-    setDraftMentions((current) => [...current, inserted.mention].sort((left, right) => left.start - right.start));
-    setMentionQuery(null);
-    setMentionError(null);
-    requestAnimationFrame(() => {
-      input?.focus();
-      input?.setSelectionRange(inserted.caret, inserted.caret);
-    });
-  };
-
-  const handleCommentKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // These keys still belong to the input method, e.g. while a Vietnamese word is being typed.
-    if (event.nativeEvent.isComposing) return;
-    if (mentionQuery !== null) {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (mentionOptions.length > 0) {
-          const step = event.key === 'ArrowDown' ? 1 : -1;
-          setMentionIndex((current) => (current + step + mentionOptions.length) % mentionOptions.length);
-        }
-        return;
-      }
-      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
-        if (activeMention) {
-          event.preventDefault();
-          selectMention(activeMention);
-          return;
-        }
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setMentionQuery(null);
-        return;
-      }
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-      event.preventDefault();
-      void sendComment();
-    }
-  };
-
-  const sendComment = async () => {
-    const { content, mentions } = serializeMentions(commentDraft, draftMentions);
-    if (!content || [...content].length > 5_000 || sendingCommentRef.current || !canEdit || isArchived || archiving
-      || remoteDeleted || remoteUnavailable) return;
-    commentsRequestSequenceRef.current += 1;
-    setCommentsLoading(false);
-    pendingCommentsRefreshRef.current = false;
-    sendingCommentRef.current = true;
-    setSendingComment(true); setCommentsError(null); setCommentNotice(null);
-    try {
-      const saved = await createTaskComment(request, taskId, content, mentions);
-      if (!remoteDeleted && !remoteUnavailable) {
-        confirmedSendsRef.current.set(saved.id, saved);
-        setComments((current) => [...current.filter((comment) => comment.id !== saved.id), saved].sort(compareComments));
-        pendingCommentsRefreshRef.current = true;
-      }
-      setCommentDraft(''); setDraftMentions([]); setMentionQuery(null); setCommentNotice(t('taskDetail.commentSent'));
-    } catch (reason) {
-      setCommentsError(errorText(reason, t));
-      if (reason instanceof ApiError && reason.uncertain) setCommentNotice(t('taskDetail.itIsUnknownWhetherThe2'));
-    } finally {
-      sendingCommentRef.current = false;
-      setSendingComment(false);
-      if (pendingCommentsRefreshRef.current) {
-        pendingCommentsRefreshRef.current = false;
-        setLocalCommentsRefreshVersion((version) => version + 1);
-      }
-      if (pendingDetailRefreshRef.current) {
-        pendingDetailRefreshRef.current = false;
-        setLocalDetailRefreshVersion((version) => version + 1);
-      }
-    }
-  };
-
-  const refreshComments = useCallback(async (signal?: AbortSignal) => {
-    if (remoteDeleted || remoteUnavailable) return;
-    if (sendingCommentRef.current) {
-      pendingCommentsRefreshRef.current = true;
-      return;
-    }
-    const sequence = ++commentsRequestSequenceRef.current;
-    const pageCount = Math.max(1, commentPageRef.current + 1);
-    setCommentsLoading(true); setCommentsError(null);
-    try {
-      const readPage = (page: number) => listTaskComments(request, taskId, page, signal);
-      const isCurrent = () => !signal?.aborted && sequence === commentsRequestSequenceRef.current;
-      const sent = [...confirmedSendsRef.current.values()];
-      let snapshot = await readCommentWindow(pageCount, sent, readPage, isCurrent);
-      if (!snapshot || !isCurrent()) return;
-      if (snapshot.missing) {
-        // A deletion can shift a sent comment into pages read before the later lookup.
-        // Retry the complete comment window once with uncached reads before dropping a missing ID.
-        snapshot = await readCommentWindow(pageCount, sent, readPage, isCurrent);
-        if (!snapshot || !isCurrent()) return;
-      }
-      const { latest, confirmed, totalPages } = snapshot;
-      confirmedSendsRef.current = confirmed;
-      const merged = [...latest.values(), ...confirmed.values()].sort(compareComments);
-      setComments(merged);
-      setCommentPage(Math.min(pageCount - 1, Math.max(0, totalPages - 1)));
-      setCommentTotalPages(totalPages);
-    } catch (reason) { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason, t)); }
-    finally { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
-  }, [remoteDeleted, remoteUnavailable, request, taskId, t]);
-
-  useEffect(() => {
-    if (commentsRefreshKey === 0 || remoteDeleted || remoteUnavailable) return;
-    if (sendingCommentRef.current) {
-      pendingCommentsRefreshRef.current = true;
-      return undefined;
-    }
-    const controller = new AbortController();
-    void refreshComments(controller.signal);
-    return () => controller.abort();
-  }, [commentsRefreshKey, refreshComments, remoteDeleted, remoteUnavailable]);
 
   const archiveTask = async () => {
     if (!task || isArchived || hasUnsaved || remoteTask || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || actionControllerRef.current || archiveWait.active) return;
@@ -1251,47 +951,6 @@ export function TaskDetailModal({
     }
   };
 
-  const changeComment = async (comment: TaskComment, content?: string) => {
-    if (isArchived || archiving || sendingComment || actionControllerRef.current || commentWait.active) return;
-    const controller = new AbortController();
-    actionControllerRef.current = controller;
-    setCommentActionBusy(true);
-    setCommentActionError(null);
-    // Fence any earlier thread response before applying the mutation result.
-    commentsRequestSequenceRef.current += 1;
-    setCommentsLoading(false);
-    sendingCommentRef.current = true;
-    try {
-      if (content === undefined) {
-        await deleteTaskComment(request, comment, controller.signal);
-        if (controller.signal.aborted) return;
-        setCommentToDelete(null);
-        confirmedSendsRef.current.delete(comment.id);
-        setComments((items) => items.filter((item) => item.id !== comment.id));
-      } else {
-        const saved = await editTaskComment(request, comment, content, controller.signal);
-        if (controller.signal.aborted) return;
-        setCommentEdit(null);
-        setComments((items) => items.map((item) => item.id === saved.id ? saved : item));
-      }
-    } catch (reason) {
-      if (controller.signal.aborted) return;
-      setCommentActionError(reason instanceof ApiError && reason.status === 412
-        ? t('taskDetail.theCommentHasChangedView')
-        : errorText(reason, t));
-      if (reason instanceof ApiError && reason.status === 429) commentWait.start(retryAfterSeconds(reason) ?? 5);
-      if (content === undefined) setCommentToDelete(null);
-    } finally {
-      if (!controller.signal.aborted) {
-        sendingCommentRef.current = false;
-        pendingCommentsRefreshRef.current = false;
-        actionControllerRef.current = null;
-        setCommentActionBusy(false);
-        setLocalCommentsRefreshVersion((value) => value + 1);
-      }
-    }
-  };
-
   const dismissTopLayer = () => {
     if (configOpen && !confirmDelete && !confirmClose) {
       if (!saving) setConfigOpen(false);
@@ -1319,25 +978,12 @@ export function TaskDetailModal({
     dismissTopLayer();
   };
 
-  const failedCiTaskId = task?.id;
-  const reportFailedCi = useCallback((state: FailedCiState) => {
-    if (!failedCiTaskId) return;
-    // A failed reload keeps what an earlier load already established.
-    setFailedCi((current) => state.status === 'unavailable' && current?.taskId === failedCiTaskId
-      ? current
-      : { taskId: failedCiTaskId, state });
-  }, [failedCiTaskId]);
 
   const handleChecklistProgressChange = useCallback((completed: number, total: number) => {
     setTask((current) => current ? { ...current, checklistCompleted: completed, checklistTotal: total } : current);
     onChecklistProgressChange?.(taskId, completed, total);
   }, [onChecklistProgressChange, taskId]);
 
-  const handleCommentReactionsUpdated = useCallback((commentId: string, nextReactions: CommentReactionSummary[]) => {
-    setComments((current) => current.map((item) => (
-      item.id === commentId ? { ...item, reactions: nextReactions } : item
-    )));
-  }, []);
 
   const toggleWatch = async () => {
     if (!task || remoteDeleted || remoteUnavailable || watcherBusy || watcherWait.active || watchersLoading) return;
@@ -1453,6 +1099,17 @@ export function TaskDetailModal({
   const columnName = columns.find((column) => column.id === task?.columnId)?.name;
   const propertiesDirty = scopeDirty('properties');
 
+  const assistantOpen = useAssistantStore((state) => state.open);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const descriptionLong = [...(draft?.description ?? '')].length > 140 || (draft?.description ?? '').trim().includes('\n');
+  const checklistTotal = task?.checklistTotal ?? 0;
+  const checklistDone = task?.checklistCompleted ?? 0;
+  const watchRetry = watchersLoadFailed && watchers === null;
+  const watchLabel = watcherWait.active
+    ? t('boardCalendar.waitS', { remaining: watcherWait.remaining })
+    : watchRetry ? t('taskDetail.retryWatchStatus') : watchers?.watching ? t('taskDetail.watching') : t('taskDetail.watch');
+  const badge = (tone: string, text: string) => <span className={clsx('rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4', tone)}>{text}</span>;
+
   return (
     <dialog
       ref={dialogRef}
@@ -1461,7 +1118,11 @@ export function TaskDetailModal({
       onKeyDown={handleEscape}
       onClose={handleNativeClose}
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog m-auto max-h-[94dvh] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-canvas)] p-0 text-[var(--df-ink)] shadow-xl sm:w-[min(960px,calc(100vw-32px))]"
+      className={clsx(
+        'devflow-dialog m-auto max-h-[94dvh] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-canvas)] p-0 text-[var(--df-ink)] shadow-xl sm:w-[min(840px,calc(100vw-32px))]',
+        // The assistant stands beside the task where there is room for both.
+        assistantOpen && 'lg:!mr-[calc(440px+2rem)] lg:!w-[min(840px,calc(100vw-440px-3rem))]',
+      )}
     >
       <LeaveGuard onBlocked={holdNavigation} blocks={({ currentLocation, nextLocation, historyAction }) => {
         // The page itself replaces the address when a link is used up or the session ends.
@@ -1471,9 +1132,17 @@ export function TaskDetailModal({
         return linked ? linked !== taskId : new URLSearchParams(currentLocation.search).get('task') === taskId;
       }} />
       <div inert={confirmClose} className="flex max-h-[94dvh] flex-col">
-        <header inert={configOpen} className="flex shrink-0 items-center justify-between gap-2 py-2 pl-3 pr-2 sm:pl-5 sm:pr-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-[var(--df-ink-secondary)]">
-            <span>{task?.taskKey ? `${task.taskKey} · ` : ''}{t('taskDetail.taskDetails')}</span>
+        <header inert={configOpen} className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3 sm:px-7 sm:pt-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-[var(--df-ink-secondary)]">
+            <span className="sr-only">{t('taskDetail.taskDetails')}</span>
+            {task && (
+              <>
+                <span className="font-mono-code text-xs text-[var(--df-ink-muted)]">{task.taskKey}</span>
+                <span data-testid="task-detail-status" className="rounded-md bg-[var(--df-tint)] px-2 py-0.5 text-xs font-semibold text-[var(--df-on-tint)]">
+                  {columnName ?? t((STATUS_CATEGORY_META[task.statusCategory] ?? STATUS_CATEGORY_META.TODO).key)}
+                </span>
+              </>
+            )}
             {(task?.archived || remoteTask?.archived) && <Badge tone="warning">{t('common.archived')}</Badge>}
             {isArchived && (
               <Badge tone="warning">
@@ -1488,7 +1157,7 @@ export function TaskDetailModal({
               </Badge>
             )}
           </div>
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-1.5">
             {([['taskDetail.previousTask', previousTaskId, ChevronLeftIcon], ['taskDetail.nextTask', nextTaskId, ChevronRightIcon]] as const).map(([label, id, Icon]) => (
               (previousTaskId || nextTaskId) && (
                 <button key={label} type="button" disabled={!id} onClick={() => id && requestSelectTask(id, id === nextTaskId ? 'next' : 'previous')} aria-label={t(label)} title={t(label)}
@@ -1497,15 +1166,56 @@ export function TaskDetailModal({
                 </button>
               )
             ))}
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={requestClose}
-            className="grid size-9 shrink-0 place-items-center rounded-lg text-[var(--df-ink)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:size-11"
-            aria-label={t('taskDetail.closeTaskDetails')}
-          >
-            <XIcon className="size-4" />
-          </button>
+            {!loading && task && (
+              <button
+                type="button"
+                data-testid="task-watcher-toggle"
+                aria-pressed={watchRetry ? undefined : Boolean(watchers?.watching)}
+                disabled={remoteDeleted || remoteUnavailable || (isArchived && !watchRetry) || watcherBusy || watcherWait.active || watchersLoading}
+                onClick={() => void toggleWatch()}
+                title={watchRetry ? t('taskDetail.couldNotLoadTheWatch') : watchLabel}
+                className={iconButtonClass}
+              >
+                {watcherBusy || watchersLoading
+                  ? <LoadingSpinner className="size-4" />
+                  : watchRetry ? <RefreshIcon className="size-4" /> : <BellIcon className="size-4" />}
+                <span className="sr-only">
+                  {watchLabel} (<span data-testid="task-watcher-count">{watchers !== null ? watchers.watcherCount : watchersLoadFailed ? '–' : 0}</span>)
+                </span>
+              </button>
+            )}
+            {!loading && task && (
+              <MoreMenu label={t('taskDetail.moreActions')} testId="task-menu" buttonRef={menuButtonRef}>
+                {(close) => (
+                  <>
+                    <button type="button" data-testid="task-configure" className={menuItemClass} aria-haspopup="dialog" onClick={() => { close(); openConfig(); }}>
+                      {t('taskDetail.configure')}
+                    </button>
+                    {!isArchived && !editingTitle && (
+                      <button type="button" data-testid="task-edit-title" className={menuItemClass} disabled={saving} onClick={() => { close(); setEditingTitle(true); }}>
+                        {t('taskDetail.editTitle')}
+                      </button>
+                    )}
+                    {!isArchived && !editingDescription && (
+                      <button type="button" data-testid="task-edit-description" className={menuItemClass} disabled={saving}
+                        onClick={() => { close(); setPreview(false); setEditingDescription(true); }}>
+                        {t('taskDetail.editDescription')}
+                      </button>
+                    )}
+                    {usable && <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" tool />}
+                  </>
+                )}
+              </MoreMenu>
+            )}
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={requestClose}
+              className={iconButtonClass}
+              aria-label={t('taskDetail.closeTaskDetails')}
+            >
+              <XIcon className="size-4" />
+            </button>
           </div>
         </header>
 
@@ -1553,33 +1263,13 @@ export function TaskDetailModal({
               if (scope) void saveTask(scope as SaveScope);
             }}
             className="flex min-h-0 flex-1 flex-col">
-            <div inert={configOpen} className="devflow-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3 sm:px-5 sm:pb-5">
+            <div inert={configOpen} className="devflow-scroll min-h-0 flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-4 pb-4 sm:px-7 sm:pb-7">
               {!configOpen && alerts}
 
-              <section className={`space-y-3 ${taskPanelClass}`}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono-code text-xs text-[var(--df-ink-secondary)]">{task.taskKey}</span>
-                  <span data-testid="task-detail-status" className="rounded-full bg-[var(--df-surface-subtle)] px-2 py-0.5 text-xs font-medium">
-                    {columnName ?? <StatusCategoryBadge category={task.statusCategory} />}
-                  </span>
-                  <button type="button" data-testid="task-configure" className="df-tool ml-auto" aria-haspopup="dialog" onClick={() => openConfig()}>
-                    <SettingsIcon className="size-3.5" />
-                    <span>{t('taskDetail.configure')}</span>
-                  </button>
-                </div>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <h2 id="task-detail-title" className="min-w-0 wrap-anywhere text-xl font-semibold leading-snug tracking-tight sm:text-2xl">
-                    {task.title}
-                  </h2>
-                  {!isArchived && !editingTitle && (
-                    <button ref={editTitleRef} type="button" data-testid="task-edit-title" className="df-tool"
-                      disabled={saving} onClick={() => setEditingTitle(true)}>
-                      <EditPencilIcon className="size-3.5" />
-                      <span>{t('taskDetail.editTitle')}</span>
-                    </button>
-                  )}
-                  {usable && <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" tool />}
-                </div>
+              <div className="min-w-0 space-y-3.5">
+                <h2 id="task-detail-title" className="min-w-0 wrap-anywhere text-xl font-bold leading-snug tracking-tight sm:text-2xl">
+                  {task.title}
+                </h2>
                 {editingTitle && (
                   <div className="grid gap-2" data-save-scope="title">
                     <label className="grid gap-1 text-sm font-semibold">
@@ -1616,24 +1306,14 @@ export function TaskDetailModal({
                   customFields={customFields}
                   membersById={membersById}
                   currentUserId={user?.id}
-                  onEditLabels={isArchived ? undefined : () => openConfig('task-label-toggle')}
-                  onEditProperties={isArchived ? undefined : () => openConfig('task-priority-select')}
                 />
 
                 <section className="min-w-0 space-y-1.5" aria-label={t('taskDetail.markdownDescription')}>
-                  <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-                    <label htmlFor={editingDescription ? 'task-description' : undefined} className="text-xs font-medium text-[var(--df-ink-secondary)]">
-                      {t('taskDetail.description')}
-                    </label>
-                    {!editingDescription && !isArchived && (
-                      <button ref={editDescriptionRef} type="button" data-testid="task-edit-description" aria-label={t('taskDetail.editDescription')}
-                        disabled={saving} onClick={() => { setPreview(false); setEditingDescription(true); }}
-                        className="inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-xs font-medium hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11">
-                        <EditPencilIcon className="size-3" />
-                        <span>{t('taskDetail.edit')}</span>
-                      </button>
-                    )}
-                    {editingDescription && (
+                  {editingDescription && (
+                    <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="task-description" className="text-xs font-medium text-[var(--df-ink-secondary)]">
+                        {t('taskDetail.description')}
+                      </label>
                       <div className="inline-flex gap-1" role="group" aria-label={t('taskDetail.descriptionViewMode')}>
                         {([false, true] as const).map((mode) => (
                           <button key={String(mode)} type="button" onClick={() => setPreview(mode)} aria-pressed={preview === mode}
@@ -1642,23 +1322,23 @@ export function TaskDetailModal({
                           </button>
                         ))}
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   {editingDescription && !preview ? (
-                      <textarea
-                        id="task-description"
-                        rows={6}
-                        autoFocus
-                        maxLength={10_000}
-                        disabled={isArchived || saving}
-                        value={draft.description}
-                        onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                        placeholder={t('createTask.requirementsAcceptanceCriteriaOrTechnical')}
-                        className="df-field w-full resize-y bg-[var(--df-surface)] !py-2 text-sm leading-6"
-                      />
+                    <textarea
+                      id="task-description"
+                      rows={6}
+                      autoFocus
+                      maxLength={10_000}
+                      disabled={isArchived || saving}
+                      value={draft.description}
+                      onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                      placeholder={t('createTask.requirementsAcceptanceCriteriaOrTechnical')}
+                      className="df-field w-full resize-y bg-[var(--df-surface)] !py-2 text-sm leading-6"
+                    />
                   ) : (
-                    <div className="markdown-preview max-w-prose text-sm" data-testid="task-description-text"
-                      aria-label={editingDescription ? t('taskDetail.markdownDescriptionPreview') : undefined}>
+                    <div className={clsx('markdown-preview text-sm [&_p]:text-[var(--df-ink-secondary)]', !editingDescription && descriptionLong && !descriptionExpanded && 'line-clamp-2')}
+                      data-testid="task-description-text" aria-label={editingDescription ? t('taskDetail.markdownDescriptionPreview') : undefined}>
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}
                           components={{
@@ -1675,6 +1355,12 @@ export function TaskDetailModal({
                           {draft.description || t('taskDetail.thisTaskHasNoDescription')}
                         </ReactMarkdown>
                     </div>
+                  )}
+                  {!editingDescription && descriptionLong && (
+                    <button type="button" aria-expanded={descriptionExpanded} onClick={() => setDescriptionExpanded((value) => !value)}
+                      className="min-h-7 text-sm font-semibold text-[var(--df-brand)] hover:underline pointer-coarse:min-h-11">
+                      {t(descriptionExpanded ? 'taskDetail.showLess' : 'taskDetail.showMore')}
+                    </button>
                   )}
                   {editingDescription && (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--df-ink-secondary)]">
@@ -1693,14 +1379,34 @@ export function TaskDetailModal({
                   )}
                 </section>
 
-                <TaskChecklistSection
-                  taskId={task.id}
-                  canEdit={!isArchived && !saving}
-                  refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
-                  onProgressChange={handleChecklistProgressChange}
-                  onDirtyChange={setChecklistDirty}
-                />
-              </section>
+                <div className="space-y-2">
+                  <div className="flex min-w-0 items-center gap-3 text-sm">
+                    <span className="font-semibold">Checklist</span>
+                    {checklistTotal > 0 && (
+                      <>
+                        <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--df-surface-subtle)] sm:max-w-44" aria-hidden="true">
+                          <span className="block h-full rounded-full bg-[var(--success)]" style={{ width: `${Math.round((checklistDone / checklistTotal) * 100)}%` }} />
+                        </span>
+                        <span className="tabular-nums text-[var(--df-ink-muted)]">{t('taskDetail.checklistDone', { done: checklistDone, total: checklistTotal })}</span>
+                      </>
+                    )}
+                    <button type="button" data-testid="task-checklist-toggle" aria-expanded={checklistOpen} aria-controls={`${tabsId}-checklist`}
+                      onClick={() => setChecklistOpen((open) => !open)}
+                      className="min-h-7 font-semibold text-[var(--df-brand)] hover:underline pointer-coarse:min-h-11">
+                      {t(checklistOpen ? 'taskDetail.collapse' : 'taskDetail.open')}
+                    </button>
+                  </div>
+                  <div id={`${tabsId}-checklist`} hidden={!checklistOpen} className={FLAT_SECTION}>
+                    <TaskChecklistSection
+                      taskId={task.id}
+                      canEdit={!isArchived && !saving}
+                      refreshVersion={checklistRefreshVersion}
+                      onProgressChange={handleChecklistProgressChange}
+                      onDirtyChange={setChecklistDirty}
+                    />
+                  </div>
+                </div>
+              </div>
 
               {isArchived && (
                     <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/90 bg-amber-50/90 p-3.5 text-xs leading-5 text-amber-950">
@@ -1713,359 +1419,30 @@ export function TaskDetailModal({
                     </div>
                   )}
 
-              <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-                <div className="min-w-0 space-y-4">
-                  <section className={taskPanelClass} aria-labelledby="task-discussion-title">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 id="task-discussion-title" className="flex items-center gap-1.5 text-sm font-semibold">
-                        <MessageSquareIcon className="size-4" />
-                        {t('taskDetail.discussion', { count: comments.length })}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => void refreshComments()}
-                        aria-label={t('taskDetail.reloadComments')}
-                        title={t('taskDetail.reloadComments')}
-                        className="grid size-7 place-items-center rounded-md text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:size-11"
-                      >
-                        <RefreshIcon className={clsx('size-3.5', commentsLoading && 'animate-spin motion-reduce:animate-none')} />
-                      </button>
-                    </div>
-
-                    {commentsLoading && comments.length === 0 && (
-                      <div className="mt-3 flex items-center gap-2 text-xs text-slate-500" role="status">
-                        <LoadingSpinner className="size-3.5 text-indigo-600" />
-                        <span>{t('taskDetail.loadingComments')}</span>
-                      </div>
-                    )}
-                    {commentsError && (
-                      <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700" role="alert">
-                        <AlertCircleIcon className="size-3.5 shrink-0" />
-                        <span>{commentsError}</span>
-                      </p>
-                    )}
-                    {!commentsLoading && !commentsError && comments.length === 0 && (
-                      <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-4 text-center text-xs text-slate-500">
-                        {t('taskDetail.noCommentsYetShareProgress')}
-                      </p>
-                    )}
-
-                    {comments.length > 0 && (
-                      <ul className="mt-3 space-y-2.5">
-                        {comments.map((comment: TaskComment) => {
-                          const author = membersById.get(comment.authorId);
-                          const authorName = author?.fullName || t('boardList.member', { value: comment.authorId.slice(0, 8) });
-                          return (
-                            <li key={comment.id} className="rounded-lg border border-[var(--df-border)] bg-[var(--df-canvas)] p-2.5">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
-                                  <span className="font-semibold text-[var(--df-ink)]">{authorName}</span>
-                                  <span aria-hidden="true" className="text-[var(--df-ink-muted)]">·</span>
-                                  <time dateTime={comment.createdAt} className="tabular-nums text-[11px] text-[var(--df-ink-secondary)]">
-                                    {new Intl.DateTimeFormat(t('board.numberLocale'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.createdAt))}
-                                  </time>
-                                  {comment.editedAt && (
-                                    <time className="text-[11px] text-[var(--df-ink-secondary)]" dateTime={comment.editedAt}>({t('taskDetail.edited')})</time>
-                                  )}
-                                {!isArchived && (
-                                  <div className="ml-auto flex flex-wrap gap-1 [&>button]:min-h-7 [&>button]:rounded-md [&>button]:px-2 pointer-coarse:[&>button]:min-h-11">
-                                    {user?.id === comment.authorId && (
-                                      <button type="button" className="text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)]"
-                                        disabled={commentActionBusy || commentEdit !== null}
-                                        onClick={() => {
-                                          setCommentActionError(null);
-                                          setCommentEdit({ base: comment, draft: comment.content });
-                                        }}
-                                        aria-label={t('taskDetail.editComment')}>
-                                        {t('taskDetail.edit')}
-                                      </button>
-                                    )}
-                                    {(moderator || user?.id === comment.authorId) && (
-                                      <button type="button" className="text-rose-700 hover:bg-rose-50"
-                                        disabled={commentActionBusy || commentToDelete !== null || commentEdit !== null}
-                                        onClick={() => {
-                                          setCommentActionError(null);
-                                          setCommentToDelete(comment);
-                                        }}
-                                        aria-label={t('taskDetail.deleteComment')}>
-                                        {t('boardLabels.delete')}
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
-                                </div>
-                                <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-[var(--df-ink)]">
-                                  {commentSegments(comment.content, comment.mentions).map((segment, index) => (
-                                    segment.mention
-                                      ? (
-                                        <span
-                                          key={index}
-                                          data-mention="true"
-                                          className="rounded bg-indigo-50 px-0.5 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70"
-                                        >
-                                          {segment.text}
-                                        </span>
-                                      )
-                                      : <span key={index}>{segment.text}</span>
-                                  ))}
-                                </p>
-                                <CommentReactionsBar
-                                  key={`${taskId}:${comment.id}`}
-                                  taskId={taskId}
-                                  commentId={comment.id}
-                                  reactions={comment.reactions ?? []}
-                                  disabled={isArchived || remoteDeleted || remoteUnavailable}
-                                  onUpdated={handleCommentReactionsUpdated}
-                                />
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-
-                    {commentActionError && <p className="mt-2 text-xs text-rose-700" role="alert">{commentActionError}</p>}
-                    {commentEdit && (
-                      <div className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3">
-                        {commentVersionChanged && (
-                          <div role="status" className="text-sm text-slate-700">
-                            {latestEditedComment ? (
-                              <>
-                                <p className="whitespace-pre-wrap break-words">{t('taskDetail.newVersion2', { content: latestEditedComment.content })}</p>
-                                <button type="button" className="font-semibold text-indigo-700"
-                                  onClick={() => setCommentEdit({ ...commentEdit, base: latestEditedComment })}>
-                                  {t('taskDetail.useTheNewVersionTo')}
-                                </button>
-                              </>
-                            ) : <p>{t('taskDetail.theCommentIsNoLonger')}</p>}
-                          </div>
-                        )}
-                        <textarea aria-label={t('taskDetail.editedContent')} className="w-full rounded-lg border border-slate-300 p-2 text-sm"
-                          value={commentEdit.draft} disabled={commentActionBusy}
-                          onChange={(event) => setCommentEdit({ ...commentEdit, draft: event.target.value })} />
-                        <div className="flex flex-wrap gap-3 text-sm font-semibold">
-                          <button type="button" className="text-indigo-700 disabled:opacity-50"
-                            disabled={isArchived || commentActionBusy || commentWait.active || commentVersionChanged
-                              || !commentEdit.draft.trim() || [...commentEdit.draft.trim()].length > 5_000}
-                            onClick={() => void changeComment(commentEdit.base, commentEdit.draft.trim())}>
-                            {t('taskDetail.saveComment')}
-                          </button>
-                          <button type="button" disabled={commentActionBusy} onClick={() => { setCommentEdit(null); setCommentActionError(null); }}>{t('taskDetail.cancelEdit')}</button>
-                        </div>
-                      </div>
-                    )}
-                    {commentToDelete && !isArchived && (
-                      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 p-3 text-sm">
-                        <span>{t('taskDetail.permanentlyDeleteThisComment')}</span>
-                        <button type="button" className="font-semibold text-rose-700 disabled:opacity-50"
-                          disabled={commentActionBusy || commentWait.active}
-                          onClick={() => void changeComment(commentToDelete)}>{t('taskDetail.confirmCommentDeletion')}</button>
-                        <button type="button" disabled={commentActionBusy} onClick={() => setCommentToDelete(null)}>{t('common.cancel')}</button>
-                      </div>
-                    )}
-
-                    {commentPage + 1 < commentTotalPages && (
-                      <button
-                        type="button"
-                        disabled={commentsLoading}
-                        onClick={() => void loadMoreComments()}
-                        className="mt-3 inline-flex min-h-8 items-center text-xs font-semibold text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      >
-                        {t('taskDetail.loadOlderComments')}
-                      </button>
-                    )}
-
-                    {commentNotice && (
-                      <p className="mt-2.5 text-xs font-medium text-indigo-700" role="status">{commentNotice}</p>
-                    )}
-
-                    <div className="mt-3">
-                      <label className="block">
-                        <span className="sr-only">{t('taskDetail.writeAComment')}</span>
-                        <textarea
-                          ref={commentInputRef}
-                          rows={3}
-                          maxLength={5000}
-                          disabled={isArchived || sendingComment}
-                          value={commentDraft}
-                          onChange={handleCommentChange}
-                          onKeyDown={handleCommentKeyDown}
-                          role="combobox"
-                          aria-autocomplete="list"
-                          aria-expanded={mentionQuery !== null}
-                          aria-controls="comment-mention-listbox"
-                          aria-activedescendant={mentionQuery !== null && activeMention
-                            ? `comment-mention-option-${activeMention.userId}`
-                            : undefined}
-                          placeholder={isArchived ? t('taskDetail.youCannotCommentInView') : t('taskDetail.writeACommentTypeTo')}
-                          className="df-field w-full resize-y !py-2 text-sm"
-                        />
-                      </label>
-                      {mentionQuery !== null && (
-                        <ul
-                          id="comment-mention-listbox"
-                          role="listbox"
-                          aria-label={t('taskDetail.memberMentionSuggestions')}
-                          className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/5"
-                        >
-                          {mentionLoading && (
-                            <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-slate-500" role="status">
-                              <LoadingSpinner className="size-3.5 text-indigo-600" />
-                              <span>{t('taskDetail.searchingMembers')}</span>
-                            </li>
-                          )}
-                          {!mentionLoading && mentionError && (
-                            <li id="comment-mention-error" role="alert" className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-700">
-                              {mentionError}
-                            </li>
-                          )}
-                          {!mentionLoading && !mentionError && mentionOptions.length === 0 && (
-                            <li className="px-2.5 py-2 text-xs text-slate-500">{t('taskDetail.noMatchingMembers')}</li>
-                          )}
-                          {!mentionLoading && !mentionError && mentionOptions.map((member) => (
-                            <li
-                              key={member.userId}
-                              id={`comment-mention-option-${member.userId}`}
-                              role="option"
-                              aria-selected={activeMention?.userId === member.userId}
-                              onMouseDown={(event) => {
-                                event.preventDefault();
-                                selectMention(member);
-                              }}
-                              className={clsx(
-                                'flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs',
-                                activeMention?.userId === member.userId
-                                  ? 'bg-indigo-50 font-semibold text-indigo-900'
-                                  : 'text-slate-700 hover:bg-slate-50',
-                              )}
-                            >
-                              <Avatar seed={member.userId} name={member.fullName} avatarUrl={member.avatarUrl} size="xs" />
-                              <span className="truncate">{member.fullName || t('boardList.member', { value: member.userId.slice(0, 8) })}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {draftMentions.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label={t('taskDetail.peopleMentionedInTheComment')}>
-                          {draftMentions.map((mention) => (
-                            <span
-                              key={mention.userId}
-                              data-mention="true"
-                              className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70"
-                            >
-                              {membersById.get(mention.userId)?.fullName ?? mention.text}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="tabular-nums text-[11px] text-slate-500">{[...commentDraft].length}/5.000</span>
-                        <button
-                          type="button"
-                          onClick={() => void sendComment()}
-                          disabled={isArchived || sendingComment || !commentDraft.trim() || [...commentDraft.trim()].length > 5000}
-                          className="df-tool df-tool-primary"
-                        >
-                          {sendingComment ? <LoadingSpinner className="size-3.5 text-white" /> : null}
-                          <span>{sendingComment ? t('ciFailureClusters.sending') : t('taskDetail.sendComment')}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </section>
-
-                  <TaskSummarySection
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                  />
-
-                  {/* Every tab stays mounted, so an upload or a half-typed item survives a change of tab. */}
-                  <section className={`space-y-3 ${taskPanelClass}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div role="tablist" aria-label={t('taskDetail.taskDetails')} className="flex flex-wrap gap-1">
-                        {([
-                          ['files', PaperclipIcon, 'taskDetail.tabFiles', task.attachmentCount ? String(task.attachmentCount) : ''],
-                          ['history', HistoryIcon, 'taskDetail.tabHistory', ''],
-                        ] as const).map(([tab, Icon, label, count]) => (
-                          <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
-                            aria-selected={workTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
-                            tabIndex={workTab === tab ? 0 : -1}
-                            className="inline-flex min-h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium hover:bg-[var(--df-surface-subtle)] aria-selected:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11"
-                            onClick={() => setWorkTab(tab)}
-                            onKeyDown={(event) => {
-                              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-                              if (!step && event.key !== 'Home' && event.key !== 'End') return;
-                              event.preventDefault();
-                              const next = event.key === 'Home' ? WORK_TABS[0] : event.key === 'End' ? WORK_TABS[WORK_TABS.length - 1]
-                                : WORK_TABS[(WORK_TABS.indexOf(tab) + step + WORK_TABS.length) % WORK_TABS.length];
-                              setWorkTab(next);
-                              document.getElementById(`${tabsId}-${next}`)?.focus();
-                            }}>
-                            <Icon className="size-3.5" />
-                            {t(label)}
-                            {count && <span className="tabular-nums rounded-full border border-[var(--df-border)] px-1.5 text-[11px] leading-4">{count}</span>}
-                          </button>
-                        ))}
-                      </div>
-            {!loading && task && (
-              <button
-                type="button"
-                data-testid="task-watcher-toggle"
-                aria-pressed={watchersLoadFailed && watchers === null ? undefined : Boolean(watchers?.watching)}
-                disabled={remoteDeleted || remoteUnavailable || (isArchived && !(watchersLoadFailed && watchers === null)) || watcherBusy || watcherWait.active || watchersLoading}
-                onClick={() => void toggleWatch()}
-                title={watchersLoadFailed && watchers === null
-                  ? t('taskDetail.couldNotLoadTheWatch')
-                  : undefined}
-                className="df-tool shrink-0 aria-pressed:bg-[var(--df-tint)] aria-pressed:text-[var(--df-on-tint)]"
-              >
-                {watcherBusy || watchersLoading
-                  ? <LoadingSpinner className="size-3.5" />
-                  : watchersLoadFailed && watchers === null
-                    ? <RefreshIcon className="size-3.5" />
-                    : <BellIcon className="size-3.5" />}
-                <span>
-                  {watcherWait.active
-                    ? t('boardCalendar.waitS', { remaining: watcherWait.remaining })
-                    : watchersLoadFailed && watchers === null
-                      ? t('taskDetail.retryWatchStatus')
-                      : watchers?.watching
-                        ? t('taskDetail.watching')
-                        : t('taskDetail.watch')}
-                </span>
-                <span className="tabular-nums">
-                  (<span data-testid="task-watcher-count">{watchers !== null ? watchers.watcherCount : watchersLoadFailed ? '–' : 0}</span>)
-                </span>
-              </button>
-            )}
-                    </div>
-                    <div role="tabpanel" id={`${tabsId}-files-panel`} aria-labelledby={`${tabsId}-files`} hidden={workTab !== 'files'} className={FLAT_SECTION}>
-                  <TaskAttachmentsSection
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    refreshVersion={attachmentsRefreshVersion}
-                    onCountChanged={(attachmentCount) =>
-                      setTask((current) => current ? { ...current, attachmentCount } : current)}
-                  />
-                    </div>
-                    <div role="tabpanel" id={`${tabsId}-history-panel`} aria-labelledby={`${tabsId}-history`} hidden={workTab !== 'history'} className={FLAT_SECTION}>
-                  <TaskActivityHistorySection
-                    taskId={task.id}
-                    membersById={membersById}
-                    refreshKey={`${task.version}:${comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}:${linksRefreshVersion}:${localLinksRefreshVersion}`}
-                  />
-                    </div>
-                  </section>
-                </div>
-
-                <div className="min-w-0 space-y-4">
-                  <section className={`space-y-3 ${taskPanelClass}`}>
+              <div className="min-w-0 space-y-4">
+                <TaskTabs prefix={tabsId} label={t('taskDetail.taskDetails')} selected={activeTab}
+                  onSelect={(tab) => setChosenTab({ taskId, tab })}
+                  items={[
+                    { tab: 'ai', label: 'AI', badge: ci.data?.state === 'FAILING' ? badge('bg-rose-50 text-rose-700', t('taskDetail.badgeFailing'))
+                      : ci.data?.state === 'FIXED' ? badge('bg-emerald-50 text-emerald-700', t('taskDetail.badgeFixed')) : null },
+                    { tab: 'comments', label: t('taskComments.tab'), badge: thread.comments.length > 0
+                      ? badge('bg-[var(--df-surface-subtle)] tabular-nums text-[var(--df-ink-secondary)]', `${thread.comments.length}${thread.commentPage + 1 < thread.commentTotalPages ? '+' : ''}`) : null },
+                    { tab: 'git', label: t('taskDetail.tabGit') },
+                    { tab: 'activity', label: t('taskDetail.tabActivity') },
+                  ]} />
+                {/* Every tab stays mounted, so an upload or a half-typed text survives a change of tab. */}
+                <div onPointerDownCapture={keepTab} onFocusCapture={keepTab}>
+                  <div role="tabpanel" id={panelId(tabsId, 'ai')} aria-labelledby={tabId(tabsId, 'ai')} hidden={activeTab !== 'ai'}>
+                    <TaskAiTab key={task.id} task={task} ci={ci} canEdit={!isArchived} refreshVersion={gitActivityRefreshVersion}
+                      membersById={membersById} boardTasks={boardTasks} onSelectTask={onSelectTask ? requestSelectTask : undefined} />
+                  </div>
+                  <div role="tabpanel" id={panelId(tabsId, 'comments')} aria-labelledby={tabId(tabsId, 'comments')} hidden={activeTab !== 'comments'}>
+                    <TaskCommentsTab model={thread} taskId={taskId} membersById={membersById} canEdit={canEdit && !saving} isArchived={isArchived}
+                      moderator={moderator} remoteDeleted={remoteDeleted} remoteUnavailable={remoteUnavailable} />
+                  </div>
+                  <div role="tabpanel" id={panelId(tabsId, 'git')} aria-labelledby={tabId(tabsId, 'git')} hidden={activeTab !== 'git'} className="space-y-3">
                     <div className={FLAT_SECTION}>
-                  <TaskGitActivitySection
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                    refreshVersion={gitActivityRefreshVersion}
-                    onFailedCi={reportFailedCi}
-                  />
+                      <TaskGitActivitySection workspaceId={task.workspaceId} taskId={task.id} refreshVersion={gitActivityRefreshVersion} />
                     </div>
                     {usable && (
                       <div className="border-t border-[var(--df-border)] pt-3">
@@ -2082,26 +1459,14 @@ export function TaskDetailModal({
                         </div>
                       </div>
                     )}
-                  </section>
-
-                  <CiTaskAnalysis
-                    key={task.id}
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                    canEdit={!isArchived && !saving}
-                    failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
-                    onChecklistChanged={() => setLocalChecklistRefreshVersion((version) => version + 1)}
-                  />
-
-                  {/* It saves on its own, so saving the task does not touch a text that is being written. */}
-                  <CiResolutionCard
-                    key={`${task.id}:${ciFixDiscards}`}
-                    workspaceId={task.workspaceId}
-                    taskId={task.id}
-                    canEdit={!isArchived}
-                    failedCi={failedCi?.taskId === task.id ? failedCi.state : { status: 'loading' }}
-                    onDirtyChange={setCiFixDirty}
-                  />
+                  </div>
+                  <div role="tabpanel" id={panelId(tabsId, 'activity')} aria-labelledby={tabId(tabsId, 'activity')} hidden={activeTab !== 'activity'} className={FLAT_SECTION}>
+                    <TaskActivityHistorySection
+                      taskId={task.id}
+                      membersById={membersById}
+                      refreshKey={`${task.version}:${thread.comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}:${linksRefreshVersion}:${localLinksRefreshVersion}`}
+                    />
+                  </div>
                 </div>
               </div>
             </div>

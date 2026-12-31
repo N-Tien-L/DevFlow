@@ -164,14 +164,8 @@ public final class AiCiSummaryJobs {
             return true;
         }
         var excerpt = loaded.orElse(null);
-        if (excerpt == null || excerpt.content() == null || excerpt.content().isBlank()
-                || excerpt.content().getBytes(StandardCharsets.UTF_8).length > MAX_EXCERPT_BYTES
-                || excerpt.expiresAt() == null || !clock.instant().isBefore(excerpt.expiresAt())) {
-            jobs.rejectExcerpt(job);
-            return true;
-        }
-        String safeExcerpt = cleanExcerpt(excerpt.content());
-        if (safeExcerpt.isBlank() || !clock.instant().isBefore(excerpt.expiresAt())) {
+        String safeExcerpt = readable(excerpt);
+        if (safeExcerpt == null) {
             jobs.rejectExcerpt(job);
             return true;
         }
@@ -221,9 +215,39 @@ public final class AiCiSummaryJobs {
             jobs.withdraw(job, reconciled);
             return;
         }
+        jobs.complete(job, provider.id(), billable, reconciled, valid(answer), clock.instant());
+    }
+
+    /**
+     * Asks the provider once more about a run that ended with the fallback text. Every check of the first call holds
+     * again. Leaves the text as it is when the excerpt is gone or there is still no answer.
+     */
+    public void refresh(UUID workspace, UUID pipeline) throws Exception {
+        if (provider == null || !provider.billable()) return;
+        var signal = jobs.withFallback(workspace, pipeline);
+        if (signal == null) return;
+        var excerpt = reader.load(signal).orElse(null);
+        String safeExcerpt = readable(excerpt);
+        if (safeExcerpt == null) return;
+        String summary = valid(callProvider(() -> clock.instant().isBefore(excerpt.expiresAt())
+                ? provider.summarize(UUID.randomUUID(), signal, safeExcerpt) : null));
+        if (summary != null && stillReleased(signal)) jobs.replaceFallback(signal, summary, clock.instant());
+    }
+
+    /** The cleaned text, or null when it may not be used. */
+    private String readable(Excerpt excerpt) {
+        if (excerpt == null || excerpt.content() == null || excerpt.content().isBlank()
+                || excerpt.content().getBytes(StandardCharsets.UTF_8).length > MAX_EXCERPT_BYTES
+                || excerpt.expiresAt() == null || !clock.instant().isBefore(excerpt.expiresAt())) {
+            return null;
+        }
+        String safe = cleanExcerpt(excerpt.content());
+        return safe.isBlank() || !clock.instant().isBefore(excerpt.expiresAt()) ? null : safe;
+    }
+
+    private String valid(String answer) {
         String summary = answer == null || answer.length() > MAX_PROVIDER_OUTPUT ? "" : clean(answer).strip();
-        String valid = summary.isBlank() || summary.length() > 4000 ? null : summary;
-        jobs.complete(job, provider.id(), billable, reconciled, valid, clock.instant());
+        return summary.isBlank() || summary.length() > 4000 ? null : summary;
     }
 
     /** GitCI stops releasing the excerpt when the repository is disconnected, also during the provider call. */

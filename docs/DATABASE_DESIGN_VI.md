@@ -647,6 +647,7 @@ Lịch sử các lần chạy kiểm thử và build tự động của CI/CD.
 | `run_attempt` | `INT` | NOT NULL, DEFAULT 1, CHECK > 0 | Một hàng cho một attempt, unique cùng repository và external run ID |
 | `commit_sha` | `VARCHAR(64)` | NOT NULL | Mã commit được đem đi build |
 | `branch` | `VARCHAR(255)` | NULL | Nhánh git kích hoạt build; cho phép NULL từ V19 (`ck_ci_pipelines_branch` chặn chuỗi trắng) |
+| `workflow_id` | `BIGINT` | NULL | Workflow GitHub của lần chạy (V83). Lần chạy cũ là NULL nên không bao giờ được tính là đã sửa |
 | `status` | `VARCHAR(50)` | NOT NULL | `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`, `SKIPPED`, `TIMED_OUT`, `ACTION_REQUIRED`, `NEUTRAL`, `STALE`, `UNKNOWN` |
 | `provider_status`, `provider_conclusion` | Mỗi cột `VARCHAR(50)` | NULL | Giá trị trạng thái/kết luận gốc của provider |
 | `failure_event_enqueued` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Cờ bảo đảm mỗi attempt chỉ tạo tối đa một dòng outbox lỗi CI *(V19, T-025)* |
@@ -812,19 +813,31 @@ Transactional outbox commit nguyên tử cùng đoạn log CI `READY` để phá
 ---
 
 #### Bảng `ci_failure_resolutions` *(V79, V80 ở bản tách dịch vụ)*
-Cách một người nói rằng lỗi CI đã được sửa: mỗi lỗi một nội dung, chờ tới khi owner hoặc admin duyệt. Tắt cho tới khi đặt
+Cách team đã sửa một lỗi CI. Từ V83 không cần duyệt, mỗi kho mã và nhóm lỗi có một cách sửa hiện hành. Tắt cho tới khi đặt
 `DEVFLOW_GITCI_RESOLUTIONS_ENABLED=true`. Nhóm lỗi, kho mã, workspace và công việc được join qua lỗi.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
 |---|---|---|---|
 | `failure_id` | `UUID` | PK, FK, NOT NULL | Khóa ngoại nội bộ tới `ci_failures(id)` ON DELETE CASCADE |
 | `summary` | `VARCHAR(1000)` | NOT NULL, không rỗng | Nội dung sau khi che dữ liệu nhạy cảm theo quy tắc của log CI |
-| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `APPROVED`. Nội dung bị từ chối thì xoá |
+| `sign` / `cause` / `reference` | `VARCHAR(200)` / `(500)` / `(200)` | NULL | Dấu hiệu nhận biết, nguyên nhân và commit hoặc pull request (V83) |
+| `verified_at` | `TIMESTAMPTZ` | NULL | Có giá trị khi CI đã xanh lúc lưu (V83) |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | Không còn được đọc từ V83, giống `approved_by` và `approved_at` |
 | `confirmed_by` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Auth). Đặt NULL khi tài khoản bị xoá |
 | `confirmed_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm của nội dung hiện tại |
 | `approved_by` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Auth). Đặt NULL khi tài khoản bị xoá |
 | `approved_at` | `TIMESTAMPTZ` | NULL | Khác NULL khi và chỉ khi `status = 'APPROVED'` |
 | `version` | `SERIAL` | NOT NULL | Mỗi lần ghi lấy số tiếp theo của một sequence, nên một số không bao giờ chỉ hai nội dung khác nhau, kể cả sau khi xoá |
+
+---
+
+#### Bảng `ci_fix_prompt_dismissals` *(V83, V84 ở bản tách dịch vụ)*
+Sau khi CI xanh lại, hệ thống hỏi team một lần có lưu cách sửa không. Có dòng nghĩa là đã trả lời. Không lưu người dùng.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & ràng buộc |
+|---|---|---|---|
+| `failure_id` | `UUID` | PK, FK, NOT NULL | `ci_failures(id)` ON DELETE CASCADE |
+| `dismissed_at` | `TIMESTAMPTZ` | NOT NULL | Lúc trả lời |
 
 ---
 
@@ -906,9 +919,33 @@ Kết quả của một gợi ý sửa lỗi hoặc checklist AI. Chỉ ghi khi 
 
 ---
 
+#### Bảng `ai_ci_analyses` *(V85, V86 ở `service-ai`)*
+Mỗi lần chạy CI lỗi có một bản phân tích dùng chung cho workspace. Các lần chạy cùng nhóm lỗi dùng lại nội dung của bản đầu.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & ràng buộc |
+|---|---|---|---|
+| `pipeline_id` | `UUID` | PK | **Soft Reference** tới `ci_pipelines.id` (GitCI) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** tới `workspaces.id` (Auth) |
+| `failure_id` / `group_id` | `UUID` | NULL | **Soft Reference** tới GitCI |
+| `state` / `reason` | `VARCHAR(16)` / `VARCHAR(32)` | `state` NOT NULL | `WAITING`, `RUNNING`, `READY`, `TEAM_FIX`, `SKIPPED`, `FAILED`. `reason` cho biết vì sao bỏ qua |
+| `source_pipeline_id` | `UUID` | FK, NULL | Dòng giữ nội dung của nhóm |
+| `content` / `model` | `TEXT` / `VARCHAR(255)` | NULL | Bản phân tích dạng JSON và model đã viết |
+| `last_attempt_failed` / `attempts` | `BOOLEAN` / `INTEGER` | NOT NULL | Kết quả và số lần thử |
+| `due_at` / `lease_until` | `TIMESTAMPTZ` | NULL | Bước kế tiếp và lease của worker |
+
+- **Chỉ mục:** `idx_ai_ci_analyses_due`, `idx_ai_ci_analyses_group`.
+- `ai_ci_analysis_settings` giữ `enabled`, `daily_limit` (1 đến 500) và `language` của workspace. `ai_ci_analysis_days` đếm số lần gọi của workspace theo ngày.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 Hàng đợi thông báo và lịch sử cảnh báo gửi tới người dùng.
+
+#### Bảng `ci_held_alerts` và `ci_analysis_results` *(V89, V90 ở `service-notification`)*
+Thông báo lỗi CI chờ ở đây tới khi có bản phân tích, để mỗi lỗi chỉ báo một lần. `ci_held_alerts` giữ một dòng cho mỗi sự kiện với `payload` và `due_at`. `ci_analysis_results` giữ kết quả đến trước thông báo và bị xoá sau một ngày.
+
+---
 
 #### Bảng `notifications` *(V11, T-040A)*
 Thông báo in-app gửi tới thành viên kỹ thuật (lưu bền vững và đẩy realtime qua STOMP `/user/queue/notifications`).
@@ -1020,6 +1057,10 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | `V24` | `V24__pull_request_head_sha.sql` | GitCI | `pull_requests.head_sha`, `pull_requests.head_sha_updated_at` |
 | `V79` | `V79__gitci_failure_resolutions.sql` | GitCI | `ci_failure_resolutions` |
 | `V81` | `V81__ai_answer_outcomes.sql` (service-ai: `V82`) | AI | `ai_answer_outcomes` |
+| `V83` | `V83__gitci_ci_failure_context_and_team_fixes.sql` (service-gitci: `V84`) | GitCI | `ci_pipelines.workflow_id`, `ci_failure_resolutions.sign/cause/reference/verified_at`, `ci_fix_prompt_dismissals` |
+| `V85` | `V85__ai_ci_analyses.sql` (service-ai: `V86`) | AI | `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` |
+| `V87` | `V87__board_comment_attachments.sql` (service-board: `V88`) | Board | `task_attachments.comment_id` |
+| `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
 
 ---
 
@@ -1029,7 +1070,7 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 10 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions` | 12 |
-| **AI** | `V14`, `V20`, `V23`, `V81` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes` | 4 |
-| **Notification** | `V11` | `notifications` | 1 |
-| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **37** |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
+| **AI** | `V14`, `V20`, `V23`, `V81`, `V85` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` | 7 |
+| **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
+| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **43** |

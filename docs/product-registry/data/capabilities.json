@@ -7225,12 +7225,13 @@
         "OWNER"
       ],
       "permissionRules": [
-        "Every member of the workspace may read and write a text",
-        "Only an owner or admin may approve, change or withdraw an approved text and read the list of waiting texts"
+        "Every member of the workspace may read and save a fix",
+        "The author, an owner or an admin may delete it"
       ],
       "businessRules": [
         "Behind devflow.gitci.resolutions.enabled, which is off by default",
-        "Only approved texts are shown for similar failures, three at most",
+        "One current fix per repository and failure group",
+        "Verified only when a later run of the same workflow passed",
         "Secrets and email addresses are replaced before a text is stored"
       ],
       "screenIds": [
@@ -7279,22 +7280,22 @@
             "note": "Card with the CI history and the fix"
           }
         ],
-        "note": "The prototype shows the fix of an earlier run, without approval."
+        "note": "The prototype shows the fix of an earlier run in the old layout."
       },
       "apiContracts": [
         "GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution",
         "PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution",
         "DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution",
-        "POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval",
-        "GET /api/v1/gitci/workspaces/{workspaceId}/failure-resolutions"
+        "POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/fix-prompt/dismissal"
       ],
       "eventContracts": [],
       "specReferences": [
-        "openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md"
+        "openspec/changes/ci-ai-flow-redesign/specs/ci-team-fixes/spec.md"
       ],
       "testReferences": [
         "backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java",
-        "frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx"
+        "backend/app/src/test/java/io/devflow/gitci/internal/CiTeamIntegrationTest.java",
+        "frontend/src/components/board/TaskDetailModal.tabs.test.tsx"
       ],
       "evidence": [],
       "knownLimitations": [
@@ -7302,12 +7303,12 @@
       ],
       "nextAction": "PRESERVE",
       "verificationStatus": "SOURCE_VERIFIED",
-      "lastVerifiedAt": "2026-12-29T05:40:00Z",
-      "sourceRevision": "feature/T-085-ci-memory",
+      "lastVerifiedAt": "2026-12-31T12:00:00Z",
+      "sourceRevision": "feature/ci-ai-flow-redesign",
       "id": "CAP-GITCI-005",
       "name": "How a CI failure was solved",
       "module": "gitci",
-      "description": "A member writes down how a failed CI run was solved. An owner or admin approves the text, and similar failures of the workspace then show it with its source.",
+      "description": "A member saves how a failed CI run was fixed, without approval. Later failures of the same group in the same repository show it first. It is marked verified when CI passed after the fix.",
       "delivery": {
         "galleryReadiness": "NOT_ASSESSED",
         "designApproval": "NEEDS_REVIEW",

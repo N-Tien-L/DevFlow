@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Makes CI runs fail on the demo stack without GitHub, to show how a solved failure helps with the next one.
+# Makes CI runs fail and pass on the demo stack without GitHub, to show the analysis, the saved fix and the next failure.
 # Start the stack with DEVFLOW_CI_MEMORY=true. Use the same DEVFLOW_* variables here as for demo.sh.
 set -euo pipefail
 
 usage() {
     cat >&2 <<'TEXT'
 Usage: scripts/split/ci_memory_demo.sh COMMAND
-  first    Connect a made-up repository and let a run fail for a new task
+  first    Connect a made-up repository and let a run fail for a new task of the demo owner
+  fixed    Let the next run of the task that failed last pass
   second   Let a run fail for another new task, with the same error at other lines. Can be repeated
 TEXT
     exit 2
 }
-[[ $# == 1 && ( "$1" == first || "$1" == second ) ]] || usage
+[[ $# == 1 && "$1" =~ ^(first|fixed|second)$ ]] || usage
 
 secrets=${DEVFLOW_DEMO_STATE:-$HOME/.local/state/devflow-demo}/secrets
 project=${DEVFLOW_DEMO_PROJECT:-devflow-demo}
@@ -20,6 +21,7 @@ port=${DEVFLOW_EDGE_PORT:-8443}
 origin=https://$host:$port
 repository=acme/checkout
 remote_id=850001
+workflow=7001
 first_run=5001
 state=$secrets/ci_memory
 umask 077
@@ -86,6 +88,7 @@ connect() {
     value webhookSecret <<<"$connected" > "$state/webhook_secret"
     value repository.id <<<"$connected" > "$state/repository"
     echo "$first_run" > "$state/next_run"
+    echo 0 > "$state/failures"
 }
 
 # event, body: signs as GitHub does, with the secret that DevFlow showed once.
@@ -123,17 +126,40 @@ grouped() {
     [[ "$count" == "$1" ]]
 }
 
+ci_state() { [[ "$(api GET "/gitci/workspaces/$workspace/tasks/$1/ci-status" < /dev/null | value state)" == "$2" ]]; }
+
+# key of the task, branch, run, conclusion. The push links the commit to the task.
+run_ci() {
+    local now
+    now=$(date -u +%FT%TZ)
+    deliver push "{\"repository\":{\"id\":$remote_id},\"ref\":\"refs/heads/$2\",\"after\":\"$sha\",\"commits\":[{\"id\":\"$sha\",\"message\":\"Update checkout for $1\",\"timestamp\":\"$now\"}]}"
+    deliver workflow_run "{\"repository\":{\"id\":$remote_id},\"action\":\"completed\",\"workflow_run\":{\"id\":$3,\"workflow_id\":$workflow,\"run_attempt\":1,\"head_sha\":\"$sha\",\"head_branch\":\"$2\",\"conclusion\":\"$4\",\"run_started_at\":\"$now\",\"updated_at\":\"$now\"}}"
+}
+
+pass_a_run() {
+    local id key branch sha run
+    read -r id key branch < "$state/last_task"
+    sha=$(openssl rand -hex 20)
+    run=$(<"$state/next_run")
+    run_ci "$key" "$branch" "$run" success
+    echo $((run + 1)) > "$state/next_run"
+    await "the passed run of $key" ci_state "$id" FIXED
+    echo "Task $key: CI run $run passed."
+    echo "Next: open the task. Its AI tab asks once whether to save the fix. Then run: $0 second"
+}
+
 # title, two line numbers of the stack, and what to do next
 fail_a_run() {
-    local column task id key sha run now folder
+    local column task id key sha run now folder branch
     column=$(api GET "/boards/$board" < /dev/null | value columns.0.id)
     [[ -n "$column" ]] || fail 'The demo board has no column'
-    task=$(api POST "/columns/$column/tasks" <<<"{\"title\":\"$1\"}")
+    task=$(api POST "/columns/$column/tasks" <<<"{\"title\":\"$1\",\"assigneeId\":\"$owner\"}")
     id=$(value id <<<"$task")
     key=$(value taskKey <<<"$task")
     sha=$(openssl rand -hex 20)
     run=$(<"$state/next_run")
     now=$(date -u +%FT%TZ)
+    branch=fix/$key
     # GitCI looks for the log as soon as the run has failed, so it is written first.
     folder=$secrets/logs/$repo
     mkdir -p -m 0755 "$folder"
@@ -143,24 +169,26 @@ fail_a_run() {
         echo 'DB_PASSWORD=demo_canary_value'
     } > "$folder/$run-1-$sha"
     chmod 0444 "$folder/$run-1-$sha"
-    deliver push "{\"repository\":{\"id\":$remote_id},\"ref\":\"refs/heads/main\",\"after\":\"$sha\",\"commits\":[{\"id\":\"$sha\",\"message\":\"Update checkout for $key\",\"timestamp\":\"$now\"}]}"
-    deliver workflow_run "{\"repository\":{\"id\":$remote_id},\"action\":\"completed\",\"workflow_run\":{\"id\":$run,\"run_attempt\":1,\"head_sha\":\"$sha\",\"head_branch\":\"main\",\"conclusion\":\"failure\",\"updated_at\":\"$now\"}}"
+    run_ci "$key" "$branch" "$run" failure
+    echo "$id $key $branch" > "$state/last_task"
+    count_failures=$(($(<"$state/failures") + 1))
+    echo "$count_failures" > "$state/failures"
     echo $((run + 1)) > "$state/next_run"
     await "the failed run of $key" failure_of "$id"
-    await "the group of the failure" grouped $((run + 1 - first_run))
+    await "the group of the failure" grouped "$count_failures"
     echo "Task $key \"$1\": CI run $run failed. Its group has $count failure(s)."
     echo "  task $id"
     echo "  failure $failure"
     if [[ "$(api GET "/gitci/workspaces/$workspace/failures/$failure/resolution" < /dev/null | value enabled)" == True ]]; then
         echo "Next: $4"
     else
-        echo "The memory of solved failures is off, so the page shows no card for it." >&2
+        echo "The memory of solved failures is off, so nobody can save a fix." >&2
     fi
 }
 
 sign_in_as_owner
-workspace=$(sql "SELECT w.id FROM public.workspaces w JOIN public.users u ON u.id = w.owner_id
-    WHERE w.slug LIKE 'fixture-ws-a-%' AND u.email LIKE 'owner+%@fixture.devflow.local'")
+read -r workspace owner < <(sql "SELECT w.id || ' ' || w.owner_id FROM public.workspaces w JOIN public.users u ON u.id = w.owner_id
+    WHERE w.slug LIKE 'fixture-ws-a-%' AND u.email LIKE 'owner+%@fixture.devflow.local'") || true
 [[ -n "$workspace" ]] || fail 'There is no demo workspace. Run first: scripts/split/demo.sh seed'
 board=$(api GET "/workspaces/$workspace/boards" < /dev/null | value items.0.id)
 [[ -n "$board" ]] || fail 'There is no demo board. Run first: scripts/split/demo.sh seed'
@@ -171,11 +199,15 @@ if [[ "$1" == first ]]; then
     repo=$(<"$state/repository")
     deliver ping "{\"zen\":\"Keep it simple.\",\"hook_id\":1,\"repository\":{\"id\":$remote_id,\"full_name\":\"$repository\"}}"
     fail_a_run 'Checkout fails on the build server' 41 12 \
-        'sign in as member, open the task under CI analysis and save how it was solved.'
+        "open the task. The analysis is in its AI tab after about a minute. Then run: $0 fixed"
+elif [[ "$1" == fixed ]]; then
+    [[ -s "$state/last_task" ]] || fail "Run first: $0 first"
+    repo=$(<"$state/repository")
+    pass_a_run
 else
     [[ -s "$state/next_run" && "$(<"$state/next_run")" != "$first_run" ]] || fail "Run first: $0 first"
     repo=$(<"$state/repository")
     run=$(<"$state/next_run")
     fail_a_run "Invoice export fails on the build server" $((run - first_run + 56)) $((run - first_run + 17)) \
-        'the task shows the saved text as soon as an owner or admin has approved it.'
+        'open the task. It shows the saved fix of the team and does not ask the AI.'
 fi

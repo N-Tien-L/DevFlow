@@ -159,7 +159,8 @@ class NotificationEmailSender {
             }
             html.append("<ul>");
             for (Detail item : delivery.details()) {
-                String url = origin.resolve("/boards/" + item.board() + "?task=" + item.task()).toASCIIString();
+                String tab = item.category() == Category.CI_FAILURE ? "&tab=ai" : "";
+                String url = origin.resolve("/boards/" + item.board() + "?task=" + item.task() + tab).toASCIIString();
                 String title = NotificationEmailText.safeTitle(item.title());
                 String label = words.label(item.category());
                 line(text, html, words, title.isEmpty() ? label : label + ": " + title, url);

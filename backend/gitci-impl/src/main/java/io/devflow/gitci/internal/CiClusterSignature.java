@@ -104,6 +104,8 @@ public record CiClusterSignature(String hash, int version, String exportSignatur
     private static final Pattern CODE_LINE_RE = Pattern.compile(
             "^(?:error\\s+)?(TS\\d{4,5}|CS\\d{4}|E\\d{4}|ENOENT|EACCES|EPERM|ECONNREFUSED|ETIMEDOUT|EADDRINUSE|ENOSPC)"
                     + "(?:\\s*:\\s*(.*))?$");
+    private static final Pattern NPM_CODE_RE = Pattern.compile("\\bnpm (?:error|ERR!) code (E[A-Z0-9]{2,30})\\b");
+    private static final Pattern TSC_CODE_RE = Pattern.compile("\\berror (TS\\d{4,5}):");
     private static final Pattern JAVA_FRAME_RE = Pattern.compile(
             "^at\\s+(?:(?:[A-Za-z0-9_.@-]{0,80}/){1,2})?([A-Za-z_$][A-Za-z0-9_.$<>]{1,200})\\s*\\([^\\r\\n()]{0,512}\\)");
     private static final Pattern PY_FRAME_RE = Pattern.compile(
@@ -224,7 +226,18 @@ public record CiClusterSignature(String hash, int version, String exportSignatur
                 return null;
             }
         }
-        return new CiClusterSignature(sha256(HASH_PREFIX + canonical), VERSION, canonical, DEFAULT_LABEL);
+        return new CiClusterSignature(sha256(HASH_PREFIX + canonical), VERSION, canonical, toolLabel(lines));
+    }
+
+    /** Names the error code of common tools. Only the code is taken: other log text stays out of titles and alerts. */
+    private static String toolLabel(List<String> lines) {
+        for (String line : lines) {
+            Matcher npm = NPM_CODE_RE.matcher(line);
+            if (npm.find()) return "npm " + npm.group(1);
+            Matcher typescript = TSC_CODE_RE.matcher(line);
+            if (typescript.find()) return "TypeScript " + typescript.group(1);
+        }
+        return DEFAULT_LABEL;
     }
 
     private static List<Block> parseBlocks(List<String> lines) {

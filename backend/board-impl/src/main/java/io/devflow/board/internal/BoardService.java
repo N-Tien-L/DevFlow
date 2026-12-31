@@ -14,6 +14,7 @@ import io.devflow.board.api.TaskPlanning;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.board.api.WorkspaceAuditSlice;
 import io.devflow.board.api.WorkspaceAuditSliceQuery;
+import io.devflow.board.api.TaskCommentResponse;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.CommentEntity;
 import io.devflow.board.internal.entity.TaskEntity;
@@ -314,7 +315,7 @@ public class BoardService implements BoardApi {
                 .map(comment -> new CommentRow(
                         comment.getId(),
                         comment.getAuthorId(),
-                        comment.getContent(),
+                        comment.getContent().isEmpty() ? TaskCommentResponse.FILES_ONLY_TEXT : comment.getContent(),
                         comment.getCreatedAt()))
                 .toList();
         int totalCount = (int) Math.min(page.getTotalElements(), Integer.MAX_VALUE);

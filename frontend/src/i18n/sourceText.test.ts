@@ -8,6 +8,7 @@ const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽ�
 /** Text that is Vietnamese by design: the word forms of one language, not a missing translation. */
 const ALLOWED = [
   'components/account/NotificationSettingsSection.tsx', // names a language in that language
+  'components/ciAnalysis/CiAnalysisSettingsForm.tsx', // names a language in that language
   'components/common/UiPrimitives.tsx', // strips a "(Tôi)" suffix from names
   'utils/formatRelativeTime.ts', // holds both languages
 ];

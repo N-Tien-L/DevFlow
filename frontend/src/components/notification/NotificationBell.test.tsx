@@ -292,7 +292,7 @@ describe('NotificationBell Component', () => {
     await act(async () => {
       (items[1] as HTMLElement).click();
     });
-    expect(container?.querySelector('output')?.textContent).toBe(`/boards/board-7?task=${taskUuid}`);
+    expect(container?.querySelector('output')?.textContent).toBe(`/boards/board-7?task=${taskUuid}&tab=ai`);
     expect(useNotificationStore.getState().isDropdownOpen).toBe(false);
   });
 

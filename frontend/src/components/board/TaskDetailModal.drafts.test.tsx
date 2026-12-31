@@ -80,7 +80,7 @@ describe('TaskDetailModal drafts', () => {
     await press(button('Lưu tiêu đề'));
     expect(saves).toEqual([expect.objectContaining({ title: 'Tên mới', description: 'Mô tả cũ', priority: 'LOW', dueDate: TASK.dueDate })]);
     expect(container.querySelector('#task-title-input')).toBeNull();
-    expect(document.activeElement).toBe(testId('task-edit-title'));
+    expect(document.activeElement).toBe(testId('task-menu'));
     expect(container.querySelector<HTMLTextAreaElement>('#task-description')!.value).toBe('Mô tả dở dang');
     expect(container.querySelector<HTMLSelectElement>('#task-priority-select')!.value).toBe('URGENT');
 
@@ -124,7 +124,7 @@ describe('TaskDetailModal drafts', () => {
     expect(testId('task-edit-title')).toBeNull();
     await press(button('Hủy'));
     expect(container.querySelector('#task-title-input')).toBeNull();
-    expect(document.activeElement).toBe(testId('task-edit-title'));
+    expect(document.activeElement).toBe(testId('task-menu'));
   });
 
   it('asks before text of the checklist is lost, and blocks archiving until then', async () => {

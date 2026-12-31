@@ -43,7 +43,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
     /** The private reads of this service. All of them are open to AI alone and name one workspace. */
     static Function<String[], String> privateReads(DataSource data) {
         var excerpts = new GitCiScopedExcerptReader(data);
-        var tasks = GitCiService.taskReads(data);
+        var tasks = GitCiService.taskReads(data,
+                Boolean.parseBoolean(System.getenv("DEVFLOW_GITCI_RESOLUTIONS_ENABLED")));
         var json = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         return params -> {
             UUID workspace = UUID.fromString(params[5]);
@@ -54,6 +55,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                 case "task-git" -> tasks.findTaskGitSummaries(workspace, List.of(UUID.fromString(params[6])));
                 case "task-attempt" ->
                         tasks.findLatestFailedAttemptForTask(workspace, UUID.fromString(params[6])).orElse(null);
+                case "failure-context" ->
+                        tasks.findFailureContext(workspace, UUID.fromString(params[6])).orElse(null);
                 case "linked-attempt" -> tasks.findLinkedFailedAttemptForTask(workspace, UUID.fromString(params[6]),
                         new String(Base64.getUrlDecoder().decode(params[7]), StandardCharsets.UTF_8)).orElse(null);
                 default -> throw new IllegalArgumentException();

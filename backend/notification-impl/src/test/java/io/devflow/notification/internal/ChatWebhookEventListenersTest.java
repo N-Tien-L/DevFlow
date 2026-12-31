@@ -113,7 +113,8 @@ class ChatWebhookEventListenersTest {
 
         assertThat(handlers).noneMatch(parameters -> parameters.length == 1
                 && parameters[0].equals(TaskGitActivityChangedEvent.class));
-        assertThat(handlers).hasSize(4);
+        // CI failures reach this class through CiAlertHold, which holds them for the analysis.
+        assertThat(handlers).hasSize(3);
     }
 
     @Test

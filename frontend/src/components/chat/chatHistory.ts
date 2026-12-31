@@ -4,6 +4,8 @@ import type { ChatMessage, ChatMessageRequest, ChatTurn } from '../../types/chat
 const MAX_TURNS = 3;
 const MAX_QUESTION_LENGTH = 300;
 const MAX_ANSWER_LENGTH = 400;
+/** A draft that is to be changed is sent whole, or its last items are lost. */
+const MAX_DRAFT_LENGTH = 2_000;
 /** The gateway drops frames above 8,192 bytes. The rest is room for the STOMP headers. */
 export const MAX_BODY_BYTES = 7_500;
 
@@ -17,7 +19,23 @@ function cut(text: string, length: number) {
 /** Text that stands for an answer in a later question. Of a proposal, the titles say what it was about. */
 function answerText(answer: ChatMessage) {
   const titles = answer.proposals?.map((proposal) => proposal.title).join('; ');
-  return titles ? `${answer.content} ${titles}` : answer.content;
+  if (titles) return `${answer.content} ${titles}`;
+  const card = answer.card && cardText(answer.card);
+  // What an action produced says more than the sentence that introduces it.
+  return card || answer.content;
+}
+
+/** The result of an action as plain text, for copying and for later turns. */
+export function cardText(card: NonNullable<ChatMessage['card']>): string {
+  if (card.fix) {
+    return [card.fix.sign, card.fix.cause, card.fix.summary, card.fix.reference].filter(Boolean).join('\n');
+  }
+  return card.items?.join('\n') ?? card.text ?? '';
+}
+
+/** One turn that fits the limits of the server. */
+export function actionTurn(question: string, answer: string): ChatTurn {
+  return { question: cut(question, MAX_QUESTION_LENGTH), answer: cut(answer, MAX_DRAFT_LENGTH) };
 }
 
 /** The newest completely answered questions about this workspace, oldest first. */

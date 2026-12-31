@@ -2,6 +2,7 @@ package io.devflow.ai.internal.fix;
 
 import io.devflow.ai.api.AiChecklistProposal;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
+import io.devflow.ai.internal.security.AiTextSanitizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -41,6 +42,7 @@ final class AiChecklistValidator {
     private static String item(String item) {
         String cleaned = item == null ? "" : WHITESPACE_RUN.matcher(CONTROL.matcher(item).replaceAll(""))
                 .replaceAll(" ").strip();
+        cleaned = AiTextSanitizer.withoutCodeMarks(cleaned);
         if (cleaned.isEmpty() || cleaned.length() > AiChecklistProposal.MAX_ITEM_LENGTH) {
             throw new AiMalformedOutputException("items item length outside 1-" + AiChecklistProposal.MAX_ITEM_LENGTH);
         }

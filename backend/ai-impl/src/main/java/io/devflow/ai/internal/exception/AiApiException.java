@@ -26,6 +26,11 @@ public final class AiApiException extends RuntimeException {
                 "You do not have access to this workspace.", null);
     }
 
+    public static AiApiException workspaceAdminRequired() {
+        return new AiApiException(HttpStatus.FORBIDDEN, "WORKSPACE_ADMIN_REQUIRED",
+                "Only an owner or admin of the workspace may change this.", null);
+    }
+
     public static AiApiException badRequest(String code, String detail) {
         return new AiApiException(HttpStatus.BAD_REQUEST, code, detail, null);
     }

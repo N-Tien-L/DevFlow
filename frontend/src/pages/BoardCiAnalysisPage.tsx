@@ -1,197 +1,290 @@
+import { InlineCode } from '../components/common/InlineCode';
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import clsx from 'clsx';
 import { getBoard } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
-import { CiClustersCard } from '../components/ciAnalysis/CiClustersCard';
-import { CiTaskDetail } from '../components/ciAnalysis/CiTaskDetail';
-import { CiWaitingResolutionsCard } from '../components/ciAnalysis/CiWaitingResolutionsCard';
-import { ciFilterOf, CiTaskList, type CiFilter } from '../components/ciAnalysis/CiTaskList';
-import { AlertCircleIcon, LockIcon, RefreshIcon, WifiOffIcon } from '../components/common/Icons';
+import { CiAnalysisSettingsForm } from '../components/ciAnalysis/CiAnalysisSettingsForm';
+import { useCiAnalysisSettings } from '../components/ciAnalysis/useCiAnalysisSettings';
+import { NAMED_TASKS, useFailureGroups, type GroupState } from '../components/ciAnalysis/useFailureGroups';
+import { AlertCircleIcon, ChevronRightIcon, LockIcon, RefreshIcon, SettingsIcon, XIcon } from '../components/common/Icons';
 import { EmptyStatePanel, LoadingSpinner } from '../components/common/UiPrimitives';
 import { useBoardShell } from '../components/layout/useBoardShell';
 import { WorkspaceListContext } from '../components/layout/workspaceList';
-import { useBoardCiTasks } from '../hooks/useBoardCiTasks';
-import { isDenied } from '../hooks/useLoaded';
-import { useOnline } from '../hooks/useOnline';
-import { useI18n } from '../i18n/I18nProvider';
-import type { BoardResponse, ColumnResponse } from '../types/board';
-
-const NO_COLUMNS: ColumnResponse[] = [];
-
-/** Whether two readings of a board name the same columns, so that the results of its tasks can stay. */
-function sameBoard(left: BoardResponse, right: BoardResponse) {
-  const shape = ({ workspaceId, name, archived, columns }: BoardResponse) => JSON.stringify([workspaceId, name, archived, columns.map(({ id, name: column }) => [id, column])]);
-  return shape(left) === shape(right);
-}
+import { isDenied, useLoaded } from '../hooks/useLoaded';
+import { currentLocale, useI18n, type MessageKey } from '../i18n/I18nProvider';
+import type { CiAnalysisStateItem } from '../types/ai';
+import type { CiFailureGroup } from '../types/gitci';
+import { formatRelativeTime } from '../utils/formatRelativeTime';
 
 export default function BoardCiAnalysisPage() {
   const { boardId = '' } = useParams();
-  return <BoardCiAnalysis key={boardId} boardId={boardId} />;
+  const [searchParams] = useSearchParams();
+  const taskId = searchParams.get('task');
+  // The old address of a detail page leads to the task.
+  if (taskId) return <Navigate replace to={taskHref(boardId, taskId)} />;
+  return <CiFailures key={boardId} boardId={boardId} />;
 }
 
-function Notice({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <p role="status" className="flex items-start gap-2.5 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-4 py-3 text-sm">
-      {icon}<span className="min-w-0">{children}</span>
-    </p>
-  );
-}
+const taskHref = (boardId: string, taskId: string) => `/boards/${boardId}?task=${encodeURIComponent(taskId)}&tab=ai`;
 
-function BoardCiAnalysis({ boardId }: { boardId: string }) {
+const FILTERS: [GroupState, MessageKey, MessageKey][] = [
+  ['FAILING', 'ciFailures.failing', 'ciFailures.emptyFailing'],
+  ['FIXED', 'ciFailures.fixed', 'ciFailures.emptyFixed'],
+];
+
+function CiFailures({ boardId }: { boardId: string }) {
   const { t } = useI18n();
   const { request } = useAuth();
-  const online = useOnline();
   const listWorkspaces = useContext(WorkspaceListContext);
   const [searchParams, setSearchParams] = useSearchParams();
-  const taskId = searchParams.get('task');
-  const filter = ciFilterOf(searchParams.get('tab'));
+  const filter: GroupState = searchParams.get('state') === 'fixed' ? 'FIXED' : 'FAILING';
 
-  const [board, setBoard] = useState<BoardResponse | null>(null);
-  const [boardError, setBoardError] = useState<'denied' | 'failed' | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const [boardLoading, setBoardLoading] = useState(true);
-  const [canManage, setCanManage] = useState<boolean | null>(null);
-  const [repositoryId, setRepositoryId] = useState<string | null>(null);
-  const [refreshes, setRefreshes] = useState(0);
-  const [roleFailed, setRoleFailed] = useState(false);
-  const [roleAttempt, setRoleAttempt] = useState(0);
-  /** The list was allowed since it was last opened. A detail takes this back: the access may end meanwhile. */
-  const [confirmed, setConfirmed] = useState(false);
-  const rereadRef = useRef(true);
-  const cameFrom = useRef<string | null>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const onList = !taskId;
-  useBoardShell(request, board);
+  const loadBoard = useCallback((signal: AbortSignal) => getBoard(request, boardId, signal), [boardId, request]);
+  const board = useLoaded(loadBoard, true);
+  useBoardShell(request, board.data);
+  const workspaceId = board.data?.workspaceId ?? '';
+  const loadRole = useCallback(async (signal: AbortSignal) => {
+    const role = (await listWorkspaces(request, signal)).find((workspace) => workspace.id === workspaceId)?.role;
+    return role === 'OWNER' || role === 'ADMIN';
+  }, [listWorkspaces, request, workspaceId]);
+  const canManage = useLoaded(loadRole, workspaceId !== '').data === true;
+  const groups = useFailureGroups(workspaceId, boardId);
+  const list = groups.lists[filter];
+  const denied = isDenied(board.error) || isDenied(list.error);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setBoardError(null);
-    setBoardLoading(true);
-    if (!onList) setConfirmed(false);
-    getBoard(request, boardId, controller.signal).then(
-      (next) => {
-        if (controller.signal.aborted) return;
-        const sorted = { ...next, columns: [...next.columns].sort((left, right) => left.position - right.position) };
-        const reread = rereadRef.current;
-        rereadRef.current = false;
-        setBoard((current) => (current && !reread && sameBoard(current, sorted) ? current : sorted));
-        if (onList) setConfirmed(true);
-        setBoardLoading(false);
-      },
-      (reason: unknown) => {
-        if (controller.signal.aborted) return;
-        const denied = isDenied(reason);
-        if (denied) setBoard(null);
-        setBoardError(denied ? 'denied' : 'failed');
-        setBoardLoading(false);
-      },
-    );
-    return () => controller.abort();
-  }, [attempt, boardId, onList, request]);
-
-  const recheck = useCallback(() => setAttempt((value) => value + 1), []);
-
-  const workspaceId = board?.workspaceId ?? '';
-  useEffect(() => {
-    if (!workspaceId) return undefined;
-    const controller = new AbortController();
-    setCanManage(null);
-    setRoleFailed(false);
-    listWorkspaces(request, controller.signal).then(
-      (workspaces) => {
-        const role = workspaces.find((workspace) => workspace.id === workspaceId)?.role;
-        if (!controller.signal.aborted) setCanManage(role === 'OWNER' || role === 'ADMIN');
-      },
-      // Without the role the card goes on as for a member, who sees a part of the same data, and says so.
-      () => {
-        if (controller.signal.aborted) return;
-        setCanManage(false);
-        setRoleFailed(true);
-      },
-    );
-    return () => controller.abort();
-  }, [listWorkspaces, request, roleAttempt, workspaceId]);
-
-  const list = useBoardCiTasks({ request, workspaceId, columns: board?.columns ?? NO_COLUMNS, enabled: board !== null && onList });
-
-  // A refused column can mean that the access to the board has ended.
-  const refused = isDenied(list.error);
-  useEffect(() => {
-    if (refused) recheck();
-  }, [refused, recheck]);
-
-  // Back from a detail the focus returns to its row, or to the title when the row is gone.
-  const listShown = onList && confirmed && list.settled;
-  useEffect(() => {
-    if (taskId) cameFrom.current = taskId;
-    if (!listShown || !cameFrom.current) return;
-    const row = Array.from(document.querySelectorAll<HTMLElement>('a[data-task]')).find((link) => link.dataset.task === cameFrom.current);
-    cameFrom.current = null;
-    (row ?? titleRef.current)?.focus();
-  }, [listShown, taskId]);
-  const listSeen = useRef(false);
-  if (listShown) listSeen.current = true;
-
-  if (!board || (onList && !confirmed)) {
+  if (denied || !board.data) {
     return (
-      <main className="mx-auto w-full max-w-7xl px-3 py-5 sm:px-6 sm:py-7">
-        {boardError ? (
+      <main className="mx-auto w-full max-w-5xl px-3 py-5 sm:px-6 sm:py-7">
+        {denied || board.error ? (
           <EmptyStatePanel
-            icon={boardError === 'denied' ? <LockIcon className="size-6" /> : <AlertCircleIcon className="size-6" />}
-            title={t(boardError === 'denied' ? 'ciAnalysis.noAccessTitle' : 'ciAnalysis.boardFailedTitle')}
-            description={t(boardError === 'denied' ? 'ciAnalysis.noAccess' : online ? 'ciAnalysis.boardFailed' : 'ciAnalysis.offline')}
-            actions={boardError === 'denied'
-              ? <Link to="/boards" className="df-tool df-tool-primary">{t('ciAnalysis.toBoards')}</Link>
-              : <button type="button" className="df-tool df-tool-primary" onClick={recheck}>{t('common.retry')}</button>}
+            icon={denied ? <LockIcon className="size-6" /> : <AlertCircleIcon className="size-6" />}
+            title={t(denied ? 'ciFailures.noAccessTitle' : 'ciFailures.boardFailedTitle')}
+            description={t(denied ? 'ciFailures.noAccess' : 'ciFailures.boardFailed')}
+            actions={denied
+              ? <Link to="/boards" className="df-tool df-tool-primary">{t('ciFailures.toBoards')}</Link>
+              : <button type="button" className="df-tool df-tool-primary" onClick={board.reload}>{t('common.retry')}</button>}
           />
-        ) : (
-          <p role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-[var(--df-ink-muted)]">
-            <LoadingSpinner className="size-4 text-[var(--df-brand)]" />{t('ciAnalysis.loadingBoard')}
-          </p>
-        )}
+        ) : <Loading text={t('ciFailures.loading')} />}
       </main>
     );
   }
 
-  const hrefOf = (task: string | null) => {
-    const query = new URLSearchParams({ ...(filter !== 'failed' && { tab: filter }), ...(task && { task }) }).toString();
-    return `/boards/${boardId}/ci-analysis${query && `?${query}`}`;
+  const count = (state: GroupState) => {
+    const { loaded, items, hasMore } = groups.lists[state];
+    return loaded ? ` (${items.length}${hasMore ? '+' : ''})` : '';
   };
-  const selectFilter = (tab: CiFilter) => setSearchParams(tab === 'failed' ? {} : { tab }, { replace: true });
-  const refresh = () => {
-    rereadRef.current = true;
-    recheck();
-    // The new card waits for the role, otherwise it would read the connections twice.
-    setCanManage(null);
-    setRoleAttempt((value) => value + 1);
-    setRefreshes((value) => value + 1);
-  };
+  const select = (state: GroupState) => setSearchParams(state === 'FIXED' ? { state: 'fixed' } : {}, { replace: true });
+
   return (
-    <main className="mx-auto w-full min-w-0 max-w-7xl space-y-5 px-3 py-5 text-[var(--df-ink)] sm:px-6 sm:py-7 lg:pb-20">
-      {!online && <Notice icon={<WifiOffIcon className="mt-0.5 size-4 shrink-0" />}>{t('ciAnalysis.offline')}</Notice>}
-      {board.archived && <Notice icon={<LockIcon className="mt-0.5 size-4 shrink-0" />}>{t('ciAnalysis.archived')}</Notice>}
-      {taskId ? <CiTaskDetail key={taskId} board={board} taskId={taskId} backTo={hrefOf(null)} focusHeading={listSeen.current} onMissing={recheck} /> : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-bold outline-none">{t('subnav.ci-analysis')}</h1>
-            <button type="button" className="df-tool" disabled={list.loading || boardLoading || !online}
-              onClick={refresh}>
-              <RefreshIcon className="size-3.5" />{t('ciAnalysis.refresh')}
+    <main className="mx-auto w-full min-w-0 max-w-5xl px-3 py-5 text-[var(--df-ink)] sm:px-6 sm:py-7 lg:pb-20">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{t('subnav.ci-analysis')}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="df-tool" aria-label={t('ciFailures.refresh')} title={t('ciFailures.refresh')} onClick={groups.reload}>
+            <RefreshIcon className="size-3.5" />
+          </button>
+          <AnalysisSetting workspaceId={workspaceId} />
+        </div>
+      </div>
+
+      <div className="mt-5 flex gap-5 border-b border-[var(--df-border)]">
+        {FILTERS.map(([state, label]) => (
+          <button key={state} type="button" aria-pressed={filter === state} onClick={() => select(state)}
+            className={clsx(
+              '-mb-px min-h-10 border-b-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[var(--df-brand)] pointer-coarse:min-h-11',
+              filter === state ? 'border-[var(--df-brand)] text-[var(--df-ink)]' : 'border-transparent text-[var(--df-ink-muted)]',
+            )}>
+            {t(label)}{count(state)}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 space-y-3">
+        {groups.statesFailed && (
+          <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-rose-700">
+            {t('ciFailures.statesFailed')}
+            <button type="button" className="df-tool" onClick={groups.retryStates}>{t('common.retry')}</button>
+          </p>
+        )}
+        {list.error != null && (
+          <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-rose-700">
+            {t('ciFailures.loadFailed')}
+            <button type="button" className="df-tool" onClick={() => void groups.load(filter, list.loaded && list.hasMore ? list.page + 1 : 0)}>
+              {t('common.retry')}
             </button>
-          </div>
-          {boardError && (
-            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-[var(--destructive)]">
-              {t('ciAnalysis.boardFailedTitle')}
-              <button type="button" className="df-tool" onClick={refresh}>{t('common.retry')}</button>
-            </div>
-          )}
-          <CiTaskList list={list} filter={filter} onFilter={selectFilter} hrefOf={hrefOf} />
-          {canManage && <CiWaitingResolutionsCard key={`waiting-${refreshes}`} workspaceId={board.workspaceId} readOnly={board.archived} />}
-          <CiClustersCard key={refreshes} workspaceId={board.workspaceId} boardId={boardId} canManage={canManage}
-            roleFailed={roleFailed} onRetryRole={() => setRoleAttempt((value) => value + 1)} hrefOf={hrefOf}
-            rows={list.rows} rowsReady={list.settled} readOnly={board.archived} repositoryId={repositoryId} onSelect={setRepositoryId} />
-        </>
-      )}
+          </p>
+        )}
+        {!list.loaded && list.loading && <Loading text={t('ciFailures.loading')} />}
+        {list.loaded && list.repositoryCount === 0 ? (
+          <p className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-sm">
+            {t('ciFailures.noRepository')}{' '}
+            {canManage && (
+              <Link className="font-semibold text-[var(--df-brand)] underline" to={`/workspaces/${workspaceId}/repositories`}>
+                {t('ciFailures.connectRepository')}
+              </Link>
+            )}
+          </p>
+        ) : list.loaded && list.items.length === 0 ? (
+          <p className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-sm">
+            {t(FILTERS.find(([state]) => state === filter)![2])}
+          </p>
+        ) : list.items.length > 0 && (
+          <ul aria-live="polite" className="divide-y divide-[var(--df-border)] overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
+            {list.items.map((item) => (
+              <FailureRow key={item.failureId} item={item} boardId={boardId} keys={groups.keys} readKeys={groups.readKeys} ai={groups.states.get(item.pipelineId)} />
+            ))}
+          </ul>
+        )}
+        {list.hasMore && list.error == null && (
+          <button type="button" className="df-tool" disabled={list.loading} onClick={() => void groups.load(filter, list.page + 1)}>
+            {list.loading && <LoadingSpinner className="size-3.5" />}{t('ciFailures.loadMore')}
+          </button>
+        )}
+      </div>
     </main>
+  );
+}
+
+function Loading({ text }: { text: string }) {
+  return (
+    <p role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--df-ink-muted)]">
+      <LoadingSpinner className="size-4 text-[var(--df-brand)]" />{text}
+    </p>
+  );
+}
+
+/** `undefined` while the states are read, `null` when they cannot be. */
+function stateOf(item: CiFailureGroup, ai: CiAnalysisStateItem | null | undefined): [MessageKey, string] | null {
+  if (item.hasTeamFix || ai?.state === 'TEAM_FIX') return ['ciFailures.teamFix', 'bg-emerald-50 text-emerald-700'];
+  if (ai === undefined) return null;
+  if (ai === null) return ['ciFailures.unknown', 'bg-[var(--df-surface-subtle)] text-[var(--df-ink-muted)]'];
+  if (ai.state === 'READY') return ['ciFailures.analysed', 'bg-[var(--df-tint)] text-[var(--df-on-tint)]'];
+  return ['ciFailures.summaryOnly', 'bg-[var(--df-surface-subtle)] text-[var(--df-ink-secondary)]'];
+}
+
+const rowClass = 'flex w-full flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 text-left hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--df-brand)] sm:flex-nowrap sm:px-5';
+
+function FailureRow({ item, boardId, keys, readKeys, ai }: {
+  item: CiFailureGroup;
+  boardId: string;
+  keys: ReadonlyMap<string, string>;
+  readKeys(taskIds: string[]): Promise<void>;
+  ai: CiAnalysisStateItem | null | undefined;
+}) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const locale = currentLocale();
+  const ago = formatRelativeTime(item.latestAt, new Date(), locale === 'en' ? 'en' : 'vi');
+  const state = stateOf(item, ai);
+  const names = item.taskIds.map((id) => keys.get(id) ?? t('ciFailures.task'));
+  const hidden = names.length - NAMED_TASKS;
+  const affected = names.slice(0, NAMED_TASKS).join(', ');
+  const single = item.taskIds.length === 1 ? item.taskIds[0] : null;
+
+  const content = (
+    <>
+      <span className="block w-full min-w-0 space-y-0.5 sm:w-auto sm:flex-1">
+        <span className="block font-bold wrap-anywhere">{item.label}</span>
+        <span className="block font-mono text-xs wrap-anywhere text-[var(--df-ink-muted)]">
+          {item.repositoryName}{item.branch ? ` · ${item.branch}` : ''}
+        </span>
+        <span className="block text-sm text-[var(--df-ink-secondary)]">
+          {names.length ? t(hidden > 0 ? 'ciFailures.affectsMore' : 'ciFailures.affects', { tasks: affected, count: hidden }) : t('ciFailures.noTask')}
+        </span>
+      </span>
+      <span className="block shrink-0 sm:w-44">
+        {state && <span className={clsx('inline-block rounded-md px-2 py-0.5 text-xs font-semibold', state[1])}>{t(state[0])}</span>}
+        <span className="mt-1 block text-xs text-[var(--df-ink-muted)]">
+          {t('ciFailures.times', { count: item.count, when: ago.charAt(0).toLocaleLowerCase(locale) + ago.slice(1) })}
+        </span>
+      </span>
+      <ChevronRightIcon className={clsx('ml-auto size-4 shrink-0 text-[var(--df-ink-muted)] transition-transform', expanded && 'rotate-90')} />
+    </>
+  );
+
+  let extra: ReactNode = null;
+  if (expanded) {
+    extra = (
+      <div className="space-y-2 border-t border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-4 py-3 text-sm sm:px-5">
+        {item.taskIds.length > 1 ? (
+          <>
+            <p className="font-semibold">{t('ciFailures.chooseTask')}</p>
+            <ul className="flex flex-wrap gap-2">
+              {item.taskIds.map((id, index) => (
+                <li key={id}><Link className="df-tool" to={taskHref(boardId, id)}>{names[index]}</Link></li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <p className="whitespace-pre-wrap break-words"><InlineCode text={ai?.summaryMarkdown ?? t('ciFailures.noSummary')} /></p>
+            {item.runUrl && (
+              <a className="inline-block font-semibold text-[var(--df-brand)] underline" href={item.runUrl} target="_blank" rel="noopener noreferrer">
+                {t('ciFailures.openRun')}
+              </a>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <li>
+      {single
+        ? <Link className={rowClass} to={taskHref(boardId, single)}>{content}</Link>
+        : <button type="button" className={rowClass} aria-expanded={expanded} onClick={() => { if (!expanded) void readKeys(item.taskIds); setExpanded(!expanded); }}>{content}</button>}
+      {extra}
+    </li>
+  );
+}
+
+/** Whether failures are analysed by themselves. Owners and admins open the settings from here. */
+function AnalysisSetting({ workspaceId }: { workspaceId: string }) {
+  const { t } = useI18n();
+  const settings = useCiAnalysisSettings(workspaceId);
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const data = settings.data;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (open && dialog && !dialog.open) {
+      if (dialog.showModal) dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  };
+
+  if (!data) {
+    return settings.error ? (
+      <button type="button" className="df-tool" onClick={settings.reload}><RefreshIcon className="size-3.5" />{t('ciSettings.loadFailed')}</button>
+    ) : null;
+  }
+  const label = t(data.available && data.enabled ? 'ciFailures.autoOn' : 'ciFailures.autoOff');
+  if (!data.canEdit) return <p className="text-sm font-semibold text-[var(--df-ink-secondary)]">{label}</p>;
+  return (
+    <>
+      <button ref={triggerRef} type="button" className="df-tool !min-h-9 !px-3 !text-sm font-semibold" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <SettingsIcon className="size-4" />{label}
+      </button>
+      {open && (
+        <dialog ref={dialogRef} aria-labelledby="ci-settings-title" onCancel={(event) => { event.preventDefault(); close(); }}
+          className="devflow-dialog m-auto w-[min(420px,calc(100vw-24px))] rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)] shadow-xl">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 id="ci-settings-title" className="text-lg font-bold">{t('ciSettings.title')}</h2>
+            <button type="button" className="df-tool" aria-label={t('common.close')} onClick={close}><XIcon className="size-4" /></button>
+          </div>
+          <CiAnalysisSettingsForm workspaceId={workspaceId} settings={data}
+            onSaved={(next) => settings.setState({ data: next, error: null, loading: false })} />
+        </dialog>
+      )}
+    </>
   );
 }

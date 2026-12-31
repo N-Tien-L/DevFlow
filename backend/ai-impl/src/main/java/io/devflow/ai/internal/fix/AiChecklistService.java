@@ -11,6 +11,7 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.qa.PreviousTurns;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
@@ -93,6 +94,11 @@ public class AiChecklistService {
      * @throws AiApiException 400/401/403/404/409/429/502/503 as documented on the class
      */
     public AiChecklistProposal propose(UUID userId, UUID taskId, AiChecklistRequest request) {
+        return propose(userId, taskId, request, "");
+    }
+
+    /** {@code conversation} holds rendered earlier turns, for the assistant. Empty leaves the prompt as it is. */
+    public AiChecklistProposal propose(UUID userId, UUID taskId, AiChecklistRequest request, String conversation) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -110,7 +116,8 @@ public class AiChecklistService {
                         "This task is archived, so no checklist can be proposed for it.");
             }
             AiChecklistProposal proposal = propose(userId, taskId, context.workspaceId(), optionalSummary(
-                    context.workspaceId(), taskId, request), request == null ? null : request.language());
+                    context.workspaceId(), taskId, request), request == null ? null : request.language(),
+                    conversation);
             result = RESULT_SUCCESS;
             return proposal;
         } catch (AiApiException failure) {
@@ -138,19 +145,20 @@ public class AiChecklistService {
     }
 
     private AiChecklistProposal propose(UUID userId, UUID taskId, UUID workspaceId,
-            Optional<ResolvedTaskCiSummary> ciContext, String language) {
+            Optional<ResolvedTaskCiSummary> ciContext, String language, String conversation) {
         TaskSummary task = taskOf(taskId);
         String storedSummary = ciContext.map(resolved -> resolved.summary().summaryMarkdown()).orElse(null);
         String userPrompt = AiChecklistPrompts.user(
                 task == null ? null : task.title(),
                 task == null ? null : task.status(),
-                storedSummary);
+                storedSummary) + PreviousTurns.block(conversation);
+        String rules = conversation.isEmpty() ? "" : PreviousTurns.CHANGE_RULE;
 
         int attempts = properties.getAiChecklist().getMaxOutputAttempts();
         for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
             try {
                 AiStructuredCompletion<AiChecklistDraft> completion = gateway.completeEntity(
-                        AiFeature.AI_CHECKLIST, AiChecklistPrompts.system(language), userPrompt,
+                        AiFeature.AI_CHECKLIST, AiChecklistPrompts.system(language) + rules, userPrompt,
                         AiChecklistDraft.class,
                         properties.getAiChecklist().getMaxOutputTokens(), AiChecklistValidator::normalize);
                 AiChecklistDraft draft = completion.entity();

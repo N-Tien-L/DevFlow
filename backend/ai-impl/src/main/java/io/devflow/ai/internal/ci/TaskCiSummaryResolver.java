@@ -153,6 +153,11 @@ public class TaskCiSummaryResolver {
                 new ResolvedTaskCiSummary(found, summary)));
     }
 
+    /** The newest linked failed attempt, summarized or not, for a caller that was already authorized. */
+    public Optional<TaskFailedCiAttempt> findLatestAttempt(UUID workspaceId, UUID taskId) {
+        return findAttempt(workspaceId, taskId, null);
+    }
+
     private TaskFailedCiAttempt latestAttempt(UUID workspaceId, UUID taskId, String optionalPipelineId) {
         return findAttempt(workspaceId, taskId, optionalPipelineId)
                 .orElseThrow(() -> AiApiException.notFound(CI_SUMMARY_NOT_FOUND, NO_LINKED_FAILURE));

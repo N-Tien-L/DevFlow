@@ -2,11 +2,10 @@ package io.devflow.gitci.internal;
 
 import io.devflow.auth.api.AuthApi;
 import io.devflow.gitci.api.CiFailureResolution;
-import io.devflow.gitci.api.CiFailureResolutionApproval;
-import io.devflow.gitci.api.CiFailureResolutionPage;
 import io.devflow.gitci.api.CiFailureResolutionRequest;
 import io.devflow.gitci.api.CiFailureResolutionView;
 import io.devflow.gitci.internal.CiFailureResolutionStore.Actor;
+import io.devflow.gitci.internal.CiFailureResolutionStore.Text;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;
 import java.util.Set;
@@ -23,7 +22,6 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * How a CI failure was solved: a member writes it, an owner or admin approves it, and similar failures show it.
+ * How a CI failure was solved: a member writes it, and the next failures of the group show it at once.
  *
  * <p>Auth is asked before the transaction and never inside it. Logs and counters hold IDs and codes, never the text.
  */
@@ -72,7 +70,7 @@ class CiFailureResolutionController {
             Actor actor = member(workspaceId, reads);
             if (!enabled) return ok(CiFailureResolutionView.disabled());
             requireDatabase();
-            return ok(store.view(workspaceId, failureId, actor.admin()));
+            return ok(store.view(workspaceId, failureId, actor));
         });
     }
 
@@ -83,22 +81,11 @@ class CiFailureResolutionController {
             Actor actor = member(workspaceId, writeUsers);
             requireWritable(workspaceId);
             if (request.version() != null) requireVersion(request.version());
-            String summary = CiResolutionText.clean(request.summary());
-            var stored = store.confirm(workspaceId, failureId, actor, summary, request.version());
+            var text = new Text(CiResolutionText.optional(request.sign(), 200),
+                    CiResolutionText.optional(request.cause(), 500), CiResolutionText.clean(request.summary()),
+                    CiResolutionText.optional(request.reference(), 200));
+            var stored = store.confirm(workspaceId, failureId, actor, text, request.version());
             audit("confirm", actor, workspaceId, failureId);
-            return ok(stored);
-        });
-    }
-
-    @PostMapping("/failures/{failureId}/resolution/approval")
-    ResponseEntity<CiFailureResolution> approve(@PathVariable("workspaceId") UUID workspaceId,
-            @PathVariable("failureId") UUID failureId, @RequestBody CiFailureResolutionApproval request) {
-        return answer("approve", () -> {
-            Actor actor = admin(workspaceId, writeUsers);
-            requireWritable(workspaceId);
-            requireVersion(request.version());
-            var stored = store.approve(workspaceId, failureId, actor.userId(), request.version());
-            audit("approve", actor, workspaceId, failureId);
             return ok(stored);
         });
     }
@@ -115,16 +102,6 @@ class CiFailureResolutionController {
         });
     }
 
-    @GetMapping("/failure-resolutions")
-    ResponseEntity<CiFailureResolutionPage> waiting(@PathVariable("workspaceId") UUID workspaceId) {
-        return answer("list", () -> {
-            admin(workspaceId, reads);
-            if (!enabled) return ok(CiFailureResolutionPage.disabled());
-            requireDatabase();
-            return ok(store.waiting(workspaceId));
-        });
-    }
-
     private Actor member(UUID workspaceId, GitCiReadRateLimiter limit) {
         UUID userId = GitCiReadService.requireUserId();
         limit.check(userId);
@@ -138,12 +115,6 @@ class CiFailureResolutionController {
             throw GitCiReadException.unavailable();
         }
         return new Actor(userId, role != null && ADMIN_ROLES.contains(role.toUpperCase(Locale.ROOT)));
-    }
-
-    private Actor admin(UUID workspaceId, GitCiReadRateLimiter limit) {
-        Actor actor = member(workspaceId, limit);
-        if (!actor.admin()) throw GitCiReadException.workspaceAdminRequired();
-        return actor;
     }
 
     private void requireWritable(UUID workspaceId) {

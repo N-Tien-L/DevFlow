@@ -12,8 +12,12 @@ import javax.sql.DataSource;
  * the monolith, because those for chat exist only where a webhook key is set, and the rows can be older than that.
  */
 public final class NotificationErasure {
-    /** Senders lock their queue row before anything else, so the queues come first. */
-    private static final List<String> OF_WORKSPACE = List.of("notification_email_outbox", "chat_webhook_deliveries",
+    /**
+     * Senders lock their queue row before anything else, so the queues come first. A sweep takes its held alert before
+     * it writes anything, so those come before all.
+     */
+    private static final List<String> OF_WORKSPACE = List.of("ci_held_alerts", "ci_analysis_results",
+            "notification_email_outbox", "chat_webhook_deliveries",
             "chat_webhook_destinations", "notifications", "notification_mutes", "split_ci_summary_projection");
     /** The emails before the digest run they belong to. The channels go with the preferences. */
     private static final List<String> OF_USER = List.of("notification_email_outbox WHERE recipient_id",
