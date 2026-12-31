@@ -32,4 +32,7 @@ export const taskHelpEn: Record<keyof typeof taskHelpVi, string> = {
   'taskHelp.summary.failed': 'Could not make the summary. Try again in a few minutes.',
   'taskHelp.summary.limit': 'No AI turns left. Try again in',
   'taskHelp.summary.noInput': 'There is nothing to summarize yet. Add a description or a comment.',
+
+  'taskHelp.scope.answered': 'Answered for task {key}.',
+  'taskHelp.scope.askProject': 'Ask the whole project',
 };

@@ -11,14 +11,13 @@ import { ApiError } from '../../types/board';
 import { AskAnswer } from './AskAnswer';
 import { filterSummary } from './askFormat';
 import { AskHome } from './AskHome';
-import { BUTTON_CLASS, Countdown } from './askShared';
+import { BUTTON_CLASS, Countdown, SCOPE_CLASS } from './askShared';
 import type { AskError, Explanation, Turn } from './askTurn';
 import { rememberQuestion } from './recentQuestions';
 
 const MAX_QUESTION_LENGTH = 500;
 /** Wait assumed when a limit answer names none. */
 const DEFAULT_WAIT_SECONDS = 60;
-const SCOPE = 'min-h-8 max-[700px]:min-h-11 max-w-[55%] truncate rounded-[7px] px-2.5 py-1';
 
 export interface AskPanelHandle {
   /** Clears the answers and shows the first screen; the drawer's home button calls it through `ref`. */
@@ -31,6 +30,10 @@ interface Props {
   userId: string;
   board: { id: string; name: string } | null;
   request: ApiRequest;
+  /** The open task, offered as a third scope. */
+  task?: { key: string; onSelect(): void };
+  /** Where the panel starts. A new object with a question asks it. */
+  start?: { scope: 'board' | 'all'; question?: string };
   onChat(question: string): void;
   onNavigate?(): void;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -56,10 +59,10 @@ function browserTimeZone(): string | undefined {
 }
 
 /** Content of the "Ask the project" panel: scope switch, log and input. The drawer around it is the caller's. */
-export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNavigate, inputRef, ref }: Props) {
+export function AskPanelBody({ workspaceId, userId, board, request, task, start, onChat, onNavigate, inputRef, ref }: Props) {
   const { t, locale } = useI18n();
   const { pathname } = useLocation();
-  const [scope, setScope] = useState<'board' | 'all'>('board');
+  const [scope, setScope] = useState<'board' | 'all'>(start?.scope ?? 'board');
   const [turns, setTurns] = useState<Turn[]>([]);
   /** Changes with every "go home", so that the first screen is read again. */
   const [homeVisit, setHomeVisit] = useState(0);
@@ -131,7 +134,8 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
     );
   };
 
-  const ask = (question: string, filter?: ProjectFilter) => {
+  const ask = (question: string, filter?: ProjectFilter, within = scope) => {
+    const boardId = within === 'board' ? board?.id : undefined;
     const asked = question.trim();
     if (!asked) return;
     // A new question replaces one that still waits for its first answer.
@@ -155,6 +159,16 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
     run(id, asked, body);
     textareaRef.current?.focus();
   };
+
+  const started = useRef<Props['start']>(undefined);
+  useEffect(() => {
+    if (!start || started.current === start) return;
+    started.current = start;
+    setScope(start.scope);
+    if (start.question) ask(start.question, undefined, start.scope);
+    // Only a new start asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
 
   /** The same answer with other conditions: a filter runs as it is, without any interpretation. */
   const replace = (turn: Turn, filter: ProjectFilter, changed: FilterField[]) => {
@@ -227,6 +241,11 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
     <div className="flex min-h-0 flex-1 flex-col text-sm font-normal normal-nums leading-normal">
       <div role="group" aria-label={t('ask.scopeLabel')} className="flex items-center gap-1 border-b border-[var(--df-border)] px-[18px] py-2 text-[13px] text-[var(--df-ink-muted)]">
         <span>{t('ask.scopeIn')}</span>
+        {task && (
+          <button type="button" aria-pressed={false} onClick={task.onSelect} className={clsx(SCOPE_CLASS, 'text-[var(--df-ink-secondary)]')}>
+            {task.key}
+          </button>
+        )}
         {scopes.map(([key, label]) => {
           const pressed = key === (board ? scope : 'all');
           return (
@@ -235,7 +254,7 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
               type="button"
               aria-pressed={pressed}
               onClick={() => setScope(key)}
-              className={clsx(SCOPE, pressed ? 'bg-[var(--df-tint)] font-bold text-[var(--df-on-tint)]' : 'text-[var(--df-ink-secondary)]')}
+              className={clsx(SCOPE_CLASS, pressed ? 'bg-[var(--df-tint)] font-bold text-[var(--df-on-tint)]' : 'text-[var(--df-ink-secondary)]')}
             >
               {label}
             </button>

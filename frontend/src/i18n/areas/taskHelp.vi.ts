@@ -30,4 +30,7 @@ export const taskHelpVi = {
   'taskHelp.summary.failed': 'Chưa tóm tắt được. Bạn thử lại sau ít phút.',
   'taskHelp.summary.limit': 'Đã hết lượt AI. Thử lại sau',
   'taskHelp.summary.noInput': 'Thẻ chưa có gì để tóm tắt. Hãy thêm mô tả hoặc bình luận.',
+
+  'taskHelp.scope.answered': 'Trả lời theo thẻ {key}.',
+  'taskHelp.scope.askProject': 'Hỏi cả dự án',
 };
