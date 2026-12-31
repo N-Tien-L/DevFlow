@@ -87,8 +87,6 @@ export default function ChatPanel() {
   const [beyondTask, setBeyondTask] = useState(false);
   /** The project panel was opened from a task and keeps its answers while the task is asked about. */
   const [widened, setWidened] = useState(false);
-  /** Counts how often the panel was opened, so that the facts of the task are read again. */
-  const [visit, setVisit] = useState(0);
   const [askStart, setAskStart] = useState<{ scope: 'board' | 'all'; question?: string }>();
   /** A greeting or a request to plan work moved from the project questions to the chat. */
   const [chatting, setChatting] = useState(false);
@@ -297,10 +295,14 @@ export default function ChatPanel() {
       ...(revision ? { revision: actionTurn(revision.instruction, revision.draft) } : {}) }, controller.signal)
       .then((card) => settle({ status: 'done', content: t(`assistant.intro.${card.kind}`), card }))
       .catch((reason: unknown) => {
+        if (problemCode(reason) === 'AI_CHECKLIST_COMPLETE') {
+          settle({ status: 'done', content: t('taskHelp.checklistComplete') });
+          return;
+        }
         const seconds = retryAfterSeconds(reason);
         settle({
           status: 'error',
-          content: problemCode(reason) === 'AI_CHECKLIST_COMPLETE' ? t('taskHelp.checklistComplete') : problemCode(reason) === 'AI_RATE_LIMITED' && seconds
+          content: problemCode(reason) === 'AI_RATE_LIMITED' && seconds
             ? t('assistant.rateLimited', { seconds })
             : t('assistant.failed'),
           retryAction: action,
@@ -357,15 +359,13 @@ export default function ChatPanel() {
   };
 
   useEffect(() => {
-    if (!isOpen) return;
-    setActivated(true);
-    setVisit((count) => count + 1);
+    if (isOpen) setActivated(true);
   }, [isOpen]);
 
   // The button that changed the scope is gone, and without focus Escape and Tab would leave the panel.
   useEffect(() => {
     if (useAssistantStore.getState().open) inputRef.current?.focus();
-  }, [beyondTask]);
+  }, [asking]);
 
   // A modal dialog, such as the task, makes the rest of the page inert. The panel then has to be modal above it: its
   // node moves into a dialog of its own for that time, so that it is not mounted again.
@@ -437,7 +437,8 @@ export default function ChatPanel() {
 
   const intro = context && messages.length === 0 && (
     <>
-      {taskHelp && <TaskHelpPanel key={visit} taskId={context.taskId} request={request} onNavigate={close} />}
+      {/* Mounted only while open, so that every opening reads the facts of the task again. */}
+      {taskHelp && isOpen && <TaskHelpPanel key={context.taskId} taskId={context.taskId} request={request} onNavigate={close} />}
       <p className="text-sm leading-6">{t('assistant.next')}</p>
     </>
   );
