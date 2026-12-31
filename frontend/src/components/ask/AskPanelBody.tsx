@@ -34,6 +34,8 @@ interface Props {
   task?: { key: string; onSelect(): void };
   /** Where the panel starts. A new object with a question asks it. */
   start?: { scope: 'board' | 'all'; question?: string };
+  /** The start was used and must not come again when the panel is mounted anew. */
+  onStarted?(): void;
   onChat(question: string): void;
   onPlan?(): void;
   onNavigate?(): void;
@@ -60,7 +62,7 @@ function browserTimeZone(): string | undefined {
 }
 
 /** Content of the "Ask the project" panel: scope switch, log and input. The drawer around it is the caller's. */
-export function AskPanelBody({ workspaceId, userId, board, request, task, start, onChat, onPlan, onNavigate, inputRef, ref }: Props) {
+export function AskPanelBody({ workspaceId, userId, board, request, task, start, onStarted, onChat, onPlan, onNavigate, inputRef, ref }: Props) {
   const { t, locale } = useI18n();
   const { pathname } = useLocation();
   const [scope, setScope] = useState<'board' | 'all'>(start?.scope ?? 'board');
@@ -161,12 +163,17 @@ export function AskPanelBody({ workspaceId, userId, board, request, task, start,
     textareaRef.current?.focus();
   };
 
-  const started = useRef<Props['start']>(undefined);
   useEffect(() => {
-    if (!start || started.current === start) return;
-    started.current = start;
-    setScope(start.scope);
-    if (start.question) ask(start.question, undefined, start.scope);
+    if (!start) return undefined;
+    let gone = false;
+    // After this effect, because StrictMode ends the first one at once and with it the question.
+    queueMicrotask(() => {
+      if (gone) return;
+      onStarted?.();
+      setScope(start.scope);
+      if (start.question) ask(start.question, undefined, start.scope);
+    });
+    return () => { gone = true; };
     // Only a new start asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start]);

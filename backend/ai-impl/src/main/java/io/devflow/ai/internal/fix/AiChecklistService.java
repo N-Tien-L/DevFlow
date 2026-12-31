@@ -175,7 +175,8 @@ public class AiChecklistService {
                     existing, threadOf(workspaceId, taskId), Math.max(0, room))) + turns;
         }
         UnaryOperator<AiChecklistDraft> check = !detailed ? AiChecklistValidator::normalize
-                : draft -> AiChecklistValidator.withoutRepeats(AiChecklistValidator.normalize(draft), existing);
+                : draft -> !existing.isEmpty() && draft != null && draft.items() != null && draft.items().isEmpty()
+                        ? draft : AiChecklistValidator.withoutRepeats(AiChecklistValidator.normalize(draft), existing);
 
         int attempts = properties.getAiChecklist().getMaxOutputAttempts();
         for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
@@ -184,6 +185,9 @@ public class AiChecklistService {
                         AiFeature.AI_CHECKLIST, system, userPrompt, AiChecklistDraft.class,
                         properties.getAiChecklist().getMaxOutputTokens(), check);
                 AiChecklistDraft draft = completion.entity();
+                if (draft.items().isEmpty()) {
+                    throw AiApiException.conflict("AI_CHECKLIST_COMPLETE", "The checklist already covers these steps.");
+                }
                 log.info("AI checklist proposed userId={} workspaceId={} taskId={} items={} ciGrounded={} attempt={} "
                                 + "model={}", userId, workspaceId, taskId, draft.items().size(), ciContext.isPresent(),
                         attemptNumber, completion.model());

@@ -900,6 +900,20 @@ Chống trùng `risk.deadline_flagged`: mức độ cao nhất đã publish cho 
 
 ---
 
+#### Bảng `ai_task_summaries` *(V91, V92 ở `service-ai`)*
+Một bản tóm tắt AI dùng chung cho mỗi task và ngôn ngữ. `input_hash` cho biết bản đó tạo từ nội dung nào, nên task đổi thì bản tóm tắt được báo là cũ.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/2), NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `language` | `VARCHAR(2)` | PK (2/2), NOT NULL | `vi` hoặc `en` |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `input_hash`, `content`, `created_at` | `VARCHAR(64)`, `TEXT`, `TIMESTAMPTZ` | Cùng NULL hoặc cùng có giá trị | Dấu vết đầu vào, nội dung và thời điểm tạo |
+| `claim_id`, `claimed_until` | `UUID`, `TIMESTAMPTZ` | Cùng NULL hoặc cùng có giá trị | Lượt đang gọi mô hình; tự hết hạn khi tiến trình hỏng |
+
+- **Chỉ mục:** `idx_ai_task_summaries_workspace` trên `(workspace_id)`.
+- Dòng bị xoá cùng task và workspace.
+
 #### Bảng `ai_answer_outcomes` *(V81 ở `app`, V82 ở `service-ai`)*
 Kết quả của một gợi ý sửa lỗi hoặc checklist AI. Chỉ ghi khi `devflow.ai.outcomes.enabled` là true (mặc định tắt). Bảng không giữ prompt, câu trả lời, công việc, lỗi CI hay người dùng.
 

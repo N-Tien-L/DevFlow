@@ -87,6 +87,10 @@ export default function ChatPanel() {
   const [taskHelp, setTaskHelp] = useState(false);
   /** A task is open but the question is about the project. */
   const [beyondTask, setBeyondTask] = useState(false);
+  /** The project panel was opened from a task and keeps its answers while the task is asked about. */
+  const [widened, setWidened] = useState(false);
+  /** Counts how often the panel was opened, so that the facts of the task are read again. */
+  const [visit, setVisit] = useState(0);
   const [askStart, setAskStart] = useState<{ scope: 'board' | 'all'; question?: string }>();
   /** A greeting or a request to plan work moved from the project questions to the chat. */
   const [chatting, setChatting] = useState(false);
@@ -300,7 +304,7 @@ export default function ChatPanel() {
         const seconds = retryAfterSeconds(reason);
         settle({
           status: 'error',
-          content: problemCode(reason) === 'AI_RATE_LIMITED' && seconds
+          content: problemCode(reason) === 'AI_CHECKLIST_COMPLETE' ? t('taskHelp.checklistComplete') : problemCode(reason) === 'AI_RATE_LIMITED' && seconds
             ? t('assistant.rateLimited', { seconds })
             : t('assistant.failed'),
           retryAction: action,
@@ -357,8 +361,15 @@ export default function ChatPanel() {
   };
 
   useEffect(() => {
-    if (isOpen) setActivated(true);
+    if (!isOpen) return;
+    setActivated(true);
+    setVisit((count) => count + 1);
   }, [isOpen]);
+
+  // The button that changed the scope is gone, and without focus Escape and Tab would leave the panel.
+  useEffect(() => {
+    if (useAssistantStore.getState().open) inputRef.current?.focus();
+  }, [beyondTask]);
 
   // A modal dialog, such as the task, makes the rest of the page inert. The panel then has to be modal above it: its
   // node moves into a dialog of its own for that time, so that it is not mounted again.
@@ -423,21 +434,24 @@ export default function ChatPanel() {
   const current = context && ci?.taskId === context.taskId ? ci : null;
   const lastAction = [...messages].reverse().find((message) => message.card)?.card?.action;
   const actions = current
-    ? actionsFor(current.state, !taskHelp && messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction)
+    ? actionsFor(current.state, !taskHelp && messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction
+      // The panel has answered it already, without AI.
+      && !(taskHelp && action === 'WHAT_BLOCKS'))
     : [];
 
   const intro = context && messages.length === 0 && (
     <>
-      {taskHelp && <TaskHelpPanel taskId={context.taskId} request={request} onNavigate={close} />}
+      {taskHelp && <TaskHelpPanel key={visit} taskId={context.taskId} request={request} onNavigate={close} />}
       <p className="text-sm leading-6">{t('assistant.next')}</p>
     </>
   );
   // An answer to a typed question is about the task. The same question can be asked about the project.
-  const lastQuestion = canWiden && messages.at(-1)?.status !== 'streaming' && !messages.at(-1)?.target
+  const lastQuestion = canWiden && messages.at(-1)?.status === 'done' && !messages.at(-1)?.target
     ? [...messages].reverse().find((message) => message.role === 'user')?.content : undefined;
   const widen = (scope: 'board' | 'all', question?: string) => {
     setChatting(false);
     setAskStart({ scope, question });
+    setWidened(true);
     setBeyondTask(true);
   };
   const review = (tasks: ProposedTask[]) => {
@@ -657,7 +671,7 @@ export default function ChatPanel() {
           </div>
         )}
 
-        {projectAsk && (!context || chatting || askStart) && (workspaceId ? (
+        {projectAsk && (!context || chatting || widened) && (workspaceId ? (
           // Stays behind the chat, so its answers are there on the way back.
           <div hidden={!asking} className={asking ? 'contents' : undefined}>
             <AskPanelBody
@@ -670,6 +684,7 @@ export default function ChatPanel() {
               request={request}
               task={canWiden && context ? { key: context.taskKey, onSelect: () => setBeyondTask(false) } : undefined}
               start={askStart}
+              onStarted={() => setAskStart(undefined)}
               onPlan={planning ? () => openPlanner({ workspaceId, boardId: boardHere }) : undefined}
               onChat={(question) => { setChatting(true); setQueued(question); }}
               onNavigate={close}

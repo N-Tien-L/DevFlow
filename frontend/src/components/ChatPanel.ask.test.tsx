@@ -188,4 +188,35 @@ describe('ChatPanel with project questions', () => {
     expect(useAssistantStore.getState().planner?.request).toContain(context.title);
     expect(mocks.request.mock.calls.some(([path]) => String(path).endsWith('/ai/plans'))).toBe(false);
   });
+
+  it('asks a widened question once and reads the facts of the task again when reopened', async () => {
+    taskHelp = true;
+    const count = (end: string) => mocks.request.mock.calls.filter(([path]) => String(path).endsWith(end)).length;
+    await render();
+    await act(async () => { useAssistantStore.getState().openWithContext(context); });
+    await ask('Việc nào quá hạn?');
+    const { conversationId } = mocks.sendMessage.mock.calls[0][0] as { conversationId: string };
+    await act(async () => { mocks.onFrame!({ conversationId, seq: 0, type: 'ERROR', content: 'x' }); });
+    expect(text()).not.toContain('Trả lời theo thẻ T-002.');
+    await ask('Việc nào quá hạn?');
+    const second = (mocks.sendMessage.mock.calls[1][0] as { conversationId: string }).conversationId;
+    await act(async () => {
+      mocks.onFrame!({ conversationId: second, seq: 0, type: 'CHUNK', content: 'Trả lời' });
+      mocks.onFrame!({ conversationId: second, seq: 1, type: 'END', content: '' });
+    });
+    await click('Hỏi cả dự án');
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    expect(count('/project-questions')).toBe(1);
+
+    await act(async () => { useAssistantStore.getState().close(); useAssistantStore.getState().clearContext(); });
+    await act(async () => { useAssistantStore.setState({ open: true }); });
+    expect(count('/project-questions')).toBe(1);
+
+    const before = count('/blockers');
+    await act(async () => { useAssistantStore.getState().close(); });
+    await act(async () => { useAssistantStore.getState().openWithContext({ ...context, taskId: 't9' }); });
+    await act(async () => { useAssistantStore.getState().close(); });
+    await act(async () => { useAssistantStore.setState({ open: true }); });
+    expect(count('/blockers')).toBeGreaterThanOrEqual(before + 2);
+  });
 });

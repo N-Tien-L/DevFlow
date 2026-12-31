@@ -33,4 +33,5 @@ export const taskHelpVi = {
 
   'taskHelp.scope.answered': 'Trả lời theo thẻ {key}.',
   'taskHelp.scope.askProject': 'Hỏi cả dự án',
+  'taskHelp.checklistComplete': 'Checklist đã có đủ các bước, không có gì để thêm.',
 };

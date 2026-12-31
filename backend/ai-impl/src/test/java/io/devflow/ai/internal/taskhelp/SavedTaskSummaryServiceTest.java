@@ -17,6 +17,7 @@ import io.devflow.ai.api.SavedTaskSummary.State;
 import io.devflow.ai.api.TaskSummaryGitContext;
 import io.devflow.ai.api.TaskSummaryProposal;
 import io.devflow.ai.api.TaskSummarySelectionStrategy;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
@@ -34,6 +35,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /** The database is played by a small stand-in; its SQL is tested on PostgreSQL in service-ai. */
 class SavedTaskSummaryServiceTest {
@@ -71,7 +73,7 @@ class SavedTaskSummaryServiceTest {
             return true;
         });
         service = new SavedTaskSummaryService(new TaskHelpCalls(board, membership, properties, meters), summaries,
-                store, limit);
+                store, limit, new LogSanitizer(properties));
     }
 
     @Test
@@ -89,6 +91,17 @@ class SavedTaskSummaryServiceTest {
         assertThat(count("summary_read", "none")).isEqualTo(1);
         assertThat(count("summary_read", "ready")).isEqualTo(1);
         assertThat(count("summary_make", "made")).isEqualTo(1);
+    }
+
+    @Test
+    void noSecretReachesTheModel() {
+        givenInput("password=hunter2-secret ở máy chủ thử", git("FAILED"), true);
+        service.make(ME, TASK, "vi");
+
+        var sent = ArgumentCaptor.forClass(TaskSummaryService.Input.class);
+        verify(summaries).generate(any(), any(), sent.capture(), any());
+        assertThat(sent.getValue().thread().toString()).doesNotContain("hunter2").contains("thử");
+        assertThat(service.read(ME, TASK, "vi").stale()).isFalse();
     }
 
     @Test

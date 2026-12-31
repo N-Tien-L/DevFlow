@@ -32,7 +32,8 @@ final class TaskSummaryPrompts {
     /** For the shared summary: in a fixed language, and also of a task that nobody has discussed. */
     static String shared(String language) {
         return rules("description, comment thread", ("vi".equals(language) ? "Vietnamese" : "English")
-                + ". Keep code, file names, commands, test names and error messages unchanged");
+                + ". Keep code, file names, commands, test names and error messages unchanged. "
+                + "Do not mention that comments, Git or CI activity are missing. In the task text \"^\" stands for a space; never write that mark");
     }
 
     private static String rules(String source, String language) {

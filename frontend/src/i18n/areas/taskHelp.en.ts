@@ -35,4 +35,5 @@ export const taskHelpEn: Record<keyof typeof taskHelpVi, string> = {
 
   'taskHelp.scope.answered': 'Answered for task {key}.',
   'taskHelp.scope.askProject': 'Ask the whole project',
+  'taskHelp.checklistComplete': 'The checklist already has these steps. There is nothing to add.',
 };
