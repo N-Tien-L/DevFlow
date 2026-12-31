@@ -1,7 +1,7 @@
 package io.devflow.ai.internal.taskhelp;
 
+import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.util.LogSanitizer;
-import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.ai.api.TaskSummaryGitContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -90,8 +90,7 @@ public class SavedTaskSummaryService {
             aiLimit.check(user, AiFeature.TASK_SUMMARY.tag());
             TaskSummaryProposal made = summaries.generate(workspace, taskId, safe(input), language);
             saved = store.save(workspace, taskId, language, claim.get(), hashes.all(), json(new Content(hashes.task(),
-                    clean(made.overview()), clean(made.decisions()), clean(made.openQuestions()),
-                    clean(made.nextActions()))));
+                    made.overview(), made.decisions(), made.openQuestions(), made.nextActions())));
         } finally {
             if (!saved) {
                 store.release(taskId, language, claim.get());
@@ -116,15 +115,7 @@ public class SavedTaskSummaryService {
     }
 
     private String safe(String text) {
-        return PromptDefense.taskText(secrets, text, Integer.MAX_VALUE);
-    }
-
-    private static List<String> clean(List<String> lines) {
-        return lines.stream().map(SavedTaskSummaryService::clean).toList();
-    }
-
-    private static String clean(String text) {
-        return PromptDefense.stripEchoedDatamarkers(text);
+        return text == null ? null : secrets.sanitize(AiTextSanitizer.sanitize(secrets.sanitize(text)));
     }
 
     private static Counted<SavedTaskSummary> existing(SavedTaskSummary found) {

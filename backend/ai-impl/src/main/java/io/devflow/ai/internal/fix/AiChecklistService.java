@@ -137,6 +137,7 @@ public class AiChecklistService {
                 case "TASK_NOT_FOUND" -> RESULT_TASK_NOT_FOUND;
                 case "WORKSPACE_ACCESS_DENIED" -> RESULT_FORBIDDEN;
                 case "TASK_ARCHIVED" -> RESULT_TASK_ARCHIVED;
+                case "AI_CHECKLIST_COMPLETE" -> "complete";
                 case "AI_OUTPUT_INVALID" -> RESULT_INVALID_OUTPUT;
                 default -> RESULT_ERROR;
             };
@@ -169,6 +170,9 @@ public class AiChecklistService {
         String userPrompt = AiChecklistPrompts.user(title, status, storedSummary, "") + turns;
         List<String> existing = detailed ? existingItems(workspaceId, taskId) : List.of();
         if (detailed) {
+            // The marks of the other task text would make a short title harder to read.
+            title = title == null ? null : secrets.sanitize(title);
+            userPrompt = AiChecklistPrompts.user(title, status, storedSummary, "") + turns;
             int room = properties.getChat().getMaxPromptChars() - system.length() - userPrompt.length()
                     - AiChatGateway.structuredFormatOverheadChars(AiChecklistDraft.class) - 1;
             userPrompt = AiChecklistPrompts.user(title, status, storedSummary, AiChecklistPrompts.details(secrets,

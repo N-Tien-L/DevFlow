@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionOperations;
  * claim ends by itself, so a crash blocks nobody for long. The database's clock decides. PostgreSQL only.
  */
 public class TaskSummaryStore {
-    static final int LEASE_SECONDS = 120;
+    static final int LEASE_SECONDS = 180;
     private static final Logger log = LoggerFactory.getLogger(TaskSummaryStore.class);
 
     private final Supplier<DataSource> data;

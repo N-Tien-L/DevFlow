@@ -17,6 +17,7 @@ import io.devflow.ai.api.SavedTaskSummary.State;
 import io.devflow.ai.api.TaskSummaryGitContext;
 import io.devflow.ai.api.TaskSummaryProposal;
 import io.devflow.ai.api.TaskSummarySelectionStrategy;
+import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
@@ -95,12 +96,16 @@ class SavedTaskSummaryServiceTest {
 
     @Test
     void noSecretReachesTheModel() {
-        givenInput("password=hunter2-secret ở máy chủ thử", git("FAILED"), true);
+        String sentence = "chúng ta bàn về cách gửi lại yêu cầu ".repeat(10) + "và quyết định cuối cùng là dùng khóa duy nhất";
+        givenInput("password=hunter2-secret ở máy chủ thử\n" + sentence, git("FAILED"), true);
         service.make(ME, TASK, "vi");
 
         var sent = ArgumentCaptor.forClass(TaskSummaryService.Input.class);
         verify(summaries).generate(any(), any(), sent.capture(), any());
         assertThat(sent.getValue().thread().toString()).doesNotContain("hunter2").contains("thử");
+        // The budgeter cuts a run without spaces, so a sentence must keep them.
+        assertThat(AiTextSanitizer.sanitize(sent.getValue().thread().description()))
+                .contains("dùng khóa duy nhất");
         assertThat(service.read(ME, TASK, "vi").stale()).isFalse();
     }
 

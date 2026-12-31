@@ -217,6 +217,6 @@ describe('ChatPanel with project questions', () => {
     await act(async () => { useAssistantStore.getState().openWithContext({ ...context, taskId: 't9' }); });
     await act(async () => { useAssistantStore.getState().close(); });
     await act(async () => { useAssistantStore.setState({ open: true }); });
-    expect(count('/blockers')).toBeGreaterThanOrEqual(before + 2);
+    expect(count('/blockers')).toBe(before + 2);
   });
 });
