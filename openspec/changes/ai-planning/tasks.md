@@ -5,9 +5,9 @@
 ## 2. Backend
 
 - [ ] 2.1 Reviewed tasks created once, in Board
-- [ ] 2.2 Similar tasks with a measured threshold
-- [ ] 2.3 Plan or questions from the model
-- [ ] 2.4 Team size and deadline of a board draft
+- [x] 2.2 Similar tasks with a measured threshold
+- [x] 2.3 Plan or questions from the model
+- [x] 2.4 Team size and deadline of a board draft
 
 ## 3. Frontend
 
