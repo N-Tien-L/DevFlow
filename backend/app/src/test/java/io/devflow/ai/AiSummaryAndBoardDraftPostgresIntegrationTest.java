@@ -1,6 +1,8 @@
 package io.devflow.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.internal.exception.AiApiException;
+import io.devflow.ai.internal.taskhelp.TaskSummaryStore;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskCommentExcerpt;
@@ -41,6 +45,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -55,6 +60,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.jpa.hibernate.ddl-auto=validate",
         "devflow.ai.rate-limit.capacity=100",
         "devflow.ai.project-ask.enabled=true",
+        "devflow.ai.task-help.enabled=true",
         "spring.ai.model.chat=none",
         "spring.ai.model.embedding=none",
         "spring.ai.model.image=none",
@@ -99,6 +105,8 @@ class AiSummaryAndBoardDraftPostgresIntegrationTest {
     private BoardApi boardApi;
     @Autowired
     private GitCiApi gitCiApi;
+    @Autowired
+    private TaskSummaryStore summaries;
 
     private TestUser alice;
     private TestUser bob;
@@ -190,6 +198,79 @@ class AiSummaryAndBoardDraftPostgresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(question))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
+    @Test
+    @DisplayName("task help: blockers from facts, one summary for all members, gone with the task and the workspace")
+    void taskHelpWorksInTheMonolith() throws Exception {
+        UUID taskId = insertTask("Stabilise checkout");
+        UUID blocker = insertTask("Payment gateway");
+        jdbc.update("UPDATE tasks SET description = 'The cart is empty' WHERE id = ?", taskId);
+        jdbc.update("INSERT INTO task_links(board_id, blocker_task_id, blocked_task_id) VALUES (?, ?, ?)", boardId,
+                blocker, taskId);
+        linkGitAndCi(taskId);
+
+        mockMvc.perform(get("/api/v1/ai/tasks/{taskId}/blockers", taskId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(bob)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blockedBy[0].id").value(blocker.toString()))
+                .andExpect(jsonPath("$.ciFailed").value(true))
+                .andExpect(jsonPath("$.openPr.number").value(7))
+                .andExpect(jsonPath("$.unassigned").value(true));
+
+        savedSummary(alice, taskId, false).andExpect(jsonPath("$.state").value("NONE"));
+        String made = savedSummary(alice, taskId, true).andExpect(jsonPath("$.state").value("READY"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(savedSummary(bob, taskId, false).andReturn().getResponse().getContentAsString()).isEqualTo(made);
+        assertThat(savedSummary(bob, taskId, true).andReturn().getResponse().getContentAsString()).isEqualTo(made);
+        insertComment(taskId, alice.id(), "Only on Safari.", Instant.parse("2026-12-01T10:00:00Z"));
+        savedSummary(bob, taskId, false).andExpect(jsonPath("$.stale").value(true));
+        savedSummary(bob, taskId, true).andExpect(jsonPath("$.stale").value(false));
+        for (String path : List.of("blockers", "saved-summary?language=vi")) {
+            mockMvc.perform(get("/api/v1/ai/tasks/" + taskId + "/" + path)
+                            .header(HttpHeaders.AUTHORIZATION, bearer(outsider)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        }
+
+        UUID running = summaries.claim(workspaceId, blocker, "vi", "a").orElseThrow();
+        for (UUID deleted : List.of(taskId, blocker)) {
+            mockMvc.perform(delete("/api/v1/tasks/{taskId}", deleted).header(HttpHeaders.AUTHORIZATION, bearer(alice)))
+                    .andExpect(status().is2xxSuccessful());
+        }
+        assertThat(summaries.save(workspaceId, blocker, "vi", running, "a", "{}")).isFalse();
+        assertThatThrownBy(() -> summaries.claim(workspaceId, blocker, "vi", "a")).isInstanceOf(AiApiException.class);
+        assertThat(storedSummaries()).isZero();
+    }
+
+    @Test
+    @DisplayName("nothing is stored for a deleted task or workspace, also when the deletion did not see the claim")
+    void lateSummariesAreNotStored() {
+        UUID unseen = insertTask("Deleted at the same moment");
+        UUID kept = insertTask("Kept");
+        UUID late = summaries.claim(workspaceId, unseen, "vi", "a").orElseThrow();
+        jdbc.update("DELETE FROM tasks WHERE id = ?", unseen);
+        assertThat(summaries.save(workspaceId, unseen, "vi", late, "a", "{}")).isFalse();
+        assertThat(storedSummaries()).isZero();
+
+        UUID running = summaries.claim(workspaceId, kept, "vi", "a").orElseThrow();
+        jdbc.update("DELETE FROM workspaces WHERE id = ?", workspaceId);
+        assertThat(summaries.save(workspaceId, kept, "vi", running, "a", "{}")).isFalse();
+        assertThat(storedSummaries()).isZero();
+    }
+
+    private int storedSummaries() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM ai_task_summaries WHERE workspace_id = ?", Integer.class,
+                workspaceId);
+    }
+
+    private ResultActions savedSummary(TestUser reader, UUID taskId, boolean make) throws Exception {
+        String path = "/api/v1/ai/tasks/" + taskId + "/saved-summary";
+        var request = make
+                ? post(path).contentType(MediaType.APPLICATION_JSON).content("{\"language\":\"vi\"}")
+                : get(path).param("language", "vi");
+        return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION, bearer(reader)))
+                .andExpect(status().isOk());
     }
 
     @Test

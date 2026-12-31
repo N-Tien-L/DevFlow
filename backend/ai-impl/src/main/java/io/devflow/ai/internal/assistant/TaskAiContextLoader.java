@@ -4,7 +4,6 @@ import io.devflow.ai.api.CiAnalysisResponse;
 import io.devflow.ai.internal.analysis.CiAnalysisService;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
 import io.devflow.ai.internal.exception.AiApiException;
-import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
@@ -163,25 +162,16 @@ public class TaskAiContextLoader {
     }
 
     private void line(StringBuilder data, String label, String value, int maxChars) {
-        String clean = clean(value, maxChars).replaceAll("\\s+", " ");
+        String clean = PromptDefense.taskText(secrets, value, maxChars).replaceAll("\\s+", " ");
         if (!clean.isEmpty()) {
             data.append(label).append(": ").append(clean).append('\n');
         }
     }
 
     private void block(StringBuilder data, String label, String value, int maxChars) {
-        String clean = clean(value, maxChars);
+        String clean = PromptDefense.taskText(secrets, value, maxChars);
         if (!clean.isEmpty()) {
             data.append(label).append(":\n").append(clean).append('\n');
         }
-    }
-
-    /** Secrets are removed before and after the markup, so that formatting cannot hide one. */
-    private String clean(String value, int maxChars) {
-        if (value == null) {
-            return "";
-        }
-        String safe = secrets.sanitize(AiTextSanitizer.sanitize(secrets.sanitize(value)));
-        return AiTextSanitizer.truncate(PromptDefense.protectProse(safe), maxChars).strip();
     }
 }

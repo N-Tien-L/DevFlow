@@ -67,6 +67,7 @@ class TaskSummaryServiceTest {
     private BoardApi boardApi;
     private GitCiApi gitCiApi;
     private MeterRegistry meterRegistry;
+    private AiProperties properties;
     private TaskSummaryService service;
 
     @BeforeEach
@@ -77,7 +78,7 @@ class TaskSummaryServiceTest {
         boardApi = mock(BoardApi.class);
         gitCiApi = mock(GitCiApi.class);
         meterRegistry = new SimpleMeterRegistry();
-        AiProperties properties = new AiProperties();
+        properties = new AiProperties();
         service = new TaskSummaryService(gateway, rateLimiter, membership, boardApi, gitCiApi, properties,
                 meterRegistry);
 
@@ -307,6 +308,36 @@ class TaskSummaryServiceTest {
                 .noneMatch(f -> f.getType().getName().contains("Repository"))
                 .noneMatch(f -> f.getType().getName().contains("JdbcTemplate"))
                 .noneMatch(f -> f.getType().getName().contains("ApplicationEventPublisher"));
+    }
+
+    @Test
+    @DisplayName("a description alone is enough only with task help on")
+    void aDescriptionAloneNeedsTaskHelp() {
+        when(boardApi.findTaskCommentThread(WORKSPACE, TASK, TaskCommentThread.MAX_COMMENTS))
+                .thenReturn(Optional.of(threadWithComments(0)));
+        assertApiFailure(null, 400, "AI_SUMMARY_NO_INPUT");
+
+        properties.getTaskHelp().setEnabled(true);
+        assertThat(service.summarize(USER, TASK, null).totalCommentCount()).isZero();
+
+        when(boardApi.findTaskCommentThread(WORKSPACE, TASK, TaskCommentThread.MAX_COMMENTS)).thenReturn(Optional.of(
+                new TaskCommentThread(TASK, WORKSPACE, BOARD, "Retry", " ", "TODO", true, 0, false, List.of())));
+        assertApiFailure(null, 400, "AI_SUMMARY_NO_INPUT");
+    }
+
+    @Test
+    @DisplayName("the shared summary names its language, and the description stays data")
+    void theSharedSummaryHasAFixedLanguage() {
+        service.generate(WORKSPACE, TASK, service.load(WORKSPACE, TASK), "vi");
+
+        var system = org.mockito.ArgumentCaptor.forClass(String.class);
+        var user = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntityWithSystemSchema(any(), system.capture(), user.capture(), any(), anyInt(), any());
+        assertThat(system.getValue()).startsWith(TaskSummaryPrompts.ROLE_LINE).contains("write in Vietnamese.")
+                .doesNotContain("Retry failed charges", "primary language");
+        assertThat(user.getValue()).contains("Description: Retry failed charges");
+        assertThat(TaskSummaryPrompts.SYSTEM).contains("write in the primary language of the discussion.\n");
+        verifyNoInteractions(rateLimiter);
     }
 
     private void givenModelAnswer(TaskSummaryLlmDraft draft) {

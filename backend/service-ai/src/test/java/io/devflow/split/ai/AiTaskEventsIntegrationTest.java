@@ -65,7 +65,8 @@ class AiTaskEventsIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE ai_task_completions, ai_deadline_risk_flags, split_removed_tasks, split_erased_workspaces,"
+        jdbc.execute("TRUNCATE ai_task_completions, ai_deadline_risk_flags, ai_task_summaries, split_removed_tasks,"
+                + " split_erased_workspaces,"
                 + " split_transport_outbox, split_transport_sequences, split_transport_quarantine, split_transport_receipts,"
                 + " split_transport_cursors, split_transport_parked, split_transport_replay_audit CASCADE");
         consumer = consumer();
@@ -263,6 +264,20 @@ class AiTaskEventsIntegrationTest {
         assertEquals(List.of(), completions(replayed));
         assertEquals(List.of(BASE), completions(other));
         assertEquals(4, count("split_transport_receipts"), "every event is settled");
+    }
+
+    @Test
+    void aRemovedCardLosesItsSummariesAlsoOneThatIsBeingMade() throws Exception {
+        UUID board = UUID.randomUUID();
+        UUID task = UUID.randomUUID();
+        var store = AiTaskSummaries.store(() -> data);
+        assertTrue(store.save(WORKSPACE, task, "vi", store.claim(WORKSPACE, task, "vi", "a").orElseThrow(), "a", "{}"));
+        UUID running = store.claim(WORKSPACE, task, "en", "a").orElseThrow();
+
+        committed(removed(board, 1, task));
+
+        assertFalse(store.save(WORKSPACE, task, "en", running, "a", "{}"));
+        assertEquals(0, count("ai_task_summaries"));
     }
 
     @Test
