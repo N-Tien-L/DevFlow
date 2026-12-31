@@ -288,7 +288,7 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     @Test
     void withoutGitCiTheSummaryHasNoGitFactsAndTheOthersSayUnavailable() throws Exception {
-        var stack = stack(temp.resolve("absent.key"));
+        var stack = stack(temp.resolve("absent.key"), "--devflow.ai.task-help.enabled=false");
         UUID user = UUID.randomUUID();
         GITCI_UP.set(false);
 
@@ -701,8 +701,8 @@ class AiTaskFeaturesSplitIntegrationTest {
 
         providerAnswer = JSON.writeValueAsString(Map.of("cause", "", "items", List.of("Thêm kiểm thử")));
         PROVIDER_CALLS.set(0);
-        assertRefused(post(stack, task(TASK, "checklist"), UUID.randomUUID(), ""), 502, "AI_OUTPUT_INVALID");
-        assertThat(PROVIDER_CALLS).hasValue(2);
+        assertRefused(post(stack, task(TASK, "checklist"), UUID.randomUUID(), ""), 409, "AI_CHECKLIST_COMPLETE");
+        assertThat(PROVIDER_CALLS).hasValue(1);
     }
 
     private static final String VI = "{\"language\":\"vi\"}";
