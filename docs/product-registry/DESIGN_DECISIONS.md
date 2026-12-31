@@ -1,7 +1,7 @@
 <!-- GENERATED FILE — do not edit tables by hand. Source: docs/product-registry/data/decisions. Run: node docs/product-registry/scripts/generate.mjs -->
 # Design Decisions Registry
 
-> 26 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
+> 27 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
 
 ## Decision summary
 
@@ -12,7 +12,7 @@
 | DEC-003 | Application shell and sidebar | Sidebar navigation from Direction A with workspace/board switchers | APPROVED | — | SCR-SHELL-001, SCR-SHELL-002, SCR-AI-002, SCR-WORK-001, SCR-BOARD-002, SCR-ALT-001 | YES |
 | DEC-004 | Dashboard overview | Choose Direction C hybrid workspace dashboard | APPROVED | — | SCR-DASH-001, SCR-BOARD-006, SCR-BOARD-001, SCR-BOARD-004, SCR-ALT-001 | YES |
 | DEC-005 | Kanban board layout | Choose Kanban A (card due date, menu move) | APPROVED | — | SCR-BOARD-002, SCR-BOARD-011, SCR-BOARD-012 | YES |
-| DEC-006 | Task detail layout | Choose Task Detail A (original single column header) | APPROVED | — | SCR-BOARD-007, SCR-BOARD-008 | YES |
+| DEC-006 | Task detail layout | Choose Task Detail A (original single column header) | SUPERSEDED | DEC-027 | SCR-BOARD-007, SCR-BOARD-008 | YES |
 | DEC-007 | List/backlog view layout | Choose Backlog/List A full-column table | APPROVED | — | SCR-BOARD-002, SCR-BOARD-003, SCR-BOARD-001 | YES |
 | DEC-008 | Calendar and sprint planning layouts | Choose Calendar month A and Sprint Timeline B (fit sprint) | APPROVED | — | SCR-BOARD-002, SCR-BOARD-003 | YES |
 | DEC-009 | AI triage & CI detail layout | Keep CI and failure owner side by side; full-width AI block below | APPROVED | — | SCR-GITCI-001, SCR-GITCI-002, SCR-BOARD-007, SCR-GITCI-003 | YES |
@@ -33,6 +33,7 @@
 | DEC-024 | Workspace Preview | Apply approved workspace settings and audit UI | APPROVED | — | SCR-WORK-004, SCR-WORK-005 | YES |
 | DEC-025 | Batch 3 Gallery review | Integrate Batch 3 in the existing Product Prototype | APPROVED | — | SCR-BOARD-006, SCR-BOARD-002, SCR-BOARD-007, SCR-BOARD-011, SCR-BOARD-012 | YES |
 | DEC-026 | Prototype features without a backend | Keep four prototype features hidden and drop two | APPROVED | — | SCR-NOTIF-002 | no |
+| DEC-027 | Task detail layout and CI failure flow | Task data on top, then tabs AI, Comments, Git and CI, Activity | APPROVED | — | SCR-BOARD-007, SCR-BOARD-008, SCR-GITCI-001 | YES |
 
 ## Decision records
 
@@ -127,7 +128,7 @@
 ### DEC-006 · Choose Task Detail A (original single column header)
 
 - **Scope:** Task detail layout
-- **Status:** APPROVED
+- **Status:** SUPERSEDED (superseded by DEC-027)
 - **Selected design:** Task detail modal with full-width header/summary then discussion, checklist/PR/AI sections; split B remains comparison only.
 - **Alternatives:** Task detail B split panes
 - **Approval evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md (Đã chốt Task detail A); worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md (Task Detail đã chốt bản gốc A)
@@ -297,9 +298,9 @@
 
 - **Scope:** AI chat entry and placement
 - **Status:** APPROVED
-- **Selected design:** Lazy ChatPanel overlay keyed by user/workspace scope; task proposals require confirmation; Triage AI button runs suggested fix, not project chat.
+- **Selected design:** Lazy ChatPanel overlay keyed by user/workspace scope; task proposals require confirmation; Triage AI button runs suggested fix, not project chat. Since 2026-12-31 the AI tab of a task opens the same panel with the task as context and at most three actions.
 - **Alternatives:** Add separate chat as triage-only AI button
-- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 owner confirmed keeping production ChatPanel for Q&A/breakdown.)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 owner confirmed keeping production ChatPanel for Q&A/breakdown.); worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-31 owner approved the mockup of the CI and AI flow)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/ChatPanel.tsx, develop:frontend/src/App.tsx
   - gallery: worktree:docs/component-gallery/src/sections/AiSection.tsx
@@ -308,7 +309,7 @@
 - **Drift assessment:** NOT_ASSESSED
 - **Known deviations:** Prototype has no chat entry; production ChatPanel exists; placement in production shell does not match prototype sidebar navigation
 - **Evidence:** develop:frontend/src/components/ChatPanel.tsx, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md
-- **Notes:** Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat.
+- **Notes:** Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat. The suggested fix is now analysed automatically and shown in the AI tab.
 
 ### DEC-017 · Responsive auth illustration: strip on small screens, side panel on desktop
 
@@ -476,3 +477,19 @@
 - **Known deviations:** —
 - **Evidence:** worktree:docs/component-gallery/src/product/demo-mode.tsx, worktree:docs/product-registry/evidence/parity-2026-12-28/OWNER_DECISIONS.md
 - **Notes:** GAP-041, GAP-051 and GAP-052 stay DEFERRED.
+
+### DEC-027 · Task data on top, then tabs AI, Comments, Git and CI, Activity
+
+- **Scope:** Task detail layout and CI failure flow
+- **Status:** APPROVED
+- **Selected design:** The data of the task stays on top. Tabs follow: AI (first when CI fails), Comments with files, Git and CI, Activity. There is no files tab. The failure page is called CI failures and replaces AI analysis.
+- **Alternatives:** Task Detail A, one column with every section; Separate tab for files
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-31 owner approved the mockup of the CI and AI flow)
+- **Current implementation:**
+  - productionFrontend: worktree:frontend/src/components/board/TaskDetailModal.tsx, worktree:frontend/src/components/board/taskDialog/TaskAiTab.tsx, worktree:frontend/src/pages/BoardCiAnalysisPage.tsx
+- **Affected screens:** SCR-BOARD-007, SCR-BOARD-008, SCR-GITCI-001
+- **Affected components:** TaskDetailModal, TaskAiTab, TaskCommentsTab, BoardCiAnalysisPage
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** The Gallery and the Prototype still show Task Detail A.; A row on the CI failures page shows repository and branch, the mockup shows the error line.
+- **Evidence:** worktree:openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/design.md
+- **Notes:** Supersedes DEC-006. The mockup was approved outside the Gallery.

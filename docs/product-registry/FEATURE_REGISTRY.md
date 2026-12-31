@@ -1491,16 +1491,16 @@
 ### CAP-GITCI-005 · How a CI failure was solved
 
 - **Module:** gitci
-- **Description:** A member writes down how a failed CI run was solved. An owner or admin approves the text, and similar failures of the workspace then show it with its source.
+- **Description:** A member saves how a failed CI run was fixed, without approval. Later failures of the same group in the same repository show it first. It is marked verified when CI passed after the fix.
 - **Roles:** MEMBER, ADMIN, OWNER
-- **Permission rules:** Every member of the workspace may read and write a text; Only an owner or admin may approve, change or withdraw an approved text and read the list of waiting texts
-- **Business rules:** Behind devflow.gitci.resolutions.enabled, which is off by default; Only approved texts are shown for similar failures, three at most; Secrets and email addresses are replaced before a text is stored
+- **Permission rules:** Every member of the workspace may read and save a fix; The author, an owner or an admin may delete it
+- **Business rules:** Behind devflow.gitci.resolutions.enabled, which is off by default; One current fix per repository and failure group; Verified only when a later run of the same workflow passed; Secrets and email addresses are replaced before a text is stored
 - **Screens:** SCR-GITCI-001, SCR-BOARD-007
 - **Interactions:** —
-- **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval`, `GET /api/v1/gitci/workspaces/{workspaceId}/failure-resolutions`
+- **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `PUT /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `DELETE /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution`, `POST /api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/fix-prompt/dismissal`
 - **Event contracts:** —
-- **Specs:** openspec/changes/closed-loop-ci-memory/specs/ci-resolution-memory/spec.md
-- **Tests:** backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java; frontend/src/components/ciAnalysis/CiResolutionCard.test.tsx
+- **Specs:** openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/specs/ci-team-fixes/spec.md
+- **Tests:** backend/app/src/test/java/io/devflow/gitci/internal/CiFailureResolutionIntegrationTest.java; backend/app/src/test/java/io/devflow/gitci/internal/CiTeamIntegrationTest.java; frontend/src/components/board/TaskDetailModal.tabs.test.tsx
 - **Known limitations:** Solved failures from before the flag was turned on have no text.
 - **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 

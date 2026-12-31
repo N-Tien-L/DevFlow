@@ -72,7 +72,8 @@ class ChatWebhookRenderer {
         if (message.boardId() == null || message.taskId() == null) {
             return origin.resolve("/boards");
         }
-        return origin.resolve("/boards/" + message.boardId() + "?task=" + message.taskId());
+        String tab = message.family() == ChatWebhookEventFamily.CI_FAILURE ? "&tab=ai" : "";
+        return origin.resolve("/boards/" + message.boardId() + "?task=" + message.taskId() + tab);
     }
 
     private Map<String, Object> slack(ChatWebhookMessage message) {

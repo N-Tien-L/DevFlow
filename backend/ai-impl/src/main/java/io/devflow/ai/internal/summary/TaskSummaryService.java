@@ -10,6 +10,7 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.qa.PreviousTurns;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
@@ -109,6 +110,11 @@ public class TaskSummaryService {
     }
 
     public TaskSummaryProposal summarize(UUID userId, UUID taskId, TaskSummaryRequest request) {
+        return summarize(userId, taskId, request, "");
+    }
+
+    /** {@code conversation} holds rendered earlier turns, for the assistant. Empty leaves the prompt as it is. */
+    public TaskSummaryProposal summarize(UUID userId, UUID taskId, TaskSummaryRequest request, String conversation) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -169,13 +175,15 @@ public class TaskSummaryService {
             }
 
             BudgetedPrompt budgeted = TaskSummaryPromptBudgeter.assemble(
-                    thread, gitContext, properties.getChat().getMaxPromptChars());
+                    thread, gitContext,
+                    properties.getChat().getMaxPromptChars() - PreviousTurns.block(conversation).length()
+                            - (conversation.isEmpty() ? 0 : PreviousTurns.CHANGE_RULE.length()));
 
             boolean effectiveGitIncluded = budgeted.gitContextIncluded();
             TaskSummaryGitContext effectiveGitContext = effectiveGitIncluded ? gitContext : null;
 
             TaskSummaryProposal proposal = generate(
-                    workspaceId, taskId, budgeted, effectiveGitIncluded, effectiveGitContext);
+                    workspaceId, taskId, budgeted, effectiveGitIncluded, effectiveGitContext, conversation);
             result = RESULT_SUCCESS;
             return proposal;
         } catch (AiApiException failure) {
@@ -201,7 +209,10 @@ public class TaskSummaryService {
             UUID taskId,
             BudgetedPrompt budgeted,
             boolean gitContextIncluded,
-            TaskSummaryGitContext gitContext) {
+            TaskSummaryGitContext gitContext,
+            String conversation) {
+        String system = budgeted.systemPrompt() + (conversation.isEmpty() ? "" : PreviousTurns.CHANGE_RULE);
+        String user = budgeted.userPrompt() + PreviousTurns.block(conversation);
         int attempts = properties.getTaskSummary().getMaxOutputAttempts();
         int maxTokens = properties.getTaskSummary().getMaxOutputTokens();
 
@@ -209,8 +220,8 @@ public class TaskSummaryService {
             try {
                 AiStructuredCompletion<TaskSummaryLlmDraft> completion = gateway.completeEntityWithSystemSchema(
                         AiFeature.TASK_SUMMARY,
-                        budgeted.systemPrompt(),
-                        budgeted.userPrompt(),
+                        system,
+                        user,
                         TaskSummaryLlmDraft.class,
                         maxTokens,
                         TaskSummaryValidator::normalize);

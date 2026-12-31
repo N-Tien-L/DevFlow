@@ -416,29 +416,45 @@ export function listWorkspaceMembers(
   return request<WorkspaceMemberPage>(`/api/v1/auth/workspaces/${workspaceId}/members?${params}`, { signal });
 }
 
-export function listTaskComments(request: ApiRequest, taskId: string, page = 0, signal?: AbortSignal) {
-  return request<TaskCommentPage>(`/api/v1/tasks/${taskId}/comments?page=${page}&size=20`, { signal });
+/** A file entry that the UI can show and open; anything else is left out. */
+export function isTaskAttachment(value: unknown): value is TaskAttachment {
+  const file = value as Partial<TaskAttachment> | null;
+  return typeof file === 'object' && file !== null && typeof file.id === 'string' && typeof file.filename === 'string'
+    && typeof file.byteSize === 'number' && typeof file.createdAt === 'string' && typeof file.uploaderId === 'string'
+    && (file.commentId == null || typeof file.commentId === 'string');
 }
 
-export function createTaskComment(
+function checkedComment(comment: TaskComment): TaskComment {
+  const files: unknown = comment?.attachments;
+  if (files === undefined) return comment;
+  return { ...comment, attachments: Array.isArray(files) ? files.filter(isTaskAttachment) : [] };
+}
+
+export async function listTaskComments(request: ApiRequest, taskId: string, page = 0, signal?: AbortSignal) {
+  const result = await request<TaskCommentPage>(`/api/v1/tasks/${taskId}/comments?page=${page}&size=20`, { signal });
+  return Array.isArray(result?.items) ? { ...result, items: result.items.map(checkedComment) } : result;
+}
+
+export async function createTaskComment(
   request: ApiRequest,
   taskId: string,
   content: string,
   mentions: TaskCommentMention[] = [],
+  attachmentIds: string[] = [],
 ) {
-  return request<TaskComment>(`/api/v1/tasks/${taskId}/comments`, {
+  return checkedComment(await request<TaskComment>(`/api/v1/tasks/${taskId}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ content, mentions }),
-  });
+    body: JSON.stringify({ content, mentions, ...(attachmentIds.length ? { attachmentIds } : {}) }),
+  }));
 }
 
-export function editTaskComment(request: ApiRequest, comment: TaskComment, content: string, signal?: AbortSignal) {
-  return request<TaskComment>(`/api/v1/tasks/${comment.taskId}/comments/${comment.id}`, {
+export async function editTaskComment(request: ApiRequest, comment: TaskComment, content: string, signal?: AbortSignal) {
+  return checkedComment(await request<TaskComment>(`/api/v1/tasks/${comment.taskId}/comments/${comment.id}`, {
     method: 'PATCH',
     headers: { 'If-Match': `"comment-${comment.id}-v${comment.version}"` },
     body: JSON.stringify({ content }),
     signal,
-  });
+  }));
 }
 
 export function deleteTaskComment(request: ApiRequest, comment: TaskComment, signal?: AbortSignal) {

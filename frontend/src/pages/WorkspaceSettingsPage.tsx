@@ -11,6 +11,8 @@ import { fieldErrors, hasProblemCode, retryAfterSeconds } from '../api/problemDe
 import { useAuth } from '../auth/AuthProvider';
 import { clearWorkspacePreference } from '../board/workspacePreference';
 import { removeWorkspacePullRequests } from '../stores/taskPullRequestCache';
+import { CiAnalysisSettingsForm } from '../components/ciAnalysis/CiAnalysisSettingsForm';
+import { useCiAnalysisSettings } from '../components/ciAnalysis/useCiAnalysisSettings';
 import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SubmitButton, dangerButtonClass, linkClass, secondaryButtonClass } from '../components/auth/FormControls';
 import { TrashIcon } from '../components/common/Icons';
@@ -36,6 +38,20 @@ function normalizeNfc(value: string): string {
 
 function visibleLength(value: string): number {
   return normalizeNfc(value).trim().length;
+}
+
+/** The same settings as on the page of CI failures; the section is left out when they cannot be read. */
+function WorkspaceCiAnalysis({ workspaceId }: { workspaceId: string }) {
+  const { t } = useI18n();
+  const settings = useCiAnalysisSettings(workspaceId);
+  if (!settings.data) return null;
+  return (
+    <section aria-labelledby="workspace-ci-analysis-heading" className="rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 shadow-xs sm:p-5">
+      <h2 id="workspace-ci-analysis-heading" className="mb-3 text-base font-bold">{t('ciSettings.title')}</h2>
+      <CiAnalysisSettingsForm workspaceId={workspaceId} settings={settings.data}
+        onSaved={(next) => settings.setState({ data: next, error: null, loading: false })} />
+    </section>
+  );
 }
 
 export default function WorkspaceSettingsPage() {
@@ -505,6 +521,8 @@ export default function WorkspaceSettingsPage() {
               )}
             </form>
           </section>
+
+          <WorkspaceCiAnalysis workspaceId={workspaceId} />
 
           {canDelete && (
             <Panel

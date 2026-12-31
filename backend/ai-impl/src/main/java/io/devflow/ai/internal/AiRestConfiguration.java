@@ -1,6 +1,12 @@
 package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.internal.analysis.CiAnalysisController;
+import io.devflow.ai.internal.analysis.CiAnalysisService;
+import io.devflow.ai.internal.analysis.CiAnalysisSettingsService;
+import io.devflow.ai.internal.assistant.AssistantController;
+import io.devflow.ai.internal.assistant.AssistantService;
+import io.devflow.ai.internal.assistant.TaskAiContextLoader;
 import io.devflow.ai.internal.breakdown.TaskBreakdownController;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
 import io.devflow.ai.internal.ci.StoredCiSummaries;
@@ -43,7 +49,7 @@ import org.springframework.context.annotation.Import;
 // The offline responders are package-private, so they are found by name.
 @ComponentScan(basePackages = "io.devflow.ai.internal", useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
-                pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|AiChecklist)"
+                pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|AiChecklist|Assistant)"
                 + "Responder"))
 @Import({AiProperties.class, AiChatClientConfig.class, AiChatGateway.class, AiMetrics.class, AiRateLimiter.class,
         AiActorProvider.class, WorkspaceMembershipChecker.class, LogSanitizer.class,
@@ -52,6 +58,8 @@ import org.springframework.context.annotation.Import;
         ProjectQueryController.class, ProjectQueryService.class, TaskSummaryController.class, TaskSummaryService.class,
         SuggestedFixController.class, SuggestedFixService.class, AiChecklistController.class, AiChecklistService.class,
         AnswerOutcomeController.class, AnswerIdJson.class,
+        CiAnalysisService.class, CiAnalysisSettingsService.class, CiAnalysisController.class,
+        AssistantService.class, AssistantController.class, TaskAiContextLoader.class,
         AiApiControllerAdvice.class, AiExceptionHandler.class})
 public class AiRestConfiguration {
 
@@ -64,8 +72,8 @@ public class AiRestConfiguration {
     /** Chat has no STOMP broker here. The owner calls it and carries the frames to the gateway. */
     @Bean
     ChatStreamService chatStreamService(WorkspaceMembershipChecker membership, TaskBreakdownService breakdown,
-            ProjectQueryService projectQuery, AiProperties properties) {
-        return new ChatStreamService(membership, breakdown, projectQuery, properties);
+            ProjectQueryService projectQuery, AiProperties properties, AssistantService assistant) {
+        return new ChatStreamService(membership, breakdown, projectQuery, properties, assistant);
     }
 
     /** Only the parts with a REST route have a caller here, so the other parts of the service are absent. */

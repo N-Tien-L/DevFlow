@@ -126,7 +126,8 @@ final class AiTaskReads {
         if (found == null) return json(null);
         var total = new int[1];
         List<Map<String, Object>> comments = !(Boolean) found.get("active") ? List.of() : jdbc.query("""
-                SELECT count(*) OVER () AS total, id, author_id, left(content, ?) AS content, created_at
+                SELECT count(*) OVER () AS total, id, author_id,
+                    left(COALESCE(NULLIF(content, ''), 'Attached files'), ?) AS content, created_at
                 FROM task_comments WHERE task_id=? ORDER BY created_at DESC, id DESC LIMIT ?
                 """, (row, index) -> {
                     total[0] = row.getInt("total");

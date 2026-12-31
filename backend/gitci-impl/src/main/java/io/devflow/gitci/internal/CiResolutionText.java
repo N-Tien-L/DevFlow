@@ -45,6 +45,20 @@ final class CiResolutionText {
         return text;
     }
 
+    /** An optional field. Null when nothing usable is left. */
+    static String optional(String raw, int max) {
+        if (raw == null) return null;
+        if (raw.length() > MAX_RAW) throw tooLong(max);
+        String text = CiLogSanitizer.redact(raw, List.of(), RULES).strip();
+        if (CiLogSanitizer.withoutPlaceholders(text).codePoints().noneMatch(Character::isLetterOrDigit)) return null;
+        if (text.codePointCount(0, text.length()) > max) throw tooLong(max);
+        return text;
+    }
+
+    private static GitCiReadException tooLong(int max) {
+        return GitCiReadException.validationFailed("An optional field is longer than " + max + " characters.");
+    }
+
     private static GitCiReadException unusable() {
         return GitCiReadException.validationFailed("Describe the fix in " + MIN + " to " + MAX
                 + " characters. Passwords, tokens and addresses are removed first and do not count.");

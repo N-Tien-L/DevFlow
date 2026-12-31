@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import clsx from 'clsx';
 import type { ApiRequest } from '../../api/boardApi';
 import type { ColumnResponse } from '../../types/board';
 import type { ChatMessage } from '../../types/chat';
 import { useI18n } from '../../i18n/I18nProvider';
 import { AlertCircleIcon, RefreshIcon, SparklesIcon } from '../common/Icons';
+import type { AssistantAction } from '../../types/ai';
+import { AssistantCard } from './AssistantCards';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { TaskProposalCard } from './TaskProposalCard';
 
@@ -17,6 +19,12 @@ interface MessageListProps {
   canSend: boolean;
   onPrompt: (text: string) => void;
   onRetry: (text: string) => void;
+  /** Set when the panel is about a task: it takes the place of the sample questions. */
+  intro?: ReactNode;
+  footer?: ReactNode;
+  onRetryAction: (action: AssistantAction) => void;
+  onDiscard: (messageId: string) => void;
+  onRevise: (messageId: string, instruction: string, draft: string) => void;
 }
 
 const SAMPLE_PROMPTS = [
@@ -33,6 +41,9 @@ function AssistantMessage({
   request,
   canRetry,
   onRetry,
+  onRetryAction,
+  onDiscard,
+  onRevise,
 }: {
   message: ChatMessage;
   columns: ColumnResponse[];
@@ -41,6 +52,9 @@ function AssistantMessage({
   request: ApiRequest;
   canRetry: boolean;
   onRetry: (text: string) => void;
+  onRetryAction: (action: AssistantAction) => void;
+  onDiscard: (messageId: string) => void;
+  onRevise: (messageId: string, instruction: string, draft: string) => void;
 }) {
   const { t } = useI18n();
   const streaming = message.status === 'streaming';
@@ -50,7 +64,7 @@ function AssistantMessage({
       <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-indigo-600 text-white" aria-hidden="true">
         <SparklesIcon className="size-3.5" />
       </span>
-      <div className="min-w-0 max-w-[88%]">
+      <div className={clsx('min-w-0', message.card ? 'flex-1' : 'max-w-[88%]')}>
         <p className="sr-only">{t('chat.assistantSays')}</p>
         <div
           className={clsx(
@@ -93,6 +107,18 @@ function AssistantMessage({
             />
           )}
 
+          {failed && message.retryAction && (
+            <button
+              type="button"
+              onClick={() => onRetryAction(message.retryAction!)}
+              disabled={!canRetry}
+              className="mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshIcon className="size-3.5" />
+              <span>{t('common.retry')}</span>
+            </button>
+          )}
+
           {failed && message.retryText && (
             <button
               type="button"
@@ -105,6 +131,16 @@ function AssistantMessage({
             </button>
           )}
         </div>
+        {message.card && message.target && (
+          <AssistantCard
+            card={message.card}
+            target={message.target}
+            request={request}
+            busy={!canRetry}
+            onDiscard={() => onDiscard(message.id)}
+            onRevise={(instruction, draft) => onRevise(message.id, instruction, draft)}
+          />
+        )}
         <span className="mt-1 block text-[11px] text-[var(--df-ink-muted)]">{message.timestamp}</span>
       </div>
     </li>
@@ -135,6 +171,11 @@ export function MessageList({
   canSend,
   onPrompt,
   onRetry,
+  intro,
+  footer,
+  onRetryAction,
+  onDiscard,
+  onRevise,
 }: MessageListProps) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -143,7 +184,7 @@ export function MessageList({
   useEffect(() => {
     const element = containerRef.current;
     if (element && stickToBottomRef.current) element.scrollTop = element.scrollHeight;
-  }, [messages]);
+  }, [messages, footer]);
 
   return (
     <div
@@ -154,7 +195,7 @@ export function MessageList({
       }}
       className="devflow-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[var(--df-canvas)] px-4 py-5 sm:px-5"
     >
-      {messages.length === 0 ? (
+      {messages.length === 0 && intro ? null : messages.length === 0 ? (
         <div className="flex flex-col gap-3">
           <div className="pb-4 pt-1 sm:pt-5">
             <p className="text-lg font-bold tracking-tight text-[var(--df-ink)]">{t('chat.emptyTitle')}</p>
@@ -193,10 +234,19 @@ export function MessageList({
                   request={request}
                   canRetry={canSend}
                   onRetry={onRetry}
+                  onRetryAction={onRetryAction}
+                  onDiscard={onDiscard}
+                  onRevise={onRevise}
                 />
               ),
             )}
           </ol>
+        </div>
+      )}
+      {(intro || footer) && (
+        <div className={clsx('space-y-3', messages.length > 0 && 'mt-3.5')}>
+          {intro}
+          {footer}
         </div>
       )}
     </div>

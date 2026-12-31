@@ -1,3 +1,13 @@
+import type { AssistantAction, AssistantActionResult } from './ai';
+
+/** The task that an assistant card saves into. */
+export interface ActionTarget {
+  taskId: string;
+  taskKey: string;
+  workspaceId: string;
+  projectId: string;
+}
+
 /**
  * Chat over STOMP (T-034 backend, T-036 panel).
  *
@@ -18,6 +28,8 @@ export interface ChatMessageRequest {
   timeZone?: string;
   /** Earlier turns, oldest first. */
   history?: ChatTurn[];
+  /** The task that the question is about; the server loads its context after checking membership. */
+  contextTaskId?: string;
 }
 
 export interface ChatTurn {
@@ -55,6 +67,12 @@ export interface ChatMessage {
   offline?: boolean;
   /** Question to resend when the answer failed for a retryable reason. */
   retryText?: string;
+  /** A result of an assistant action that a person confirms. */
+  card?: AssistantActionResult;
+  /** The task that the action was run for; saving always goes there. */
+  target?: ActionTarget;
+  /** A failed action that can be run again. */
+  retryAction?: AssistantAction;
 }
 
 export type ChatConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'error';

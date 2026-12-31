@@ -50,7 +50,7 @@ class AiCiSummaryJobsIntegrationTest {
 
     @BeforeEach
     void resetJobs() {
-        jdbc.execute("TRUNCATE split_ai_ci_summary_jobs, ai_ci_summaries, split_transport_outbox, split_transport_consumer_retries, split_transport_quarantine, split_transport_receipts, split_transport_cursors CASCADE");
+        jdbc.execute("TRUNCATE split_ai_ci_summary_jobs, ai_ci_summaries, ai_ci_analyses, split_transport_outbox, split_transport_consumer_retries, split_transport_quarantine, split_transport_receipts, split_transport_cursors CASCADE");
     }
 
     @Test
@@ -76,9 +76,56 @@ class AiCiSummaryJobsIntegrationTest {
         assertTrue(store.hasPendingQuarantine("ai", flaky.eventId()));
     }
 
+    @Test
+    void aStoredSummaryStartsOneWaitingAnalysisAndNoSummaryStartsNone() throws Exception {
+        var clock = new MutableClock();
+        var summarized = failure();
+        var worker = worker(clock, new StubProvider(), NOW.plusSeconds(60));
+        queue(worker, summarized);
+        assertTrue(worker.runOne());
+        assertEquals("WAITING", jdbc.queryForObject("SELECT state FROM ai_ci_analyses WHERE pipeline_id = ?",
+                String.class, summarized.aggregateId()));
+
+        var expired = failure();
+        var late = worker(clock, new StubProvider(), NOW);
+        queue(late, expired);
+        assertTrue(late.runOne());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM ai_ci_analyses", Integer.class));
+    }
+
     @AfterAll
     static void stopPostgres() {
         PG.stop();
+    }
+
+    @Test
+    void aFallbackTextIsReplacedOnceWithoutASecondEvent() throws Exception {
+        var clock = new MutableClock();
+        var provider = new StubProvider();
+        var jobs = worker(clock, provider, NOW.plusSeconds(60));
+        var event = failure();
+        queue(jobs, event);
+        assertTrue(jobs.runOne());
+        jobs.refresh(event.workspaceId(), event.aggregateId());
+        assertEquals(1, provider.submissions.get(), "a real summary is never repeated");
+
+        jdbc.update("UPDATE ai_ci_summaries SET source = 'FALLBACK', summary_markdown = ? WHERE pipeline_id = ?",
+                io.devflow.ai.internal.ci.CiFailureSummarizerService.FALLBACK_SUMMARY, event.aggregateId().toString());
+        jobs.refresh(UUID.randomUUID(), event.aggregateId());
+        assertEquals(1, provider.submissions.get(), "another workspace changes nothing");
+        jobs.refresh(event.workspaceId(), event.aggregateId());
+        jobs.refresh(event.workspaceId(), event.aggregateId());
+        assertEquals(2, provider.submissions.get());
+        assertEquals("LLM Build failed.", jdbc.queryForObject(
+                "SELECT source || ' ' || summary_markdown FROM ai_ci_summaries WHERE pipeline_id = ?", String.class,
+                event.aggregateId().toString()));
+        assertEquals(1, outboxCount(event));
+
+        jdbc.update("UPDATE ai_ci_summaries SET source = 'FALLBACK', summary_markdown = ? WHERE pipeline_id = ?",
+                io.devflow.ai.internal.ci.CiFailureSummarizerService.FALLBACK_SUMMARY, event.aggregateId().toString());
+        clock.advance(Duration.ofSeconds(61));
+        jobs.refresh(event.workspaceId(), event.aggregateId());
+        assertEquals(2, provider.submissions.get(), "an expired log is never sent");
     }
 
     @Test

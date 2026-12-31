@@ -53,6 +53,10 @@ public class TaskAttachmentEntity {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    /** Set by one bulk update when the comment is created. */
+    @Column(name = "comment_id")
+    private UUID commentId;
+
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -126,6 +130,10 @@ public class TaskAttachmentEntity {
 
     public TaskAttachmentStatus getStatus() {
         return status;
+    }
+
+    public UUID getCommentId() {
+        return commentId;
     }
 
     public UUID getUploaderId() {

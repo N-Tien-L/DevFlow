@@ -49,8 +49,17 @@ public class NotificationEventListeners {
     private final ObjectMapper mapper;
     private final MeterRegistry metrics;
 
+    private final CiAlertPolicy ciAlerts;
+
     public NotificationEventListeners(BoardApi board, AuthApi auth, NotificationService service,
             ObjectMapper mapper, MeterRegistry metrics) {
+        this(board, auth, service, mapper, metrics, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    NotificationEventListeners(BoardApi board, AuthApi auth, NotificationService service,
+            ObjectMapper mapper, MeterRegistry metrics, CiAlertPolicy ciAlerts) {
+        this.ciAlerts = ciAlerts;
         this.board = board;
         this.auth = auth;
         this.service = service;
@@ -92,17 +101,26 @@ public class NotificationEventListeners {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(CiFailureSummarizedEvent event) {
         UUID id = linkedFailureId(event);
+        // A held alert speaks for the linked failure: an item now would be early, and a later one a second one.
+        if (id != null && ciAlerts != null && ciAlerts.holding()) {
+            return;
+        }
         routeTask(event, event.relatedTaskId(), null, id, null, id == null ? currentActor() : null,
                 null, List.of(), Category.CI_FAILURE, "CI failure analyzed",
                 "A CI failure linked to your task has been analyzed. Open the task to review it.",
                 id == null ? LEGACY_INBOX : LINKED_CI_SUMMARY);
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    /** {@link CiAlertHold} listens to the event and calls this when the alert may go out. */
     public void on(CiTaskFailedEvent event) {
-        routeTask(event, event.taskId(), event.workspaceId(), event.eventId(), event.correlationId(), null,
-                null, List.of(), Category.CI_FAILURE, "CI failure", "A CI pipeline linked to your task failed.",
-                CONFIGURED_CHANNELS);
+        send(event, null);
+    }
+
+    /** Returns {@code success}, {@code skipped} or {@code failure}. {@code words} may be null. */
+    String send(CiTaskFailedEvent event, CiHeldAlertStore.Words words) {
+        return routeTask(event, event.taskId(), event.workspaceId(), event.eventId(), event.correlationId(), null,
+                null, List.of(), Category.CI_FAILURE, words == null ? "CI failure" : words.title(),
+                words == null ? "A CI pipeline linked to your task failed." : words.content(), CONFIGURED_CHANNELS);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -147,26 +165,26 @@ public class NotificationEventListeners {
                 "A new comment was added to " + event.taskKey() + ": " + event.excerpt(), CONFIGURED_CHANNELS);
     }
 
-    private void routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
+    private String routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
             UUID actor, UUID expectedAssignee, List<UUID> mentions, Category category,
             String title, String content, DeliveryRoute route) {
-        routeTask(event, task, workspace, eventId, correlation, actor, expectedAssignee, mentions, category,
+        return routeTask(event, task, workspace, eventId, correlation, actor, expectedAssignee, mentions, category,
                 title, content, route, null);
     }
 
-    private void routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
+    private String routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
             UUID actor, UUID expectedAssignee, List<UUID> mentions, Category category,
             String title, String content, DeliveryRoute route, RiskDeadlineFlaggedEvent.Severity severity) {
         String outcome = "skipped";
         try {
             if (task == null) {
-                return;
+                return outcome;
             }
             TaskContext context = board.findTaskContext(task).orElse(null);
             if (context == null || !context.active() || context.boardId() == null
                     || workspace != null && !workspace.equals(context.workspaceId())
                     || expectedAssignee != null && !context.assigneeIds().contains(expectedAssignee)) {
-                return;
+                return outcome;
             }
             Map<UUID, Category> recipients = new LinkedHashMap<>();
             mentions.forEach(mentioned -> recipients.put(mentioned, Category.MENTION));
@@ -219,6 +237,7 @@ public class NotificationEventListeners {
         } finally {
             recordConsumeMetric(event, outcome);
         }
+        return outcome;
     }
 
     private static UUID linkedFailureId(CiFailureSummarizedEvent event) {

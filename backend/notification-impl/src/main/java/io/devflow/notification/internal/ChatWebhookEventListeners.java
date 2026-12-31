@@ -71,9 +71,14 @@ class ChatWebhookEventListeners {
         this.writeFence = writeFence;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    /** {@link CiAlertHold} listens to the event and calls this when the alert may go out. */
     public void on(CiTaskFailedEvent event) {
-        enqueue(event, event.taskId(), event.workspaceId(), event.eventId(), event.correlationId(),
+        send(event);
+    }
+
+    /** False when a message could not be queued and the caller should try again. */
+    boolean send(CiTaskFailedEvent event) {
+        return enqueue(event, event.taskId(), event.workspaceId(), event.eventId(), event.correlationId(),
                 ChatWebhookEventFamily.CI_FAILURE, null, null, null);
     }
 
@@ -108,18 +113,18 @@ class ChatWebhookEventListeners {
      * One enqueue decision for one event. {@code workspaceId} and {@code eventId} may be null: both are
      * resolved here, and either failure is a {@code skipped} outcome, not a provider failure.
      */
-    private void enqueue(DevFlowEvent event, UUID taskId, UUID workspaceId, UUID eventId, UUID correlationId,
+    private boolean enqueue(DevFlowEvent event, UUID taskId, UUID workspaceId, UUID eventId, UUID correlationId,
             ChatWebhookEventFamily family, String repository, String repositoryLink, String summary) {
         try {
             if (taskId == null) {
                 recordEnqueue(ChatWebhookMetrics.NO_PLATFORM, event.eventType(), "skipped");
-                return;
+                return true;
             }
             TaskContext context = board.findTaskContext(taskId).orElse(null);
             if (context == null || !context.active() || context.boardId() == null
                     || workspaceId != null && !workspaceId.equals(context.workspaceId())) {
                 recordEnqueue(ChatWebhookMetrics.NO_PLATFORM, event.eventType(), "skipped");
-                return;
+                return true;
             }
             UUID workspace = context.workspaceId();
             UUID stableId = eventId == null ? legacyEventId(event) : eventId;
@@ -128,7 +133,7 @@ class ChatWebhookEventListeners {
             List<Target> targets = store.targets(workspace, family);
             if (targets.isEmpty()) {
                 recordEnqueue(ChatWebhookMetrics.NO_PLATFORM, event.eventType(), "skipped");
-                return;
+                return true;
             }
             String title = task == null ? null : task.title();
             for (Target target : targets) {
@@ -148,7 +153,9 @@ class ChatWebhookEventListeners {
             log.warn("Chat webhook enqueue failed eventType={} exceptionType={}", event.eventType(),
                     exception.getClass().getSimpleName());
             recordEnqueue(ChatWebhookMetrics.NO_PLATFORM, event.eventType(), "failed");
+            return false;
         }
+        return true;
     }
 
     private TaskSummary lookupTask(UUID taskId) {

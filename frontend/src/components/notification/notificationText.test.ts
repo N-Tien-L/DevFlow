@@ -20,6 +20,7 @@ const SERVER_TEXT: [type: string, title: string, content: string][] = [
   ['git.pr_merged', 'Pull request merged', 'A pull request linked to your task was merged.'],
   ['ci.task_failed', 'CI failure', 'A CI pipeline linked to your task failed.'],
   ['ci.task_failed', 'CI pipeline failed', 'A CI run failed for a commit linked to your task.'],
+  ['ci.task_failed', 'CI failure: team fix available', 'Your team has a fix for a CI failure linked to your task. Open the task to review it.'],
   ['ci.failure_summarized', 'CI failure analyzed', 'A CI failure linked to your task has been analyzed. Open the task to review it.'],
   ['risk.deadline_flagged', 'Deadline at risk', 'Your task has a deadline risk. Open the task to review it.'],
 ];
@@ -44,6 +45,15 @@ describe('notificationText', () => {
   it('keeps the analysis that the split stack stores in a CI alert', () => {
     expect(notificationText({ type: 'ci.task_failed', title: 'CI pipeline failed', content: 'Test X timed out.' }, vi))
       .toEqual({ title: 'CI thất bại', content: 'Test X timed out.' });
+  });
+
+  it('says how the analysis of a failure ended', () => {
+    const text = (title: string, content = 'Test X timed out.') => notificationText({ type: 'ci.task_failed', title, content }, vi);
+    expect(text('CI failure analyzed')).toEqual({ title: 'Đã phân tích lỗi CI', content: 'Test X timed out.' });
+    expect(text('CI failure: team fix available')).toEqual({ title: 'Team từng sửa lỗi CI này', content: 'Test X timed out.' });
+    expect(text('CI pipeline failed').title).toBe('CI thất bại');
+    expect(text('CI failure: team fix available', 'Your team has a fix for a CI failure linked to your task. Open the task to review it.').content)
+      .toContain('đã có cách sửa của team');
   });
 
   it('falls back to the server text for an unknown type', () => {

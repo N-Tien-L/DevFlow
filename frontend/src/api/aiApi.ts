@@ -1,17 +1,21 @@
 import type { ApiRequest } from './boardApi';
 import {
-  parseAiChecklistProposal,
+  parseAssistantActionResult,
   parseBoardDraftProposal,
-  parseSuggestedFix,
-  parseTaskSummaryProposal,
-  type AiAnswerOutcome,
-  type AiChecklistProposal,
+  parseCiAnalysis,
+  parseCiAnalysisSettings,
+  parseCiAnalysisStates,
+  type AssistantAction,
+  type AssistantActionResult,
+  type CiAnalysis,
+  type CiAnalysisSettings,
+  type CiAnalysisSettingsInput,
+  type CiAnalysisStateItem,
   type BoardDraftProposal,
-  type SuggestedFix,
-  type TaskSummaryProposal,
 } from '../types/ai';
 import { ApiError } from '../types/board';
 import type { Locale } from '../i18n/types';
+import type { ChatTurn } from '../types/chat';
 import { translate as t } from '../i18n/translate';
 
 /**
@@ -21,102 +25,13 @@ import { translate as t } from '../i18n/translate';
  */
 export const AI_REQUEST_TIMEOUT_MS = 65_000;
 
-export interface AiRequestOptions {
-  /** Optional exact CI attempt to ground the request; omitted means the task's newest linked failed attempt. */
-  pipelineId?: string;
-  /** Language of the answer. */
-  language?: Locale;
-  signal?: AbortSignal;
-}
-
-export interface TaskSummaryOptions {
-  /** Optional workspace scope verified server-side before loading task comments or Git/CI context. */
-  workspaceId?: string;
-  signal?: AbortSignal;
-}
-
 export interface BoardDraftOptions {
   signal?: AbortSignal;
-}
-
-type AiBody = { pipelineId?: string; language?: Locale };
-
-function requestBody(options: AiRequestOptions): string {
-  const body: AiBody = {};
-  const pipelineId = options.pipelineId?.trim();
-  if (pipelineId) body.pipelineId = pipelineId;
-  if (options.language) body.language = options.language;
-  return JSON.stringify(body);
-}
-
-function init(options: AiRequestOptions): Parameters<ApiRequest>[1] {
-  return {
-    method: 'POST',
-    body: requestBody(options),
-    timeoutMs: AI_REQUEST_TIMEOUT_MS,
-    ...(options.signal ? { signal: options.signal } : {}),
-  };
 }
 
 function malformed(message: string): ApiError {
   // status 0 keeps the panel's retry affordance: nothing was written, so the member can simply try again.
   return new ApiError(message, 0);
-}
-
-/** `POST /api/v1/ai/tasks/{taskId}/suggested-fix` — structured remediation for the task's linked CI failure. */
-export async function requestSuggestedFix(
-  request: ApiRequest,
-  taskId: string,
-  options: AiRequestOptions = {},
-): Promise<SuggestedFix> {
-  const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/suggested-fix`, init(options));
-  const fix = parseSuggestedFix(raw, taskId);
-  if (!fix) throw malformed(t('apiAi.badFix'));
-  return fix;
-}
-
-/** `POST /api/v1/ai/tasks/{taskId}/checklist` — a reviewable proposal; the AI path never writes checklist items. */
-export async function requestAiChecklist(
-  request: ApiRequest,
-  taskId: string,
-  options: AiRequestOptions = {},
-): Promise<AiChecklistProposal> {
-  const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/checklist`, init(options));
-  const proposal = parseAiChecklistProposal(raw, taskId);
-  if (!proposal) throw malformed(t('apiAi.badChecklist'));
-  return proposal;
-}
-
-/** `PUT /api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome` — what a person did with an answer. No AI quota. */
-export async function reportAiAnswerOutcome(
-  request: ApiRequest,
-  workspaceId: string,
-  answerId: string,
-  outcome: AiAnswerOutcome,
-): Promise<void> {
-  await request<void>(
-    `/api/v1/ai/workspaces/${encodeURIComponent(workspaceId)}/answers/${encodeURIComponent(answerId)}/outcome`,
-    { method: 'PUT', body: JSON.stringify({ outcome }) },
-  );
-}
-
-/** `POST /api/v1/ai/tasks/{taskId}/summary` — structured, editable summary of a task's thread and optional Git/CI context. */
-export async function summarizeTask(
-  request: ApiRequest,
-  taskId: string,
-  options: TaskSummaryOptions = {},
-): Promise<TaskSummaryProposal> {
-  const workspaceId = options.workspaceId?.trim();
-  const body = workspaceId ? { workspaceId } : {};
-  const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/summary`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-    timeoutMs: AI_REQUEST_TIMEOUT_MS,
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  const proposal = parseTaskSummaryProposal(raw, taskId, workspaceId || undefined);
-  if (!proposal) throw malformed(t('apiAi.badSummary'));
-  return proposal;
 }
 
 /** `POST /api/v1/ai/board-drafts` — reviewable board scaffold generated from a project description; never persists anything. */
@@ -139,4 +54,62 @@ export async function proposeBoardDraft(
   const proposal = parseBoardDraftProposal(raw, trimmedWorkspaceId);
   if (!proposal) throw malformed(t('apiAi.badDraft'));
   return proposal;
+}
+
+const analysisPath = (taskId: string) => `/api/v1/ai/tasks/${encodeURIComponent(taskId)}/ci-analysis`;
+const aiWorkspacePath = (workspaceId: string) => `/api/v1/ai/workspaces/${encodeURIComponent(workspaceId)}`;
+
+/** The stored analysis of the task's failed run. Reading it never calls the model. */
+export async function fetchCiAnalysis(request: ApiRequest, taskId: string, signal?: AbortSignal): Promise<CiAnalysis> {
+  const analysis = parseCiAnalysis(await request<unknown>(analysisPath(taskId), { signal }));
+  if (!analysis) throw malformed(t('apiAi.badAnalysis'));
+  return analysis;
+}
+
+/** Asks for a new analysis; the answer comes later and is read with `fetchCiAnalysis`. */
+export async function requestCiAnalysis(request: ApiRequest, taskId: string, signal?: AbortSignal): Promise<CiAnalysis> {
+  const analysis = parseCiAnalysis(await request<unknown>(analysisPath(taskId), { method: 'POST', signal }));
+  if (!analysis) throw malformed(t('apiAi.badAnalysis'));
+  return analysis;
+}
+
+export async function fetchCiAnalysisStates(
+  request: ApiRequest, workspaceId: string, pipelineIds: readonly string[], signal?: AbortSignal,
+): Promise<CiAnalysisStateItem[]> {
+  if (pipelineIds.length === 0) return [];
+  const query = encodeURIComponent(pipelineIds.slice(0, 50).join(','));
+  const items = parseCiAnalysisStates(await request<unknown>(
+    `${aiWorkspacePath(workspaceId)}/ci-analysis-states?pipelineIds=${query}`, { signal }));
+  if (!items) throw malformed(t('apiAi.badAnalysis'));
+  return items;
+}
+
+export async function fetchCiAnalysisSettings(request: ApiRequest, workspaceId: string, signal?: AbortSignal): Promise<CiAnalysisSettings> {
+  const settings = parseCiAnalysisSettings(await request<unknown>(`${aiWorkspacePath(workspaceId)}/ci-analysis-settings`, { signal }));
+  if (!settings) throw malformed(t('apiAi.badSettings'));
+  return settings;
+}
+
+export async function saveCiAnalysisSettings(
+  request: ApiRequest, workspaceId: string, input: CiAnalysisSettingsInput, signal?: AbortSignal,
+): Promise<CiAnalysisSettings> {
+  const settings = parseCiAnalysisSettings(await request<unknown>(`${aiWorkspacePath(workspaceId)}/ci-analysis-settings`,
+    { method: 'PUT', body: JSON.stringify(input), signal }));
+  if (!settings) throw malformed(t('apiAi.badSettings'));
+  return settings;
+}
+
+/** One action of the assistant. The result is a card that a person confirms. */
+export async function runAssistantAction(
+  request: ApiRequest,
+  taskId: string,
+  input: { action: AssistantAction; language?: Locale; history?: ChatTurn[]; revision?: ChatTurn },
+  signal?: AbortSignal,
+): Promise<AssistantActionResult> {
+  const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/assistant-actions`, {
+    method: 'POST', body: JSON.stringify(input), timeoutMs: AI_REQUEST_TIMEOUT_MS, ...(signal ? { signal } : {}),
+  });
+  const result = parseAssistantActionResult(raw, input.action);
+  if (!result) throw malformed(t('apiAi.badAction'));
+  return result;
 }

@@ -554,6 +554,85 @@ class TaskAttachmentApiH2IntegrationTest {
                 "SELECT count(*) FROM task_attachments WHERE workspace_id = ?", Long.class, workspace)).isZero();
     }
 
+    @Test
+    void aCommentHoldsFilesAloneListsThemAndDeletingItRemovesThem() throws Exception {
+        String actor = bearer(member);
+        UUID image = uploadAndConfirm(actor, task, "shot.png", "image/png", VALID_PNG);
+        UUID report = uploadAndConfirm(actor, task, "report.pdf", "application/pdf", VALID_PDF);
+        String imageKey = storedKey(image);
+
+        String created = comment(actor, task, "   ", image, report)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").value(""))
+                .andExpect(jsonPath("$.attachments.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        String commentId = json.readTree(created).get("id").asText();
+        assertThat(json.readTree(created).get("attachments").findValuesAsText("commentId"))
+                .containsExactly(commentId, commentId);
+        mvc.perform(get("/api/v1/tasks/{taskId}/comments", task).header("Authorization", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].attachments.length()").value(2));
+        mvc.perform(get("/api/v1/tasks/{taskId}/attachments", task).header("Authorization", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].commentId").value(commentId));
+
+        mvc.perform(delete("/api/v1/tasks/{taskId}/comments/{commentId}", task, commentId)
+                        .header("Authorization", actor).header("If-Match", "\"comment-" + commentId + "-v0\""))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/tasks/{taskId}/attachments", task).header("Authorization", actor))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.workspaceUsedBytes").value(0));
+        awaitDeletedFromStorage(imageKey);
+    }
+
+    @Test
+    void refusesForeignLinkedUnconfirmedOrTooManyFilesAndCreatesNoComment() throws Exception {
+        String actor = bearer(member);
+        UUID mine = uploadAndConfirm(actor, task, "mine.png", "image/png", VALID_PNG);
+        UUID elsewhere = uploadAndConfirm(actor, secondTask, "other.png", "image/png", VALID_PNG);
+        UUID theirs = uploadAndConfirm(bearer(owner), task, "theirs.png", "image/png", VALID_PNG);
+        UUID pending = UUID.fromString(presign(actor, secondTask, "later.png", "image/png", VALID_PNG.length)
+                .get("attachmentId").asText());
+        for (UUID[] ids : new UUID[][] {{mine, elsewhere}, {mine, theirs}, {mine, pending}, {mine, mine},
+                {mine, UUID.randomUUID()}}) {
+            comment(actor, task, "See the files", ids).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("COMMENT_ATTACHMENT_INVALID"));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_comments WHERE task_id = ?", Long.class, task)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_attachments WHERE comment_id IS NOT NULL AND task_id = ?",
+                Long.class, task)).isZero();
+
+        comment(actor, task, "First", mine).andExpect(status().isCreated());
+        comment(actor, task, "Again", mine).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMENT_ATTACHMENT_INVALID"));
+        comment(actor, task, " ").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMENT_REQUIRED"));
+    }
+
+    @Test
+    void aCommentTakesTenFilesAndNotEleven() throws Exception {
+        String actor = bearer(member);
+        UUID[] ids = new UUID[11];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO task_attachments(id, task_id, workspace_id, object_key, original_filename,
+                        content_type, byte_size, status, uploader_id, created_at)
+                    VALUES (?, ?, ?, ?, 'f.png', 'image/png', 1, 'READY', ?, CURRENT_TIMESTAMP)
+                    """, ids[i], task, workspace, "k/" + ids[i], member);
+        }
+        comment(actor, task, "", ids).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMENT_ATTACHMENT_INVALID"));
+        comment(actor, task, "", java.util.Arrays.copyOf(ids, 10)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.attachments.length()").value(10));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions comment(String auth, UUID targetTask, String content,
+            UUID... files) throws Exception {
+        return mvc.perform(post("/api/v1/tasks/{taskId}/comments", targetTask)
+                .header("Authorization", auth)
+                .contentType("application/json")
+                .content(json.writeValueAsString(Map.of("content", content, "attachmentIds", files))));
+    }
+
     private JsonNode presign(String auth, UUID targetTask, String filename, String contentType, long byteSize)
             throws Exception {
         String body = mvc.perform(post("/api/v1/tasks/{taskId}/attachments/presign", targetTask)

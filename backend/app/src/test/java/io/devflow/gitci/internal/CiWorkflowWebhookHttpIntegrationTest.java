@@ -243,6 +243,15 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         consumer.record = true;
     }
 
+    @Test void storesTheWorkflowOfARunAndAcceptsARunWithoutOne() throws Exception {
+        ObjectNode known = workflow(1, "failure");
+        known.withObject("/workflow_run").put("workflow_id", 4242);
+        assertThat(send(known, UUID.randomUUID().toString())).isEqualTo(204);
+        assertThat(send(workflow(2, "success"), UUID.randomUUID().toString())).isEqualTo(204);
+        assertThat(jdbc.queryForList("SELECT workflow_id FROM ci_pipelines ORDER BY run_attempt", Long.class))
+                .containsExactly(4242L, null);
+    }
+
     @Test void recordsFailureBeforePushThenPublishesSameEventAfterRetryAndReadsSanitizedLog() throws Exception {
         ObjectNode payload = workflow(1, "failure");
         payload.withObject("/workflow_run").putNull("head_branch");

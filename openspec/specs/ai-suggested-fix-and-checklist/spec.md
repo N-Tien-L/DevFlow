@@ -157,7 +157,7 @@ not give up before the 60-second deadline of the split gateway. No response or l
 
 ### Requirement: One-click MCP handoff command for the current task
 
-The modal SHALL offer a primary copy control emitting
+The modal SHALL offer a copy control in the menu of the AI tab, not as a visible block, emitting
 `lookupTaskFailure(workspaceId="<workspaceId>", taskId="<taskId>")` from the task's non-nullable identifiers using the
 clipboard API with a `textarea`/`execCommand` fallback and a selectable manual field on refusal. UI copy SHALL present
 the control as a quick handoff rather than a requirement, since agents can resolve task ids via `getMyTasks`.
@@ -181,7 +181,7 @@ the control as a quick handoff rather than a requirement, since agents can resol
 
 ### Requirement: Untrusted remediation Markdown copy control
 
-When a remediation is loaded, the modal SHALL offer a secondary copy control that copies the remediation as plain-text
+When a remediation is loaded, the menu of the AI tab SHALL offer a copy control that copies the remediation as plain-text
 Markdown (`summary`, numbered `steps`, fenced `diff` when present, `caveats`). All model output SHALL be rendered and
 copied strictly as untrusted plain text with no HTML injection, no `dangerouslySetInnerHTML`, and no automatic diff
 execution.
@@ -200,35 +200,36 @@ execution.
 
 ### Requirement: TaskDetailModal surfaces loading, empty and error states
 
-`TaskDetailModal` SHALL mount one dedicated child component beside `TaskGitActivitySection` that surfaces loading,
-remediation (diff-first, steps-fallback), explicit empty states (no post-V39 link, transient processing/summarizing,
-or terminal failure), and mapped errors with retry. A failed request SHALL never unmount the modal or discard unsaved
-task edits.
+The AI tab of the task dialog SHALL show loading, the stored analysis or the team's fix, explicit empty states (no linked
+failure, still processing, or no summary will come) and mapped errors with retry. A failed request SHALL never close the
+dialog or discard unsaved task edits.
 
 #### Scenario: Request in flight
 
-- **WHEN** the member requests or opens the AI section for a task with a failed CI run
-- **THEN** the section shows a loading indicator placed where the remediation will appear, with no layout jump on
-  arrival
+- **WHEN** the member opens the AI tab of a task with a failed CI run
+- **THEN** the tab shows a loading state where the analysis will appear
 
 #### Scenario: Error then retry
 
 - **WHEN** the first request fails and the member clicks retry
-- **THEN** the section re-requests once, keeps the edited task draft intact, and replaces the error with the result or
-  a new mapped error
+- **THEN** the tab reads once more, keeps the edited task and replaces the error with the result or a new mapped error
 
 #### Scenario: Read-only archived card
 
-- **WHEN** the board is archived or the modal is in a read-only state
-- **THEN** the remediation may still be displayed, while the checklist generate and confirm controls are disabled
+- **WHEN** the board is archived or the dialog is read-only
+- **THEN** the analysis can be read, while controls that save to the task are disabled
 
 ### Requirement: Opening a task spends no AI quota without a failed CI run
-The task view SHALL request a suggested fix on its own only when the task has a linked failed CI run.
+Opening a task SHALL NOT call the AI, whether or not the task has a failed CI run. The dialog SHALL only read what is stored.
 
 #### Scenario: Task without a failed run
 - **WHEN** a member opens a task that has no linked failed CI run
-- **THEN** no suggested-fix request is sent and the panel says that there is no CI failure
+- **THEN** no analysis is requested and the AI tab says that there is no CI failure
+
+#### Scenario: Task with a failed run
+- **WHEN** a member opens a task with a failed CI run
+- **THEN** the stored analysis is read and the personal AI limit does not change
 
 #### Scenario: CI data cannot be loaded
-- **WHEN** the task's Git and CI activity is unavailable
-- **THEN** no request is sent until the member asks for it
+- **WHEN** the CI state of the task is unavailable
+- **THEN** no analysis is requested until the member asks for it

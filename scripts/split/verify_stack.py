@@ -248,7 +248,8 @@ def reviewed_value(project, name, key, value):
         return value == fixed_values.get((name, key))
     if key == 'AI_PROVIDER':
         return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
-    if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED', 'AI_CHAT_HISTORY_ENABLED'):
+    if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED', 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED',
+               'AI_CHAT_HISTORY_ENABLED'):
         return name == 'ai' and value in ('true', 'false')
     if key == 'AI_DEFAULT_TIME_ZONE':
         return name == 'ai' and time_zone.fullmatch(str(value)) is not None

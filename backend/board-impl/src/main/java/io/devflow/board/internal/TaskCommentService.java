@@ -8,18 +8,23 @@ import io.devflow.board.api.UpdateTaskCommentRequest;
 import io.devflow.board.api.BoardMutationData;
 import io.devflow.board.api.BoardMutationType;
 import io.devflow.board.api.BoardRefreshTarget;
+import io.devflow.board.api.TaskAttachmentResponse;
 import io.devflow.board.api.TaskCommentMention;
 import io.devflow.board.api.TaskCommentPageResponse;
 import io.devflow.board.api.TaskCommentResponse;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.CommentEntity;
 import io.devflow.board.internal.entity.CommentMentionEntity;
+import io.devflow.board.internal.entity.TaskAttachmentEntity;
+import io.devflow.board.internal.entity.TaskAttachmentStatus;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
+import io.devflow.board.internal.repository.TaskAttachmentRepository;
 import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.board.internal.storage.AttachmentContentValidator;
 import io.devflow.common.event.TaskCommentedEvent;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -49,6 +54,7 @@ public class TaskCommentService {
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_CONTENT_CODE_POINTS = 5_000;
     private static final int MAX_MENTIONS = 10;
+    private static final int MAX_ATTACHMENTS = 10;
     private final CommentRepository commentRepository;
     private final CommentMentionRepository mentionRepository;
     private final TaskCommentReactionRepository reactionRepository;
@@ -62,6 +68,9 @@ public class TaskCommentService {
     private final TaskEventPublisher eventPublisher;
     private final BoardTaskMutationMetrics mutationMetrics;
     private final AuthApi authApi;
+    private final TaskAttachmentRepository attachmentRepository;
+    private final AttachmentContentValidator contentValidator;
+    private final AttachmentDeletionWorker deletionWorker;
     private final Clock clock;
 
     public TaskCommentService(CommentRepository commentRepository, CommentMentionRepository mentionRepository,
@@ -69,7 +78,9 @@ public class TaskCommentService {
             TaskRepository taskRepository, BoardRepository boardRepository, AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService, BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher, TaskEventPublisher eventPublisher,
-            BoardTaskMutationMetrics mutationMetrics, AuthApi authApi, ObjectProvider<Clock> clockProvider) {
+            BoardTaskMutationMetrics mutationMetrics, AuthApi authApi,
+            TaskAttachmentRepository attachmentRepository, AttachmentContentValidator contentValidator,
+            AttachmentDeletionWorker deletionWorker, ObjectProvider<Clock> clockProvider) {
         this.commentRepository = commentRepository;
         this.mentionRepository = mentionRepository;
         this.reactionRepository = reactionRepository;
@@ -83,6 +94,9 @@ public class TaskCommentService {
         this.eventPublisher = eventPublisher;
         this.mutationMetrics = mutationMetrics;
         this.authApi = authApi;
+        this.attachmentRepository = attachmentRepository;
+        this.contentValidator = contentValidator;
+        this.deletionWorker = deletionWorker;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
     }
 
@@ -101,11 +115,13 @@ public class TaskCommentService {
         List<UUID> commentIds = result.getContent().stream().map(CommentEntity::getId).toList();
         Map<UUID, List<CommentReactionSummary>> reactionsByComment =
                 reactionService.reactionsByCommentIds(commentIds, actorId);
+        Map<UUID, List<TaskAttachmentResponse>> filesByComment = attachmentsByCommentIds(commentIds);
         return new TaskCommentPageResponse(result.getContent().stream()
                 .map(comment -> toResponse(
                         comment,
                         mentionsByComment.getOrDefault(comment.getId(), List.of()),
-                        reactionsByComment.getOrDefault(comment.getId(), List.of())))
+                        reactionsByComment.getOrDefault(comment.getId(), List.of()),
+                        filesByComment.getOrDefault(comment.getId(), List.of())))
                 .toList(), result.getNumber(), result.getSize(), result.getTotalElements(),
                 result.getTotalPages());
     }
@@ -116,7 +132,10 @@ public class TaskCommentService {
         TaskEntity task = lockAccessibleTask(taskId, actorId);
         BoardEntity board = task.getColumn().getBoard();
         requireWritableTask(task);
-        String content = cleanContent(request == null ? null : request.content());
+        List<UUID> attachmentIds = requireAttachmentIds(request == null ? null : request.attachmentIds());
+        String content = attachmentIds.isEmpty()
+                ? cleanContent(request == null ? null : request.content())
+                : cleanCaption(request.content());
         List<ValidatedMention> validatedMentions = validateMentions(content,
                 request == null ? null : request.mentions(), board.getWorkspaceId());
         CommentEntity saved = commentRepository.saveAndFlush(new CommentEntity(task, actorId, content));
@@ -124,13 +143,19 @@ public class TaskCommentService {
             saved.addMention(new CommentMentionEntity(mention.userId(), mention.start(), mention.end()));
         }
         commentRepository.saveAndFlush(saved);
+        // Same transaction as the comment: a file that cannot be linked takes the comment with it.
+        if (!attachmentIds.isEmpty() && attachmentRepository.linkToComment(saved.getId(), taskId, actorId,
+                attachmentIds) != attachmentIds.size()) {
+            throw invalidAttachment();
+        }
         auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), List.of("comments"));
         publishCommentChange(task, actorId);
         eventPublisher.publishCommented(taskId, board.getId(), board.getWorkspaceId(), task.getTaskKey(),
                 saved.getId(), actorId, task.getAssigneeId(),
                 validatedMentions.stream().map(ValidatedMention::userId).toList(),
-                TaskCommentedEvent.excerptOf(content));
-        return toResponse(saved, saved.getMentions(), List.of());
+                TaskCommentedEvent.excerptOf(content.isEmpty() ? TaskCommentResponse.FILES_ONLY_TEXT : content));
+        return toResponse(saved, saved.getMentions(), List.of(),
+                attachmentsByCommentIds(List.of(saved.getId())).getOrDefault(saved.getId(), List.of()));
     }
 
     @Transactional(timeout = 6)
@@ -149,14 +174,14 @@ public class TaskCommentService {
                 .getOrDefault(commentId, List.of());
         if (content.equals(comment.getContent())) {
             mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.EDIT, BoardTaskMutationMetrics.Outcome.NO_OP);
-            return toResponse(comment, comment.getMentions(), existingReactions);
+            return toResponse(comment, comment.getMentions(), existingReactions, filesOf(commentId));
         }
         comment.edit(content, clock.instant().truncatedTo(ChronoUnit.MICROS));
         mentionRepository.deleteByCommentId(commentId);
         commentRepository.flush();
         recordCommentChange(task, commentId, actorId, "EDIT");
         mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.EDIT, BoardTaskMutationMetrics.Outcome.CHANGED);
-        return toResponse(comment, List.of(), existingReactions);
+        return toResponse(comment, List.of(), existingReactions, filesOf(commentId));
     }
 
     @Transactional(timeout = 6)
@@ -170,6 +195,7 @@ public class TaskCommentService {
             requireModerator(actorId, task.getColumn().getBoard().getWorkspaceId());
         }
         requireVersion(commentId, target.getVersion(), ifMatch);
+        deleteFiles(task, commentId, actorId);
         reactionRepository.deleteByCommentId(commentId);
         mentionRepository.deleteByCommentId(commentId);
         if (commentRepository.deleteScopedVersion(taskId, commentId, target.getVersion()) != 1) {
@@ -177,6 +203,53 @@ public class TaskCommentService {
         }
         recordCommentChange(task, commentId, actorId, "DELETE");
         mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.DELETE, BoardTaskMutationMetrics.Outcome.CHANGED);
+    }
+
+    /** The files of a comment go with it. Their rows carry the quota, and the worker removes the objects. */
+    private void deleteFiles(TaskEntity task, UUID commentId, UUID actorId) {
+        List<TaskAttachmentEntity> files = attachmentRepository.findAllByCommentId(commentId);
+        if (files.isEmpty()) return;
+        files.forEach(file -> deletionWorker.enqueueObject(file.getObjectKey(), file.getWorkspaceId()));
+        attachmentRepository.deleteByIdIn(files.stream().map(TaskAttachmentEntity::getId).toList());
+        UUID columnId = task.getColumn().getId();
+        realtimePublisher.publish(task.getColumn().getBoard().getId(), BoardMutationType.CARD_ATTACHMENTS_CHANGED,
+                new BoardMutationData(task.getId(), columnId, null, null, null, null, List.of(columnId),
+                        List.of("attachments"),
+                        List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+    }
+
+    private List<TaskAttachmentResponse> filesOf(UUID commentId) {
+        return attachmentsByCommentIds(List.of(commentId)).getOrDefault(commentId, List.of());
+    }
+
+    /** One query for a page of comments. */
+    private Map<UUID, List<TaskAttachmentResponse>> attachmentsByCommentIds(List<UUID> commentIds) {
+        if (commentIds.isEmpty()) return Map.of();
+        return attachmentRepository
+                .findAllByCommentIdInAndStatusOrderByCreatedAtAscIdAsc(commentIds, TaskAttachmentStatus.READY)
+                .stream()
+                .map(file -> TaskAttachmentService.toResponse(file, contentValidator))
+                .collect(Collectors.groupingBy(TaskAttachmentResponse::commentId));
+    }
+
+    private static List<UUID> requireAttachmentIds(List<UUID> requested) {
+        if (requested == null || requested.isEmpty()) return List.of();
+        if (requested.size() > MAX_ATTACHMENTS || requested.stream().anyMatch(java.util.Objects::isNull)
+                || requested.stream().distinct().count() != requested.size()) {
+            throw invalidAttachment();
+        }
+        return List.copyOf(requested);
+    }
+
+    private static BoardApiException invalidAttachment() {
+        return BoardApiException.badRequest("COMMENT_ATTACHMENT_INVALID",
+                "A comment holds at most ten files that you uploaded to this task and that no other comment holds.");
+    }
+
+    /** The text beside files may be blank, which is stored as empty. */
+    private static String cleanCaption(String raw) {
+        if (raw == null) return "";
+        return PlainText.hasVisibleText(PlainText.multiLine(raw)) ? cleanContent(raw) : "";
     }
 
     private TaskEntity lockAccessibleTask(UUID taskId, UUID actorId) {
@@ -356,7 +429,8 @@ public class TaskCommentService {
     private TaskCommentResponse toResponse(
             CommentEntity comment,
             List<CommentMentionEntity> mentions,
-            List<CommentReactionSummary> reactions) {
+            List<CommentReactionSummary> reactions,
+            List<TaskAttachmentResponse> attachments) {
         return new TaskCommentResponse(comment.getId(), comment.getTask().getId(), comment.getAuthorId(),
                 comment.getContent(), mentions.stream()
                         .sorted(Comparator.comparingInt(CommentMentionEntity::getStartOffset))
@@ -364,7 +438,7 @@ public class TaskCommentService {
                                 mention.getEndOffset()))
                         .toList(),
                 comment.getCreatedAt(), comment.getUpdatedAt(), comment.getEditedAt(), comment.getVersion(),
-                reactions);
+                reactions, attachments);
     }
 
     private record ValidatedMention(UUID userId, int start, int end) {

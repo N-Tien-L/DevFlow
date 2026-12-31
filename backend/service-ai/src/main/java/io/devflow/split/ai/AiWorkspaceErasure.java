@@ -11,7 +11,8 @@ import javax.sql.DataSource;
 public final class AiWorkspaceErasure {
     /** The jobs come first: a summary that is just finishing holds its job and writes its row under that lock. */
     private static final List<String> TABLES = List.of("split_ai_ci_summary_jobs", "ai_ci_summaries",
-            "ai_deadline_risk_flags", "ai_task_completions", "ai_answer_outcomes", "split_removed_tasks");
+            "ai_ci_analyses", "ai_ci_analysis_settings", "ai_ci_analysis_days", "ai_deadline_risk_flags",
+            "ai_task_completions", "ai_answer_outcomes", "split_removed_tasks");
 
     private AiWorkspaceErasure() {
     }

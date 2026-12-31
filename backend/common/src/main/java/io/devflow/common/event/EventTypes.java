@@ -48,6 +48,9 @@ public final class EventTypes {
     /** Published by AI service. Consumed by Board, Notification. */
     public static final String CI_FAILURE_SUMMARIZED = "ci.failure_summarized";
 
+    /** The automatic analysis of a failed run ended, with or without a text (ci-ai-flow-redesign). */
+    public static final String CI_ANALYSIS_FINISHED = "ci.analysis_finished";
+
     /** Published by AI service. Consumed by Notification. */
     public static final String RISK_DEADLINE_FLAGGED = "risk.deadline_flagged";
 

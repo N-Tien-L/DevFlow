@@ -1,15 +1,19 @@
 package io.devflow.ai.internal.ci;
 
 import io.devflow.ai.internal.AiWorkspaceWriteFence;
+import io.devflow.ai.internal.analysis.CiAnalysisStore;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService.CiSummaryResult;
 import io.devflow.ai.internal.entity.CiSummaryEntity;
 import io.devflow.ai.internal.entity.CiSummarySource;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,9 +33,18 @@ public class CiSummaryWriter {
     private final CiSummaryRepository repository;
     private final AiWorkspaceWriteFence writeFence;
 
+    private final ObjectProvider<CiAnalysisStore> analyses;
+
     public CiSummaryWriter(CiSummaryRepository repository, AiWorkspaceWriteFence writeFence) {
+        this(repository, writeFence, null);
+    }
+
+    @Autowired
+    public CiSummaryWriter(CiSummaryRepository repository, AiWorkspaceWriteFence writeFence,
+            ObjectProvider<CiAnalysisStore> analyses) {
         this.repository = repository;
         this.writeFence = writeFence;
+        this.analyses = analyses;
     }
 
     @Transactional(timeout = WRITE_TIMEOUT_SECONDS)
@@ -41,6 +54,22 @@ public class CiSummaryWriter {
             writeFence.require(entity.getWorkspaceId());
         }
         repository.saveAndFlush(entity);
+        startAnalysis(entity.getWorkspaceId(), entity.getPipelineId());
+    }
+
+    /** A stored summary starts one analysis, in the same transaction (ci-ai-flow-redesign D1). */
+    private void startAnalysis(UUID workspaceId, String pipelineId) {
+        CiAnalysisStore store = analyses == null ? null : analyses.getIfAvailable();
+        if (store == null || workspaceId == null) {
+            return;
+        }
+        UUID id;
+        try {
+            id = UUID.fromString(pipelineId);
+        } catch (IllegalArgumentException notARun) {
+            return;
+        }
+        store.insertWaiting(workspaceId, id, null, Instant.now());
     }
 
     /**

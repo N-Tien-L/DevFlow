@@ -19,11 +19,15 @@ const TEXT_BY_TYPE = {
 /** The API has no separate fields for these, so they come out of the fixed sentence around them. */
 const COMMENT = /^(?:A new comment was added to|You were mentioned in a comment on) (\S+): ([\s\S]+)$/;
 
+const ANALYZED = 'A CI failure linked to your task has been analyzed. Open the task to review it.';
+const TEAM_FIX = 'Your team has a fix for a CI failure linked to your task. Open the task to review it.';
+
 /** Any other text in a CI alert is the analysis of the failure, which must stay visible. */
 const FIXED_CI_TEXT = new Set([
   'A CI pipeline linked to your task failed.',
   'A CI run failed for a commit linked to your task.',
-  'A CI failure linked to your task has been analyzed. Open the task to review it.',
+  ANALYZED,
+  TEAM_FIX,
 ]);
 
 /** Title and body in the current language. Unknown types keep the text of the server. */
@@ -32,7 +36,10 @@ export function notificationText(
   t: I18nContextValue['t'],
 ): { title: string; content: string } {
   if (!Object.hasOwn(TEXT_BY_TYPE, type)) return { title, content };
-  const name = TEXT_BY_TYPE[type as keyof typeof TEXT_BY_TYPE];
+  // One alert per failure: its title says how the analysis ended. The text can be the summary.
+  const name = type === 'ci.task_failed' && title === 'CI failure: team fix available' ? 'ciTeamFix'
+    : type === 'ci.task_failed' && title === 'CI failure analyzed' ? 'ciAnalyzed'
+      : TEXT_BY_TYPE[type as keyof typeof TEXT_BY_TYPE];
   const localTitle = t(`notification.type.${name}.title`);
   if (name === 'commented' || name === 'mentioned') {
     const [, taskKey, excerpt] = COMMENT.exec(content) ?? [];
@@ -41,6 +48,6 @@ export function notificationText(
       content: taskKey ? t(`notification.type.${name}.body`, { taskKey, excerpt }) : content,
     };
   }
-  const analysis = (name === 'ciFailed' || name === 'ciAnalyzed') && !FIXED_CI_TEXT.has(content);
+  const analysis = (name === 'ciFailed' || name === 'ciAnalyzed' || name === 'ciTeamFix') && !FIXED_CI_TEXT.has(content);
   return { title: localTitle, content: analysis ? content : t(`notification.type.${name}.body`) };
 }

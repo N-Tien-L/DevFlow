@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatConnectionStatus, ChatFrame, ChatMessageRequest } from '../types/chat';
 import ChatPanel from './ChatPanel';
+import { useAssistantStore } from '../stores/assistantStore';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,6 +115,7 @@ describe('ChatPanel', () => {
   });
 
   beforeEach(() => {
+    useAssistantStore.getState().reset();
     mocks.status = 'connected';
     mocks.sendMessage.mockClear();
     mocks.cancelStream.mockClear();

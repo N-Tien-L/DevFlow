@@ -5,7 +5,7 @@
 |---|---|---|---|---|---|---|---|
 | UI-LAYOUT-001 | Workspace dashboard | docs/component-gallery/src/sections/DashboardViews.tsx#DashboardViews | #dashboard | SHARED | SHARED | DEC-004 APPROVED (COMPONENT_DESIGN) | Review variants and prototype local aggregation have different scope. |
 | UI-BOARD-001 | Kanban board | docs/component-gallery/src/Board.tsx#Board | #board | SHARED | SHARED | DEC-005 APPROVED (COMPONENT_DESIGN) | Shared sample board. FirstBoard has its own fixture and behavior. |
-| UI-BOARD-002 | Task detail | docs/component-gallery/src/sections/TaskDetail.tsx#TaskDetail | #detail | SHARED | SHARED | DEC-006 APPROVED (COMPONENT_DESIGN) | Title and comment limits drift from production. See DEC-023. |
+| UI-BOARD-002 | Task detail | docs/component-gallery/src/sections/TaskDetail.tsx#TaskDetail | #detail | SHARED | SHARED | DEC-006 SUPERSEDED (COMPONENT_DESIGN) | Title and comment limits drift from production. See DEC-023. |
 | UI-BOARD-003 | Backlog table | docs/component-gallery/src/sections/TableSection.tsx#TableDemo | #backlog | SHARED | SHARED | DEC-007 APPROVED (COMPONENT_DESIGN) |  |
 | UI-BOARD-004 | Month calendar | docs/component-gallery/src/sections/KiboCalendar.tsx#CalendarDemo | #calendar | SHARED | SHARED | DEC-008 APPROVED (COMPONENT_DESIGN) |  |
 | UI-BOARD-005 | Roadmap | docs/component-gallery/src/sections/KiboSection.tsx#RoadmapDemo | #calendar, #board | NOT_APPLIED | REUSABLE |  | The product calendar does not mount the Gallery roadmap. |

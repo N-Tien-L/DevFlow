@@ -184,7 +184,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
 
 ### 5. Gateway, identity, realtime and edge
 
-- Appendix D pins 203 controller mappings including M-003 and M-022. Match method and exact segments,
+- Appendix D pins 210 controller mappings including M-003 and M-022. Match method and exact segments,
   literals before variables (including `/tasks/me`). Reject ambiguous encodings, method
   overrides and unknown routes without SPA fallback. Separate workspace settings (Auth),
   boards/search (Board) and webhooks (Notification). No wildcard workspace proxy.
@@ -763,7 +763,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | Caller | Owner | Operation | Sites | Split disposition |
 |---|---|---|---:|---|
 | ai | auth | `findUser` | 1 | Optional project query |
-| ai | auth | `findWorkspacesForUser` | 1 | MCP, `mcp-workspaces` read |
+| ai | auth | `findWorkspacesForUser` | 2 | MCP, `mcp-workspaces` read. Role for the analysis settings, asked live |
 | ai | board | `findOpenAssignedTasksDueBetween` | 1 | Deadline-risk scan, `due-tasks` read |
 | ai | board | `findTask` | 3 | Completion tracking only |
 | ai | board | `findTaskCommentThread` | 1 | Optional summary |
@@ -904,19 +904,25 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 197 required, 0 optional and 6 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 204 required, 0 optional and 6 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
+| ai | GET | `/api/v1/ai/tasks/{taskId}/ci-analysis` | Required |
+| ai | GET | `/api/v1/ai/workspaces/{workspaceId}/ci-analysis-settings` | Required |
+| ai | GET | `/api/v1/ai/workspaces/{workspaceId}/ci-analysis-states` | Required |
 | ai | POST | `/api/v1/ai/board-drafts` | Required |
 | ai | POST | `/api/v1/ai/project-query` | Required |
 | ai | POST | `/api/v1/ai/task-breakdown` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/assistant-actions` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/ci-analysis` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Required |
 | ai | PUT | `/api/v1/ai/workspaces/{workspaceId}/answers/{answerId}/outcome` | Required |
+| ai | PUT | `/api/v1/ai/workspaces/{workspaceId}/ci-analysis-settings` | Required |
 | auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Required |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
@@ -1073,19 +1079,20 @@ is an internal event path. The optional task-summary API is a separate feature.
 | gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
 | gitci | GET | `/api/v1/gitci/failures/clusters` | Required |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
-| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/failure-resolutions` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/boards/{boardId}/failure-groups` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/task-summaries` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/ci-status` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-request` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks` | Required |
 | gitci | POST | `/api/v1/gitci/failures/cluster` | Required |
 | gitci | POST | `/api/v1/gitci/webhook/github` | Required |
 | gitci | POST | `/api/v1/gitci/webhooks/ci` | Closed |
 | gitci | POST | `/api/v1/gitci/webhooks/git` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/resolution/approval` | Required |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/failures/{failureId}/fix-prompt/dismissal` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |

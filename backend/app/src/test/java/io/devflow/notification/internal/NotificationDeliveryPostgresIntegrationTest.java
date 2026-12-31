@@ -61,7 +61,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@SpringBootTest(properties = "devflow.notification.email.enabled=false")
+@SpringBootTest(properties = {"devflow.notification.email.enabled=false",
+        "devflow.notification.ci-alert.delay=PT5M", "devflow.notification.ci-alert.sweep-delay=PT1H"})
 @AutoConfigureMockMvc
 class NotificationDeliveryPostgresIntegrationTest extends SharedPostgresDatabase {
     private static final String API = "/api/v1/notifications";
@@ -84,6 +85,7 @@ class NotificationDeliveryPostgresIntegrationTest extends SharedPostgresDatabase
     @Autowired Clock clock;
     @Autowired MeterRegistry metrics;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired CiAlertHold ciAlerts;
     @MockitoBean JavaMailSender transport;
     @MockitoBean NotificationSmtpTransport smtp;
     @MockitoSpyBean NotificationEmailEligibility eligibility;
@@ -480,15 +482,18 @@ class NotificationDeliveryPostgresIntegrationTest extends SharedPostgresDatabase
     }
 
     @Test
-    void linkedSummaryOnlyUsesInboxAndAuthoritativeEventStillEnqueuesEmail() throws Exception {
+    void linkedSummaryAddsNothingAndTheHeldAlertSendsOneItemWithItsEmail() throws Exception {
         assertThat(saveStatus(preferences(0, "UTC", true, "IMMEDIATE", "OFF"))).isEqualTo(200);
         UUID pipeline = UUID.randomUUID();
         UUID eventId = CiTaskFailedEvent.idFor(pipeline, task);
         events.publishEvent(new CiFailureSummarizedEvent(pipeline.toString(), "private", task));
-        assertThat(count("notifications", eventId)).isOne();
+        assertThat(count("notifications", eventId)).isZero();
         assertThat(count("notification_email_outbox", eventId)).isZero();
         events.publishEvent(new CiTaskFailedEvent(eventId, workspace, UUID.randomUUID(), pipeline, task,
                 UUID.randomUUID(), NOW.get()));
+        events.publishEvent(new io.devflow.common.event.CiAnalysisFinishedEvent(
+                workspace, pipeline, List.of(task), "READY", false, NOW.get()));
+        ciAlerts.sweep();
         assertThat(count("notifications", eventId)).isOne();
         assertThat(count("notification_email_outbox", eventId)).isOne();
         doThrow(new MailSendException("provider offline")).when(transport).send(any(MimeMessage.class));

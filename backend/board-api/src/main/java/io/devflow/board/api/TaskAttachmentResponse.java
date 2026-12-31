@@ -12,5 +12,6 @@ public record TaskAttachmentResponse(
         long byteSize,
         UUID uploaderId,
         Instant createdAt,
-        boolean image) {
+        boolean image,
+        UUID commentId) {
 }

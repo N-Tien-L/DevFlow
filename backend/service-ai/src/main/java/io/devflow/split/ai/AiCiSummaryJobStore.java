@@ -2,6 +2,7 @@ package io.devflow.split.ai;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.internal.analysis.CiAnalysisStore;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService;
 import io.devflow.split.contract.transport.ReplayAuthorization;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -119,6 +120,26 @@ final class AiCiSummaryJobStore {
                 UPDATE split_ai_ci_summary_jobs SET state = 'EXCERPT_UNAVAILABLE', claim_token = NULL, lease_until = NULL
                 WHERE attempt_key = ? AND ((? AND state = 'UNCERTAIN') OR (state = 'IN_FLIGHT' AND claim_token = ?))
                 """, job.attemptKey(), reconciled, job.claimToken());
+    }
+
+    /** The finished job of a run whose summary is still the fallback text, or null. */
+    AiCiSummaryJobs.Signal withFallback(UUID workspace, UUID pipeline) {
+        return jdbc.query("""
+                SELECT job.* FROM split_ai_ci_summary_jobs job JOIN ai_ci_summaries summary
+                  ON summary.workspace_id = job.workspace_id AND summary.pipeline_id = job.pipeline_id::text
+                WHERE job.workspace_id = ? AND job.pipeline_id = ? AND job.state = 'COMPLETE'
+                  AND summary.source = 'FALLBACK' AND summary.summary_markdown = ?
+                """, rows -> rows.next() ? job(rows).signal() : null, workspace, pipeline,
+                CiFailureSummarizerService.FALLBACK_SUMMARY);
+    }
+
+    /** Only the text changes: the event of the first summary was already sent. */
+    void replaceFallback(AiCiSummaryJobs.Signal signal, String summary, Instant now) {
+        jdbc.update("""
+                UPDATE ai_ci_summaries SET summary_markdown = ?, source = 'LLM', updated_at = ?
+                WHERE workspace_id = ? AND pipeline_id = ? AND source = 'FALLBACK' AND summary_markdown = ?
+                """, summary, Timestamp.from(now), signal.workspaceId(), signal.pipelineId().toString(),
+                CiFailureSummarizerService.FALLBACK_SUMMARY);
     }
 
     /** For the gauge, which asks every few seconds and needs no job. */
@@ -254,6 +275,7 @@ final class AiCiSummaryJobStore {
             insert.setTimestamp(10, Timestamp.from(now));
             if (insert.executeUpdate() == 0) return;
         }
+        CiAnalysisStore.insertWaiting(conn, signal.workspaceId(), signal.pipelineId(), signal.failureId(), now);
         try {
             String payload = json.writeValueAsString(new SummaryPayload(
                     signal.pipelineId(), summary, null, signal.providerRunId(), signal.runAttempt()));

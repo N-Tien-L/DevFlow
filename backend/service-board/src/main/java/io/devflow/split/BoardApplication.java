@@ -205,7 +205,7 @@ public final class BoardApplication {
                     String.class, workspace, UUID.fromString(p[6])));
             // Empty when the comment is gone. The full text never leaves this service.
             case "comment-excerpt" -> jdbc.queryForList("""
-                    SELECT content FROM task_comments WHERE id=? AND task_id IN (SELECT t.id
+                    SELECT COALESCE(NULLIF(content, ''), 'Attached files') FROM task_comments WHERE id=? AND task_id IN (SELECT t.id
                     """ + active + " AND t.id=?)",
                     String.class, UUID.fromString(p[7]), workspace, UUID.fromString(p[6])).stream().findFirst()
                     .map(io.devflow.split.transport.TaskAlertPayloads::excerptOf).orElse("");

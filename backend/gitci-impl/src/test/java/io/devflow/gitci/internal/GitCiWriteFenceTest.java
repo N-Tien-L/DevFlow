@@ -107,7 +107,7 @@ class GitCiWriteFenceTest {
                 new SimpleMeterRegistry(), events, fence(mode));
         Instant now = Instant.now();
         CiWorkflowIngestion.Attempt attempt = new CiWorkflowIngestion.Attempt(
-                "12345", 1, "a".repeat(40), "main", "FAILED", "failure", now, now);
+                "12345", 1, "a".repeat(40), "main", "FAILED", "failure", now, now, 7L);
 
         assertThatThrownBy(() -> ingestion.persist(REPOSITORY, WORKSPACE, attempt))
                 .isInstanceOf(WorkspaceWriteDeniedException.class);

@@ -2,13 +2,18 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2026-12-31: CI and AI flow
+
+- Added DEC-027, which supersedes DEC-006: task data on top, then the tabs AI, Comments, Git and CI, and Activity. DEC-016 now covers the assistant opened from a task.
+- Updated CAP-GITCI-005 for the change [ci-ai-flow-redesign](../../openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/proposal.md): fixes need no approval and belong to one repository and failure group. The Gallery and the Prototype were not changed. The baseline was not refreshed.
+
 ## 2026-12-29: Chat answers with sprints and previous turns
 
 - Updated CAP-AI-001 for the change [chat-sprint-and-follow-up-answers](../../openspec/changes/chat-sprint-and-follow-up-answers/proposal.md): time zone of the reader, task keys, sprints, points, completion dates and up to three previous turns. The prototype does not show previous turns. The baseline was not refreshed.
 
 ## 2026-12-29: How a CI failure was solved
 
-- Added CAP-GITCI-005 for the change [closed-loop-ci-memory](../../openspec/changes/closed-loop-ci-memory/proposal.md): a member writes down how a failure was solved, an owner or admin approves it, and similar failures show it. It is off by default. The baseline was not refreshed.
+- Added CAP-GITCI-005 for the change [closed-loop-ci-memory](../../openspec/changes/archive/2026-12-31-closed-loop-ci-memory/proposal.md): a member writes down how a failure was solved, an owner or admin approves it, and similar failures show it. It is off by default. The baseline was not refreshed.
 
 ## 2026-12-28: Prototype parity reconciliation
 

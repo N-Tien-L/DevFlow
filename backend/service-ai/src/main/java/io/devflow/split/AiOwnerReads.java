@@ -223,9 +223,18 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         throw new UnsupportedOperationException();
     }
 
+    /** The roles of the caller, and of nobody else. Anything but a current answer throws. */
     @Override
     public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) {
-        throw new UnsupportedOperationException();
+        var request = request();
+        var session = session(request);
+        if (!session.actorUserId().equals(userId)) throw new IllegalStateException("Not the caller");
+        var answer = endpoints.listWorkspaces(request,
+                Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS));
+        requireCurrent(answer.decision(), session);
+        return answer.items().stream()
+                .map(item -> new WorkspaceSummary(item.id(), item.name(), null, item.role(), null))
+                .toList();
     }
 
     @Override
