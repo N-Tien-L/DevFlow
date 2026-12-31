@@ -5,6 +5,7 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
+import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
@@ -143,6 +144,19 @@ public class BoardService implements BoardApi {
         } else {
             this.readTx = null;
         }
+    }
+
+    private ProjectFactsReader facts;
+
+    @Autowired(required = false)
+    void setFacts(ProjectFactsReader facts) {
+        this.facts = facts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProjectFacts findProjectFacts(UUID workspaceId) {
+        return facts.read(workspaceId);
     }
 
     @Override

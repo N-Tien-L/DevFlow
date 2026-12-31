@@ -4,9 +4,12 @@ import io.devflow.gitci.api.CiFailureContext;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
+import io.devflow.gitci.api.ProjectGitFacts;
+import io.devflow.gitci.api.TaskGitSummary;
 import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -178,6 +181,33 @@ public class GitCiService implements GitCiApi {
     @Override
     public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
         return taskSummaryQuery.queryTaskSummaries(workspaceId, taskIds);
+    }
+
+    /** More linked tasks than this would take longer than the reader waits. */
+    static final int MAX_PROJECT_TASKS = 500;
+
+    @Override
+    public ProjectGitFacts findProjectGitFacts(UUID workspaceId) {
+        List<UUID> linked = namedJdbc.queryForList("""
+                SELECT task_id FROM (
+                    SELECT l.task_id, max(l.created_at) AS linked_at
+                    FROM git_pull_request_task_links l JOIN pull_requests p ON p.id = l.pull_request_id
+                    JOIN repositories r ON r.id = p.repository_id WHERE r.workspace_id = :workspaceId GROUP BY l.task_id
+                    UNION ALL
+                    SELECT l.task_id, max(l.created_at)
+                    FROM git_commit_task_links l JOIN git_commits c ON c.id = l.commit_id
+                    JOIN repositories r ON r.id = c.repository_id WHERE r.workspace_id = :workspaceId GROUP BY l.task_id
+                ) links GROUP BY task_id ORDER BY max(linked_at) DESC, task_id LIMIT :limit
+                """, new MapSqlParameterSource("workspaceId", workspaceId).addValue("limit", MAX_PROJECT_TASKS + 1),
+                UUID.class);
+        boolean complete = linked.size() <= MAX_PROJECT_TASKS;
+        List<UUID> tasks = complete ? linked : linked.subList(0, MAX_PROJECT_TASKS);
+        var found = new ArrayList<TaskGitSummary>();
+        for (int from = 0; from < tasks.size(); from += GitCiTaskSummaryQuery.MAX_BATCH_TASK_IDS) {
+            int to = Math.min(tasks.size(), from + GitCiTaskSummaryQuery.MAX_BATCH_TASK_IDS);
+            found.addAll(findTaskGitSummaries(workspaceId, tasks.subList(from, to)).items());
+        }
+        return new ProjectGitFacts(complete, found);
     }
 
     private Optional<TaskFailedCiAttempt> readAttempt(String sql, MapSqlParameterSource params) {

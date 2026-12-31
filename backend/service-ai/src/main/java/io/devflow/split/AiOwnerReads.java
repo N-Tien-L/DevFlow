@@ -2,6 +2,7 @@ package io.devflow.split;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.auth.api.AuthApi;
@@ -9,6 +10,7 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
+import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.context.event.EventListener;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -50,7 +53,9 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     /** Board ends its query after the same time. */
     private static final Duration DUE_TASKS_TIMEOUT = Duration.ofSeconds(5);
     private static final String UNNAMED_MEMBER = "Th\u00e0nh vi\u00ean";
-    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules()
+            // An owner that is released first may already send facts this service does not know.
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
     private final SplitRuntimeEndpoints endpoints;
     private final ScopedReads reads;
@@ -156,6 +161,15 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         request().setAttribute(NAMES, names(workspaceId,
                 tasks.stream().flatMap(task -> task.assigneeIds().stream()).toList()));
         return tasks;
+    }
+
+    /** The facts, and the names of everybody who has a task and of the caller. */
+    @Override
+    public ProjectFacts findProjectFacts(UUID workspaceId) {
+        ProjectFacts facts = read("board", "ai-facts", workspaceId, "", ProjectFacts.class);
+        request().setAttribute(NAMES, names(workspaceId, Stream.concat(Stream.of(session(request()).actorUserId()),
+                facts.tasks().stream().flatMap(task -> task.assigneeIds().stream())).toList()));
+        return facts;
     }
 
     /** Only the names read together with the project's tasks. Nothing else of a user exists here. */
