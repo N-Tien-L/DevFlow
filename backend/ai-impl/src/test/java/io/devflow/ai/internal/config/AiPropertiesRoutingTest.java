@@ -368,7 +368,7 @@ class AiPropertiesRoutingTest {
             case CHAT -> properties.getChat().setModel(model);
             case TASK_BREAKDOWN -> properties.getBreakdown().setModel(model);
             case CI_SUMMARY -> properties.getCiSummary().setModel(model);
-            case PROJECT_QA -> properties.getQa().setModel(model);
+            case PROJECT_QA, PROJECT_FILTER, PROJECT_EXPLANATION -> properties.getQa().setModel(model);
             case SUGGESTED_FIX -> properties.getSuggestedFix().setModel(model);
             case AI_CHECKLIST -> properties.getAiChecklist().setModel(model);
             case TASK_SUMMARY -> properties.getTaskSummary().setModel(model);

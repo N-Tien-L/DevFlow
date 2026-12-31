@@ -2,7 +2,6 @@ package io.devflow.split;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.auth.api.AuthApi;
@@ -53,9 +52,7 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     /** Board ends its query after the same time. */
     private static final Duration DUE_TASKS_TIMEOUT = Duration.ofSeconds(5);
     private static final String UNNAMED_MEMBER = "Th\u00e0nh vi\u00ean";
-    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules()
-            // An owner that is released first may already send facts this service does not know.
-            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
     private final SplitRuntimeEndpoints endpoints;
     private final ScopedReads reads;
