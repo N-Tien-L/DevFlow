@@ -226,6 +226,20 @@ devflow:
           - "*.logic.azure.com"
           - "*.environment.api.powerplatform.com"
   gitci:
+    github-webhook:
+      enabled: ${GITCI_MANUAL_WEBHOOK_ENABLED:false}
+      managed-only: ${GITCI_MANAGED_WEBHOOKS_ONLY:false}
+    github-app:
+      enabled: ${GITCI_GITHUB_APP_ENABLED:false}
+      origin: ${GITCI_PUBLIC_BASE_URL:}
+      app-id: ${GITCI_GITHUB_APP_ID:0}
+      slug: ${GITCI_GITHUB_APP_SLUG:}
+      client-id: ${GITCI_GITHUB_APP_CLIENT_ID:}
+      client-secret: ${GITCI_GITHUB_APP_CLIENT_SECRET:}
+      key: ${GITCI_GITHUB_APP_KEY:}
+      webhook-secret: ${GITCI_GITHUB_APP_WEBHOOK_SECRET:}
+    draft-pr:
+      enabled: ${GITCI_DRAFT_PR_ENABLED:false}
     clustering:
       enabled: ${CI_CLUSTERING_ENABLED:true}
       retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}

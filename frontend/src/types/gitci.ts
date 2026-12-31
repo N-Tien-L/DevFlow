@@ -67,6 +67,8 @@ export interface TaskGitCiRunItem {
   repositoryId: string | null;
   repositoryName: string;
   failureId: string | null;
+  /** Internal UUID for an exact linked failed attempt. */
+  pipelineId: string | null;
   url: string | null;
   startedAt: string | null;
   finishedAt: string | null;
@@ -276,7 +278,7 @@ function parseCiRunItem(raw: unknown): TaskGitCiRunItem | null {
   ) {
     return null;
   }
-  // Preserve activity from servers and cached payloads that predate cluster IDs.
+  // Older payloads can omit the optional IDs used for clustering and draft previews.
   const repositoryId = isGitCiId(raw.repositoryId) ? raw.repositoryId : null;
   return {
     status: raw.status,
@@ -287,6 +289,7 @@ function parseCiRunItem(raw: unknown): TaskGitCiRunItem | null {
     repositoryId,
     repositoryName: raw.repositoryName,
     failureId: repositoryId && isGitCiId(raw.failureId) ? raw.failureId : null,
+    pipelineId: repositoryId && isGitCiId(raw.pipelineId) ? raw.pipelineId : null,
     url: isSafeGitHubUrl(raw.url) ? raw.url : null,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
     finishedAt: typeof raw.finishedAt === 'string' ? raw.finishedAt : null,

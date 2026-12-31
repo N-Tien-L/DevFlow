@@ -15,6 +15,12 @@ import java.util.UUID;
  * <p>Implementations live in {@code auth-impl} and are never imported directly.
  */
 public interface AuthApi {
+    /**
+     * Verify the authenticated browser family for a sensitive mutation in the caller's transaction.
+     * Call before acquiring workspace locks. No credentials or mutable Auth entities cross the boundary.
+     */
+    default Optional<UUID> currentActiveBrowserFamily(UUID actorId) { return Optional.empty(); }
+
     /** Only active users with verified addresses can receive workspace mail. */
     default Optional<String> findVerifiedEmail(UUID userId) { return Optional.empty(); }
 
@@ -34,6 +40,14 @@ public interface AuthApi {
             }
         }
         return Map.copyOf(result);
+    }
+
+    /**
+     * Checks membership while locking the member row in the caller's transaction.
+     * Used by a final authorization guard that must serialize with member removal.
+     */
+    default boolean lockWorkspaceMembership(UUID userId, UUID workspaceId) {
+        return isWorkspaceMember(userId, workspaceId);
     }
 
     /** Checks workspace membership — the building block of permission checks. */

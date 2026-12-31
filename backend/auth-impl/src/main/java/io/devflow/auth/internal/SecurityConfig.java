@@ -78,7 +78,10 @@ public class SecurityConfig {
                                 "/actuator/info", "/actuator/prometheus").permitAll()
                         // Module health checks
                         .requestMatchers("/api/v1/*/health").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/gitci/webhook/github").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/gitci/webhook/github",
+                                "/api/v1/gitci/webhook/github-app").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/gitci/github-app/setup",
+                                "/api/v1/gitci/github-app/callback").permitAll()
                         // Specific protected endpoints within auth module (for T-004)
                         .requestMatchers("/api/v1/auth/me", "/api/v1/auth/workspaces/**", "/api/v1/auth/workspaces",
                                 "/api/v1/auth/invitations/**", "/api/v1/auth/tokens", "/api/v1/auth/tokens/**")

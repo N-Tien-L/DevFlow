@@ -106,11 +106,14 @@ class GitHubRepositoryOnboardingService {
             List<GitHubRepositoryConnectionResponse> rows = jdbc.query("""
                             SELECT r.id, r.workspace_id, r.board_id, r.name, r.repository_url,
                                    r.remote_repo_id, r.webhook_secret_ciphertext IS NOT NULL AS managed,
-                                   r.previous_secret_valid_until,
+                                   r.previous_secret_valid_until, r.connection_mode, r.app_access,
+                                   r.removal_pending, r.draft_enabled, r.manual_ping_required,
                                    (SELECT max(a.occurred_at) FROM github_webhook_delivery_attempts a
-                                     WHERE a.repository_id = r.id) AS last_delivery_at,
+                                     WHERE a.repository_id = r.id
+                                       AND a.occurred_at > r.delivery_mode_started_at) AS last_delivery_at,
                                    (SELECT count(*) FROM github_webhook_delivery_attempts a
                                      WHERE a.repository_id = r.id AND a.outcome = 'FAILED'
+                                       AND a.occurred_at > r.delivery_mode_started_at
                                        AND a.occurred_at > CURRENT_TIMESTAMP - INTERVAL '24 hours') AS failures
                             FROM repositories r
                             WHERE r.workspace_id = ? AND r.provider = 'GITHUB'
@@ -176,7 +179,7 @@ class GitHubRepositoryOnboardingService {
             }
             GitHubRepositoryConnectionResponse response = new GitHubRepositoryConnectionResponse(
                     id, workspaceId, request.boardId(), repository, "https://github.com/" + repository,
-                    callbackUrl, "PENDING", false, true, null, 0L, null);
+                    callbackUrl, "PENDING", false, true, null, 0L, null, "MANUAL", null, false, false);
             log.info("AUDIT gitci.repository.register workspaceId={} repositoryId={} boardId={}",
                     workspaceId, id, request.boardId());
             return new CreatedGitHubRepositoryResponse(response, secret);
@@ -202,7 +205,7 @@ class GitHubRepositoryOnboardingService {
                 writeFence.require(workspaceId);
                 List<ManagedRow> rows = jdbc.query("""
                                 SELECT id, board_id, name, repository_url, remote_repo_id,
-                                       webhook_secret_ciphertext, previous_secret_valid_until
+                                       webhook_secret_ciphertext, previous_secret_valid_until, manual_ping_required, removal_pending
                                 FROM repositories
                                 WHERE id = ? AND workspace_id = ? AND provider = 'GITHUB'
                                 FOR UPDATE
@@ -214,7 +217,7 @@ class GitHubRepositoryOnboardingService {
                                 rs.getString(4),
                                 rs.getString(5),
                                 rs.getString(6),
-                                toInstant(rs.getTimestamp(7))),
+                                toInstant(rs.getTimestamp(7)), rs.getBoolean(8), rs.getBoolean(9)),
                         repositoryId, workspaceId);
                 if (rows.isEmpty()) throw GitCiReadException.repositoryNotFound();
                 ManagedRow row = rows.get(0);
@@ -237,8 +240,9 @@ class GitHubRepositoryOnboardingService {
                 GitHubRepositoryConnectionResponse response = new GitHubRepositoryConnectionResponse(
                         row.id(), workspaceId, row.boardId(), row.name(), row.repositoryUrl(),
                         base == null ? null : callbackUrl(base, row.id()),
-                        status(row.remoteId(), 0L, true), row.remoteId() != null, true,
-                        null, 0L, validUntil);
+                        status(row.pingRequired() ? null : row.remoteId(), 0L, true),
+                        row.remoteId() != null && !row.pingRequired(), true,
+                        null, 0L, validUntil, "MANUAL", null, row.removalPending(), false);
                 log.info("AUDIT gitci.repository.rotate workspaceId={} repositoryId={}", workspaceId, row.id());
                 return new Rotated(response, secret, validUntil);
             });
@@ -293,7 +297,7 @@ class GitHubRepositoryOnboardingService {
         }
     }
 
-    private static String normalizeRepository(String raw) {
+    static String normalizeRepository(String raw) {
         if (!raw.equals(raw.trim())) {
             throw GitCiReadException.validationFailed("repository must be a GitHub owner/name.");
         }
@@ -321,19 +325,25 @@ class GitHubRepositoryOnboardingService {
         String remoteId = rs.getString("remote_repo_id");
         long failures = rs.getLong("failures");
         boolean managed = rs.getBoolean("managed");
+        String mode = rs.getString("connection_mode");
+        boolean app = "APP".equals(mode);
+        String access = rs.getString("app_access");
+        Instant lastDeliveryAt = toInstant(rs.getTimestamp("last_delivery_at"));
+        if (rs.getBoolean("manual_ping_required")) remoteId = null;
         return new GitHubRepositoryConnectionResponse(
                 id,
                 rs.getObject("workspace_id", UUID.class),
                 rs.getObject("board_id", UUID.class),
                 rs.getString("name"),
                 rs.getString("repository_url"),
-                base == null ? null : callbackUrl(base, id),
-                status(remoteId, failures, managed),
-                remoteId != null,
+                base == null ? null : app ? base + "/api/v1/gitci/webhook/github-app" : callbackUrl(base, id),
+                app ? access : status(remoteId, failures, managed),
+                app ? lastDeliveryAt != null : remoteId != null,
                 managed,
-                toInstant(rs.getTimestamp("last_delivery_at")),
+                lastDeliveryAt,
                 failures,
-                toInstant(rs.getTimestamp("previous_secret_valid_until")));
+                toInstant(rs.getTimestamp("previous_secret_valid_until")), mode, access,
+                rs.getBoolean("removal_pending"), rs.getBoolean("draft_enabled"));
     }
 
     private static String status(String remoteId, long failures, boolean managed) {
@@ -374,7 +384,7 @@ class GitHubRepositoryOnboardingService {
     }
 
     private record ManagedRow(UUID id, UUID boardId, String name, String repositoryUrl, String remoteId,
-                              String ciphertext, Instant previousValidUntil) {
+                              String ciphertext, Instant previousValidUntil, boolean pingRequired, boolean removalPending) {
     }
 
     private record Rotated(GitHubRepositoryConnectionResponse response, String secret, Instant validUntil) {

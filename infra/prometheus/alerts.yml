@@ -18,3 +18,23 @@ groups:
         annotations:
           summary: "Requests are being rejected with 503 DATABASE_BUSY"
           description: "devflow_http_database_busy_total rate has remained above 0 for more than 1 minute on {{ $labels.job }}."
+
+  - name: devflow-github-app
+    rules:
+      - alert: GitHubAppWebhookSignatureRejections
+        expr: sum by (job) (increase(devflow_gitci_app_webhook_signature_rejections_total{job="devflow-backend"}[5m])) >= 20
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GitHub App webhook signature rejections are elevated"
+          description: "Check the App webhook secret configuration and GitHub delivery status. Compare ingress rejections before requesting redelivery."
+
+      - alert: DraftPrOperationStuck
+        expr: max by (job) (devflow_gitci_draft_operation_oldest_stuck_seconds{job="devflow-backend"}) > 300
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A Draft PR operation may need reconciliation"
+          description: "An unresolved Draft PR operation with no live lease is over five minutes old. Follow docs/draft-pr-recovery.md before retrying."

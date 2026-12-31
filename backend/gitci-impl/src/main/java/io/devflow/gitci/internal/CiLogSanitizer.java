@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.zip.ZipInputStream;
 import org.springframework.stereotype.Component;
 
@@ -54,7 +55,8 @@ final class CiLogSanitizer {
         int expanded = 0;
         int entries = 0;
         int expectedEntries = endOfCentralDirectory(archive.bytes());
-        List<Pattern> secrets = bindingSecrets.stream().filter(secret -> !secret.isBlank())
+        List<Pattern> secrets = Stream.concat(bindingSecrets.stream(), Stream.ofNullable(archive.readCredential()))
+                .filter(secret -> !secret.isBlank())
                 .distinct().map(CiLogSanitizer::secretPattern).toList();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.bytes()))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {

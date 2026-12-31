@@ -54,8 +54,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "POST".equals(request.getMethod())
-                && (request.getContextPath() + "/api/v1/gitci/webhook/github").equals(request.getRequestURI());
+        if ("GET".equals(request.getMethod())) {
+            String prefix = request.getContextPath() + "/api/v1/gitci/github-app/";
+            return (prefix + "setup").equals(request.getRequestURI())
+                    || (prefix + "callback").equals(request.getRequestURI());
+        }
+        String webhook = request.getContextPath() + "/api/v1/gitci/webhook/github";
+        return "POST".equals(request.getMethod()) && (webhook.equals(request.getRequestURI())
+                || (webhook + "-app").equals(request.getRequestURI()));
     }
 
     @Override

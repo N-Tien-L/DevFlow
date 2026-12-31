@@ -4,6 +4,7 @@ import io.devflow.ai.api.AiChecklistProposal;
 import io.devflow.ai.api.AiChecklistRequest;
 import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.api.BoardDraftProposal;
+import io.devflow.ai.api.DraftPrSuggestion;
 import io.devflow.ai.api.EmbeddingInput;
 import io.devflow.ai.api.EmbeddingResult;
 import io.devflow.ai.api.CiFailureSummary;
@@ -15,6 +16,7 @@ import io.devflow.ai.api.TaskBreakdownProposal;
 import io.devflow.ai.api.TaskSummaryProposal;
 import io.devflow.ai.api.TaskSummaryRequest;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
+import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService;
 import io.devflow.ai.internal.ci.CiSummaryLookupService;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
@@ -25,7 +27,10 @@ import io.devflow.ai.internal.qa.ProjectQueryService;
 import io.devflow.ai.internal.summary.TaskSummaryService;
 import io.devflow.ai.internal.tasks.MyTasksService;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The single shared AI brain (ARCHITECTURE.md Section 3): task breakdown, conversational
@@ -109,6 +114,28 @@ public class AiService implements AiServiceApi {
     @Override
     public SuggestedFix suggestedFix(UUID userId, UUID taskId, SuggestedFixRequest request) {
         return suggestedFixService.suggest(userId, taskId, request);
+    }
+
+    @Override
+    public DraftPrSuggestion suggestDraftPr(UUID userId, UUID taskId, UUID pipelineId) {
+        try {
+            return suggestedFixService.suggestDraftPr(userId, taskId, pipelineId);
+        } catch (AiApiException failure) {
+            if (failure.status() == HttpStatus.TOO_MANY_REQUESTS) {
+                long retryAfter = failure.retryAfterSeconds() == null
+                        ? 60L : Math.max(1L, failure.retryAfterSeconds());
+                HttpHeaders headers = new HttpHeaders();
+                headers.set(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Suggested fix generation is temporarily rate limited.") {
+                    @Override
+                    public HttpHeaders getHeaders() {
+                        return headers;
+                    }
+                };
+            }
+            throw failure;
+        }
     }
 
     @Override

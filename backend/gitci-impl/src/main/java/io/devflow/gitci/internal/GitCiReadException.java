@@ -77,6 +77,38 @@ final class GitCiReadException extends RuntimeException {
                 "The requested repository connection does not exist or is not accessible.", null);
     }
 
+    static GitCiReadException draftAccessDenied() {
+        return new GitCiReadException(HttpStatus.FORBIDDEN, "DRAFT_PR_ACCESS_DENIED",
+                "The current session does not have the required Draft PR access.", null);
+    }
+
+    static GitCiReadException draftDisabled() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "DRAFT_PR_DISABLED",
+                "Draft PRs require deployment enablement and an active, opted-in GitHub App repository.", null);
+    }
+
+    static GitCiReadException draftIneligible() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "DRAFT_PR_INELIGIBLE",
+                "Draft PRs require a failed GitHub Actions attempt linked to the task's board and repository.", null);
+    }
+
+    static GitCiReadException draftGrantRequired() {
+        return new GitCiReadException(HttpStatus.FORBIDDEN, "DRAFT_PR_GRANT_REQUIRED",
+                "Authorize GitHub for this task and repository to continue.", null);
+    }
+
+    static GitCiReadException draftStale() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "DRAFT_PREVIEW_STALE",
+                "Draft PR settings or scope changed. Request a new preview.", null);
+    }
+
+    static GitCiReadException draftProvider(GitHubAppOAuthService.Failure failure) {
+        if (failure.status == 403) return draftAccessDenied();
+        return new GitCiReadException(HttpStatus.valueOf(failure.status), failure.code,
+                "GitHub could not verify Draft PR access for this repository.",
+                failure.retry > 0 ? (long) failure.retry : null);
+    }
+
     static GitCiReadException failureNotFound() {
         return new GitCiReadException(HttpStatus.NOT_FOUND, "CI_FAILURE_NOT_FOUND",
                 "The requested CI failure does not exist or is not accessible.", null);

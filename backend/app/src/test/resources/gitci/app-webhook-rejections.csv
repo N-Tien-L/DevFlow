@@ -1,0 +1,9 @@
+# delivery|event|status|raw body
+malformed-json|push|400|{not-json
+wrong-json-shape|push|400|[]
+missing-installation|push|400|{"ref":"refs/heads/main","before":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"id":123,"full_name":"octo/demo"},"deleted":false,"commits":[]}
+wrong-installation-id|push|204|{"ref":"refs/heads/main","before":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"id":123,"full_name":"octo/demo"},"installation":{"id":999},"deleted":false,"commits":[]}
+wrong-repository-id|push|204|{"ref":"refs/heads/main","before":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"id":303,"full_name":"octo/demo"},"installation":{"id":701},"deleted":false,"commits":[]}
+null-repository|push|400|{"ref":"refs/heads/main","before":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":null,"installation":{"id":701},"deleted":false,"commits":[]}
+unsupported-event|issues|204|{"ref":"refs/heads/main","before":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"id":123,"full_name":"octo/demo"},"installation":{"id":701},"deleted":false,"commits":[]}
+invalid-installation-id-object|push|400|{"ref":"refs/heads/main","before":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repository":{"id":123,"full_name":"octo/demo"},"installation":{"id":{"bad":true}},"deleted":false,"commits":[]}

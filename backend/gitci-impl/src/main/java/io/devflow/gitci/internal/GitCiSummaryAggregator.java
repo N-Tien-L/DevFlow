@@ -36,7 +36,8 @@ final class GitCiSummaryAggregator {
             Instant finishedAt,
             Instant providerUpdatedAt,
             Instant pipelineCreatedAt,
-            UUID failureId) {
+            UUID failureId,
+            UUID linkedFailedPipelineId) {
 
         Instant effectiveCiTime() {
             if (providerUpdatedAt != null) return providerUpdatedAt;
@@ -198,7 +199,8 @@ final class GitCiSummaryAggregator {
                         row.startedAt(),
                         row.finishedAt() != null ? row.finishedAt() : row.providerUpdatedAt(),
                         row.repositoryId(),
-                        row.failureId()))
+                        row.failureId(),
+                        row.linkedFailedPipelineId()))
                 .toList();
     }
 

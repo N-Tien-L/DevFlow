@@ -1,0 +1,11 @@
+# name|scope|accepted|response
+installation-token-pull-requests-success|PULL_REQUESTS|true|{"token":"synthetic-only","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read","metadata":"read"},"repository_selection":"selected","repositories":[{"id":202}]}
+installation-token-actions-success|ACTIONS|true|{"token":"synthetic-only-actions","expires_at":"2099-01-01T00:00:00Z","permissions":{"actions":"read","metadata":"read"},"repository_selection":"selected","repositories":[{"id":202}]}
+installation-token-expired|PULL_REQUESTS|false|{"token":"synthetic-only-expired","expires_at":"2000-01-01T00:00:00Z","permissions":{"pull_requests":"read"},"repository_selection":"selected","repositories":[{"id":202}]}
+installation-token-wrong-scope|PULL_REQUESTS|false|{"token":"synthetic-only-wrong-scope","expires_at":"2099-01-01T00:00:00Z","permissions":{"contents":"read"},"repository_selection":"selected","repositories":[{"id":202}]}
+installation-token-wrong-repo|PULL_REQUESTS|false|{"token":"synthetic-only-wrong-repo","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read"},"repository_selection":"selected","repositories":[{"id":999}]}
+extra-write|PULL_REQUESTS|false|{"token":"synthetic-only","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read","contents":"write"},"repository_selection":"selected","repositories":[{"id":202}]}
+metadata-write|PULL_REQUESTS|false|{"token":"synthetic-only","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read","metadata":"write"},"repository_selection":"selected","repositories":[{"id":202}]}
+all-repositories|PULL_REQUESTS|false|{"token":"synthetic-only","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read","metadata":"read"},"repository_selection":"all","repositories":[{"id":202}]}
+second-repo|PULL_REQUESTS|false|{"token":"synthetic-only","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read","metadata":"read"},"repository_selection":"selected","repositories":[{"id":202},{"id":203}]}
+missing-repo|PULL_REQUESTS|false|{"token":"synthetic-only","expires_at":"2099-01-01T00:00:00Z","permissions":{"pull_requests":"read","metadata":"read"},"repository_selection":"selected","repositories":[]}

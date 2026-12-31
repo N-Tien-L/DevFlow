@@ -116,9 +116,14 @@ class AiSummaryAndBoardDraftApiIntegrationTest {
                 CREATE TABLE IF NOT EXISTS ci_pipelines (
                     id UUID PRIMARY KEY, repository_id UUID NOT NULL, pipeline_id VARCHAR(100) NOT NULL,
                     run_attempt INT DEFAULT 1 NOT NULL, commit_sha VARCHAR(64) NOT NULL, status VARCHAR(50) NOT NULL,
-                    provider_conclusion VARCHAR(50), started_at TIMESTAMP WITH TIME ZONE,
+                    provider_status VARCHAR(50), provider_conclusion VARCHAR(50), started_at TIMESTAMP WITH TIME ZONE,
                     finished_at TIMESTAMP WITH TIME ZONE, provider_updated_at TIMESTAMP WITH TIME ZONE,
                     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL)
+                """);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS ci_failed_task_links (
+                    pipeline_id UUID NOT NULL REFERENCES ci_pipelines(id) ON DELETE CASCADE,
+                    task_id UUID NOT NULL, PRIMARY KEY (pipeline_id, task_id))
                 """);
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS ci_failures (

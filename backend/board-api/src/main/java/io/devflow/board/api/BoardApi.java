@@ -19,6 +19,19 @@ import java.util.UUID;
 public interface BoardApi {
     default Optional<TaskContext> findTaskContext(UUID taskId) { return Optional.empty(); }
 
+    /** Resolves only the owning workspace without loading a mutable task entity. */
+    default Optional<UUID> findTaskWorkspaceId(UUID taskId) {
+        return findTaskContext(taskId).map(TaskContext::workspaceId);
+    }
+
+    /**
+     * Locks the Board-owned parent and returns the current task context in the caller's transaction.
+     * This serializes final authorization with task archival, movement and board archival.
+     */
+    default Optional<TaskContext> findTaskContextForUpdate(UUID taskId) {
+        return findTaskContext(taskId);
+    }
+
     /** Resolve a page of at most 100 task IDs for notification eligibility and mute handling. */
     default Map<UUID, TaskContext> findTaskContexts(Set<UUID> taskIds) {
         if (taskIds.size() > 100) throw new IllegalArgumentException("At most 100 task IDs are supported");

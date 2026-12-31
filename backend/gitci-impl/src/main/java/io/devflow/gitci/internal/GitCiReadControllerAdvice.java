@@ -28,7 +28,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /** RFC 7807 ProblemDetail advice strictly scoped to authenticated GitCI controllers. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {GitCiReadController.class, GitOutboxOpsController.class,
-        GitHubRepositoryOnboardingController.class, TaskPullRequestController.class, CiFailureClusterController.class})
+        GitHubRepositoryOnboardingController.class, TaskPullRequestController.class, CiFailureClusterController.class,
+        DraftPrSettingsController.class})
 class GitCiReadControllerAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(GitCiReadControllerAdvice.class);

@@ -3,17 +3,27 @@ package io.devflow.gitci.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.gitci.internal.GitHubActionsReadClient.FetchFailure;
 import io.devflow.gitci.internal.GitHubActionsReadClient.Kind;
+import io.devflow.gitci.internal.GitHubAppInstallationTokens.CacheKey;
+import io.devflow.gitci.internal.GitHubAppInstallationTokens.Scope;
+import io.devflow.gitci.internal.GitHubAppTransport.Failure;
+import io.devflow.gitci.internal.GitHubAppTransport.ProviderFailure;
+import io.devflow.gitci.internal.GitHubAppTransport.Reply;
+import io.devflow.gitci.internal.GitHubPullRequestAppProperties.Binding;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.security.KeyPairGenerator;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -38,6 +48,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class GitHubActionsReadClientTest {
     private static final UUID REPO = UUID.randomUUID();
     private static final String TOKEN = "github_pat_synthetic_token_canary";
+    private static final String APP_TOKEN = "short-lived-fixture-token";
+    private static final UUID WORKSPACE = UUID.randomUUID();
     private static final String SHA = "a".repeat(40);
     private static final String STORAGE = "results-receiver.actions.githubusercontent.com";
     private static final String STORAGE_2 = "pipelinesghubeus1.blob.core.windows.net";
@@ -74,6 +86,102 @@ class GitHubActionsReadClientTest {
         assertThat(requests.get(3).getFirstHeader("Authorization")).isNull();
         assertThat(requests.get(3).getFirstHeader("Cookie")).isNull();
         assertThat(requests.get(3).getFirstHeader("X-GitHub-Api-Version")).isNull();
+    }
+
+    @Test
+    void usesActionsOnlyTokenAndDropsApiHeadersOnEachArchiveHop() throws Exception {
+        var requests = new ArrayList<ClassicHttpRequest>();
+        var urls = new ArrayList<String>();
+        var http = mock(CloseableHttpClient.class);
+        var bindings = appBindings((path, jwt, body, timeout) -> {
+            assertThat(path).isEqualTo("/app/installations/701/access_tokens");
+            assertThat(jwt.split("\\.")).hasSize(3);
+            var json = new ObjectMapper();
+            assertThat(json.readTree(body)).isEqualTo(json.readTree("""
+                    {"repository_ids":[123],"permissions":{"actions":"read"}}
+                    """));
+            return actionsToken();
+        });
+        var props = configuredProperties();
+        props.setArchiveHosts(Set.of(STORAGE, STORAGE_2));
+        stubHttp(http, new ArrayDeque<>(List.of(
+                runJson(77, 2, 123, SHA, "completed", "failure"), jobsJson(0, List.of()),
+                redirect("https://" + STORAGE + "/signed"),
+                redirect("https://" + STORAGE_2 + "/archive?sig=synthetic"),
+                archiveReply(new byte[] {1, 2, 3}))), requests, urls);
+
+        try (var client = new ManagedClient(new GitHubActionsReadClient(props, http, bindings))) {
+            var archive = client.value().fetch(appTarget(), deadline());
+            assertThat(archive.bytes()).containsExactly(1, 2, 3);
+            assertThat(archive.readCredential()).isEqualTo(APP_TOKEN);
+            assertThat(archive.toString()).doesNotContain(APP_TOKEN);
+        }
+        assertThat(requests).hasSize(5);
+        assertThat(requests.subList(0, 3)).allSatisfy(request ->
+                assertThat(request.getFirstHeader("Authorization").getValue()).isEqualTo("Bearer " + APP_TOKEN));
+        assertThat(requests.subList(3, 5)).allSatisfy(request -> {
+            assertThat(request.getFirstHeader("Authorization")).isNull();
+            assertThat(request.getFirstHeader("Cookie")).isNull();
+            assertThat(request.getFirstHeader("X-GitHub-Api-Version")).isNull();
+        });
+    }
+
+    @Test
+    void deniesAppOutageAndDisabledBindingEvenWithConfiguredManualCredential() throws Exception {
+        var http = mock(CloseableHttpClient.class);
+        var target = appTarget();
+        var bindings = appBindings((path, jwt, body, timeout) -> {
+            throw new ProviderFailure(Failure.TRANSIENT);
+        });
+        try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), http, bindings))) {
+            assertThatThrownBy(() -> client.value().fetch(target, deadline()))
+                    .isInstanceOfSatisfying(FetchFailure.class,
+                            failure -> assertThat(failure.code).isEqualTo("GITHUB_UPSTREAM"));
+            when(bindings.appKey(any(), any())).thenThrow(new ProviderFailure(Failure.REJECTED));
+            assertThatThrownBy(() -> client.value().fetch(target, deadline()))
+                    .isInstanceOfSatisfying(FetchFailure.class,
+                            failure -> assertThat(failure.code).isEqualTo("ACTIONS_READ_DENIED"));
+        }
+        // Close is the only call on this transport.
+        verify(http).close();
+        org.mockito.Mockito.verifyNoMoreInteractions(http);
+    }
+
+    @Test
+    void abortsBeforeFollowingArchiveRedirectWhenBindingChanges() throws Exception {
+        var requests = new ArrayList<ClassicHttpRequest>();
+        var http = mock(CloseableHttpClient.class);
+        var bindings = appBindings((path, jwt, body, timeout) -> actionsToken());
+        stubHttp(http, new ArrayDeque<>(List.of(
+                runJson(77, 2, 123, SHA, "completed", "failure"), jobsJson(0, List.of()),
+                redirect("https://" + STORAGE + "/signed"))), requests, new ArrayList<>());
+        doAnswer(call -> {
+            if (requests.size() == 3) throw new ProviderFailure(Failure.BINDING_CHANGED);
+            return null;
+        }).when(bindings).requireCurrent(any());
+
+        try (var client = new ManagedClient(new GitHubActionsReadClient(configuredProperties(), http, bindings))) {
+            assertThatThrownBy(() -> client.value().fetch(appTarget(), deadline()))
+                    .isInstanceOfSatisfying(FetchFailure.class,
+                            failure -> assertThat(failure.code).isEqualTo("REPOSITORY_BINDING_CHANGED"));
+        }
+        assertThat(requests).hasSize(3);
+    }
+
+    private static GitHubActionsReadClient.Target appTarget() {
+        return new GitHubActionsReadClient.Target(REPO, "123", TARGET.url(), "77", 2, SHA, WORKSPACE, 1);
+    }
+
+    private static GitHubReadBindings appBindings(GitHubAppTransport.Exchange exchange) throws Exception {
+        var bindings = mock(GitHubReadBindings.class);
+        var connection = new GitHubReadBindings.Connection(WORKSPACE, REPO, "123", TARGET.url(), "APP", "ACTIVE", 701L, 1);
+        when(bindings.resolve(WORKSPACE, REPO, "123", TARGET.url(), 1)).thenReturn(connection);
+        when(bindings.appKey(connection, Scope.ACTIONS))
+                .thenReturn(new CacheKey(WORKSPACE, REPO, 1, new Binding(123, 701), Scope.ACTIONS));
+        var key = KeyPairGenerator.getInstance("RSA").generateKeyPair().getPrivate();
+        when(bindings.tokens()).thenReturn(new GitHubAppInstallationTokens("17", key, Clock.systemUTC(), new ObjectMapper()));
+        when(bindings.exchange()).thenReturn(exchange);
+        return bindings;
     }
 
     @Test
@@ -462,5 +570,13 @@ class GitHubActionsReadClientTest {
 
     private record ManagedClient(GitHubActionsReadClient value) implements AutoCloseable {
         @Override public void close() throws IOException { value.close(); }
+    }
+
+    private static Reply actionsToken() {
+        var result = new ObjectMapper().createObjectNode().put("token", APP_TOKEN)
+                .put("expires_at", Instant.now().plusSeconds(3600).toString());
+        result.putObject("permissions").put("actions", "read");
+        result.putArray("repositories").addObject().put("id", 123);
+        return new Reply(result, false);
     }
 }

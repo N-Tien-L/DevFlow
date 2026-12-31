@@ -263,6 +263,26 @@ describe('AuthProvider', () => {
       expect(await outcome).toMatchObject({ status: 0, uncertain: true });
     });
 
+    it('honours a caller-provided timeout for a slow mutation', async () => {
+      routeFetch({ '/api/v1/auth/me': () => json(200, user), '/api/v1/tasks/t1/long': stalledBody });
+      await mount();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+      const outcome = auth.request('/api/v1/tasks/t1/long', {
+        method: 'POST',
+        body: '{}',
+        timeoutMs: 90_000,
+      }).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(89_999);
+      let settled = false;
+      void outcome.then(() => { settled = true; });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await outcome).toMatchObject({ status: 0, uncertain: true });
+    });
+
     it('does not resend a mutation that gets 503 DATABASE_BUSY, and reports it as possibly applied', async () => {
       // T-050 (spec "Clients back off under overload"): only idempotent reads retry automatically.
       const calls = routeFetch({

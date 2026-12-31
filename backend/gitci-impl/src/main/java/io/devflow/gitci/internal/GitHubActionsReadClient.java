@@ -6,6 +6,9 @@ import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.gitci.internal.GitHubAppInstallationTokens.Scope;
+import io.devflow.gitci.internal.GitHubAppTransport.Failure;
+import io.devflow.gitci.internal.GitHubAppTransport.ProviderFailure;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
@@ -49,6 +52,7 @@ class GitHubActionsReadClient {
     private static final int JSON_LIMIT = 2 * 1024 * 1024;
     private static final int PAGE_SIZE = 100;
     private final GitHubActionsProperties properties;
+    private final GitHubReadBindings bindings;
     private final CloseableHttpClient client;
     private final PublicDns dns;
     private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1, task -> {
@@ -66,9 +70,23 @@ class GitHubActionsReadClient {
             .ignoreException(error -> error instanceof FetchFailure failure && failure.kind != Kind.TRANSIENT)
             .build());
 
-    record Target(UUID repository, String remoteId, String url, String runId, int attempt, String sha) { }
+    record Target(UUID repository, String remoteId, String url, String runId, int attempt, String sha,
+                  UUID workspace, long bindingRevision) {
+        Target(UUID repository, String remoteId, String url, String runId, int attempt, String sha) {
+            this(repository, remoteId, url, runId, attempt, sha, null, 0);
+        }
+    }
     record Job(long id, String name, boolean failed, List<String> failedSteps) { }
-    record Archive(byte[] bytes, List<Job> jobs, boolean truncated) { }
+    record Archive(byte[] bytes, List<Job> jobs, boolean truncated, String readCredential) {
+        Archive(byte[] bytes, List<Job> jobs, boolean truncated) {
+            this(bytes, jobs, truncated, null);
+        }
+
+        @Override
+        public String toString() {
+            return "Archive[bytes=" + bytes.length + ", jobs=" + jobs.size() + ", truncated=" + truncated + "]";
+        }
+    }
     enum Kind { TRANSIENT, NOT_FOUND, DENIED, UNAVAILABLE, CIRCUIT_OPEN }
 
     static final class FetchFailure extends RuntimeException {
@@ -86,11 +104,16 @@ class GitHubActionsReadClient {
     }
 
     @Autowired
-    GitHubActionsReadClient(GitHubActionsProperties properties) {
-        this(properties, null);
+    GitHubActionsReadClient(GitHubActionsProperties properties, GitHubReadBindings bindings) {
+        this(properties, null, bindings);
     }
 
     GitHubActionsReadClient(GitHubActionsProperties properties, CloseableHttpClient client) {
+        this(properties, client, null);
+    }
+
+    GitHubActionsReadClient(GitHubActionsProperties properties, CloseableHttpClient client, GitHubReadBindings bindings) {
+        this.bindings = bindings;
         this.properties = properties;
         dns = new PublicDns(properties.getSlots(), properties.getConnectSeconds());
         this.client = client == null ? httpClient(properties, dns) : client;
@@ -113,19 +136,63 @@ class GitHubActionsReadClient {
     }
 
     Archive fetch(Target target, long deadline) {
-        String token = properties.token(target.repository(), target.remoteId());
-        if (token == null) throw new FetchFailure(Kind.DENIED, "CREDENTIAL_NOT_CONFIGURED");
         try {
-            return breaker.executeSupplier(() -> download(target, token, deadline));
+            return breaker.executeSupplier(() -> fetchAuthorized(target, deadline));
         } catch (CallNotPermittedException ex) {
             throw new FetchFailure(Kind.CIRCUIT_OPEN, "CIRCUIT_OPEN", 30);
         }
     }
 
-    private Archive download(Target target, String token, long deadline) {
+    private Archive fetchAuthorized(Target target, long deadline) {
+        try {
+            var connection = bindings == null ? null : bindings.resolve(target.workspace(), target.repository(),
+                    target.remoteId(), target.url(), target.bindingRevision());
+            Runnable guard = () -> {
+                if (connection != null) bindings.requireCurrent(connection);
+            };
+            if (connection == null || connection.manual()) {
+                String token = properties.token(target.repository(), target.remoteId());
+                if (token == null) throw new FetchFailure(Kind.DENIED, "CREDENTIAL_NOT_CONFIGURED");
+                return download(target, token, deadline, guard);
+            }
+            var key = bindings.appKey(connection, Scope.ACTIONS);
+            String token = bindings.tokens().token(key, (path, jwt, scope) -> mint(path, jwt, scope, deadline),
+                    () -> deadline - System.nanoTime(), guard);
+            try {
+                var archive = download(target, token, deadline, guard);
+                return new Archive(archive.bytes(), archive.jobs(), archive.truncated(), token);
+            } catch (FetchFailure failure) {
+                if (failure.kind == Kind.DENIED) bindings.tokens().invalidate(key, token);
+                throw failure;
+            }
+        } catch (ProviderFailure failure) {
+            throw switch (failure.category()) {
+                case BINDING_CHANGED -> new FetchFailure(Kind.UNAVAILABLE, "REPOSITORY_BINDING_CHANGED");
+                case REJECTED, UNAUTHORIZED -> new FetchFailure(Kind.DENIED, "ACTIONS_READ_DENIED");
+                case QUOTA -> new FetchFailure(Kind.TRANSIENT, "GITHUB_THROTTLED", failure.retryAt() == null ? 60
+                        : Math.clamp(Duration.between(Instant.now(), failure.retryAt()).toSeconds(), 1, 3600));
+                case TRANSIENT, COOLDOWN, BUSY -> new FetchFailure(Kind.TRANSIENT, "GITHUB_UPSTREAM");
+                case BUDGET, INTERRUPTED -> new FetchFailure(Kind.TRANSIENT, "CLAIM_TIMEOUT");
+                case CIRCUIT_OPEN -> new FetchFailure(Kind.CIRCUIT_OPEN, "CIRCUIT_OPEN", 30);
+                case INVALID -> new FetchFailure(Kind.UNAVAILABLE, "GITHUB_FORMAT_INVALID");
+            };
+        }
+    }
+
+    private GitHubAppTransport.Reply mint(String path, String jwt, String scope, long deadline) {
+        long remaining = Math.min(deadline - System.nanoTime(), TimeUnit.SECONDS.toNanos(properties.getReadSeconds()));
+        if (remaining <= 0) throw new ProviderFailure(Failure.BUDGET);
+        try {
+            return bindings.exchange().exchange(path, jwt, scope, Duration.ofNanos(remaining));
+        } catch (IOException ex) {
+            throw new ProviderFailure(Failure.TRANSIENT);
+        }
+    }
+
+    private Archive download(Target target, String token, long deadline, Runnable guard) {
         String endpoint = "https://" + API + "/repos/" + repositorySlug(target.url())
                 + "/actions/runs/" + target.runId() + "/attempts/" + target.attempt();
-        JsonNode run = json(endpoint, token, deadline, "RUN_NOT_FOUND");
+        JsonNode run = json(endpoint, token, deadline, guard, "RUN_NOT_FOUND");
         if (!sameInteger(run.path("id"), target.runId()) || !sameInteger(run.path("run_attempt"), target.attempt())
                 || !sameInteger(run.path("repository").path("id"), target.remoteId())
                 || !target.sha().equals(run.path("head_sha").textValue())
@@ -136,7 +203,7 @@ class GitHubActionsReadClient {
         var seen = new HashSet<Long>();
         boolean truncated = false;
         for (int page = 1; page <= properties.getMaxJobPages(); page++) {
-            JsonNode response = json(endpoint + "/jobs?per_page=" + PAGE_SIZE + "&page=" + page, token, deadline, "JOBS_NOT_FOUND");
+            JsonNode response = json(endpoint + "/jobs?per_page=" + PAGE_SIZE + "&page=" + page, token, deadline, guard, "JOBS_NOT_FOUND");
             JsonNode list = response.path("jobs");
             JsonNode total = response.path("total_count");
             if (!list.isArray() || list.size() > PAGE_SIZE || !total.isIntegralNumber() || total.bigIntegerValue().signum() < 0)
@@ -164,7 +231,7 @@ class GitHubActionsReadClient {
                 break;
             }
         }
-        String location = request(URI.create(endpoint + "/logs"), token, deadline, response -> {
+        String location = request(URI.create(endpoint + "/logs"), token, deadline, guard, response -> {
             if (!isRedirect(response.getCode())) {
                 check(response, "ARCHIVE_NOT_FOUND", false);
                 throw new FetchFailure(Kind.UNAVAILABLE, "ARCHIVE_REDIRECT_REQUIRED");
@@ -175,7 +242,7 @@ class GitHubActionsReadClient {
         for (int hop = 0; hop < properties.getMaxArchiveHops(); hop++) {
             URI uri = archiveUri(location, properties.getArchiveHosts());
             if (!visited.add(uri)) break;
-            ArchiveResponse reply = request(uri, null, deadline, response -> {
+            ArchiveResponse reply = request(uri, null, deadline, guard, response -> {
                 if (isRedirect(response.getCode())) return new ArchiveResponse(location(response), null);
                 check(response, "ARCHIVE_NOT_FOUND", true);
                 return new ArchiveResponse(null, body(response, properties.getMaxArchiveBytes()));
@@ -186,8 +253,8 @@ class GitHubActionsReadClient {
         throw new FetchFailure(Kind.UNAVAILABLE, "ARCHIVE_REDIRECT_LIMIT");
     }
 
-    private JsonNode json(String url, String token, long deadline, String notFound) {
-        return request(URI.create(url), token, deadline, response -> {
+    private JsonNode json(String url, String token, long deadline, Runnable guard, String notFound) {
+        return request(URI.create(url), token, deadline, guard, response -> {
             check(response, notFound, false);
             try {
                 JsonNode data = mapper.readTree(body(response, JSON_LIMIT));
@@ -200,7 +267,9 @@ class GitHubActionsReadClient {
         });
     }
 
-    private <T> T request(URI uri, String token, long deadline, org.apache.hc.core5.http.io.HttpClientResponseHandler<T> read) {
+    private <T> T request(URI uri, String token, long deadline, Runnable guard,
+                          org.apache.hc.core5.http.io.HttpClientResponseHandler<T> read) {
+        guard.run();
         HttpGet get = new HttpGet(uri);
         if (token != null) {
             get.setHeader("Authorization", "Bearer " + token);
@@ -211,7 +280,11 @@ class GitHubActionsReadClient {
         if (remaining <= 0) throw new FetchFailure(Kind.TRANSIENT, "CLAIM_TIMEOUT");
         var timer = deadlines.schedule(get::cancel, remaining, TimeUnit.NANOSECONDS);
         dns.deadline.set(deadline);
-        try { return client.execute(get, read); }
+        try {
+            T result = client.execute(get, read);
+            guard.run();
+            return result;
+        }
         catch (UnknownHostException ex) { throw new FetchFailure(Kind.TRANSIENT, "GITHUB_DNS"); }
         catch (IOException ex) {
             throw new FetchFailure(Kind.TRANSIENT, get.isCancelled() ? "CLAIM_TIMEOUT" : "GITHUB_NETWORK");

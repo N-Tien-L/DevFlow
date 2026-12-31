@@ -1,38 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import clsx from 'clsx';
 import { useAuth } from '../auth/AuthProvider';
+import type { ApiRequest } from '../api/boardApi';
 import { ApiError, type BoardSummary, type WorkspaceSummary } from '../types/board';
-import type { GitHubRepositoryConnection } from '../types/gitci';
 import { listBoards, listWorkspaces } from '../api/boardApi';
 import {
-  fetchGitHubRepositories,
   registerGitHubRepository,
   rotateGitHubRepositorySecret,
 } from '../api/gitciApi';
 import { hasProblemCode } from '../api/problemDetail';
 import { SettingsPage } from '../components/account/SettingsPage';
-import { FormAlert, linkClass } from '../components/auth/FormControls';
-import { Badge, LoadingSpinner, RoleBadge, type BadgeTone } from '../components/common/UiPrimitives';
-import { formatRelativeTime } from '../utils/formatRelativeTime';
+import { FormAlert, linkClass, SecondaryButton } from '../components/auth/FormControls';
+import { Badge, LoadingSpinner, RoleBadge } from '../components/common/UiPrimitives';
+import { DraftPrSettings } from '../components/repositories/DraftPrSettings';
+import { GitHubAppConnection } from '../components/repositories/GitHubAppConnection';
+import {
+  RepositoryHealth,
+  connectionStatusMeta,
+} from '../components/repositories/RepositoryHealth';
+import {
+  useGitHubAppConnection,
+  type RepositoryConnection,
+} from '../hooks/useGitHubAppConnection';
 
 const MANAGER_ROLES = new Set(['OWNER', 'ADMIN']);
 const REPOSITORY_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
 
 interface SecretView {
-  repository: GitHubRepositoryConnection;
+  repository: Pick<RepositoryConnection, 'repository' | 'callbackUrl'>;
   secret: string;
   previousValidUntil: string | null;
-  rotated: boolean;
+  kind: 'created' | 'rotated' | 'rollback';
 }
-
-const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
-  PENDING: { label: 'Chờ ping', tone: 'warning' },
-  VERIFIED: { label: 'Đã xác minh', tone: 'success' },
-  DEGRADED: { label: 'Có lỗi gần đây', tone: 'danger' },
-  VERIFIED_LEGACY: { label: 'Đã xác minh (cấu hình cũ)', tone: 'info' },
-};
 
 function messageFor(error: unknown): string {
   if (hasProblemCode(error, 'WORKSPACE_ADMIN_REQUIRED')) {
@@ -90,6 +90,12 @@ function SecretPanel({ view, onDismiss }: { view: SecretView; onDismiss(): void 
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
 
+  const title = view.kind === 'rotated'
+    ? 'Secret mới đã được tạo'
+    : view.kind === 'rollback'
+      ? 'Webhook thủ công đã được tạo'
+      : 'Webhook secret (chỉ hiển thị một lần)';
+
   return (
     <section
       aria-label="Webhook secret một lần"
@@ -98,7 +104,7 @@ function SecretPanel({ view, onDismiss }: { view: SecretView; onDismiss(): void 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 tabIndex={-1} ref={heading} className="text-base font-bold text-amber-950 dark:text-amber-100">
-            {view.rotated ? 'Secret mới đã được tạo' : 'Webhook secret (chỉ hiển thị một lần)'}
+            {title}
           </h2>
           <p className="mt-1 text-sm text-amber-900 dark:text-amber-200">
             Sao chép secret và dán vào GitHub cho <strong className="break-all">{view.repository.repository}</strong>. Rời trang này hoặc tải lại sẽ không xem lại được.
@@ -130,10 +136,16 @@ function SecretPanel({ view, onDismiss }: { view: SecretView; onDismiss(): void 
         </div>
       </div>
 
-      {view.rotated && view.previousValidUntil && (
+      {view.previousValidUntil && (
         <p className="mt-3 rounded-lg border border-amber-300 bg-[var(--df-surface)] px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:text-amber-100">
           Secret cũ vẫn được chấp nhận đến <strong>{new Date(view.previousValidUntil).toLocaleString('vi-VN')}</strong>.
           Hãy cập nhật secret trong GitHub trước mốc này.
+        </p>
+      )}
+
+      {view.kind === 'rollback' && (
+        <p className="mt-3 rounded-lg border border-amber-300 bg-[var(--df-surface)] px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:text-amber-100">
+          DevFlow đã tắt webhook App. Hãy dùng secret mới để xác minh webhook thủ công.
         </p>
       )}
 
@@ -150,53 +162,79 @@ function SecretPanel({ view, onDismiss }: { view: SecretView; onDismiss(): void 
   );
 }
 
-function ConnectionCard({ connection, boardName, canManage, busy, locked, onRotate }: {
-  connection: GitHubRepositoryConnection;
+function ConnectionCard({
+  connection,
+  boardName,
+  canManage,
+  busy,
+  locked,
+  appRetryAfter,
+  request,
+  workspaceId,
+  onRotate,
+  onUpgrade,
+  onRollback,
+}: {
+  connection: RepositoryConnection;
   boardName?: string;
   locked: boolean;
+  appRetryAfter: number | null;
   canManage: boolean;
   busy: boolean;
+  request: ApiRequest;
+  workspaceId: string;
   onRotate(trigger: HTMLButtonElement): void;
+  onUpgrade(connection: RepositoryConnection): void;
+  onRollback(focusTarget: HTMLElement | null): Promise<boolean>;
 }) {
-  const meta = STATUS_META[connection.status] ?? STATUS_META.PENDING;
+  const meta = connectionStatusMeta(connection);
+  const app = connection.connectionMode === 'APP';
+  const heading = useRef<HTMLHeadingElement>(null);
+  const rollbackButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const [confirmRollback, setConfirmRollback] = useState(false);
+
+  useEffect(() => {
+    if (confirmRollback) confirmButton.current?.focus();
+  }, [confirmRollback]);
+
+  function cancelRollback() {
+    setConfirmRollback(false);
+    requestAnimationFrame(() => rollbackButton.current?.focus());
+  }
+
   return (
     <article className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="break-all font-mono text-sm font-bold text-[var(--df-ink)]">{connection.repository}</h3>
+          <h3 tabIndex={-1} ref={heading} className="break-all font-mono text-sm font-bold text-[var(--df-ink)]">{connection.repository}</h3>
           <p className="mt-1 [overflow-wrap:anywhere] text-xs text-[var(--df-ink-muted)]">
-            Board {boardName ?? connection.boardId ?? '—'} · {connection.managedSecret ? 'Secret do DevFlow quản lý' : 'Secret cấu hình triển khai'}
+            Board {boardName ?? connection.boardId ?? '—'} · {app
+              ? 'GitHub App'
+              : connection.managedSecret ? 'Secret do DevFlow quản lý' : 'Secret cấu hình triển khai'}
           </p>
         </div>
-        <Badge tone={meta.tone}>{meta.label}</Badge>
+        {!app && <Badge tone={meta.tone}>{meta.label}</Badge>}
       </div>
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[var(--df-border)] py-3 text-xs lg:grid-cols-[1fr_1fr_2fr]">
-        <div>
-          <dt className="text-slate-500">Lần gửi gần nhất</dt>
-          <dd className="font-semibold text-slate-800">
-            {connection.lastDeliveryAt ? formatRelativeTime(connection.lastDeliveryAt) : 'Chưa có'}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Lỗi xác thực 24 giờ</dt>
-          <dd className={clsx('font-semibold', connection.recentFailureCount > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[var(--df-ink)]')}>
-            {connection.recentFailureCount}
-          </dd>
-        </div>
-        <div className="col-span-2 lg:col-span-1">
-          <dt className="text-slate-500">Callback URL</dt>
-          <dd className="select-all break-all font-mono text-xs text-[var(--df-ink-secondary)]" title={connection.callbackUrl ?? undefined}>
-            {connection.callbackUrl ?? 'Chưa cấu hình public base URL'}
-          </dd>
-        </div>
-      </dl>
+      <RepositoryHealth connection={connection} />
+
+      {app && (
+        <DraftPrSettings
+          key={connection.appAccess}
+          locked={locked}
+          request={request}
+          workspaceId={workspaceId}
+          repositoryId={connection.id}
+          canManage={canManage}
+        />
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {connection.callbackUrl && (
           <CopyButton value={connection.callbackUrl} label="Sao chép URL" />
         )}
-        {canManage && connection.managedSecret && (
+        {canManage && !app && connection.managedSecret && (
           <button
             type="button"
             onClick={(event) => onRotate(event.currentTarget)}
@@ -205,6 +243,53 @@ function ConnectionCard({ connection, boardName, canManage, busy, locked, onRota
           >
             {busy ? 'Đang xoay…' : 'Xoay secret'}
           </button>
+        )}
+        {canManage && !app && !connection.removalPending && (
+          <button
+            type="button"
+            onClick={() => onUpgrade(connection)}
+            disabled={locked}
+            className="min-h-9 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            Nâng cấp lên GitHub App
+          </button>
+        )}
+        {canManage && app && (
+          confirmRollback ? (
+            <div role="group" aria-label="Xác nhận chuyển về webhook thủ công" className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                ref={confirmButton}
+                onClick={() => {
+                  void onRollback(heading.current).then((rolledBack) => {
+                    if (rolledBack) setConfirmRollback(false);
+                  });
+                }}
+                disabled={locked || appRetryAfter !== null}
+                className="min-h-9 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              >
+                {busy ? 'Đang chuyển…' : 'Xác nhận chuyển về thủ công'}
+              </button>
+              <button
+                type="button"
+                onClick={cancelRollback}
+                disabled={busy}
+                className="min-h-9 rounded-lg border border-[var(--df-border)] px-2.5 py-1 text-xs font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                Hủy
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              ref={rollbackButton}
+              onClick={() => setConfirmRollback(true)}
+              disabled={locked}
+              className="min-h-9 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            >
+              {busy ? 'Đang chuyển…' : 'Chuyển về webhook thủ công'}
+            </button>
+          )
         )}
         <a
           href={connection.repositoryUrl}
@@ -221,16 +306,15 @@ function ConnectionCard({ connection, boardName, canManage, busy, locked, onRota
 
 export default function RepositoryConnectionsPage() {
   const { workspaceId = '' } = useParams<{ workspaceId: string }>();
-  const { sessionGeneration } = useAuth();
+  const { sessionGeneration, user } = useAuth();
   // Secrets and pending writes belong exclusively to the current session and workspace.
-  return <WorkspaceRepositories key={JSON.stringify([sessionGeneration, workspaceId])} workspaceId={workspaceId} />;
+  return <WorkspaceRepositories key={JSON.stringify([sessionGeneration, user?.id, workspaceId])} workspaceId={workspaceId} />;
 }
 
 function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
-  const { ready, request } = useAuth();
+  const { ready, request, user } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
-  const [connections, setConnections] = useState<GitHubRepositoryConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [repository, setRepository] = useState('');
@@ -240,12 +324,17 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [secretView, setSecretView] = useState<SecretView | null>(null);
   const [rotatingId, setRotatingId] = useState<string | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<RepositoryConnection | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
   const canManage = Boolean(activeWorkspace && MANAGER_ROLES.has(activeWorkspace.role));
 
+  const app = useGitHubAppConnection({ request, workspaceId, actorId: user?.id ?? '', canManage });
+  const { connections, loadConnections, addConnection, applyConnection, rollbackToManual } = app;
   const mutation = useRef<AbortController | null>(null);
-  const secretTrigger = useRef<HTMLButtonElement | null>(null);
+  const appSection = useRef<HTMLDivElement>(null);
+  const secretTrigger = useRef<HTMLElement | null>(null);
   const connectButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!secretView && secretTrigger.current) {
@@ -253,19 +342,9 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       secretTrigger.current = null;
     }
   }, [secretView]);
-  const locked = submitting || rotatingId !== null || secretView !== null;
+  const manualLocked = submitting || rotatingId !== null || secretView !== null;
+  const locked = manualLocked || refreshing || app.saving || app.rollingBackId !== null;
   useEffect(() => () => mutation.current?.abort(), []);
-
-  const load = useCallback(async (signal: AbortSignal) => {
-    if (!workspaceId) return;
-    const [boardList, connectionList] = await Promise.all([
-      listBoards(request, workspaceId),
-      fetchGitHubRepositories(request, workspaceId, signal),
-    ]);
-    if (signal.aborted) return;
-    setBoards(boardList.items.filter((board) => !board.archived));
-    setConnections(connectionList);
-  }, [request, workspaceId]);
 
   useEffect(() => {
     if (!ready) return;
@@ -277,7 +356,14 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         const list = await listWorkspaces(request);
         if (controller.signal.aborted) return;
         setWorkspaces(list);
-        await load(controller.signal);
+        if (!workspaceId) return;
+        const [boardList] = await Promise.all([
+          listBoards(request, workspaceId, 0, controller.signal),
+          loadConnections(controller.signal),
+        ]);
+        if (!controller.signal.aborted) {
+          setBoards(boardList.items.filter((board) => !board.archived && board.workspaceId === workspaceId));
+        }
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(messageFor(error));
       } finally {
@@ -285,11 +371,11 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
       }
     })();
     return () => controller.abort();
-  }, [ready, request, load]);
+  }, [ready, request, workspaceId, loadConnections]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (locked || mutation.current) return;
+    if (!canManage || locked || mutation.current) return;
     setFormError(null);
     setFieldError(null);
     if (!REPOSITORY_PATTERN.test(repository.trim())) {
@@ -311,11 +397,11 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         repository: created.repository,
         secret: created.webhookSecret,
         previousValidUntil: null,
-        rotated: false,
+        kind: 'created',
       });
       setRepository('');
       setBoardId('');
-      setConnections((current) => [...current, created.repository]);
+      addConnection(created.repository);
     } catch (error) {
       if (controller.signal.aborted) return;
       setFormError(messageFor(error));
@@ -326,8 +412,8 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     }
   };
 
-  const rotate = async (connection: GitHubRepositoryConnection, trigger: HTMLButtonElement) => {
-    if (locked || mutation.current) return;
+  const rotate = async (connection: RepositoryConnection, trigger: HTMLButtonElement) => {
+    if (!canManage || locked || mutation.current || connection.connectionMode !== 'MANUAL' || !connection.managedSecret) return;
     const controller = new AbortController();
     mutation.current = controller;
     setRotatingId(connection.id);
@@ -340,10 +426,9 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         repository: rotated.repository,
         secret: rotated.webhookSecret,
         previousValidUntil: rotated.previousSecretValidUntil,
-        rotated: true,
+        kind: 'rotated',
       });
-      setConnections((current) => current.map((item) =>
-        item.id === rotated.repository.id ? rotated.repository : item));
+      applyConnection(rotated.repository);
     } catch (error) {
       if (controller.signal.aborted) return;
       setFormError(messageFor(error));
@@ -353,10 +438,42 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
     }
   };
 
+  async function rollback(connection: RepositoryConnection, focusTarget: HTMLElement | null) {
+    if (!canManage || locked || mutation.current || connection.connectionMode !== 'APP') return false;
+    const manual = await rollbackToManual(connection.id);
+    if (!manual) return false;
+    secretTrigger.current = focusTarget;
+    setSecretView({
+      repository: { repository: connection.repository, callbackUrl: manual.callbackUrl },
+      secret: manual.webhookSecret,
+      previousValidUntil: null,
+      kind: 'rollback',
+    });
+    return true;
+  }
+
+  async function refreshConnections() {
+    if (!canManage || locked || mutation.current) return;
+    const controller = new AbortController();
+    mutation.current = controller;
+    setRefreshing(true);
+    setFormError(null);
+    try {
+      await loadConnections(controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) setFormError(messageFor(error));
+    } finally {
+      if (!controller.signal.aborted) {
+        mutation.current = null;
+        setRefreshing(false);
+      }
+    }
+  }
+
   return (
     <SettingsPage
       title="Kết nối GitHub repository"
-      description="Đăng ký repository, thiết lập webhook trên GitHub và theo dõi trạng thái gửi sự kiện."
+      description="Liên kết repository qua GitHub App hoặc webhook thủ công và theo dõi trạng thái gửi sự kiện."
       action={<Link className={linkClass} to={`/boards?workspace=${encodeURIComponent(workspaceId)}`}>Về board</Link>}
     >
       <div className="space-y-5">
@@ -378,12 +495,12 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
         )}
 
         {!loading && !loadError && activeWorkspace && !canManage && (
-          <FormAlert tone="warning">Chỉ OWNER hoặc ADMIN của workspace mới có thể đăng ký hoặc xoay secret webhook.</FormAlert>
+          <FormAlert tone="warning">Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý kết nối GitHub.</FormAlert>
         )}
 
         {!loading && !loadError && canManage && (
           <section className="min-w-0 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
-            <h2 className="text-base font-bold">Đăng ký repository</h2>
+            <h2 className="text-base font-bold">Đăng ký repository bằng webhook thủ công</h2>
             <form className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" onSubmit={(event) => void submit(event)}>
               <label className="block min-w-0 text-sm font-semibold text-[var(--df-ink)]">
                 Repository (owner/name)
@@ -424,11 +541,24 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
             {boards.length === 0 && (
               <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">Workspace chưa có board đang hoạt động để gắn kết nối.</p>
             )}
-            {formError && (
-              <FormAlert tone="error" className="mt-3">{formError}</FormAlert>
-            )}
           </section>
         )}
+
+        {!loading && !loadError && canManage && (
+          <div ref={appSection} tabIndex={-1} role="group" aria-labelledby="github-app-onboarding-heading">
+            <GitHubAppConnection
+              controller={app}
+              boards={boards}
+              canManage={canManage}
+              locked={locked}
+              upgradeTarget={upgradeTarget}
+              onCancelUpgrade={() => setUpgradeTarget(null)}
+              onConnectionSaved={() => setUpgradeTarget(null)}
+            />
+          </div>
+        )}
+
+        {formError && <FormAlert tone="error">{formError}</FormAlert>}
 
         {secretView && (
           <SecretPanel
@@ -439,7 +569,14 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
 
         {!loading && !loadError && (
           <section aria-labelledby="repository-list-heading" className="space-y-3">
-            <h2 id="repository-list-heading" className="text-base font-bold">Danh sách kết nối</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="repository-list-heading" className="text-base font-bold">Danh sách kết nối</h2>
+              {canManage && (
+                <SecondaryButton onClick={() => void refreshConnections()} disabled={locked}>
+                  {refreshing ? 'Đang làm mới…' : 'Làm mới trạng thái kết nối'}
+                </SecondaryButton>
+              )}
+            </div>
             {connections.length === 0 ? (
               <p className="rounded-xl border border-dashed border-[var(--df-border)] bg-[var(--df-surface)] p-4 text-sm text-[var(--df-ink-secondary)]">
                 Chưa có repository nào được kết nối trong workspace này.
@@ -451,8 +588,16 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
                   connection={connection}
                   boardName={boards.find((board) => board.id === connection.boardId)?.name}
                   locked={locked}
+                  appRetryAfter={app.retryAfterSeconds}
                   canManage={canManage}
-                  busy={rotatingId === connection.id}
+                  busy={rotatingId === connection.id || app.rollingBackId === connection.id}
+                  request={request}
+                  workspaceId={workspaceId}
+                  onUpgrade={(target) => {
+                    setUpgradeTarget(target);
+                    appSection.current?.focus();
+                  }}
+                  onRollback={(focusTarget) => rollback(connection, focusTarget)}
                   onRotate={(trigger) => void rotate(connection, trigger)}
                 />
               ))
@@ -460,9 +605,6 @@ function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
           </section>
         )}
 
-        {formError && !canManage && (
-          <FormAlert tone="error">{formError}</FormAlert>
-        )}
       </div>
     </SettingsPage>
   );

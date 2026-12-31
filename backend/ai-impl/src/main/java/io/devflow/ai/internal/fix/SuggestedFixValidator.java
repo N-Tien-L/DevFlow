@@ -1,8 +1,12 @@
 package io.devflow.ai.internal.fix;
 
+import io.devflow.ai.api.DraftPrSuggestion;
 import io.devflow.ai.api.SuggestedFix;
 import io.devflow.ai.api.SuggestedFixConfidence;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -26,13 +30,21 @@ final class SuggestedFixValidator {
     }
 
     static SuggestedFixDraft normalize(SuggestedFixDraft draft) {
+        return normalize(draft, false);
+    }
+
+    static SuggestedFixDraft normalizeForDraftPr(SuggestedFixDraft draft) {
+        return normalize(draft, true);
+    }
+
+    private static SuggestedFixDraft normalize(SuggestedFixDraft draft, boolean draftPr) {
         if (draft == null) {
             throw new AiMalformedOutputException("answer empty or did not match SuggestedFixDraft");
         }
         return new SuggestedFixDraft(
                 singleLine(draft.summary(), SuggestedFix.MAX_SUMMARY_LENGTH, "summary"),
                 steps(draft.steps()),
-                diff(draft.diff()),
+                draftPr ? draftPrDiff(draft.diff()) : diff(draft.diff()),
                 confidence(draft.confidence()),
                 caveats(draft.caveats()));
     }
@@ -86,6 +98,27 @@ final class SuggestedFixValidator {
             }
         }
         throw new AiMalformedOutputException("confidence outside LOW-MEDIUM-HIGH");
+    }
+
+    /** Returns no candidate when the patch cannot be represented within the canonical byte budget. */
+    private static String draftPrDiff(String diff) {
+        // A CRLF input can use up to twice the canonical character count.
+        if (diff == null || diff.length() > 2 * DraftPrSuggestion.MAX_DIFF_BYTES || diff.isBlank()) {
+            return null;
+        }
+        String canonical = diff.replace("\r\n", "\n");
+        if (CONTROL.matcher(canonical).find()) {
+            return null;
+        }
+        if (!canonical.endsWith("\n")) {
+            canonical += "\n";
+        }
+        try {
+            int bytes = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(canonical)).remaining();
+            return bytes <= DraftPrSuggestion.MAX_DIFF_BYTES ? canonical : null;
+        } catch (CharacterCodingException invalid) {
+            return null;
+        }
     }
 
     private static String singleLine(String value, int maxLength, String field) {

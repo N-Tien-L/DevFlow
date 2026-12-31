@@ -15,6 +15,10 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "devflow.gitci.github-webhook")
 public class GitHubWebhookProperties {
     private boolean enabled;
+    private boolean managedOnly;
+
+    public boolean isManagedOnly() { return managedOnly; }
+    public void setManagedOnly(boolean value) { this.managedOnly = value; }
     private int maxBodyBytes = 1048576;
     private int maxInFlight = 16;
     private Map<UUID, Binding> bindings = new LinkedHashMap<>();
@@ -24,7 +28,9 @@ public class GitHubWebhookProperties {
         if (maxBodyBytes < 1 || maxBodyBytes > 10485760 || maxInFlight < 1 || maxInFlight > 128)
             throw new IllegalStateException("Invalid GitHub webhook limits");
         if (!enabled) return;
-        if (bindings.isEmpty()) throw new IllegalStateException("GitHub webhook requires bindings");
+        if (managedOnly && !bindings.isEmpty())
+            throw new IllegalStateException("GitHub webhook managed-only mode must not define static bindings");
+        if (bindings.isEmpty() && !managedOnly) throw new IllegalStateException("GitHub webhook requires bindings");
         Set<String> refs = new HashSet<>();
         Set<String> keys = new HashSet<>();
         bindings.forEach((id, b) -> {

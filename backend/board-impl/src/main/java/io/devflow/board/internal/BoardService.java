@@ -49,6 +49,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -145,6 +146,37 @@ public class BoardService implements BoardApi {
     @Transactional(readOnly = true)
     public Optional<TaskContext> findTaskContext(UUID taskId) {
         return taskRepository.findTaskWithBoard(taskId).map(BoardService::taskContext);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> findTaskWorkspaceId(UUID taskId) {
+        if (taskId == null) {
+            return Optional.empty();
+        }
+        return taskRepository.findWorkspaceIdByTaskId(taskId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<TaskContext> findTaskContextForUpdate(UUID taskId) {
+        if (taskId == null) {
+            return Optional.empty();
+        }
+        Optional<UUID> boardId = taskRepository.findBoardIdByTaskId(taskId);
+        if (boardId.isEmpty()) {
+            return Optional.empty();
+        }
+        BoardEntity board = boardRepository.findByIdForUpdate(boardId.get()).orElse(null);
+        if (board == null) {
+            return Optional.empty();
+        }
+        if (entityManager != null) {
+            entityManager.refresh(board);
+        }
+        return taskRepository.findTaskWithBoard(taskId)
+                .filter(task -> task.getColumn().getBoard().getId().equals(board.getId()))
+                .map(BoardService::taskContext);
     }
 
     @Override

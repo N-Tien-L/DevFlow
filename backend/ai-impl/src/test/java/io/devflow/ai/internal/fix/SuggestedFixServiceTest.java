@@ -37,7 +37,9 @@ import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +90,31 @@ class SuggestedFixServiceTest {
     }
 
     // ------------------------------------------------------------------ O5 resolution branches
+
+    @Test
+    void draftGenerationKeepsAnExactLimitMultibytePatchIncludingItsTrailingWhitespace() {
+        UUID pipeline = exactAttempt();
+        String headers = "--- a/src/a.txt\n+++ b/src/a.txt\n@@ -1 +1 @@\n-old\n+";
+        int contentBytes = 100_000 - headers.length() - 2;
+        String diff = headers + "é".repeat(contentBytes / 2) + "x".repeat(contentBytes % 2) + " \n";
+        assertThat(diff.getBytes(StandardCharsets.UTF_8)).hasSize(100_000);
+        givenModelAnswer(new SuggestedFixDraft("cause", List.of("step"), diff, "LOW", null));
+
+        assertThat(service.suggestDraftPr(USER, TASK, pipeline).diff()).isEqualTo(diff);
+        verify(gateway).completeEntity(eq(AiFeature.SUGGESTED_FIX), eq(SuggestedFixPrompts.DRAFT_PR_SYSTEM),
+                anyString(), eq(SuggestedFixDraft.class), eq(32768), any());
+        assertApiFailure(new SuggestedFixRequest(pipeline.toString()), 502, "AI_OUTPUT_INVALID");
+    }
+
+    @Test
+    void draftGenerationDiscardsAnOverLimitPatchWithoutTruncation() {
+        UUID pipeline = exactAttempt();
+        String diff = "é".repeat(50_000) + "\n";
+        assertThat(diff.getBytes(StandardCharsets.UTF_8)).hasSize(100_001);
+        givenModelAnswer(new SuggestedFixDraft("cause", List.of("step"), diff, "LOW", null));
+
+        assertThat(service.suggestDraftPr(USER, TASK, pipeline).diff()).isNull();
+    }
 
     @Test
     @DisplayName("an omitted pipelineId resolves the newest linked attempt through the shared O2 resolver")
@@ -351,6 +378,14 @@ class SuggestedFixServiceTest {
                 .thenReturn(Optional.of(attempt(attemptId, logStatus)));
         givenSummaryRow(attemptId);
         return attemptId;
+    }
+
+    private UUID exactAttempt() {
+        UUID pipeline = UUID.randomUUID();
+        when(gitCiApi.findLinkedFailedAttemptForTask(WORKSPACE, TASK, pipeline.toString()))
+                .thenReturn(Optional.of(attempt(pipeline, "READY")));
+        givenSummaryRow(pipeline);
+        return pipeline;
     }
 
     private static TaskFailedCiAttempt attempt(UUID attemptId, String logStatus) {

@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.fix;
 
 import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.api.DraftPrSuggestion;
 import io.devflow.ai.api.SuggestedFix;
 import io.devflow.ai.api.SuggestedFixConfidence;
 import io.devflow.ai.api.SuggestedFixRequest;
@@ -95,6 +96,25 @@ public class SuggestedFixService {
      * @throws AiApiException 400/401/403/404/429/502/503 as documented on the class
      */
     public SuggestedFix suggest(UUID userId, UUID taskId, SuggestedFixRequest request) {
+        GeneratedFix generated = generate(userId, taskId, request == null ? null : request.pipelineId(), false);
+        TaskFailedCiAttempt attempt = generated.attempt();
+        SuggestedFixDraft draft = generated.draft();
+        return new SuggestedFix(generated.workspaceId(), taskId, attempt.pipelineId().toString(),
+                attempt.providerRunId(), attempt.runAttempt(), draft.summary(), draft.steps(), draft.diff(),
+                SuggestedFixConfidence.valueOf(draft.confidence()), draft.caveats());
+    }
+
+    public DraftPrSuggestion suggestDraftPr(UUID userId, UUID taskId, UUID pipelineId) {
+        if (pipelineId == null) {
+            throw AiApiException.badRequest("PIPELINE_REQUIRED", "pipelineId is required.");
+        }
+        GeneratedFix generated = generate(userId, taskId, pipelineId.toString(), true);
+        TaskFailedCiAttempt attempt = generated.attempt();
+        return new DraftPrSuggestion(generated.workspaceId(), taskId, attempt.pipelineId().toString(),
+                attempt.providerRunId(), attempt.runAttempt(), generated.draft().diff());
+    }
+
+    private GeneratedFix generate(UUID userId, UUID taskId, String pipelineId, boolean draftPr) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -108,10 +128,10 @@ public class SuggestedFixService {
             TaskContext context = taskContext(taskId);
             membership.requireMember(userId, context.workspaceId());
             ResolvedTaskCiSummary resolved = resolver.resolveForAuthorizedWorkspace(context.workspaceId(), taskId,
-                    request == null ? null : request.pipelineId());
-            SuggestedFix fix = remediate(userId, taskId, context.workspaceId(), resolved);
+                    pipelineId);
+            SuggestedFixDraft draft = remediate(userId, taskId, context.workspaceId(), resolved, draftPr);
             result = RESULT_SUCCESS;
-            return fix;
+            return new GeneratedFix(context.workspaceId(), resolved.attempt(), draft);
         } catch (AiApiException failure) {
             result = switch (failure.code()) {
                 case "AI_RATE_LIMITED" -> RESULT_RATE_LIMITED;
@@ -130,7 +150,8 @@ public class SuggestedFixService {
         }
     }
 
-    private SuggestedFix remediate(UUID userId, UUID taskId, UUID workspaceId, ResolvedTaskCiSummary resolved) {
+    private SuggestedFixDraft remediate(UUID userId, UUID taskId, UUID workspaceId,
+            ResolvedTaskCiSummary resolved, boolean draftPr) {
         TaskFailedCiAttempt attempt = resolved.attempt();
         CiFailureSummary summary = resolved.summary();
         TaskSummary task = taskOf(taskId);
@@ -140,21 +161,22 @@ public class SuggestedFixService {
                 summary.repo(), summary.commitSha(), summary.providerRunId(), summary.runAttempt(),
                 summary.summaryMarkdown());
 
-        int attempts = properties.getSuggestedFix().getMaxOutputAttempts();
+        AiProperties.SuggestedFix policy = properties.getSuggestedFix();
+        int attempts = policy.getMaxOutputAttempts();
+        String systemPrompt = draftPr ? SuggestedFixPrompts.DRAFT_PR_SYSTEM : SuggestedFixPrompts.SYSTEM;
+        int maxTokens = draftPr ? properties.draftPrMaxOutputTokens() : policy.getMaxOutputTokens();
         for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
             try {
                 AiStructuredCompletion<SuggestedFixDraft> completion = gateway.completeEntity(
-                        AiFeature.SUGGESTED_FIX, SuggestedFixPrompts.SYSTEM, userPrompt, SuggestedFixDraft.class,
-                        properties.getSuggestedFix().getMaxOutputTokens(), SuggestedFixValidator::normalize);
+                        AiFeature.SUGGESTED_FIX, systemPrompt, userPrompt, SuggestedFixDraft.class, maxTokens,
+                        draftPr ? SuggestedFixValidator::normalizeForDraftPr : SuggestedFixValidator::normalize);
                 SuggestedFixDraft draft = completion.entity();
                 log.info("Suggested fix proposed userId={} workspaceId={} taskId={} pipelineId={} steps={} "
                                 + "diffChars={} caveats={} attempt={} model={}",
                         userId, workspaceId, taskId, attempt.pipelineId(), draft.steps().size(),
                         draft.diff() == null ? 0 : draft.diff().length(), draft.caveats().size(), attemptNumber,
                         completion.model());
-                return new SuggestedFix(workspaceId, taskId, attempt.pipelineId().toString(),
-                        attempt.providerRunId(), attempt.runAttempt(), draft.summary(), draft.steps(), draft.diff(),
-                        SuggestedFixConfidence.valueOf(draft.confidence()), draft.caveats());
+                return draft;
             } catch (AiMalformedOutputException malformed) {
                 log.warn("Suggested fix answer unusable userId={} workspaceId={} taskId={} attempt={}/{} reason={}",
                         userId, workspaceId, taskId, attemptNumber, attempts, malformed.getMessage());
@@ -162,6 +184,8 @@ public class SuggestedFixService {
         }
         throw AiApiException.outputInvalid();
     }
+
+    private record GeneratedFix(UUID workspaceId, TaskFailedCiAttempt attempt, SuggestedFixDraft draft) {}
 
     /**
      * Reads the task's current scope. An unreadable Board is a 503, never a 404: an outage must not look like a task

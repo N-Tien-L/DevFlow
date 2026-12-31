@@ -19,40 +19,53 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** GitHub repository webhooks authenticate with their own HMAC, not a user session. */
+/** Applies transport limits before either GitHub webhook verifies its dedicated HMAC. */
 @RestController
 class GitHubWebhookController {
+    private static final String MANUAL_PATH = "/api/v1/gitci/webhook/github";
+    private static final String APP_PATH = "/api/v1/gitci/webhook/github-app";
+    private static final String MANUAL_METRIC = "devflow.gitci.webhook";
+    private static final String APP_METRIC = "devflow.gitci.app.webhook";
+
     private final GitHubWebhookProperties properties;
     private final GitHubWebhookService service;
+    private final GitHubAppWebhook app;
     private final Semaphore inFlight;
     private final MeterRegistry metrics;
     private final WebhookQuota quota = new WebhookQuota();
+    private final WebhookQuota appQuota = new WebhookQuota();
 
-    GitHubWebhookController(GitHubWebhookProperties properties, GitHubWebhookService service, MeterRegistry metrics) {
+    GitHubWebhookController(GitHubWebhookProperties properties, GitHubWebhookService service, GitHubAppWebhook app,
+                            MeterRegistry metrics) {
         this.properties = properties;
         this.service = service;
+        this.app = app;
         this.inFlight = new Semaphore(properties.getMaxInFlight());
         this.metrics = metrics;
     }
 
-    @PostMapping("/api/v1/gitci/webhook/github")
+    @PostMapping(MANUAL_PATH)
     ResponseEntity<?> receive(HttpServletRequest request) {
-        if (!properties.isEnabled()) return problem(request, 503, "WEBHOOK_UNAVAILABLE");
-        if (!quota.allow(request.getRemoteAddr())) return problem(request, 429, "WEBHOOK_RATE_LIMITED");
-        if (!inFlight.tryAcquire()) return problem(request, 503, "WEBHOOK_UNAVAILABLE");
+        return receive(request, false);
+    }
+
+    @PostMapping(APP_PATH)
+    ResponseEntity<?> receiveApp(HttpServletRequest request) {
+        return receive(request, true);
+    }
+
+    private ResponseEntity<?> receive(HttpServletRequest request, boolean appRoute) {
+        String path = appRoute ? APP_PATH : MANUAL_PATH;
+        String metric = appRoute ? APP_METRIC : MANUAL_METRIC;
+        boolean enabled = appRoute ? app.enabled() : properties.isEnabled();
+        WebhookQuota routeQuota = appRoute ? appQuota : quota;
+        if (!enabled) return problem(path, metric, 503, "WEBHOOK_UNAVAILABLE");
+        if (!routeQuota.allow(request.getRemoteAddr())) return problem(path, metric, 429, "WEBHOOK_RATE_LIMITED");
+        if (!inFlight.tryAcquire()) return problem(path, metric, 503, "WEBHOOK_UNAVAILABLE");
         Timer.Sample sample = Timer.start(metrics);
         try {
             validateMedia(request);
-            Map<String, String[]> parameters = request.getParameterMap();
-            if (parameters.size() != 1 || !parameters.containsKey("repositoryId")
-                    || parameters.get("repositoryId").length != 1)
-                throw new WebhookFailure(400, "WEBHOOK_INVALID_SELECTOR");
-            UUID id;
-            try {
-                String selector = parameters.get("repositoryId")[0];
-                id = UUID.fromString(selector);
-                if (!id.toString().equalsIgnoreCase(selector)) throw new IllegalArgumentException();
-            } catch (IllegalArgumentException ex) { throw new WebhookFailure(400, "WEBHOOK_INVALID_SELECTOR"); }
+            UUID manualId = appRoute ? null : manualSelector(request);
             if (request.getContentLengthLong() > properties.getMaxBodyBytes())
                 throw new WebhookFailure(413, "WEBHOOK_TOO_LARGE");
             byte[] body = request.getInputStream().readNBytes(properties.getMaxBodyBytes() + 1);
@@ -60,18 +73,43 @@ class GitHubWebhookController {
             String signature = singleHeader(request, "X-Hub-Signature-256", false);
             String delivery = singleHeader(request, "X-GitHub-Delivery", true);
             String event = singleHeader(request, "X-GitHub-Event", true);
-            int result = service.receive(id, signature, delivery, event, body);
-            metrics.counter("devflow.gitci.webhook.requests", "outcome", result == 200 ? "ping" : "no_content", "code", "none").increment();
-            return result == 200 ? ResponseEntity.ok(Map.of("status", "ok")) : ResponseEntity.noContent().build();
+            boolean ping;
+            String outcome;
+            if (appRoute) {
+                var result = app.receive(signature, delivery, event, body, request.getQueryString() != null);
+                ping = result == GitHubWebhookService.AppOutcome.PING;
+                outcome = result.name().toLowerCase(java.util.Locale.ROOT);
+            } else {
+                ping = service.receive(manualId, signature, delivery, event, body) == 200;
+                outcome = ping ? "ping" : "no_content";
+            }
+            metrics.counter(metric + ".requests", "outcome", outcome, "code", "none").increment();
+            return ping ? ResponseEntity.ok(Map.of("status", "ok")) : ResponseEntity.noContent().build();
         } catch (WebhookFailure ex) {
-            return problem(request, ex.status, ex.code);
+            if (appRoute && ex.status == 401) app.logRejection();
+            return problem(path, metric, ex.status, ex.code);
         } catch (IOException ex) {
-            return problem(request, 400, "WEBHOOK_INVALID_BODY");
+            return problem(path, metric, 400, "WEBHOOK_INVALID_BODY");
         } catch (RuntimeException ex) {
-            return problem(request, 500, "WEBHOOK_ERROR");
+            return problem(path, metric, 500, "WEBHOOK_ERROR");
         } finally {
-            sample.stop(metrics.timer("devflow.gitci.webhook.duration"));
+            sample.stop(metrics.timer(metric + ".duration"));
             inFlight.release();
+        }
+    }
+
+    private static UUID manualSelector(HttpServletRequest request) {
+        Map<String, String[]> parameters = request.getParameterMap();
+        if (parameters.size() != 1 || !parameters.containsKey("repositoryId")
+                || parameters.get("repositoryId").length != 1)
+            throw new WebhookFailure(400, "WEBHOOK_INVALID_SELECTOR");
+        try {
+            String selector = parameters.get("repositoryId")[0];
+            UUID id = UUID.fromString(selector);
+            if (!id.toString().equalsIgnoreCase(selector)) throw new IllegalArgumentException();
+            return id;
+        } catch (IllegalArgumentException ex) {
+            throw new WebhookFailure(400, "WEBHOOK_INVALID_SELECTOR");
         }
     }
 
@@ -97,13 +135,13 @@ class GitHubWebhookController {
         } catch (RuntimeException ex) { throw new WebhookFailure(415, "WEBHOOK_UNSUPPORTED_MEDIA"); }
     }
 
-    private ResponseEntity<ProblemDetail> problem(HttpServletRequest request, int status, String code) {
-        metrics.counter("devflow.gitci.webhook.requests", "outcome", "rejected", "code", code).increment();
+    private ResponseEntity<ProblemDetail> problem(String path, String metric, int status, String code) {
+        metrics.counter(metric + ".requests", "outcome", "rejected", "code", code).increment();
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(status), "Webhook request could not be processed.");
         detail.setProperty("code", code);
         detail.setProperty("timestamp", Instant.now());
         detail.setProperty("correlationId", org.slf4j.MDC.get("correlationId"));
-        detail.setInstance(java.net.URI.create("/api/v1/gitci/webhook/github"));
+        detail.setInstance(java.net.URI.create(path));
         var response = ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON);
         if (status == 429 || status == 503) response.header(HttpHeaders.RETRY_AFTER, "5");
         return response.body(detail);

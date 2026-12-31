@@ -58,6 +58,13 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             """)
     Optional<UUID> findBoardIdByTaskId(@Param("taskId") UUID taskId);
 
+    @Query("""
+            select column.board.workspaceId from TaskEntity task
+            join task.column column
+            where task.id = :taskId
+            """)
+    Optional<UUID> findWorkspaceIdByTaskId(@Param("taskId") UUID taskId);
+
     long countByColumn_Id(UUID columnId);
 
     @Query("""

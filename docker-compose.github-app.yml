@@ -1,0 +1,16 @@
+# Opt-in signing for GitHub App reads and access verification.
+# Merge with docker-compose.yml. Keep the unencrypted PKCS#8 file outside the checkout.
+# App ingress/onboarding and Draft PR publication use the independent, default-off
+# GITCI_GITHUB_APP_ENABLED and GITCI_DRAFT_PR_ENABLED switches in the base file.
+services:
+  backend:
+    environment:
+      DEVFLOW_GITCI_PULLREQUESTAPP_ENABLED: "true"
+      DEVFLOW_GITCI_PULLREQUESTAPP_APPID: ${GITCI_GITHUB_APP_ID:?Set the GitHub App ID}
+      DEVFLOW_GITCI_PULLREQUESTAPP_PRIVATEKEYFILE: /run/secrets/gitci-pr-app-key.pem
+    secrets:
+      - gitci-pr-app-key.pem
+
+secrets:
+  gitci-pr-app-key.pem:
+    file: ${GITCI_GITHUB_APP_PRIVATE_KEY_FILE:?Set the absolute path to the App signing key}

@@ -172,13 +172,14 @@ final class CiLogFetchWorker {
                         OR (j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP)) RETURNING j.*
                 )
                 SELECT o.pipeline_id,o.failure_id,o.claim_token,o.attempts,o.not_found_attempts,r.id,r.workspace_id,
-                    r.remote_repo_id,r.repository_url,p.pipeline_id AS run_id,p.run_attempt,p.commit_sha,p.finished_at
+                    r.remote_repo_id,r.repository_url,r.binding_revision,p.pipeline_id AS run_id,p.run_attempt,p.commit_sha,p.finished_at
                 FROM owned o JOIN ci_pipelines p ON p.id=o.pipeline_id JOIN repositories r ON r.id=p.repository_id
                 """, (rs, n) -> new Claim(rs.getObject("pipeline_id", UUID.class), rs.getObject("failure_id", UUID.class),
                 rs.getObject("workspace_id", UUID.class), rs.getObject("claim_token", UUID.class), rs.getInt("attempts"),
                 rs.getInt("not_found_attempts"), new GitHubActionsReadClient.Target(rs.getObject("id", UUID.class),
                     rs.getString("remote_repo_id"), rs.getString("repository_url"), rs.getString("run_id"),
-                    rs.getInt("run_attempt"), rs.getString("commit_sha")), rs.getTimestamp("finished_at").toInstant()),
+                    rs.getInt("run_attempt"), rs.getString("commit_sha"), rs.getObject("workspace_id", UUID.class),
+                    rs.getLong("binding_revision")), rs.getTimestamp("finished_at").toInstant()),
                 UUID.randomUUID(), properties.getLeaseSeconds());
         if (claimed.isEmpty()) return null;
         Claim claim = claimed.get(0);
@@ -189,9 +190,10 @@ final class CiLogFetchWorker {
 
     private boolean complete(Claim claim, CiLogSanitizer.Excerpt excerpt) {
         writeFence.require(claim.workspace());
+        boolean bound = lockBinding(claim);
         if (!lockAttempt(claim)) return false;
         var target = claim.target();
-        if (!stillBound(claim)) {
+        if (!bound) {
             stop(claim, "UNAVAILABLE", "REPOSITORY_BINDING_CHANGED", 0, claim.notFound(), false);
             return false;
         }
@@ -238,7 +240,12 @@ final class CiLogFetchWorker {
 
     private String fail(Claim claim, GitHubActionsReadClient.FetchFailure error) {
         writeFence.require(claim.workspace());
+        boolean bound = lockBinding(claim);
         if (!lockAttempt(claim)) return "stale";
+        if (!bound) {
+            return stop(claim, "UNAVAILABLE", "REPOSITORY_BINDING_CHANGED", 0, claim.notFound(), false)
+                    ? "UNAVAILABLE" : "stale";
+        }
         int misses = claim.notFound() + (error.kind == GitHubActionsReadClient.Kind.NOT_FOUND ? 1 : 0);
         boolean circuit = error.kind == GitHubActionsReadClient.Kind.CIRCUIT_OPEN;
         String status = switch (error.kind) {
@@ -271,12 +278,15 @@ final class CiLogFetchWorker {
         return !jdbc.queryForList("SELECT id FROM ci_pipelines WHERE id=? FOR UPDATE", UUID.class, claim.pipeline()).isEmpty();
     }
 
-    private boolean stillBound(Claim claim) {
+    private boolean lockBinding(Claim claim) {
         var target = claim.target();
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM repositories WHERE id=? AND workspace_id=? AND provider='GITHUB'
-                    AND remote_repo_id=? AND repository_url=?)
-                """, Boolean.class, target.repository(), claim.workspace(), target.remoteId(), target.url()));
+        timeouts(jdbc);
+        // Lock the repository before its child pipeline. Lifecycle changes then serialize with publication.
+        return !jdbc.queryForList("""
+                SELECT id FROM repositories WHERE id=? AND workspace_id=? AND provider='GITHUB'
+                    AND remote_repo_id=? AND repository_url=? AND binding_revision=? FOR SHARE
+                """, UUID.class, target.repository(), claim.workspace(), target.remoteId(), target.url(),
+                target.bindingRevision()).isEmpty();
     }
 
     private void outcome(String result, String safeCode) {

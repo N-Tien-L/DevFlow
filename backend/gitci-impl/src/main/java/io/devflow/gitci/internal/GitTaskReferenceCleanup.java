@@ -3,6 +3,7 @@ package io.devflow.gitci.internal;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.common.event.TaskReferencesRemovedEvent;
+import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
 import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import java.util.Collection;
@@ -66,7 +67,7 @@ class GitTaskReferenceCleanup {
                 }
             }
         }
-        jdbc.update("DELETE FROM repositories WHERE workspace_id=?", workspaceId);
+        removeWorkspaceData(workspaceId);
         clearTaskReferences(taskIds);
         event.acknowledge(WorkspaceErasureRequestedEvent.Participant.GITCI);
     }
@@ -80,6 +81,8 @@ class GitTaskReferenceCleanup {
             List<UUID> ids = distinct.subList(from, Math.min(distinct.size(), from + TASK_REFERENCE_BATCH));
             String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
             Object[] params = ids.toArray();
+            jdbc.update("DELETE FROM github_app_flows WHERE task_id IN (" + placeholders + ")", params);
+            jdbc.update("DELETE FROM github_draft_operations WHERE task_id IN (" + placeholders + ")", params);
             // Cross-workspace cleanup touches associations/outboxes by soft task id but never repositories.
             jdbc.update("DELETE FROM git_domain_event_outbox WHERE task_id IN (" + placeholders + ")", params);
             jdbc.update("DELETE FROM ci_failed_task_links WHERE task_id IN (" + placeholders + ")", params);
@@ -104,6 +107,19 @@ class GitTaskReferenceCleanup {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void removeWorkspace(WorkspaceDeletedEvent event) {
-        jdbc.update("DELETE FROM repositories WHERE workspace_id=?", event.workspaceId());
+        removeWorkspaceData(event.workspaceId());
+    }
+
+    private void removeWorkspaceData(UUID workspaceId) {
+        // Setup flows may predate repository selection. Draft previews cascade from their grants.
+        jdbc.update("DELETE FROM github_app_flows WHERE workspace_id=?", workspaceId);
+        jdbc.update("DELETE FROM repositories WHERE workspace_id=?", workspaceId);
+    }
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeActor(UserAccountDeletedEvent event) {
+        jdbc.update("DELETE FROM github_app_flows WHERE actor_id=?", event.userId());
+        jdbc.update("DELETE FROM github_draft_operations WHERE actor_id=?", event.userId());
     }
 }

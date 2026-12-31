@@ -31,8 +31,9 @@ class GitHubPullRequestReaderTest {
 
     @Test
     void readsCurrentHeadAndReducesReviewsAndVerifiedCheckLinks() throws Exception {
+        UUID workspace = UUID.randomUUID();
         var reader = reader(81, 81, false);
-        var response = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        var response = reader.read(workspace, UUID.randomUUID(), UUID.randomUUID(), target("81"));
         assertThat(response.headSha()).isEqualTo(SHA);
         assertThat(response.reviewAvailability()).isEqualTo(AVAILABLE);
         assertThat(response.reviewers()).containsExactly(new Reviewer("ana", APPROVED),
@@ -47,7 +48,7 @@ class GitHubPullRequestReaderTest {
         assertThat(paths).containsExactly("/app/installations/909/access_tokens", "/repos/acme/dev/pulls/5",
                 "/repos/acme/dev/pulls/5/reviews?per_page=100&page=1",
                 "/repos/acme/dev/commits/" + SHA + "/check-runs?filter=latest&per_page=100&page=1");
-        reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        reader.read(workspace, UUID.randomUUID(), UUID.randomUUID(), target("81"));
         assertThat(paths.stream().filter(path -> path.contains("access_tokens"))).hasSize(1);
     }
 

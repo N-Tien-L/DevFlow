@@ -19,5 +19,9 @@ public record GitHubRepositoryConnectionResponse(
         boolean managedSecret,
         Instant lastDeliveryAt,
         long recentFailureCount,
-        Instant previousSecretValidUntil) {
+        Instant previousSecretValidUntil,
+        String connectionMode,
+        String appAccess,
+        boolean removalPending,
+        boolean draftEnabled) {
 }

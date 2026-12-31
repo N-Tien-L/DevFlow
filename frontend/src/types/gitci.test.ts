@@ -177,6 +177,7 @@ describe('gitci types and client-side validators', () => {
       expect(activity?.ciRuns[0].url).toBeNull();
       expect(activity?.ciRuns[0].repositoryId).toBeNull();
       expect(activity?.ciRuns[0].failureId).toBeNull();
+      expect(activity?.ciRuns[0].pipelineId).toBeNull();
       expect(parseTaskGitActivity({ workspaceId: WS_ID, taskId: TASK_ID }, 'wrong-ws', TASK_ID)).toBeNull();
     });
 

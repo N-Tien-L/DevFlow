@@ -174,6 +174,14 @@ public class AiProperties {
         return suggestedFix;
     }
 
+    public int draftPrMaxOutputTokens() {
+        Integer configured = suggestedFix.getDraftPrMaxOutputTokens();
+        if (configured != null) {
+            return configured;
+        }
+        return provider == Provider.OPENAI ? 16_384 : 32_768;
+    }
+
     public AiChecklist getAiChecklist() {
         return aiChecklist;
     }
@@ -540,6 +548,11 @@ public class AiProperties {
         @Max(16384)
         private int maxOutputTokens = 2048;
 
+        /** Optional Draft PR completion budget for models with different output limits. */
+        @Min(256)
+        @Max(131072)
+        private Integer draftPrMaxOutputTokens;
+
         /** Model calls per request when the answer is malformed or invalid (1 = no second try). */
         @Min(1)
         @Max(3)
@@ -567,6 +580,14 @@ public class AiProperties {
 
         public void setMaxOutputTokens(int maxOutputTokens) {
             this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public Integer getDraftPrMaxOutputTokens() {
+            return draftPrMaxOutputTokens;
+        }
+
+        public void setDraftPrMaxOutputTokens(Integer draftPrMaxOutputTokens) {
+            this.draftPrMaxOutputTokens = draftPrMaxOutputTokens;
         }
 
         public int getMaxOutputAttempts() {

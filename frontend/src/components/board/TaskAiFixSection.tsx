@@ -17,6 +17,7 @@ import {
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 import { buildMcpCommand, copyText, formatRemediationMarkdown } from './aiFixCommand';
+import { DraftPrPanel } from './DraftPrPreview';
 
 export interface TaskAiFixSectionProps {
   workspaceId: string;
@@ -548,6 +549,8 @@ function ScopedTaskAiFix({ workspaceId, taskId, canEdit, onChecklistChanged }: T
           </p>
         )}
       </div>
+
+      <DraftPrPanel workspaceId={workspaceId} taskId={taskId} canEdit={canEdit} />
     </section>
   );
 }

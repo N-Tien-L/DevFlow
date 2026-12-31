@@ -34,6 +34,7 @@ import io.devflow.auth.internal.security.JwtProperties;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.JwtTokenProvider;
+import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.AuthMutationTransaction;
 import io.devflow.auth.internal.support.InputSanitizer;
@@ -42,6 +43,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -399,6 +401,36 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
             result.put(user.getId(), toUserSummary(user));
         }
         return Map.copyOf(result);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> currentActiveBrowserFamily(UUID actorId) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof UserPrincipal principal)
+                || !principal.getId().equals(actorId) || principal.getSessionId() == null) {
+            return Optional.empty();
+        }
+        // Serialize admission with logout, family revocation and account deletion.
+        int version = principal.getTokenVersion();
+        if (userRepository.findByIdForUpdate(actorId).filter(UserEntity::isActive)
+                .filter(user -> user.getTokenVersion() == version).isEmpty()) return Optional.empty();
+        Instant now = clock.instant();
+        UUID family = principal.getSessionId();
+        return refreshTokenRepository.isActiveFamily(actorId, family, version, now,
+                now.minus(jwtProperties.getRefreshReuseGrace())) ? Optional.of(family) : Optional.empty();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockWorkspaceMembership(UUID userId, UUID workspaceId) {
+        if (userId == null || workspaceId == null) {
+            return false;
+        }
+        return workspaceMemberRepository
+                .findByWorkspaceIdAndUserIdForUpdate(workspaceId, userId)
+                .isPresent();
     }
 
     @Override

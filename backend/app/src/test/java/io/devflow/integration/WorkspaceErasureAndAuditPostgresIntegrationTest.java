@@ -1,6 +1,7 @@
 package io.devflow.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,15 +11,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.common.event.DeletedUser;
+import io.devflow.common.event.TaskReferencesRemovedEvent;
 import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
+import io.devflow.gitci.internal.GitHubAppCleanup;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -39,6 +43,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,9 +75,12 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
 
     @Autowired private RateLimiterService rateLimiterService;
     @Autowired private ErasureTestHook hook;
+    @Autowired private GitHubAppCleanup appCleanup;
 
     @BeforeEach
     void resetHookAndRateLimits() {
+        jdbc.update("DELETE FROM github_app_flows");
+        jdbc.update("DELETE FROM github_app_lifecycle_receipts");
         hook.reset();
         rateLimiterService.clearAll();
     }
@@ -85,8 +93,8 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
     @Test
     void writerFirstAndDeleteFirstConcurrentWithErasureHaveNoDeadlockOrRowResurrection() throws Exception {
         TenantFixture fx = seedStandardFixture();
-        seedCrossModuleRows(fx.wsA(), fx.ownerA(), fx.boardA(), fx.taskA1());
-        seedCrossModuleRows(fx.wsB(), fx.ownerB(), fx.boardB(), fx.taskB1());
+        seedCrossModuleRows(fx.wsA(), fx.ownerA(), fx.boardA(), fx.taskA1(), REPO_WS_A);
+        seedCrossModuleRows(fx.wsB(), fx.ownerB(), fx.boardB(), fx.taskB1(), REPO_WS_B);
 
         ExecutorService pool = Executors.newFixedThreadPool(6);
         try {
@@ -149,6 +157,7 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
                 concurrentWriters.add(pool.submit(() -> Boolean.TRUE.equals(tx.execute(status -> {
                     WorkspaceWriteAccessRequestedEvent fence = new WorkspaceWriteAccessRequestedEvent(fx.wsB());
                     events.publishEvent(fence);
+                    if (fence.isGranted()) insertSetupFlow(fx.wsB(), fx.ownerB());
                     return fence.isGranted();
                 }))));
             }
@@ -399,7 +408,7 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
     @Test
     void erasureRollsBackAllModulesOnParticipantFailureOrDuplicateAck() throws Exception {
         TenantFixture fx = seedStandardFixture();
-        seedCrossModuleRows(fx.wsA(), fx.ownerA(), fx.boardA(), fx.taskA1());
+        seedCrossModuleRows(fx.wsA(), fx.ownerA(), fx.boardA(), fx.taskA1(), REPO_WS_A);
 
         long receiptsBefore = countRows("workspace_erasure_receipts");
 
@@ -430,8 +439,114 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
         assertThat(countRows("workspace_erasure_receipts")).isEqualTo(receiptsBefore);
     }
 
-    private void seedCrossModuleRows(UUID wsId, UUID actorId, UUID boardId, UUID taskId) {
+    @Test
+    void taskAndAccountErasurePurgeOnlyMatchingDraftData() throws Exception {
+        TenantFixture fx = seedStandardFixture();
+        String password = "Passw0rd!EraseTest";
+        UUID victim = insertUser("victim-draft", password);
+        addMember(fx.wsB(), victim, "MEMBER");
+        insertDraft(fx.wsA(), fx.ownerA(), REPO_WS_A, fx.taskA1());
+        insertDraft(fx.wsB(), victim, REPO_WS_B, fx.taskB1());
+        insertSetupFlow(fx.wsA(), fx.ownerA());
+        insertSetupFlow(fx.wsB(), victim);
+
+        new TransactionTemplate(txManager).executeWithoutResult(status ->
+                events.publishEvent(new TaskReferencesRemovedEvent(Set.of(fx.taskA1()))));
+        assertThat(countForWorkspace("github_app_flows", "actor_id", fx.ownerA())).isOne();
+        assertThat(countRows("github_draft_previews")).isOne();
+        assertThat(countForWorkspace("github_draft_operations", "task_id", fx.taskA1())).isZero();
+        assertThat(countForWorkspace("github_draft_operations", "task_id", fx.taskB1())).isOne();
+
+        assertThat(eraseAccount(victim, password)).isEqualTo(204);
+        assertThat(countForWorkspace("github_app_flows", "actor_id", victim)).isZero();
+        assertThat(countForWorkspace("github_app_flows", "actor_id", fx.ownerA())).isOne();
+        assertThat(countRows("github_draft_previews")).isZero();
+        assertThat(countRows("github_draft_operations")).isZero();
+        assertThat(countForWorkspace("repositories", "id", REPO_WS_B)).isOne();
+    }
+
+    @Test
+    void reviewedContentAndOriginalDeadlinesCannotBeRewritten() {
+        TenantFixture fx = seedStandardFixture();
+        insertDraft(fx.wsA(), fx.ownerA(), REPO_WS_A, fx.taskA1());
+        for (String mutation : List.of(
+                "UPDATE github_draft_previews SET patch_envelope=decode('ffee','hex')",
+                "UPDATE github_draft_operations SET resume_until=resume_until+interval '1 minute'",
+                "UPDATE github_app_flows SET actor_id=gen_random_uuid()",
+                "UPDATE github_app_flows SET consumed_at=null,token_envelope=null")) {
+            assertThatThrownBy(() -> jdbc.update(mutation)).as(mutation)
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        jdbc.update("UPDATE github_draft_operations SET stage='COMPLETE',terminal_at=now()");
+        assertThatThrownBy(() -> jdbc.update("UPDATE github_draft_operations SET terminal_at=null"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void expiryPurgesContentAndGrantsBeforeOutcomesWithoutTouchingLiveRows() {
+        TenantFixture fx = seedStandardFixture();
+        insertDraft(fx.wsA(), fx.ownerA(), REPO_WS_A, fx.taskA1(), "10 minutes");
+        insertDraft(fx.wsB(), fx.ownerB(), REPO_WS_B, fx.taskB1());
+        insertDraft(fx.wsA(), fx.ownerA(), REPO_WS_A, fx.taskA1(), "31 days");
+        insertDraft(fx.wsA(), fx.ownerA(), REPO_WS_A, fx.taskA1(), "30 days 1 minute");
+        jdbc.update("""
+                UPDATE github_draft_operations SET terminal_at=created_at
+                WHERE created_at < now()-interval '30 days' AND resume_until > now()-interval '30 days'
+                """);
+        jdbc.update("""
+                INSERT INTO github_app_lifecycle_receipts(delivery_id,payload_sha256,received_at)
+                VALUES ('old',repeat('a',64),now()-interval '2 days'), ('live',repeat('b',64),now())
+                """);
+        appCleanup.clean();
+        appCleanup.clean();
+        assertThat(countForWorkspace("github_app_flows", "workspace_id", fx.wsA())).isZero();
+        assertThat(countForWorkspace("github_app_flows", "workspace_id", fx.wsB())).isOne();
+        assertThat(countForWorkspace("github_draft_previews", "task_id", fx.taskB1())).isOne();
+        assertThat(countRows("github_draft_previews")).isOne();
+        assertThat(countForWorkspace("github_draft_operations", "workspace_id", fx.wsA())).isOne();
+        assertThat(countForWorkspace("github_draft_operations", "workspace_id", fx.wsB())).isOne();
+        assertThat(jdbc.queryForList("SELECT delivery_id FROM github_app_lifecycle_receipts", String.class))
+                .containsExactly("live");
+    }
+
+    private void insertDraft(UUID workspace, UUID actor, UUID repository, UUID task) {
+        insertDraft(workspace, actor, repository, task, "0 seconds");
+    }
+
+    private void insertDraft(UUID workspace, UUID actor, UUID repository, UUID task, String age) {
+        jdbc.update("""
+                WITH timing AS (SELECT now()-cast(? AS interval) AS started), grant_row AS (
+                    INSERT INTO github_app_flows(workspace_id,actor_id,intent,state_hash,browser_hash,expires_at,
+                                                 repository_id,task_id,created_at,consumed_at,token_envelope)
+                    SELECT ?,?,'DRAFT',repeat(md5(gen_random_uuid()::text),2),repeat('b',64),started+interval '5 minutes',
+                            ?,?,started,started,decode('abcd','hex') FROM timing
+                    RETURNING *
+                ), preview AS (
+                    INSERT INTO github_draft_previews(flow_id,repository_id,task_id,grant_expires_at,pipeline_id,
+                        run_attempt,binding_revision,opt_in_revision,base_ref,base_sha,base_tree_sha,digest,
+                        file_count,diff_bytes,patch_envelope,created_at,expires_at)
+                    SELECT id,repository_id,task_id,expires_at,gen_random_uuid(),1,1,1,'main',repeat('c',40),
+                        repeat('d',40),repeat('e',64),1,100,decode('abcd','hex'),created_at,expires_at FROM grant_row
+                    RETURNING *
+                )
+                INSERT INTO github_draft_operations(preview_id,workspace_id,repository_id,task_id,actor_id,
+                    binding_revision,base_sha,stage,created_at,resume_until)
+                SELECT p.id,g.workspace_id,g.repository_id,g.task_id,g.actor_id,p.binding_revision,
+                    p.base_sha,'RECONCILE',p.created_at,p.expires_at FROM grant_row g JOIN preview p ON p.flow_id=g.id
+                """, age, workspace, actor, repository, task);
+    }
+
+    private void insertSetupFlow(UUID workspace, UUID actor) {
+        jdbc.update("""
+                INSERT INTO github_app_flows(workspace_id,actor_id,intent,state_hash,browser_hash,expires_at)
+                VALUES (?,?,'SETUP',repeat(md5(gen_random_uuid()::text),2),repeat('b',64),now()+interval '5 minutes')
+                """, workspace, actor);
+    }
+
+    private void seedCrossModuleRows(UUID wsId, UUID actorId, UUID boardId, UUID taskId, UUID repository) {
         Instant now = Instant.parse("2026-12-10T09:00:00Z");
+        insertSetupFlow(wsId, actorId);
+        insertDraft(wsId, actorId, repository, taskId);
         insertAuthAudit(UUID.randomUUID(), wsId, actorId, "WORKSPACE_SETTINGS_UPDATED", now);
         insertBoardAudit(UUID.randomUUID(), wsId, actorId, "CREATE", "TASK", now);
         jdbc.update("""
@@ -445,6 +560,8 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
     }
 
     private void assertWorkspaceCompletelyErased(UUID wsId) {
+        assertThat(countForWorkspace("github_app_flows", "workspace_id", wsId)).isZero();
+        assertThat(countForWorkspace("github_draft_operations", "workspace_id", wsId)).isZero();
         assertThat(countForWorkspace("workspaces", "id", wsId)).isZero();
         assertThat(countForWorkspace("workspace_members", "workspace_id", wsId)).isZero();
         assertThat(countForWorkspace("workspace_invitations", "workspace_id", wsId)).isZero();
@@ -458,6 +575,8 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
     }
 
     private void assertWorkspaceIntact(UUID wsId) {
+        assertThat(countForWorkspace("github_app_flows", "workspace_id", wsId)).isEqualTo(2);
+        assertThat(countForWorkspace("github_draft_operations", "workspace_id", wsId)).isOne();
         assertThat(countForWorkspace("workspaces", "id", wsId)).isEqualTo(1);
         assertThat(countForWorkspace("workspace_members", "workspace_id", wsId)).isGreaterThanOrEqualTo(1);
         assertThat(countForWorkspace("workspace_security_audit_events", "workspace_id", wsId)).isGreaterThanOrEqualTo(1);

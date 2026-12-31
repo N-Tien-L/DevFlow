@@ -339,6 +339,57 @@ class GitCiReadApiAndRealtimeIntegrationTest extends SharedPostgresDatabase {
     }
 
     @Test
+    void activityExposesTheExactLinkedFailedAttemptSeparatelyFromTheClusterFailure() throws Exception {
+        UUID commitId = UUID.randomUUID();
+        UUID firstAttemptId = UUID.randomUUID();
+        UUID pipelineId = UUID.randomUUID();
+        UUID failureId = UUID.randomUUID();
+        String sha = "e".repeat(40);
+        String runId = "9123";
+        jdbc.update("""
+                INSERT INTO git_commits(id,repository_id,sha,message,committed_at)
+                VALUES (?,?,?,'linked change',?)
+                """, commitId, REPO_FE, sha, Timestamp.from(T0));
+        for (UUID task : List.of(task1, task2)) {
+            jdbc.update("INSERT INTO git_commit_task_links(commit_id,task_id,source_kind) VALUES (?,?,'MESSAGE')",
+                    commitId, task);
+        }
+        String pipelineInsert = """
+                INSERT INTO ci_pipelines(id,repository_id,pipeline_id,run_attempt,commit_sha,branch,
+                                         status,provider_status,provider_conclusion)
+                VALUES (?,?,?,?,?,'main','FAILED','completed','failure')
+                """;
+        jdbc.update(pipelineInsert, firstAttemptId, REPO_FE, runId, 1, sha);
+        jdbc.update(pipelineInsert, pipelineId, REPO_FE, runId, 2, sha);
+        jdbc.update("INSERT INTO ci_failed_task_links(pipeline_id,task_id) VALUES (?,?),(?,?)",
+                firstAttemptId, task2, pipelineId, task1);
+        jdbc.update("""
+                INSERT INTO ci_failures(id,pipeline_id,failure_key,stage_name,job_name,normalized_hash)
+                VALUES (?,?,'workflow-run','build','build',?)
+                """, failureId, pipelineId, "a".repeat(64));
+
+        String activity = "/api/v1/gitci/workspaces/{ws}/tasks/{taskId}/activity";
+        mvc.perform(get(activity, wsA, task1).header("Authorization", bearer(userA2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ciRuns.length()").value(1))
+                .andExpect(jsonPath("$.ciRuns[0].runId").value(runId))
+                .andExpect(jsonPath("$.ciRuns[0].runAttempt").value(2))
+                .andExpect(jsonPath("$.ciRuns[0].pipelineId").value(pipelineId.toString()))
+                .andExpect(jsonPath("$.ciRuns[0].failureId").value(failureId.toString()));
+        mvc.perform(get(activity, wsA, task2).header("Authorization", bearer(userA2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ciRuns[0].runAttempt").value(2))
+                .andExpect(jsonPath("$.ciRuns[0].pipelineId").doesNotExist())
+                .andExpect(jsonPath("$.ciRuns[0].failureId").value(failureId.toString()));
+
+        jdbc.update("UPDATE ci_failures SET normalized_hash=NULL WHERE id=?", failureId);
+        mvc.perform(get(activity, wsA, task1).header("Authorization", bearer(userA2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ciRuns[0].pipelineId").value(pipelineId.toString()))
+                .andExpect(jsonPath("$.ciRuns[0].failureId").doesNotExist());
+    }
+
+    @Test
     void enforcesAuthMembershipAntiIdorValidationPrivacyAndArchivedReadability() throws Exception {
         String shaB = "d".repeat(40);
         assertThat(sendPush(REPO_OTHER, 2001, "main", List.of(

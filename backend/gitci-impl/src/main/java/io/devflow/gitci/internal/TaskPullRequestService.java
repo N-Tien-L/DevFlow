@@ -58,10 +58,10 @@ class TaskPullRequestService {
             RepositoryPullRequest target = access.inReadOnlyTx(() -> {
                 jdbc.execute("SET LOCAL statement_timeout = '3s'");
                 return jdbc.query("""
-                        SELECT pr.pr_number, repo.id, repo.remote_repo_id, repo.repository_url
+                        SELECT pr.pr_number, repo.id, repo.remote_repo_id, repo.repository_url, repo.binding_revision
                         """ + SCOPED_LINKS + " AND pr.id = ?", (rs, index) -> new RepositoryPullRequest(
                         rs.getObject("id", UUID.class), rs.getString("remote_repo_id"),
-                        rs.getString("repository_url"), rs.getInt("pr_number")), workspaceId, taskId, prId)
+                        rs.getString("repository_url"), rs.getInt("pr_number"), rs.getLong("binding_revision")), workspaceId, taskId, prId)
                         .stream().findFirst().orElseThrow(GitCiReadException::pullRequestNotFound);
             });
             return provider.read(workspaceId, taskId, prId, target);
@@ -69,5 +69,9 @@ class TaskPullRequestService {
     }
 
     record RepositoryPullRequest(UUID repositoryId, String remoteRepositoryId,
-                                 String repositoryUrl, int prNumber) {}
+                                 String repositoryUrl, int prNumber, long bindingRevision) {
+        RepositoryPullRequest(UUID repositoryId, String remoteRepositoryId, String repositoryUrl, int prNumber) {
+            this(repositoryId, remoteRepositoryId, repositoryUrl, prNumber, 0);
+        }
+    }
 }

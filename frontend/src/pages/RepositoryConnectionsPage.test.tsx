@@ -18,7 +18,7 @@ vi.hoisted(() => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const STORAGE_KEY = 'devflow.session.v1';
-const USER = { id: 'u1', email: 'owner@devflow.dev', fullName: 'Owner', avatarUrl: null };
+const USER = { id: '55555555-5555-4555-8555-555555555555', email: 'owner@devflow.dev', fullName: 'Owner', avatarUrl: null };
 const WORKSPACE = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme', slug: 'acme', role: 'OWNER', createdAt: '2026-01-01T00:00:00Z' };
 const OTHER_WORKSPACE = { id: '44444444-4444-4444-8444-444444444444', name: 'Beta', slug: 'beta', role: 'OWNER', createdAt: '2026-01-02T00:00:00Z' };
 const BOARD = {
@@ -39,6 +39,18 @@ const BASE_CONNECTION = {
   recentFailureCount: 0,
   previousSecretValidUntil: null,
 };
+const APP_CONNECTION = {
+  ...BASE_CONNECTION,
+  callbackUrl: 'https://devflow.example.com/api/v1/gitci/webhook/github-app',
+  connectionMode: 'APP',
+  status: 'ACTIVE',
+  appAccess: 'ACTIVE' as string | null,
+  verified: true,
+  managedSecret: false,
+  removalPending: false,
+  draftEnabled: false,
+};
+const REPOSITORY_API = `/api/v1/gitci/workspaces/${WORKSPACE.id}`;
 const OLD_SECRET = 'A'.repeat(43);
 const NEW_SECRET = 'B'.repeat(43);
 
@@ -59,6 +71,9 @@ function stubServer(options: {
   listResult?: () => Response;
   createResult?: () => Response;
   rotateResult?: () => Response;
+  installationResult?: () => Response;
+  saveAppResult?: () => Response;
+  rollbackResult?: () => Response;
 } = {}) {
   const connections = options.connections ?? [];
   fetchMock = vi.fn(async (input, init) => {
@@ -93,6 +108,21 @@ function stubServer(options: {
           webhookSecret: NEW_SECRET,
           previousSecretValidUntil: '2026-12-13T00:00:00Z',
         });
+    }
+    if (url === `${REPOSITORY_API}/github-app/installations` && method === 'GET') {
+      return options.installationResult?.() ?? json(200, [{ id: 41, account: 'devflow' }]);
+    }
+    if (url === `${REPOSITORY_API}/github-app/repositories?installationId=41` && method === 'GET') {
+      return json(200, [{ id: 42, name: BASE_CONNECTION.repository }]);
+    }
+    if (url === `${REPOSITORY_API}/github-app/connections` && method === 'POST' && options.saveAppResult) {
+      return options.saveAppResult();
+    }
+    if (url === `${REPOSITORY_API}/github-app/connections/${APP_CONNECTION.id}/manual` && method === 'POST' && options.rollbackResult) {
+      return options.rollbackResult();
+    }
+    if (url === `${REPOSITORY_API}/repositories/${APP_CONNECTION.id}/draft-pr-settings` && method === 'GET') {
+      return json(200, { enabled: false, available: true, optInRevision: 0 });
     }
     throw new Error(`Unexpected request ${method} ${url}`);
   });
@@ -141,13 +171,16 @@ async function fillRepository(value: string) {
   await settle();
 }
 
-async function selectBoard() {
-  const select = container.querySelector<HTMLSelectElement>('select');
-  if (!select) throw new Error('No board select');
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, '22222222-2222-4222-8222-222222222222');
-  select.dispatchEvent(new Event('change', { bubbles: true }));
-  await settle();
+async function selectValue(selector: string, value: string) {
+  const select = container.querySelector<HTMLSelectElement>(selector);
+  if (!select) throw new Error(`No select matching ${selector}`);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 }
+
+const selectBoard = () => selectValue('select', BOARD.id);
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'clipboard', {
@@ -252,6 +285,8 @@ describe('RepositoryConnectionsPage', () => {
     expect(container.textContent).toContain('Chỉ OWNER hoặc ADMIN');
     expect(container.querySelector('input[placeholder="devflow/app"]')).toBeNull();
     expect(() => buttonNamed('Xoay secret')).toThrow();
+    expect(() => buttonNamed('Cài đặt GitHub App')).toThrow();
+    expect(() => buttonNamed('Nâng cấp lên GitHub App')).toThrow();
   });
 
   it('shows a localized onboarding denial when a member cannot list connections', async () => {
@@ -288,5 +323,85 @@ describe('RepositoryConnectionsPage', () => {
 
     expect(container.textContent).toContain('This GitHub repository is already connected.');
     expect(container.textContent).not.toContain(OLD_SECRET);
+  });
+});
+
+describe('RepositoryConnectionsPage GitHub App integration', () => {
+  it('upgrades the selected manual connection only after explicit confirmation', async () => {
+    let connected = false;
+    stubServer({
+      listResult: () => json(200, { repositories: [connected ? APP_CONNECTION : BASE_CONNECTION] }),
+      saveAppResult: () => {
+        connected = true;
+        return json(200, { id: BASE_CONNECTION.id });
+      },
+    });
+    await mountPage();
+
+    await act(async () => buttonNamed('Nâng cấp lên GitHub App').click());
+    await act(async () => buttonNamed('Tải installation đã cấp quyền').click());
+    await selectValue('select[aria-label="Installation GitHub"]', '41');
+    await act(async () => buttonNamed('Tải repository').click());
+    await selectValue('select[aria-label="Repository"]', '42');
+    expect(buttonNamed('Xác nhận nâng cấp').disabled).toBe(true);
+    const confirmation = container.querySelector<HTMLInputElement>(
+      'section[aria-labelledby="github-app-onboarding-heading"] input[type="checkbox"]',
+    );
+    if (!confirmation) throw new Error('No upgrade confirmation');
+
+    await act(async () => confirmation.click());
+    await act(async () => buttonNamed('Xác nhận nâng cấp').click());
+    const saveCall = fetchMock.mock.calls.find(([url]) => url === `${REPOSITORY_API}/github-app/connections`);
+    expect(JSON.parse(saveCall?.[1]?.body as string)).toEqual({
+      installationId: 41,
+      repositoryId: 42,
+      boardId: BOARD.id,
+      upgradeRepositoryId: BASE_CONNECTION.id,
+    });
+    const card = container.querySelector('article');
+    expect(card?.textContent).toContain('Đang hoạt động');
+    expect(card?.textContent).toContain('Draft PR bằng AI');
+    expect(card?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false);
+    expect(() => buttonNamed('Xoay secret')).toThrow();
+  });
+
+  it('retains manual registration when the App endpoint reports unavailable configuration', async () => {
+    stubServer({ installationResult: () => json(503, { code: 'GITHUB_APP_DISABLED' }) });
+    await mountPage();
+
+    await act(async () => buttonNamed('Tải installation đã cấp quyền').click());
+    expect(container.textContent).toContain('cấu hình HTTPS công khai chưa hợp lệ');
+    expect(container.querySelector('input[placeholder="devflow/app"]')).not.toBeNull();
+    expect(buttonNamed('Kết nối').disabled).toBe(false);
+  });
+
+  it('shows a one-time rollback secret and keeps the warning until refreshed GitHub evidence clears it', async () => {
+    let connection = APP_CONNECTION;
+    stubServer({
+      listResult: () => json(200, { repositories: [connection] }),
+      rollbackResult: () => {
+        connection = { ...APP_CONNECTION, ...BASE_CONNECTION, connectionMode: 'MANUAL', appAccess: null, removalPending: true };
+        return json(200, { id: connection.id, callbackUrl: connection.callbackUrl, webhookSecret: NEW_SECRET });
+      },
+    });
+    await mountPage();
+
+    await act(async () => buttonNamed('Chuyển về webhook thủ công').click());
+    expect(container.textContent).not.toContain(NEW_SECRET);
+    await act(async () => buttonNamed('Xác nhận chuyển về thủ công').click());
+    await settle();
+    expect(container.textContent).toContain(NEW_SECRET);
+    await act(async () => buttonNamed('Đã lưu, ẩn secret').click());
+    expect(container.textContent).not.toContain(NEW_SECRET);
+    expect(container.textContent).toContain('Quyền truy cập GitHub App có thể vẫn còn');
+
+    connection = { ...connection, status: 'VERIFIED', verified: true };
+    await act(async () => buttonNamed('Làm mới trạng thái kết nối').click());
+    expect(container.textContent).toContain('Đã xác minh');
+    expect(container.textContent).toContain('Quyền truy cập GitHub App có thể vẫn còn');
+
+    connection = { ...connection, removalPending: false };
+    await act(async () => buttonNamed('Làm mới trạng thái kết nối').click());
+    expect(container.textContent).not.toContain('Quyền truy cập GitHub App có thể vẫn còn');
   });
 });

@@ -4,12 +4,13 @@ import static io.devflow.gitci.api.TaskPullRequestDetailsResponse.Availability.*
 import static io.devflow.gitci.internal.GitHubAppTransport.Failure.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.gitci.api.TaskPullRequestDetailsResponse;
 import io.devflow.gitci.api.TaskPullRequestDetailsResponse.Availability;
 import io.devflow.gitci.api.TaskPullRequestDetailsResponse.Check;
 import io.devflow.gitci.api.TaskPullRequestDetailsResponse.Reviewer;
 import io.devflow.gitci.api.TaskPullRequestDetailsResponse.ReviewState;
+import io.devflow.gitci.internal.GitHubAppInstallationTokens.CacheKey;
+import io.devflow.gitci.internal.GitHubAppInstallationTokens.Scope;
 import io.devflow.gitci.internal.GitHubAppTransport.Exchange;
 import io.devflow.gitci.internal.GitHubAppTransport.ProviderFailure;
 import io.devflow.gitci.internal.GitHubAppTransport.Reply;
@@ -18,7 +19,6 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,7 +53,7 @@ class GitHubPullRequestReader {
     private final GitHubAppInstallationTokens tokens;
     private final Exchange exchange;
     private final MeterRegistry metrics;
-    private final GitHubAppTransport transport;
+    private final GitHubReadBindings bindings;
     private final Clock clock;
     private final Map<Long, Instant> installationCooldowns = new ConcurrentHashMap<>();
     private final Semaphore slots = new Semaphore(8);
@@ -64,13 +64,8 @@ class GitHubPullRequestReader {
             .build());
 
     @Autowired
-    GitHubPullRequestReader(GitHubPullRequestAppProperties settings, ObjectMapper json, MeterRegistry metrics) {
-        this(settings, GitHubAppInstallationTokens.configured(settings, json), new GitHubAppTransport(json), metrics);
-    }
-
-    private GitHubPullRequestReader(GitHubPullRequestAppProperties settings, GitHubAppInstallationTokens tokens,
-                                   GitHubAppTransport transport, MeterRegistry metrics) {
-        this(settings, tokens, transport::exchange, metrics, Clock.systemUTC(), transport);
+    GitHubPullRequestReader(GitHubPullRequestAppProperties settings, GitHubReadBindings bindings, MeterRegistry metrics) {
+        this(settings, bindings.tokens(), bindings.exchange(), metrics, Clock.systemUTC(), bindings);
     }
 
     GitHubPullRequestReader(GitHubPullRequestAppProperties settings, GitHubAppInstallationTokens tokens,
@@ -84,31 +79,18 @@ class GitHubPullRequestReader {
     }
 
     private GitHubPullRequestReader(GitHubPullRequestAppProperties settings, GitHubAppInstallationTokens tokens,
-                                   Exchange exchange, MeterRegistry metrics, Clock clock, GitHubAppTransport transport) {
+                                   Exchange exchange, MeterRegistry metrics, Clock clock, GitHubReadBindings bindings) {
         this.settings = settings;
         this.tokens = tokens;
         this.exchange = exchange;
         this.metrics = metrics;
-        this.transport = transport;
+        this.bindings = bindings;
         this.clock = clock;
-    }
-
-    @PreDestroy
-    void close() {
-        if (transport != null) {
-            transport.close();
-        }
     }
 
     TaskPullRequestDetailsResponse read(UUID workspaceId, UUID taskId, UUID prId, RepositoryPullRequest target) {
         long start = System.nanoTime();
-        var binding = settings.getBindings().get(target.repositoryId());
         String repo = GitHubUrlBuilder.normalizeRepositoryBase(target.repositoryUrl());
-        if (!settings.isEnabled() || binding == null
-                || !Long.toString(binding.repositoryId()).equals(target.remoteRepositoryId())) {
-            record("details", "not_configured", start);
-            return empty(workspaceId, taskId, prId, NOT_CONFIGURED);
-        }
         if (repo == null || target.prNumber() <= 0) {
             record("details", "invalid", start);
             return empty(workspaceId, taskId, prId, UNAVAILABLE);
@@ -120,13 +102,33 @@ class GitHubPullRequestReader {
         String outcome = "unavailable";
         long deadline = start + TOTAL_NANOS;
         try {
-            long installationId = binding.installationId();
-            requireQuota(installationId);
-            ProviderRequest request = (operation, path, credential, body) ->
-                    request(binding, operation, path, credential, body, deadline);
-            String token = tokens.token(binding,
-                    (path, jwt, body) -> request.call("token", path, jwt, body),
-                    () -> deadline - System.nanoTime());
+            var connection = bindings == null ? null : bindings.resolve(workspaceId, target.repositoryId(),
+                    target.remoteRepositoryId(), target.repositoryUrl(), target.bindingRevision());
+            boolean app = connection != null && !connection.manual();
+            CacheKey key;
+            if (app) {
+                key = bindings.appKey(connection, Scope.PULL_REQUESTS);
+            } else {
+                var staticBinding = settings.getBindings().get(target.repositoryId());
+                if (!settings.isEnabled() || staticBinding == null
+                        || !Long.toString(staticBinding.repositoryId()).equals(target.remoteRepositoryId())) {
+                    outcome = "not_configured";
+                    return empty(workspaceId, taskId, prId, NOT_CONFIGURED);
+                }
+                key = new CacheKey(workspaceId, target.repositoryId(), connection == null ? 0 : connection.revision(),
+                        staticBinding, Scope.LEGACY_PULL_REQUESTS);
+            }
+            var binding = key.binding();
+            Runnable guard = () -> {
+                if (connection != null) bindings.requireCurrent(connection);
+            };
+            requireQuota(binding.installationId());
+            ProviderRequest request = (operation, path, credential, body) -> {
+                guard.run();
+                return request(key, operation, path, credential, body, deadline);
+            };
+            String token = tokens.token(key, (path, jwt, body) -> request.call("token", path, jwt, body),
+                    () -> deadline - System.nanoTime(), guard);
             String repoPath = "/repos" + repo.substring("https://github.com".length());
             String prPath = repoPath + "/pulls/" + target.prNumber();
             JsonNode metadata = metadata(prPath, token, deadline, request);
@@ -141,12 +143,15 @@ class GitHubPullRequestReader {
             var reviews = source("reviews", () -> reviewers(prPath, token, metadata.path("requested_reviewers"), request));
             JsonNode headRepo = metadata.at("/head/repo/id");
             var checks = Source.<Check>unavailable();
-            if (headRepo.isIntegralNumber() && headRepo.canConvertToLong()
+            if (app) {
+                record("checks", "permission_not_requested", System.nanoTime());
+            } else if (headRepo.isIntegralNumber() && headRepo.canConvertToLong()
                     && headRepo.longValue() == binding.repositoryId()) {
                 checks = source("checks", () -> checks(repoPath, repo, sha, token, request));
             } else {
                 record("checks", "unsupported_head", System.nanoTime());
             }
+            guard.run();
             if (reviews.availability() == AVAILABLE && checks.availability() == AVAILABLE) {
                 outcome = "available";
             } else if (reviews.availability() == AVAILABLE || checks.availability() == AVAILABLE) {
@@ -272,9 +277,9 @@ class GitHubPullRequestReader {
         }
     }
 
-    private Reply request(GitHubPullRequestAppProperties.Binding binding, String endpoint, String path,
+    private Reply request(CacheKey key, String endpoint, String path,
                           String token, String body, long deadline) {
-        long installationId = binding.installationId();
+        long installationId = key.binding().installationId();
         long start = System.nanoTime();
         String result = "invalid";
         try {
@@ -288,7 +293,7 @@ class GitHubPullRequestReader {
                     return exchange.exchange(path, token, body, Duration.ofNanos(nanos));
                 } catch (ProviderFailure ex) {
                     if (ex.category() == UNAUTHORIZED && body == null) {
-                        tokens.invalidate(binding, token);
+                        tokens.invalidate(key, token);
                     }
                     if (ex.category() == QUOTA) {
                         Instant retryAt = ex.retryAt() == null ? clock.instant().plusSeconds(60) : ex.retryAt();

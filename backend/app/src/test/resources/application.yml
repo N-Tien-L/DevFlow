@@ -49,6 +49,8 @@ devflow:
       enabled: false
       poll-interval: PT1M
   gitci:
+    github-app:
+      cleanup-cron: "-"
     outbox:
       worker-enabled: false
     clustering:

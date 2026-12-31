@@ -156,10 +156,10 @@ class GitTaskReferenceCleanupErasureTest {
 
         cleanup.removeWorkspace(new WorkspaceDeletedEvent(workspace, deletingUser));
 
-        assertThat(jdbc.updates).singleElement().satisfies(call -> {
-            assertThat(call.sql()).isEqualTo("DELETE FROM repositories WHERE workspace_id=?");
-            assertThat(call.args()).containsExactly(workspace);
-        });
+        assertThat(jdbc.updates).extracting(RecordingJdbcTemplate.SqlCall::sql).containsExactly(
+                "DELETE FROM github_app_flows WHERE workspace_id=?",
+                "DELETE FROM repositories WHERE workspace_id=?");
+        assertThat(jdbc.updates).allSatisfy(call -> assertThat(call.args()).containsExactly(workspace));
     }
 
     @Test

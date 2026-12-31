@@ -265,7 +265,8 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         when(github.fetch(any(), anyLong())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(call.<GitHubActionsReadClient.Target>getArgument(0))
-                    .isEqualTo(new GitHubActionsReadClient.Target(REPOSITORY, "123", "https://github.com/example/repo", "777", 1, SHA));
+                    .isEqualTo(new GitHubActionsReadClient.Target(REPOSITORY, "123", "https://github.com/example/repo",
+                            "777", 1, SHA, workspace, 0));
             return ready;
         });
         fetch.runOne();

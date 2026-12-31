@@ -51,6 +51,7 @@ public class GitCiService implements GitCiApi {
                    f.log_status    AS log_status,
                    f.log_error_code AS log_error_code,
                    p.commit_sha    AS commit_sha,
+                   p.repository_id AS repository_id,
                    r.name          AS repo_name,
                    COALESCE(p.finished_at, p.started_at, p.created_at) AS occurred_at
             FROM ci_failed_task_links l
@@ -120,6 +121,24 @@ public class GitCiService implements GitCiApi {
                 .addValue("taskId", taskId)
                 .addValue("pipelineId", pipelineId);
         return readAttempt(ATTEMPT_SELECT + PIPELINE_PREDICATE + ORDER_AND_LIMIT, params);
+    }
+
+    record DraftAttempt(UUID repositoryId, String providerRunId, int runAttempt, String commitSha) {}
+
+    /** Draft PRs address one exact internal attempt UUID. */
+    Optional<DraftAttempt> findDraftAttempt(UUID workspaceId, UUID taskId, UUID pipelineId) {
+        var params = new MapSqlParameterSource()
+                .addValue("workspaceId", workspaceId)
+                .addValue("taskId", taskId)
+                .addValue("pipelineId", pipelineId);
+        return namedJdbc.query(ATTEMPT_SELECT + """
+                  AND p.id = :pipelineId
+                  AND p.status = 'FAILED'
+                  AND p.provider_status = 'completed'
+                  AND p.provider_conclusion = 'failure'
+                """, params, (rs, index) -> new DraftAttempt(rs.getObject("repository_id", UUID.class),
+                rs.getString("provider_run_id"), rs.getInt("run_attempt"), rs.getString("commit_sha")))
+                .stream().findFirst();
     }
 
     @Override

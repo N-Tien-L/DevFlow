@@ -303,6 +303,28 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
     }
 
     @Test
+    void discardsFetchedLogsWhenAppBindingChangesDuringDownload() {
+        UUID pipeline = seedPendingFailure(REPOSITORY, "711", 1);
+        jdbc.update("""
+                UPDATE repositories SET connection_mode='APP', app_access='ACTIVE', installation_id=201,
+                    binding_revision=1, board_id=?, webhook_secret_ref=NULL WHERE id=?
+                """, UUID.randomUUID(), REPOSITORY);
+        when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+            jdbc.update("""
+                    UPDATE repositories SET app_access='SUSPENDED', binding_revision=2 WHERE id=?
+                    """, REPOSITORY);
+            return archive("Error: stale result must never be persisted");
+        });
+
+        fetch.runOne();
+
+        assertThat(logStatus(pipeline)).isEqualTo("UNAVAILABLE");
+        assertThat(jobMap(pipeline)).containsEntry("error_code", "REPOSITORY_BINDING_CHANGED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ci_failure_event_outbox WHERE pipeline_id=?",
+                Integer.class, pipeline)).isZero();
+    }
+
+    @Test
     void networkRunsOutsideDbLocksConcurrentWorkersClaimDistinctJobsAndStaleFailIsFenced() throws Exception {
         // TX-03 & TX-04: 2 pending jobs, 2 workers claim simultaneously via FOR UPDATE SKIP LOCKED
         UUID p1 = seedPendingFailure(REPOSITORY, "2001", 1);

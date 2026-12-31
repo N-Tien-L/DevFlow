@@ -152,7 +152,7 @@ final class GitHubAppTransport implements AutoCloseable {
         Reply exchange(String path, String credential, String body, Duration timeout) throws IOException;
     }
 
-    enum Failure { TRANSIENT, UNAUTHORIZED, REJECTED, QUOTA, COOLDOWN, INVALID, CIRCUIT_OPEN, BUDGET, INTERRUPTED, BUSY }
+    enum Failure { TRANSIENT, UNAUTHORIZED, REJECTED, QUOTA, COOLDOWN, INVALID, CIRCUIT_OPEN, BUDGET, INTERRUPTED, BUSY, BINDING_CHANGED }
 
     static final class ProviderFailure extends RuntimeException {
         private final Failure category;

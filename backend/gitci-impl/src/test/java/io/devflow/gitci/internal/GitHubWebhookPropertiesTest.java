@@ -32,6 +32,39 @@ class GitHubWebhookPropertiesTest {
         assertDoesNotThrow(properties::validate);
     }
 
+    @Test
+    void rejectsStaticBindingsWhenManagedOnlyIsEnabled() {
+        var properties = new GitHubWebhookProperties();
+        properties.setEnabled(true);
+        properties.setManagedOnly(true);
+        properties.setBindings(Map.of(UUID.randomUUID(),
+                binding("reference", "01234567890123456789012345678901")));
+        assertThrows(IllegalStateException.class, properties::validate);
+    }
+
+    @Test
+    void allowsManagedOnlyWithoutStaticBindings() {
+        var properties = new GitHubWebhookProperties();
+        properties.setEnabled(true);
+        properties.setManagedOnly(true);
+        assertDoesNotThrow(properties::validate);
+    }
+
+    @Test
+    void allowsStaticBindingsWhenDisabledOrLegacyMode() {
+        var disabled = new GitHubWebhookProperties();
+        disabled.setManagedOnly(true);
+        disabled.setBindings(Map.of(UUID.randomUUID(),
+                binding("reference", "01234567890123456789012345678901")));
+        assertDoesNotThrow(disabled::validate);
+
+        var legacy = new GitHubWebhookProperties();
+        legacy.setEnabled(true);
+        legacy.setBindings(Map.of(UUID.randomUUID(),
+                binding("reference", "01234567890123456789012345678901")));
+        assertDoesNotThrow(legacy::validate);
+    }
+
     private static GitHubWebhookProperties.Binding binding(String reference, String key) {
         var result = new GitHubWebhookProperties.Binding();
         result.setReference(reference);

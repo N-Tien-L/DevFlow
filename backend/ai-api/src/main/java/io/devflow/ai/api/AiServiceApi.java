@@ -98,6 +98,14 @@ public interface AiServiceApi {
     SuggestedFix suggestedFix(UUID userId, UUID taskId, SuggestedFixRequest request);
 
     /**
+     * Proposes a patch for a reviewable Draft PR using the task's exact linked failed attempt. Uses the same
+     * membership and quota checks as a suggested fix, with a separate UTF-8 diff limit.
+     */
+    default DraftPrSuggestion suggestDraftPr(UUID userId, UUID taskId, UUID pipelineId) {
+        throw new UnsupportedOperationException("Draft PR patch generation is unavailable");
+    }
+
+    /**
      * Proposes a reviewable checklist for a task (T-060 D2; {@code POST /api/v1/ai/tasks/{taskId}/checklist}). It
      * never writes to the board: items are only persisted by the user through the existing Board checklist endpoint.
      *

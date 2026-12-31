@@ -77,10 +77,9 @@ class GitHubWebhookService {
 
     int receive(UUID id, String signature, String delivery, String event, byte[] body) {
         boolean verified = false;
-        UUID attemptWorkspace = null;
+        Binding binding = null;
         try {
-            Binding binding = loadBinding(id);
-            attemptWorkspace = binding.workspaceId();
+            binding = loadBinding(id);
             KeyMaterial keys = resolveKeys(id, binding);
             if (!verifier.verify(body, signature, keys.current(), keys.previous(), keys.previousValidUntil()))
                 throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
@@ -97,7 +96,7 @@ class GitHubWebhookService {
             if (!delivery.matches("[A-Za-z0-9-]{1,128}") || !event.matches("[a-z0-9_]{1,64}"))
                 throw new WebhookFailure(400, "WEBHOOK_INVALID_HEADER");
             // Only a signed ping may bind a previously unknown provider repository id.
-            if (binding.remoteId() == null && !event.equals("ping"))
+            if ((binding.remoteId() == null || binding.pingRequired()) && !event.equals("ping"))
                 throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
             switch (event) {
                 case "ping" -> {
@@ -117,38 +116,106 @@ class GitHubWebhookService {
                         throw new WebhookFailure(400, "WEBHOOK_INVALID_PAYLOAD");
                 }
                 default -> {
-                    recordAttemptSafely(attemptWorkspace, id, delivery, event, "PROCESSED");
+                    recordAttemptSafely(binding, id, delivery, event, "PROCESSED");
                     return 204;
                 }
             }
-            String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
+            String digest = digest(body);
             boolean workflow = event.equals("workflow_run");
             GitWebhookIngestion.Plan plan = workflow ? null : ingestion.prepare(event, root, remoteId);
             CiWorkflowIngestion.Attempt attempt = workflow ? workflows.prepare(root, remoteId) : null;
+            Binding expected = binding;
             int result = transactions.execute(status ->
-                    storeWebhook(id, binding, remoteId, delivery, digest, event, plan, attempt));
+                    storeWebhook(id, expected, remoteId, delivery, digest, event, plan, attempt));
             // Health is written after the ingestion transaction commits: a health failure can never roll
             // back a delivery that was already accepted and persisted.
-            recordAttemptSafely(attemptWorkspace, id, delivery, event, "PROCESSED");
+            recordAttemptSafely(binding, id, delivery, event, "PROCESSED");
             return result;
         } catch (WebhookFailure ex) {
-            if (verified && ex.status != 429) recordAttemptSafely(attemptWorkspace, id, delivery, event, "FAILED");
+            if (verified && ex.status != 429 && ex.status != 401)
+                recordAttemptSafely(binding, id, delivery, event, "FAILED");
             throw ex;
         } catch (WorkspaceWriteDeniedException ex) {
             throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
         } catch (org.springframework.transaction.TransactionException | DataAccessException ex) {
-            if (verified) recordAttemptSafely(attemptWorkspace, id, delivery, event, "FAILED");
+            if (verified) recordAttemptSafely(binding, id, delivery, event, "FAILED");
             throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
+        }
+    }
+
+    enum AppOutcome {
+        INGESTED, DUPLICATE, IGNORED, PING, LIFECYCLE, UNVERIFIED
+    }
+
+    AppOutcome ingestApp(long installation, long remote, String delivery, String digest, String event, JsonNode root) {
+        String remoteId = Long.toString(remote);
+        boolean workflow = event.equals("workflow_run");
+        GitWebhookIngestion.Plan plan = workflow ? null : ingestion.prepare(event, root, remoteId);
+        CiWorkflowIngestion.Attempt attempt = workflow ? workflows.prepare(root, remoteId) : null;
+        var candidates = appBindings(installation, remoteId, null);
+        if (candidates.isEmpty()) return AppOutcome.IGNORED;
+        AppBinding expected = candidates.getFirst();
+        if (!quota.allow(expected.id())) throw new WebhookFailure(429, "WEBHOOK_RATE_LIMITED");
+        try {
+            return transactions.execute(status -> {
+                limitLocks(jdbc);
+                writeFence.require(expected.workspaceId());
+                var locked = appBindings(installation, remoteId, expected.id());
+                if (locked.isEmpty()) return AppOutcome.IGNORED;
+                AppBinding actual = locked.getFirst();
+                if (!actual.equals(expected)) return AppOutcome.IGNORED;
+                boolean claimed = claimReceipt(actual.id(), delivery, digest, event);
+                if (claimed) completeReceipt(actual.id(), actual.workspaceId(), actual.url(), delivery, event, plan, attempt);
+                recordAttempt(actual.id(), delivery, event, "PROCESSED");
+                return claimed ? AppOutcome.INGESTED : AppOutcome.DUPLICATE;
+            });
+        } catch (RuntimeException failure) {
+            recordAppAttemptSafely(expected, delivery, event, "FAILED");
+            throw failure;
+        }
+    }
+
+    private List<AppBinding> appBindings(long installation, String remote, UUID lockId) {
+        String query = """
+                SELECT id, workspace_id, repository_url, binding_revision, installation_id, remote_repo_id
+                FROM repositories
+                WHERE provider='GITHUB' AND connection_mode='APP' AND app_access='ACTIVE'
+                    AND installation_id=? AND remote_repo_id=?
+                """;
+        return jdbc.query(query + (lockId == null ? "" : " AND id=? FOR UPDATE"),
+                (rs, n) -> new AppBinding(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                        rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getString(6)),
+                lockId == null ? new Object[]{installation, remote} : new Object[]{installation, remote, lockId});
+    }
+
+    private record AppBinding(UUID id, UUID workspaceId, String url, long revision,
+                              long installationId, String remoteId) {}
+
+    static void limitLocks(JdbcTemplate jdbc) {
+        jdbc.execute("SET LOCAL lock_timeout = '2s'");
+        jdbc.execute("SET LOCAL statement_timeout = '4s'");
+    }
+
+    static String digest(byte[] body) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
 
     private Binding loadBinding(UUID id) {
-        List<Binding> rows = jdbc.query("SELECT workspace_id, provider, remote_repo_id, webhook_secret_ref, "
+        List<Binding> rows = manualBindings(id, false);
+        if (rows.size() != 1 || !"GITHUB".equals(rows.get(0).provider()))
+            throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
+        return rows.get(0);
+    }
+
+    private List<Binding> manualBindings(UUID id, boolean lock) {
+        return jdbc.query("SELECT workspace_id, provider, remote_repo_id, webhook_secret_ref, "
                         + "repository_url, board_id, name, webhook_secret_ciphertext, "
-                        + "previous_webhook_secret_ciphertext, previous_secret_valid_until "
-                        + "FROM repositories WHERE id = ?",
+                        + "previous_webhook_secret_ciphertext, previous_secret_valid_until, manual_ping_required, binding_revision "
+                        + "FROM repositories WHERE id = ? AND connection_mode='MANUAL'" + (lock ? " FOR UPDATE" : ""),
                 (rs, n) -> new Binding(
                         rs.getObject(1, UUID.class),
                         rs.getString(2),
@@ -159,10 +226,7 @@ class GitHubWebhookService {
                         rs.getString(7),
                         rs.getString(8),
                         rs.getString(9),
-                        toInstant(rs.getTimestamp(10))), id);
-        if (rows.size() != 1 || !"GITHUB".equals(rows.get(0).provider()))
-            throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
-        return rows.get(0);
+                        toInstant(rs.getTimestamp(10)), rs.getBoolean(11), rs.getLong(12)), id);
     }
 
     private KeyMaterial resolveKeys(UUID id, Binding binding) {
@@ -171,7 +235,7 @@ class GitHubWebhookService {
                 String current = cipher.decrypt(id, binding.ciphertext());
                 Instant until = binding.previousValidUntil();
                 String previous = null;
-                if (binding.previousCiphertext() != null && until != null && clock.instant().isBefore(until)) {
+                if (!binding.pingRequired() && binding.previousCiphertext() != null && until != null && clock.instant().isBefore(until)) {
                     previous = cipher.decrypt(id, binding.previousCiphertext());
                 }
                 return new KeyMaterial(current, previous, until);
@@ -192,30 +256,32 @@ class GitHubWebhookService {
     private int storeWebhook(UUID id, Binding expected, String providerRepositoryId, String delivery,
                              String digest, String event, GitWebhookIngestion.Plan plan,
                              CiWorkflowIngestion.Attempt attempt) {
+        limitLocks(jdbc);
         writeFence.require(expected.workspaceId());
-        jdbc.execute("SET LOCAL lock_timeout = '2s'");
-        jdbc.execute("SET LOCAL statement_timeout = '4s'");
-        List<Binding> rows = jdbc.query("SELECT workspace_id, provider, remote_repo_id, webhook_secret_ref, "
-                        + "repository_url, board_id, name, webhook_secret_ciphertext, "
-                        + "previous_webhook_secret_ciphertext, previous_secret_valid_until "
-                        + "FROM repositories WHERE id = ? FOR UPDATE",
-                (rs, n) -> new Binding(
-                        rs.getObject(1, UUID.class),
-                        rs.getString(2),
-                        rs.getString(3),
-                        rs.getString(4),
-                        rs.getString(5),
-                        rs.getObject(6, UUID.class),
-                        rs.getString(7),
-                        rs.getString(8),
-                        rs.getString(9),
-                        toInstant(rs.getTimestamp(10))), id);
+        List<Binding> rows = manualBindings(id, true);
         if (rows.size() != 1 || !rows.get(0).sameConnection(expected, providerRepositoryId))
             throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
         Binding actual = rows.get(0);
         if (actual.remoteId() != null && !actual.remoteId().equals(providerRepositoryId))
             throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
 
+        if (actual.pingRequired()) {
+            if (!"ping".equals(event)) throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
+            // A freshly authenticated ping can repeat a pre-upgrade payload. Keep receipt dedup intact.
+            jdbc.update("UPDATE repositories SET manual_ping_required=false, updated_at=now() WHERE id=?", id);
+        }
+        if (!claimReceipt(id, delivery, digest, event)) return 204;
+        if (actual.remoteId() == null) {
+            if (!event.equals("ping")) throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
+            int bound = jdbc.update("UPDATE repositories SET remote_repo_id = ?, updated_at = CURRENT_TIMESTAMP "
+                    + "WHERE id = ? AND remote_repo_id IS NULL", providerRepositoryId, id);
+            if (bound != 1) throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
+        }
+        completeReceipt(id, actual.workspaceId(), actual.url(), delivery, event, plan, attempt);
+        return event.equals("ping") ? 200 : 204;
+    }
+
+    private boolean claimReceipt(UUID id, String delivery, String digest, String event) {
         int inserted = jdbc.update("INSERT INTO github_webhook_receipts "
                 + "(repository_id, delivery_id, payload_sha256, event_name, status) VALUES (?, ?, ?, ?, 'PROCESSING') "
                 + "ON CONFLICT DO NOTHING", id, delivery, digest, event);
@@ -227,26 +293,28 @@ class GitHubWebhookService {
             Integer completed = jdbc.queryForObject("SELECT COUNT(*) FROM github_webhook_receipts "
                     + "WHERE repository_id = ? AND payload_sha256 = ? AND status = 'COMPLETED'", Integer.class, id, digest);
             if (completed == null || completed != 1) throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
-            return 204;
+            return false;
         }
-        if (actual.remoteId() == null) {
-            if (!event.equals("ping")) throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
-            int bound = jdbc.update("UPDATE repositories SET remote_repo_id = ?, updated_at = CURRENT_TIMESTAMP "
-                    + "WHERE id = ? AND remote_repo_id IS NULL", providerRepositoryId, id);
-            if (bound != 1) throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
-        }
-        if (event.equals("workflow_run")) workflows.persist(id, actual.workspaceId(), attempt);
-        else ingestion.persist(id, actual.workspaceId(), actual.url(), plan);
-        jdbc.update("UPDATE github_webhook_receipts SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP, "
-                + "updated_at = CURRENT_TIMESTAMP WHERE repository_id = ? AND delivery_id = ?", id, delivery);
-        return event.equals("ping") ? 200 : 204;
+        return true;
     }
 
-    private void recordAttemptSafely(UUID workspaceId, UUID id, String delivery, String event, String outcome) {
+    private void completeReceipt(UUID id, UUID workspace, String url, String delivery, String event,
+                                 GitWebhookIngestion.Plan plan, CiWorkflowIngestion.Attempt attempt) {
+        if (event.equals("workflow_run")) workflows.persist(id, workspace, attempt);
+        else ingestion.persist(id, workspace, url, plan);
+        jdbc.update("UPDATE github_webhook_receipts SET status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP, "
+                + "updated_at = CURRENT_TIMESTAMP WHERE repository_id = ? AND delivery_id = ?", id, delivery);
+    }
+
+    private void recordAttemptSafely(Binding expected, UUID id, String delivery, String event, String outcome) {
         try {
             attempts.executeWithoutResult(status -> {
-                writeFence.require(workspaceId);
-                recordAttempt(id, delivery, event, outcome);
+                writeFence.require(expected.workspaceId());
+                List<Binding> rows = manualBindings(id, true);
+                if (rows.size() == 1 && rows.getFirst().revision() == expected.revision()
+                        && rows.getFirst().workspaceId().equals(expected.workspaceId())) {
+                    recordAttempt(id, delivery, event, outcome);
+                }
             });
             metrics.counter("devflow.gitci.webhook.attempts", "outcome", outcome.toLowerCase(java.util.Locale.ROOT))
                     .increment();
@@ -255,6 +323,34 @@ class GitHubWebhookService {
             metrics.counter("devflow.gitci.webhook.attempts", "outcome", "record_failed").increment();
             log.warn("GitHub webhook delivery attempt could not be recorded repositoryId={} outcome={} "
                     + "exceptionType={}", id, outcome, ex.getClass().getSimpleName());
+        }
+    }
+
+    private void recordAppAttemptSafely(AppBinding expected, String delivery, String event, String outcome) {
+        try {
+            attempts.executeWithoutResult(status -> {
+                limitLocks(jdbc);
+                writeFence.require(expected.workspaceId());
+                List<AppBinding> rows = jdbc.query("""
+                        SELECT id, workspace_id, repository_url, binding_revision, installation_id, remote_repo_id
+                        FROM repositories
+                        WHERE id=? AND workspace_id=? AND provider='GITHUB' AND connection_mode='APP'
+                          AND installation_id=? AND remote_repo_id=? AND binding_revision=?
+                        FOR UPDATE
+                        """, (rs, n) -> new AppBinding(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                        rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getString(6)),
+                        expected.id(), expected.workspaceId(), expected.installationId(),
+                        expected.remoteId(), expected.revision());
+                if (rows.size() == 1 && rows.getFirst().equals(expected)) {
+                    recordAttempt(expected.id(), delivery, event, outcome);
+                }
+            });
+            metrics.counter("devflow.gitci.app.webhook.attempts", "outcome",
+                    outcome.toLowerCase(java.util.Locale.ROOT)).increment();
+        } catch (RuntimeException ex) {
+            metrics.counter("devflow.gitci.app.webhook.attempts", "outcome", "record_failed").increment();
+            log.warn("GitHub App delivery attempt could not be recorded repositoryId={} outcome={} "
+                    + "exceptionType={}", expected.id(), outcome, ex.getClass().getSimpleName());
         }
     }
 
@@ -272,7 +368,7 @@ class GitHubWebhookService {
                 id, delivery, event, outcome);
     }
 
-    private JsonNode parse(byte[] body) {
+    JsonNode parse(byte[] body) {
         try {
             if (body.length == 0 || (body.length >= 3 && body[0] == (byte) 0xef
                     && body[1] == (byte) 0xbb && body[2] == (byte) 0xbf)) throw new IllegalArgumentException();
@@ -292,10 +388,11 @@ class GitHubWebhookService {
 
     private record Binding(UUID workspaceId, String provider, String remoteId, String reference, String url,
                            UUID boardId, String name, String ciphertext, String previousCiphertext,
-                           Instant previousValidUntil) {
+                           Instant previousValidUntil, boolean pingRequired, long revision) {
         boolean sameConnection(Binding other, String providerRepositoryId) {
             return workspaceId.equals(other.workspaceId) && provider.equals(other.provider)
-                    && name.equals(other.name)
+                    && name.equals(other.name) && revision == other.revision
+                    && java.util.Objects.equals(ciphertext, other.ciphertext)
                     && (remoteId == null || remoteId.equals(providerRepositoryId))
                     && (remoteId == null || remoteId.equals(other.remoteId));
         }

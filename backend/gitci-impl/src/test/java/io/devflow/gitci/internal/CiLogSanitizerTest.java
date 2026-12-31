@@ -51,6 +51,19 @@ class CiLogSanitizerTest {
     }
 
     @Test
+    void redactsInstallationCredentialFromExcerptAndSummary() throws Exception {
+        String credential = "opaque-app-read-fixture";
+        byte[] archive = zipBytes(List.of(new File("0_build.txt", "Error: fetch failed " + credential)));
+        var logs = new GitHubActionsReadClient.Archive(archive, List.of(), false, credential);
+
+        var excerpt = new CiLogSanitizer(new GitHubActionsProperties())
+                .extract(logs, List.of(), System.nanoTime() + TimeUnit.SECONDS.toNanos(2));
+
+        assertThat(excerpt.text()).contains("fetch failed").doesNotContain(credential);
+        assertThat(excerpt.summary()).contains("fetch failed").doesNotContain(credential);
+    }
+
+    @Test
     void handlesIdenticalMatrixNamesAndUnmappedArchivesWithoutMisattribution() throws Exception {
         var identicalMatrixJobs = List.of(
                 new GitHubActionsReadClient.Job(10, "matrix-test", true, List.of("Run unit tests")),

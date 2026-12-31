@@ -13,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.gitci.api.GitCiApi;
@@ -70,6 +72,30 @@ class GitCiTaskSummaryQueryTest {
     @AfterEach
     void clearSecurity() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void activityProjectsTheInternalAttemptSeparatelyFromProviderRunAndClusterFailureIds() throws Exception {
+        UUID workspaceId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        UUID repositoryId = UUID.randomUUID();
+        UUID failureId = UUID.randomUUID();
+        UUID pipelineId = UUID.randomUUID();
+        StubDatabase db = StubDatabase.forProduct("PostgreSQL");
+        db.addCiRow(workspaceId, taskId, repositoryId, SHA_1, T0, T0, false,
+                "devflow/core", "https://github.com/devflow/core",
+                "9001", 2, "FAILED", "failure", T0, T0, T0, T0, failureId);
+        db.ciRows.get(0).put("linked_failed_pipeline_id", pipelineId);
+
+        var candidates = new GitCiTaskSummaryQuery(db.jdbcTemplate())
+                .queryCiCandidates(workspaceId, List.of(taskId)).get(taskId);
+        var run = GitCiSummaryAggregator.toActivityCiRuns(candidates, 10).get(0);
+
+        JsonNode fields = new ObjectMapper().findAndRegisterModules().valueToTree(run);
+        assertThat(fields.path("pipelineId").asText()).isEqualTo(pipelineId.toString());
+        assertThat(fields.path("failureId").asText()).isEqualTo(failureId.toString());
+        assertThat(fields.path("runId").asText()).isEqualTo("9001");
+        assertThat(fields.path("runAttempt").asInt()).isEqualTo(2);
     }
 
     @Test
