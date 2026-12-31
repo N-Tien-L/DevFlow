@@ -82,8 +82,8 @@ class AiTaskSummariesTest {
     @Test
     void anExpiredClaimIsTakenOverAndItsOwnerCanNoLongerStoreOrRelease() {
         UUID crashed = store.claim(workspace, task, "vi", "a").orElseThrow();
-        assertThat(jdbc.queryForObject("SELECT claimed_until - now() BETWEEN interval '110 seconds' "
-                + "AND interval '121 seconds' FROM ai_task_summaries WHERE task_id = ?", Boolean.class, task)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT claimed_until - now() BETWEEN interval '170 seconds' "
+                + "AND interval '181 seconds' FROM ai_task_summaries WHERE task_id = ?", Boolean.class, task)).isTrue();
         jdbc.update("UPDATE ai_task_summaries SET claimed_until = now() - interval '1 second' WHERE task_id = ?", task);
         assertThat(store.find(workspace, task, "vi").orElseThrow().claimed()).isFalse();
 
