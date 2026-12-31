@@ -1,0 +1,2 @@
+export const FIELD_CLASS = 'block min-h-10 w-full min-w-0 rounded-lg border border-[var(--df-input)] bg-[var(--df-surface)] px-2 text-base text-[var(--df-ink)] disabled:cursor-not-allowed disabled:bg-[var(--df-surface-subtle)] disabled:opacity-70 sm:text-sm';
+export const ALERT_CLASS = 'space-y-2 rounded-xl border border-[color-mix(in_srgb,var(--destructive)_45%,transparent)] bg-[var(--df-surface-subtle)] p-3 text-sm text-[var(--df-ink)]';
