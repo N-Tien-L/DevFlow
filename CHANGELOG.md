@@ -4,12 +4,15 @@ Versions follow [Semantic Versioning](https://semver.org/). Pull requests into `
 
 ## Unreleased
 
+- Project chat can use sprint information, the user's time zone and previous turns.
+- The [five-service QA setup](scripts/qa/README.md) checks the local stack before the P0 smoke scenarios.
+
 - **CI failures are analysed automatically** when the run belongs to a task. The result is stored and shared, runs of one
   failure group reuse it, and owners and admins set a daily limit or turn it off. Off by default
   (`DEVFLOW_AI_AUTO_ANALYSIS_ENABLED`, on with `DEVFLOW_CI_MEMORY=true` on the demo stack).
 - **The team's own fix comes first.** Saving it needs no approval, and it is marked when CI passed afterwards.
 - **Task details have tabs:** AI, Comments with files, Git and CI, Activity. The assistant opens with the task as context.
-- **The page CI failures** replaces AI analysis, and people get one notification per failure, after the analysis.
+- **The CI failures page** replaces the AI analysis page, and people get one notification per failure, after the analysis.
 
 ## 1.0.0
 
@@ -36,7 +39,7 @@ The first release. `main` held only the project scaffold before.
 
 - Five services (Auth, Board, GitCI, AI, Notification) behind one gateway, a database each, RabbitMQ between them.
 - The modular monolith in `backend/app` stays for comparison.
-- Backup, restore, replay of quarantined events, metrics and dashboards, a hosted setup behind Cloudflare
+- Backup, restore, replay of quarantined events, metrics and dashboards, instructions for hosting behind Cloudflare
   ([docs/DEPLOY_SPLIT.md](docs/DEPLOY_SPLIT.md)).
 
 ### Known limits

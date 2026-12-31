@@ -1,35 +1,16 @@
-# React + TypeScript + Vite
+# DevFlow web client
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 and TypeScript with Vite, ESLint and Vitest. For the full stack, follow the [split demo](../README.md#quick-start-local).
 
-Currently, two official plugins are available:
+For development with the comparison backend running on port 8080, use Node.js 22 and run these commands from `frontend/`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+[Vite](vite.config.ts) proxies `/api`, `/ws`, `/sse` and `/mcp` to localhost on port 8080. The split demo serves its own web build over HTTPS.
+Run `npm run lint && npm test && npm run build` before opening a PR.
 
 ## Board configuration
 

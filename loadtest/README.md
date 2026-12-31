@@ -2,15 +2,18 @@
 
 Repeatable k6 + WireMock load test comparing the DevFlow backend with virtual threads disabled (`SPRING_THREADS_VIRTUAL_ENABLED=false`) and enabled (`SPRING_THREADS_VIRTUAL_ENABLED=true`).
 
+The [archived T-050 report](../openspec/changes/archive/2026-12-09-t-050-enable-virtual-threads/evidence/RESULTS.md) covers the local monolith with a stubbed AI provider. Run from the repository root in one Bash session. Keep new results separate from the archived evidence.
+
 ## 1. Prerequisites
 
 - Docker and Docker Compose (`docker compose`)
-- `curl` and `jq` (or a browser for Mailpit) for seeding the test user and workspace
+- `curl`, `jq` and OpenSSL for seeding the test user and workspace
 - Sufficient file descriptors on the host for 300+ concurrent sockets
 
 Start the stack with the `loadtest` profile and WireMock stub (2 s fixed delay on `/v1/chat/completions`):
 
 ```bash
+export REGISTRATION_MX_CHECK_ENABLED=false  # synthetic local accounts only
 docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up -d --build
 ```
 
@@ -21,14 +24,15 @@ docker compose -f docker-compose.yml -f loadtest/docker-compose.loadtest.yml up 
 
 ## 2. Seed a Test User and Workspace
 
-The local Compose stack starts with `TURNSTILE_ENABLED=false` and Mailpit capturing outbound emails on `http://localhost:8025`. Note that `REGISTRATION_MX_CHECK_ENABLED` defaults to `true`, so use an email domain with a valid MX record (or start with `REGISTRATION_MX_CHECK_ENABLED=false` for synthetic domains).
+The local Compose stack starts with `TURNSTILE_ENABLED=false` and Mailpit capturing outbound emails on `http://localhost:8025`. The export above disables the default MX check for the synthetic address. Use an isolated local inbox.
 
 1. **Register a test user** (rate-limited to 3/10m per IP):
 
    ```bash
-   curl -sS -X POST http://localhost:8080/api/v1/auth/register \
+   account=$(jq -nc --arg password "Aa1$(openssl rand -hex 16)" --arg email "load-$(openssl rand -hex 6)@example.com" '{email:$email,password:$password}')
+   jq '. + {fullName:"Load Test"}' <<<"$account" | curl -sS -X POST http://localhost:8080/api/v1/auth/register \
      -H 'Content-Type: application/json' \
-     -d '{"email":"loadtest1@gmail.com","password":"LoadTest123!","fullName":"Load Test 1"}'
+     --data-binary @-
    ```
 
 2. **Verify the email** using the token delivered to Mailpit (`http://localhost:8025`):
@@ -45,12 +49,12 @@ The local Compose stack starts with `TURNSTILE_ENABLED=false` and Mailpit captur
      -d "{\"token\":\"${VERIFY_TOKEN}\"}"
    ```
 
-3. **Sign in to obtain a JWT** (`application-loadtest.yml` raises `devflow.ai.rate-limit.capacity` to `10000`, so 1–3 users suffice):
+3. **Sign in to obtain a JWT** (`application-loadtest.yml` raises `devflow.ai.rate-limit.capacity` to `10000`):
 
    ```bash
    TOKEN_1=$(curl -sS -X POST http://localhost:8080/api/v1/auth/login \
      -H 'Content-Type: application/json' \
-     -d '{"email":"loadtest1@gmail.com","password":"LoadTest123!"}' \
+     --data-binary @- <<<"$account" \
      | jq -r '.accessToken')
    ```
 
@@ -70,14 +74,16 @@ The local Compose stack starts with `TURNSTILE_ENABLED=false` and Mailpit captur
    export TOKENS="${TOKEN_1}"
    ```
 
-   To spread requests across multiple users, repeat steps 1–3 (or invite users into the workspace) and pass comma-separated JWTs in `TOKENS="jwt1,jwt2,..."` or `TOKEN_1`, `TOKEN_2`, ...
+   To spread requests across multiple users, repeat steps 1–3 and ensure each account has joined the same workspace and pass comma-separated JWTs in `TOKENS` or `TOKEN_1`, `TOKEN_2`, ...
 
 ## 3. Run the Comparison (Flag Off vs. Flag On)
 
 Create the evidence output directories once before running k6:
 
 ```bash
-mkdir -p openspec/changes/t-050-enable-virtual-threads/evidence/flag-off openspec/changes/t-050-enable-virtual-threads/evidence/flag-on
+EVIDENCE=$(mktemp -d)
+mkdir -p "$EVIDENCE/flag-off" "$EVIDENCE/flag-on"
+echo "$EVIDENCE"
 ```
 
 ### Run A: Virtual threads disabled (`SPRING_THREADS_VIRTUAL_ENABLED=false`)
@@ -91,7 +97,7 @@ SPRING_THREADS_VIRTUAL_ENABLED=false docker compose -f docker-compose.yml -f loa
 One-line k6 command (flag off):
 
 ```bash
-docker run --rm --network devflow_default --user "$(id -u):$(id -g)" -v "$PWD/loadtest/k6:/scripts:ro" -v "$PWD/openspec/changes/t-050-enable-virtual-threads/evidence:/evidence" -e WORKSPACE_ID -e TOKENS -e SUMMARY_OUT=/evidence/flag-off/summary.json grafana/k6:0.54.0 run /scripts/virtual-threads.js
+docker run --rm --network devflow_default --user "$(id -u):$(id -g)" -v "$PWD/loadtest/k6:/scripts:ro" -v "$EVIDENCE:/evidence" -e WORKSPACE_ID -e TOKENS -e SUMMARY_OUT=/evidence/flag-off/summary.json grafana/k6:0.54.0 run /scripts/virtual-threads.js
 ```
 
 ### Run B: Virtual threads enabled (`SPRING_THREADS_VIRTUAL_ENABLED=true`)
@@ -105,7 +111,7 @@ SPRING_THREADS_VIRTUAL_ENABLED=true JAVA_TOOL_OPTIONS=-Djdk.tracePinnedThreads=s
 One-line k6 command (flag on):
 
 ```bash
-docker run --rm --network devflow_default --user "$(id -u):$(id -g)" -v "$PWD/loadtest/k6:/scripts:ro" -v "$PWD/openspec/changes/t-050-enable-virtual-threads/evidence:/evidence" -e WORKSPACE_ID -e TOKENS -e SUMMARY_OUT=/evidence/flag-on/summary.json grafana/k6:0.54.0 run /scripts/virtual-threads.js
+docker run --rm --network devflow_default --user "$(id -u):$(id -g)" -v "$PWD/loadtest/k6:/scripts:ro" -v "$EVIDENCE:/evidence" -e WORKSPACE_ID -e TOKENS -e SUMMARY_OUT=/evidence/flag-on/summary.json grafana/k6:0.54.0 run /scripts/virtual-threads.js
 ```
 
 After Run B finishes, check `docker compose logs backend | grep -i pinned` to confirm zero `io.devflow` pinning frames, and capture Grafana dashboard screenshots into `evidence/flag-off/` and `evidence/flag-on/`.
@@ -117,7 +123,7 @@ After Run B finishes, check `docker compose logs backend | grep -i pinned` to co
 | `BASE_URL` | `http://backend:8080` | Backend public API base URL |
 | `MANAGEMENT_URL` | `http://backend:8081` | Backend internal actuator URL |
 | `WORKSPACE_ID` | *(required)* | Target workspace UUID |
-| `TOKENS` | *(required*)* | Comma-separated bearer JWTs rotated across VUs |
+| `TOKENS` | *(required)* | Comma-separated bearer JWTs rotated across VUs |
 | `TOKEN_1`, `TOKEN_2`, ... | — | Alternative per-user JWT variables (*at least one token required) |
 | `SCENARIO` | `all` | `all`, `board_reads`, or `ai_load` |
 | `BOARD_RATE` | `20` | Requests/sec for `board_reads` baseline |
