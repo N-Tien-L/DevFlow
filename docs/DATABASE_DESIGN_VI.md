@@ -847,6 +847,18 @@ Quản lý bản tóm tắt lỗi CI, dữ liệu tốc độ hoàn thành và c
 
 > **Ghi chú phạm vi:** Lưu trữ lịch sử hội thoại chat theo từng người dùng được chuyển sang **Future / Phase 2 (chưa triển khai trong MVP)**. Hỏi đáp AI hiện hoạt động phi trạng thái qua STOMP `/app/chat` → `/user/queue/chat` và REST `/api/v1/ai/project-query`.
 
+#### Bảng `board_plan_receipts` *(V93, V94 ở `service-board`)*
+Mỗi dòng là một bản kế hoạch đã duyệt và đã tạo thẻ, để gửi lại cùng bản đó không tạo thẻ trùng.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `board_id` | `UUID` | PK (1/3), FK `boards(id)` ON DELETE CASCADE | Board nhận thẻ |
+| `actor_id` | `UUID` | PK (2/3), NOT NULL | **Tham chiếu mềm** tới `users.id` (Auth); xoá cùng tài khoản |
+| `plan_id` | `UUID` | PK (3/3), NOT NULL | Mã do trình duyệt chọn cho một bản đã duyệt |
+| `fingerprint` | `VARCHAR(64)` | NOT NULL | SHA-256 của nội dung; cùng mã nhưng khác nội dung thì trả `409` |
+| `task_ids` | `UUID[]` | NOT NULL | Các thẻ đã tạo |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | Dòng cũ hơn 24 giờ bị job dọn mỗi giờ xoá |
+
 #### Bảng `ai_ci_summaries` *(V14, V20 — T-031, T-035)*
 Lưu trữ bản tóm tắt log lỗi CI phục vụ idempotency và tra cứu theo workspace qua MCP tool `lookupCiFailure`.
 

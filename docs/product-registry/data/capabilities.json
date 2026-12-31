@@ -7654,7 +7654,12 @@
         "OWNER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "Similar tasks are found without AI before anything is planned",
+        "A request that is too vague gets one to three questions, once",
+        "Reviewed tasks are created together or not at all, and a retry creates nothing twice",
+        "AI never proposes story points"
+      ],
       "screenIds": [
         "SCR-AI-001"
       ],
@@ -7668,6 +7673,14 @@
           {
             "ref": "develop",
             "path": "openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md"
+          },
+          {
+            "ref": "worktree",
+            "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/plan/PlanController.java"
+          },
+          {
+            "ref": "worktree",
+            "path": "backend/board-impl/src/main/java/io/devflow/board/internal/PlannedTasksController.java"
           }
         ],
         "dataBinding": "SERVER_MANAGED"
@@ -7678,6 +7691,10 @@
           {
             "ref": "develop",
             "path": "frontend/src/components/chat/TaskProposalCard.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/planning/PlanTasksModal.tsx"
           }
         ],
         "dataBinding": "REALTIME_CONNECTED"
@@ -7718,7 +7735,9 @@
         "note": "Editable task proposals from chat with target column choice, created only after confirmation. Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
       },
       "apiContracts": [
-        "POST /api/v1/ai/task-breakdown"
+        "POST /api/v1/ai/task-breakdown",
+        "POST /api/v1/ai/plans",
+        "POST /api/v1/boards/{boardId}/planned-tasks"
       ],
       "eventContracts": [],
       "specReferences": [
@@ -7739,8 +7758,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-01T06:00:00Z",
+      "sourceRevision": "feature/ai-planning",
       "id": "CAP-AI-002",
       "name": "AI task breakdown and proposal creation",
       "module": "ai",
