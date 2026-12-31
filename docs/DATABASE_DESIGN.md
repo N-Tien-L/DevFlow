@@ -947,6 +947,20 @@ De-duplication of `risk.deadline_flagged`: the highest severity already publishe
 
 ---
 
+#### Table `ai_task_summaries` *(V91, V92 in `service-ai`)*
+One shared AI summary for each task and language. `input_hash` says what it was made from, so a changed task shows it as old.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/2), NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `language` | `VARCHAR(2)` | PK (2/2), NOT NULL | `vi` or `en` |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `input_hash`, `content`, `created_at` | `VARCHAR(64)`, `TEXT`, `TIMESTAMPTZ` | All NULL or all set | What it was made from, the text and when |
+| `claim_id`, `claimed_until` | `UUID`, `TIMESTAMPTZ` | Both NULL or both set | The model call in progress; ends by itself after a crash |
+
+- **Indexes:** `idx_ai_task_summaries_workspace` on `(workspace_id)`.
+- Rows are deleted with their task and workspace.
+
 #### Table `ai_answer_outcomes` *(V81 in `app`, V82 in `service-ai`)*
 What became of one suggested fix or AI checklist. Filled only while `devflow.ai.outcomes.enabled` is true (off by default). It holds no prompt, answer, task, failure or user.
 
@@ -1110,6 +1124,7 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V85` | `V85__ai_ci_analyses.sql` (service-ai: `V86`) | AI | `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` |
 | `V87` | `V87__board_comment_attachments.sql` (service-board: `V88`) | Board | `task_attachments.comment_id` |
 | `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
+| `V91` | `V91__ai_task_summaries.sql` (service-ai: `V92`) | AI | `ai_task_summaries` |
 
 ---
 
@@ -1120,6 +1135,6 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45`, `V65` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens`, `oauth_mobile_completions` | 12 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 11 |
 | **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
-| **AI** | `V14`, `V20`, `V23`, `V81`, `V85` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` | 7 |
+| **AI** | `V14`, `V20`, `V23`, `V81`, `V85`, `V91` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days`, `ai_task_summaries` | 8 |
 | **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
-| **Total** | **V1–V27, V45, V79, V81, V83, V85 and V89** | **Tables listed above** | **45** |
+| **Total** | **V1–V27, V45, V79, V81, V83, V85, V89 and V91** | **Tables listed above** | **46** |
