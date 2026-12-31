@@ -1,5 +1,8 @@
 package io.devflow.ai.internal.taskhelp;
 
+import io.devflow.ai.internal.util.LogSanitizer;
+import io.devflow.ai.internal.security.PromptDefense;
+import io.devflow.ai.api.TaskSummaryGitContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -11,6 +14,7 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.summary.TaskSummaryService;
 import io.devflow.ai.internal.taskhelp.TaskHelpCalls.Counted;
+import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -33,13 +37,15 @@ public class SavedTaskSummaryService {
     private final TaskSummaryService summaries;
     private final TaskSummaryStore store;
     private final AiRateLimiter aiLimit;
+    private final LogSanitizer secrets;
 
     SavedTaskSummaryService(TaskHelpCalls calls, TaskSummaryService summaries, TaskSummaryStore store,
-            AiRateLimiter aiLimit) {
+            AiRateLimiter aiLimit, LogSanitizer secrets) {
         this.calls = calls;
         this.summaries = summaries;
         this.store = store;
         this.aiLimit = aiLimit;
+        this.secrets = secrets;
     }
 
     /** @param taskHash of the input without Git, for the time when Git cannot be read */
@@ -82,15 +88,43 @@ public class SavedTaskSummaryService {
         boolean saved = false;
         try {
             aiLimit.check(user, AiFeature.TASK_SUMMARY.tag());
-            TaskSummaryProposal made = summaries.generate(workspace, taskId, input, language);
+            TaskSummaryProposal made = summaries.generate(workspace, taskId, safe(input), language);
             saved = store.save(workspace, taskId, language, claim.get(), hashes.all(), json(new Content(hashes.task(),
-                    made.overview(), made.decisions(), made.openQuestions(), made.nextActions())));
+                    clean(made.overview()), clean(made.decisions()), clean(made.openQuestions()),
+                    clean(made.nextActions()))));
         } finally {
             if (!saved) {
                 store.release(taskId, language, claim.get());
             }
         }
         return new Counted<>(view(workspace, taskId, language, hashes), saved ? "made" : "lost");
+    }
+
+    /** The text is stored and shared, so no secret of a member may get into it. */
+    private TaskSummaryService.Input safe(TaskSummaryService.Input input) {
+        TaskCommentThread thread = input.thread();
+        TaskSummaryGitContext git = input.git();
+        return new TaskSummaryService.Input(new TaskCommentThread(thread.taskId(), thread.workspaceId(),
+                thread.boardId(), safe(thread.title()), safe(thread.description()), thread.status(), thread.active(),
+                thread.totalCommentCount(), thread.truncated(), thread.comments().stream().map(comment ->
+                        new TaskCommentExcerpt(comment.id(), comment.authorDisplayName(), safe(comment.content()),
+                                comment.createdAt())).toList()),
+                git == null ? null : new TaskSummaryGitContext(git.commitCount(), git.latestCommitShortSha(),
+                        safe(git.latestCommitMessagePreview()), git.latestCommitAt(), git.prCount(), git.openPrCount(),
+                        git.primaryPrNumber(), safe(git.primaryPrTitle()), git.primaryPrStatus(), git.ciStatus(),
+                        git.ciConclusion(), git.ciStaleForLatestCommit()), input.gitKnown());
+    }
+
+    private String safe(String text) {
+        return PromptDefense.taskText(secrets, text, Integer.MAX_VALUE);
+    }
+
+    private static List<String> clean(List<String> lines) {
+        return lines.stream().map(SavedTaskSummaryService::clean).toList();
+    }
+
+    private static String clean(String text) {
+        return PromptDefense.stripEchoedDatamarkers(text);
     }
 
     private static Counted<SavedTaskSummary> existing(SavedTaskSummary found) {

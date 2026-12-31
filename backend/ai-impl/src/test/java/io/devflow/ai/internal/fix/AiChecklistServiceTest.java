@@ -318,12 +318,12 @@ class AiChecklistServiceTest {
     }
 
     @Test
-    @DisplayName("an answer with nothing new is asked for once more and then refused")
-    void onlyRepeatsIsUnusable() {
+    @DisplayName("an answer with nothing new says that the checklist is complete")
+    void onlyRepeatsMeansComplete() {
         givenDetails(List.of("Re-run the suite", "Reproduce the failing checkout"));
 
-        assertApiFailure(502, "AI_OUTPUT_INVALID");
-        verify(gateway, times(2)).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
+        assertApiFailure(409, "AI_CHECKLIST_COMPLETE");
+        verify(gateway).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
         verifyNoInteractions(outcomes);
     }
 

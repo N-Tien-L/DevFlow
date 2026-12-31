@@ -42,15 +42,12 @@ final class AiChecklistValidator {
         return new AiChecklistDraft(List.copyOf(normalized));
     }
 
-    /** Drops items that repeat an existing one or each other. An answer with nothing new is unusable. */
+    /** Drops items that repeat an existing one or each other. Nothing left means that the checklist is complete. */
     static AiChecklistDraft withoutRepeats(AiChecklistDraft draft, List<String> existing) {
         var known = new HashSet<String>();
         existing.forEach(title -> known.add(key(title)));
         List<String> fresh = draft.items().stream().map(PromptDefense::stripEchoedDatamarkers)
                 .filter(item -> known.add(key(item))).toList();
-        if (fresh.isEmpty()) {
-            throw new AiMalformedOutputException("every item is in the checklist already");
-        }
         return new AiChecklistDraft(fresh);
     }
 
