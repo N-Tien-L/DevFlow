@@ -12,6 +12,7 @@ import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.CreateBoardFromDraftRequest;
 import io.devflow.board.api.DraftColumnInput;
 import io.devflow.board.api.DraftTaskInput;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.internal.entity.BoardDraftSaveReceiptEntity;
 import io.devflow.board.internal.entity.BoardDraftSaveReceiptId;
 import io.devflow.board.internal.entity.BoardEntity;
@@ -21,6 +22,7 @@ import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
 import io.devflow.board.internal.repository.BoardPlanReceiptRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
 import java.lang.reflect.Field;
@@ -51,6 +53,7 @@ class BoardDraftSaveServiceUnitTest {
     private ColumnRepository columnRepository;
     private TaskRepository taskRepository;
     private TaskStatusTransitionRepository transitionRepository;
+    private TaskChecklistItemRepository checklistItemRepository;
     private BoardDraftSaveReceiptRepository receiptRepository;
     private AuthenticatedActorProvider actorProvider;
     private WorkspaceMembershipPermissionService permissionService;
@@ -66,6 +69,7 @@ class BoardDraftSaveServiceUnitTest {
         columnRepository = mock(ColumnRepository.class);
         taskRepository = mock(TaskRepository.class);
         transitionRepository = mock(TaskStatusTransitionRepository.class);
+        checklistItemRepository = mock(TaskChecklistItemRepository.class);
         receiptRepository = mock(BoardDraftSaveReceiptRepository.class);
         actorProvider = mock(AuthenticatedActorProvider.class);
         permissionService = mock(WorkspaceMembershipPermissionService.class);
@@ -96,7 +100,8 @@ class BoardDraftSaveServiceUnitTest {
         };
 
         service = new BoardDraftSaveService(
-                boardRepository, columnRepository, taskRepository, transitionRepository, receiptRepository,
+                boardRepository, columnRepository, taskRepository, transitionRepository, checklistItemRepository,
+                receiptRepository,
                 mock(BoardPlanReceiptRepository.class),
                 actorProvider, permissionService, rateLimiter, auditService, taskEventPublisher,
                 txManager, clockProvider, null);
@@ -213,7 +218,8 @@ class BoardDraftSaveServiceUnitTest {
         BoardRateLimiter tightLimiter = new BoardRateLimiter(1, 60);
         tightLimiter.check(ACTOR_ID);
         BoardDraftSaveService limitedService = new BoardDraftSaveService(
-                boardRepository, columnRepository, taskRepository, transitionRepository, receiptRepository,
+                boardRepository, columnRepository, taskRepository, transitionRepository, checklistItemRepository,
+                receiptRepository,
                 mock(BoardPlanReceiptRepository.class),
                 actorProvider, permissionService, tightLimiter, auditService, taskEventPublisher,
                 new AbstractPlatformTransactionManager() {
@@ -274,6 +280,61 @@ class BoardDraftSaveServiceUnitTest {
                     assertThat(api.status()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(api.code()).isEqualTo("IDEMPOTENCY_KEY_CONFLICT");
                 });
+    }
+
+    @Test
+    void acceptsOptionalPriorityAndChecklistAndRejectsInvalidChecklistItems() {
+        CreateBoardFromDraftRequest rich = new CreateBoardFromDraftRequest(
+                "Draft Board",
+                List.of(
+                        new DraftColumnInput("To Do", ColumnStatusCategory.TODO),
+                        new DraftColumnInput("Done", ColumnStatusCategory.DONE)),
+                List.of(new DraftTaskInput(0, "Write API", "Desc", TaskPriority.HIGH, List.of(" One ", "Two"))));
+        BoardDraftSaveService.NormalizedDraft normalized = BoardDraftSaveService.validateAndSanitize(rich);
+        assertThat(normalized.tasks().get(0).priority()).isEqualTo(TaskPriority.HIGH);
+        assertThat(normalized.tasks().get(0).checklist()).containsExactly("One", "Two");
+
+        CreateBoardFromDraftRequest legacy = new CreateBoardFromDraftRequest(
+                "Draft Board",
+                List.of(
+                        new DraftColumnInput("To Do", ColumnStatusCategory.TODO),
+                        new DraftColumnInput("Done", ColumnStatusCategory.DONE)),
+                List.of(new DraftTaskInput(0, "Write API", "Desc")));
+        BoardDraftSaveService.NormalizedDraft normalizedLegacy = BoardDraftSaveService.validateAndSanitize(legacy);
+        assertThat(normalizedLegacy.tasks().get(0).priority()).isNull();
+        assertThat(normalizedLegacy.tasks().get(0).checklist()).isEmpty();
+
+        List<DraftColumnInput> twoColumns = List.of(
+                new DraftColumnInput("To Do", ColumnStatusCategory.TODO),
+                new DraftColumnInput("Done", ColumnStatusCategory.DONE));
+        assertValidationError(() -> BoardDraftSaveService.validateAndSanitize(new CreateBoardFromDraftRequest(
+                "Draft Board", twoColumns,
+                List.of(new DraftTaskInput(0, "Write API", null, null, List.of("ok", "  \u00A0\u200B "))))));
+        assertValidationError(() -> BoardDraftSaveService.validateAndSanitize(new CreateBoardFromDraftRequest(
+                "Draft Board", twoColumns,
+                List.of(new DraftTaskInput(0, "Write API", null, null, List.of("x".repeat(201)))))));
+        assertValidationError(() -> BoardDraftSaveService.validateAndSanitize(new CreateBoardFromDraftRequest(
+                "Draft Board", twoColumns,
+                List.of(new DraftTaskInput(0, "Write API", null, null, List.of("1", "2", "3", "4", "5", "6"))))));
+    }
+
+    @Test
+    void fingerprintCoversPriorityAndChecklist() {
+        CreateBoardFromDraftRequest base = validRequest();
+        CreateBoardFromDraftRequest withPriority = new CreateBoardFromDraftRequest(
+                base.name(), base.columns(),
+                List.of(new DraftTaskInput(0, "Write docs", "Desc", TaskPriority.URGENT, List.of())));
+        CreateBoardFromDraftRequest withChecklist = new CreateBoardFromDraftRequest(
+                base.name(), base.columns(),
+                List.of(new DraftTaskInput(0, "Write docs", "Desc", null, List.of("Step one"))));
+
+        String fpBase = BoardDraftSaveService.computeFingerprint(BoardDraftSaveService.validateAndSanitize(base));
+        String fpPriority = BoardDraftSaveService.computeFingerprint(
+                BoardDraftSaveService.validateAndSanitize(withPriority));
+        String fpChecklist = BoardDraftSaveService.computeFingerprint(
+                BoardDraftSaveService.validateAndSanitize(withChecklist));
+
+        assertThat(fpBase).isNotEqualTo(fpPriority).isNotEqualTo(fpChecklist);
     }
 
     private static CreateBoardFromDraftRequest validRequest() {

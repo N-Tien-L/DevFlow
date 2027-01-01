@@ -6,17 +6,20 @@ import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.CreateBoardFromDraftRequest;
 import io.devflow.board.api.DraftColumnInput;
 import io.devflow.board.api.DraftTaskInput;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.internal.entity.BoardDraftSaveReceiptEntity;
 import io.devflow.board.internal.entity.BoardDraftSaveReceiptId;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
+import io.devflow.board.internal.entity.TaskChecklistItemEntity;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.entity.TaskStatusTransitionEntity;
 import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
 import io.devflow.board.internal.repository.BoardPlanReceiptRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -68,6 +71,8 @@ public class BoardDraftSaveService {
     static final int MAX_COLUMN_NAME_CODE_POINTS = 100;
     static final int MAX_TASK_TITLE_CODE_POINTS = 200;
     static final int MAX_TASK_DESCRIPTION_CODE_POINTS = 1_000;
+    static final int MAX_TASK_CHECKLIST_ITEMS = DraftTaskInput.MAX_CHECKLIST_ITEMS;
+    static final int MAX_TASK_CHECKLIST_ITEM_CODE_POINTS = DraftTaskInput.MAX_CHECKLIST_ITEM_LENGTH;
     static final int PURGE_BATCH_SIZE = 500;
     static final int MAX_PURGE_BATCHES_PER_RUN = 10;
 
@@ -78,6 +83,7 @@ public class BoardDraftSaveService {
     private final ColumnRepository columnRepository;
     private final TaskRepository taskRepository;
     private final TaskStatusTransitionRepository transitionRepository;
+    private final TaskChecklistItemRepository checklistItemRepository;
     private final BoardDraftSaveReceiptRepository receiptRepository;
     private final BoardPlanReceiptRepository planReceiptRepository;
     private final AuthenticatedActorProvider actorProvider;
@@ -96,6 +102,7 @@ public class BoardDraftSaveService {
             ColumnRepository columnRepository,
             TaskRepository taskRepository,
             TaskStatusTransitionRepository transitionRepository,
+            TaskChecklistItemRepository checklistItemRepository,
             BoardDraftSaveReceiptRepository receiptRepository,
             BoardPlanReceiptRepository planReceiptRepository,
             AuthenticatedActorProvider actorProvider,
@@ -110,6 +117,7 @@ public class BoardDraftSaveService {
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
         this.transitionRepository = transitionRepository;
+        this.checklistItemRepository = checklistItemRepository;
         this.receiptRepository = receiptRepository;
         this.planReceiptRepository = planReceiptRepository;
         this.actorProvider = actorProvider;
@@ -233,9 +241,16 @@ public class BoardDraftSaveService {
             int position = nextPositionByColumn[taskInput.columnIndex()]++;
             TaskEntity task = new TaskEntity(column, taskInput.title(), position);
             task.setDescription(taskInput.description());
+            if (taskInput.priority() != null) {
+                task.setPriority(io.devflow.board.internal.entity.TaskPriority.valueOf(taskInput.priority().name()));
+            }
             task.setBacklogRank(backlogRanks.get(index));
             task = taskRepository.saveAndFlush(task);
             createdTasks.add(task);
+            for (int itemIndex = 0; itemIndex < taskInput.checklist().size(); itemIndex++) {
+                checklistItemRepository.saveAndFlush(new TaskChecklistItemEntity(
+                        task.getId(), taskInput.checklist().get(itemIndex), itemIndex, actorId));
+            }
 
             Instant initialOccurredAt = task.getCreatedAt() != null ? task.getCreatedAt() : now;
             transitionRepository.saveAndFlush(new TaskStatusTransitionEntity(
@@ -248,10 +263,14 @@ public class BoardDraftSaveService {
             auditService.record(actorId, "CREATE", "COLUMN", column.getId(), workspaceId,
                     List.of("boardId", "name", "position", "statusCategory"));
         }
-        for (TaskEntity task : createdTasks) {
+        for (int taskIndex = 0; taskIndex < createdTasks.size(); taskIndex++) {
+            TaskEntity task = createdTasks.get(taskIndex);
             List<String> taskAuditFields = new ArrayList<>(List.of("title", "priority", "position", "columnId"));
             if (task.getDescription() != null) {
                 taskAuditFields.add("description");
+            }
+            if (!draft.tasks().get(taskIndex).checklist().isEmpty()) {
+                taskAuditFields.add("checklist");
             }
             auditService.record(actorId, "CREATE", "TASK", task.getId(), workspaceId, taskAuditFields);
             taskEventPublisher.publishCreated(
@@ -402,7 +421,9 @@ public class BoardDraftSaveService {
             }
             String title = cleanRequiredText(task.title(), MAX_TASK_TITLE_CODE_POINTS, "task title");
             String description = cleanOptionalDescription(task.description());
-            normalizedTasks.add(new NormalizedTask(task.columnIndex(), title, description));
+            List<String> checklist = cleanChecklist(task.checklist());
+            normalizedTasks.add(new NormalizedTask(
+                    task.columnIndex(), title, description, task.priority(), checklist));
         }
 
         return new NormalizedDraft(boardName, List.copyOf(normalizedColumns), List.copyOf(normalizedTasks));
@@ -423,6 +444,11 @@ public class BoardDraftSaveService {
                 updateInt(digest, task.columnIndex());
                 updateString(digest, task.title());
                 updateNullableString(digest, task.description());
+                updateNullableString(digest, task.priority() == null ? null : task.priority().name());
+                updateInt(digest, task.checklist().size());
+                for (String item : task.checklist()) {
+                    updateString(digest, item);
+                }
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException exception) {
@@ -477,6 +503,22 @@ public class BoardDraftSaveService {
                     "task description must not exceed " + MAX_TASK_DESCRIPTION_CODE_POINTS + " characters.");
         }
         return cleaned;
+    }
+
+    private static List<String> cleanChecklist(List<String> rawChecklist) {
+        if (rawChecklist == null || rawChecklist.isEmpty()) {
+            return List.of();
+        }
+        if (rawChecklist.size() > MAX_TASK_CHECKLIST_ITEMS) {
+            throw BoardApiException.badRequest(
+                    "VALIDATION_ERROR",
+                    "task checklist must not contain more than " + MAX_TASK_CHECKLIST_ITEMS + " items.");
+        }
+        List<String> cleaned = new ArrayList<>(rawChecklist.size());
+        for (String rawItem : rawChecklist) {
+            cleaned.add(cleanRequiredText(rawItem, MAX_TASK_CHECKLIST_ITEM_CODE_POINTS, "task checklist item"));
+        }
+        return List.copyOf(cleaned);
     }
 
     private static BoardApiException idempotencyConflict() {
@@ -534,5 +576,6 @@ public class BoardDraftSaveService {
 
     record NormalizedColumn(String name, ColumnStatusCategory statusCategory) {}
 
-    record NormalizedTask(int columnIndex, String title, String description) {}
+    record NormalizedTask(int columnIndex, String title, String description, TaskPriority priority,
+            List<String> checklist) {}
 }

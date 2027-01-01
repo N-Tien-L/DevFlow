@@ -9,7 +9,7 @@
 
 ## 2. Save
 
-- [ ] 2.1 Accept priority and checklist in `from-draft`; verify with H2 API tests the saved items, rollback on an invalid item, a retry with the same key and an older client
+- [x] 2.1 Accept priority and checklist in `from-draft`; verify with H2 API tests the saved items, rollback on an invalid item, a retry with the same key and an older client
 
 ## 3. Frontend
 
