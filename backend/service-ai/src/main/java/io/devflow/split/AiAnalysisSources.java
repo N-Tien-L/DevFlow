@@ -2,6 +2,7 @@ package io.devflow.split;
 
 import io.devflow.ai.internal.analysis.CiAnalysisSources;
 import io.devflow.gitci.api.CiFailureContext;
+import io.devflow.gitci.api.CiFailureEvidence;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -20,6 +21,12 @@ final class AiAnalysisSources implements CiAnalysisSources {
     public Optional<CiFailureContext> context(UUID workspaceId, UUID pipelineId) {
         return Optional.ofNullable(AiOwnerReads.parse(
                 reads.get("gitci", "failure-context/" + workspaceId + "/" + pipelineId), CiFailureContext.class));
+    }
+
+    @Override
+    public Optional<CiFailureEvidence> evidence(UUID workspaceId, UUID pipelineId) {
+        return Optional.ofNullable(AiOwnerReads.parse(
+                reads.get("gitci", "failure-evidence/" + workspaceId + "/" + pipelineId), CiFailureEvidence.class));
     }
 
     @Override

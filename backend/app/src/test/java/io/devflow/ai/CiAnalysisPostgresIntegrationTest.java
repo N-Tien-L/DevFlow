@@ -34,6 +34,7 @@ import io.devflow.ai.internal.risk.RiskDataEraser;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.common.event.CiAnalysisFinishedEvent;
 import io.devflow.gitci.api.CiFailureContext;
+import io.devflow.gitci.api.CiFailureEvidence;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
 import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
@@ -416,6 +417,108 @@ class CiAnalysisPostgresIntegrationTest extends SharedPostgresDatabase {
                 .isNull();
         assertThat(modelCalls()).isEqualTo(1);
         assertThat(seen.events).extracting(CiAnalysisFinishedEvent::result).containsExactly("FAILED");
+    }
+
+    // ------------------------------------------------------------------ levels
+
+    private static final CiFailureEvidence EVIDENCE = new CiFailureEvidence(1, List.of(new CiFailureEvidence.Failure(
+            "E1", "javac", null, "cannot find symbol", "src/Order.java", 42, "build")), 1, List.of(), 0, false, null);
+
+    private void withLevels(org.assertj.core.api.ThrowableAssert.ThrowingCallable work) throws Exception {
+        properties.getAutoAnalysis().setLevelsEnabled(true);
+        try {
+            work.call();
+        } catch (Exception | Error failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new AssertionError(failure);
+        } finally {
+            properties.getAutoAnalysis().setLevelsEnabled(false);
+        }
+    }
+
+    private int used() {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(used), 0) FROM ai_ci_analysis_days", Integer.class);
+    }
+
+    @Test
+    @DisplayName("levels: evidence is enough without a summary, and the places come from it")
+    void evidenceReplacesTheSummary() throws Exception {
+        withLevels(() -> {
+            UUID run = failedRun(task, group(null));
+            when(gitCi.findFailureEvidence(workspace, run)).thenReturn(Optional.of(EVIDENCE));
+            jdbc.update("UPDATE ai_ci_summaries SET source = 'FALLBACK', summary_markdown = ? WHERE pipeline_id = ?",
+                    CiFailureSummarizerService.FALLBACK_SUMMARY, run.toString());
+            clock.pass(Duration.ofSeconds(46));
+            drain();
+
+            read(task, member).andExpect(jsonPath("$.state").value("READY"))
+                    .andExpect(jsonPath("$.analysis.level").value("HANDOFF"))
+                    .andExpect(jsonPath("$.analysis.confidence").value("LOW"))
+                    .andExpect(jsonPath("$.analysis.places[0].path").value("src/Order.java"))
+                    .andExpect(jsonPath("$.analysis.places[0].line").value(42));
+            assertThat(modelCalls()).isOne();
+            assertThat(used()).isOne();
+        });
+    }
+
+    @Test
+    @DisplayName("levels: an automatic run without evidence costs nothing, is announced and is not shared")
+    void noEvidenceNoCall() throws Exception {
+        withLevels(() -> {
+            UUID group = UUID.randomUUID();
+            UUID first = failedRun(task, group(group));
+            clock.pass(Duration.ofSeconds(46));
+            drain();
+            assertThat(state(first)).isEqualTo("READY");
+            assertThat(modelCalls()).isZero();
+            assertThat(used()).isZero();
+            assertThat(seen.events).extracting(CiAnalysisFinishedEvent::result).containsExactly("READY");
+            read(task, member).andExpect(jsonPath("$.analysis.level").value("HANDOFF"))
+                    .andExpect(jsonPath("$.analysis.levelReason").value("NO_EVIDENCE"))
+                    .andExpect(jsonPath("$.analysis.summary").isNotEmpty())
+                    .andExpect(jsonPath("$.analysis.steps").isEmpty());
+
+            UUID second = failedRun(task("Other"), group(group));
+            when(gitCi.findFailureEvidence(workspace, second)).thenReturn(Optional.of(EVIDENCE));
+            clock.pass(Duration.ofSeconds(46));
+            drain();
+            assertThat(modelCalls()).as("the later run has evidence of its own").isOne();
+        });
+    }
+
+    @Test
+    @DisplayName("levels: a request without evidence, or with evidence that cannot be read, uses the summary without a diff")
+    void requestWithoutEvidence() throws Exception {
+        withLevels(() -> {
+            UUID run = failedRun(task, group(null));
+            jdbc.update("UPDATE ai_ci_analyses SET state = 'SKIPPED'");
+            request(task, member).andExpect(status().isAccepted());
+            drain();
+            read(task, member).andExpect(jsonPath("$.analysis.level").value("HANDOFF"))
+                    .andExpect(jsonPath("$.analysis.steps[0]").isNotEmpty())
+                    .andExpect(jsonPath("$.analysis.diff").value(org.hamcrest.Matchers.nullValue()));
+            assertThat(modelCalls()).isOne();
+
+            when(gitCi.findFailureEvidence(workspace, run)).thenThrow(new IllegalStateException("down"));
+            request(task, member).andExpect(status().isAccepted());
+            drain();
+            read(task, member).andExpect(jsonPath("$.state").value("READY"))
+                    .andExpect(jsonPath("$.lastAttemptFailed").value(false));
+            assertThat(modelCalls()).isEqualTo(2);
+        });
+    }
+
+    @Test
+    @DisplayName("levels off: the evidence is not read and the analysis has no level")
+    void levelsOff() throws Exception {
+        UUID run = failedRun(task, group(null));
+        clock.pass(Duration.ofSeconds(46));
+        drain();
+        org.mockito.Mockito.verify(gitCi, org.mockito.Mockito.never()).findFailureEvidence(any(), any());
+        read(task, member).andExpect(jsonPath("$.analysis.level").value(org.hamcrest.Matchers.nullValue()));
+        assertThat(jdbc.queryForObject("SELECT content FROM ai_ci_analyses WHERE pipeline_id = ?", String.class, run))
+                .doesNotContain("level", "places");
     }
 
     // ------------------------------------------------------------------ requests

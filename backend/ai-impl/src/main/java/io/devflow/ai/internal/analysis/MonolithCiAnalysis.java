@@ -7,6 +7,7 @@ import io.devflow.ai.internal.fix.SuggestedFixGenerator;
 import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.board.api.BoardApi;
 import io.devflow.gitci.api.CiFailureContext;
+import io.devflow.gitci.api.CiFailureEvidence;
 import io.devflow.gitci.api.GitCiApi;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -57,6 +58,11 @@ public class MonolithCiAnalysis {
             @Override
             public Optional<CiFailureContext> context(UUID workspaceId, UUID pipelineId) {
                 return gitCi.getObject().findFailureContext(workspaceId, pipelineId);
+            }
+
+            @Override
+            public Optional<CiFailureEvidence> evidence(UUID workspaceId, UUID pipelineId) {
+                return gitCi.getObject().findFailureEvidence(workspaceId, pipelineId);
             }
 
             @Override

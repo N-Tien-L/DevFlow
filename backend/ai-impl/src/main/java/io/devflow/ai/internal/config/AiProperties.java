@@ -275,6 +275,17 @@ public class AiProperties {
 
         private Duration pollInterval = Duration.ofSeconds(2);
 
+        /** {@code DEVFLOW_AI_CI_LEVELS_ENABLED}: analyses from the evidence of the log, with a level set by code. */
+        private boolean levelsEnabled;
+
+        public boolean isLevelsEnabled() {
+            return levelsEnabled;
+        }
+
+        public void setLevelsEnabled(boolean levelsEnabled) {
+            this.levelsEnabled = levelsEnabled;
+        }
+
         public boolean isEnabled() {
             return enabled;
         }
