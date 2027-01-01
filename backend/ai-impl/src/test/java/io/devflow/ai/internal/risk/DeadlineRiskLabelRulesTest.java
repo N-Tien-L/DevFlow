@@ -117,12 +117,12 @@ class DeadlineRiskLabelRulesTest {
     @Test
     void anOverdueTaskHasNoLimitOnTheLabel() {
         RiskInput overdue = new RiskInput(START_OF_31_DEC.minus(Duration.ofDays(10)),
-                ColumnStatusCategory.IN_PROGRESS, "LOW", null, false, false);
+                ColumnStatusCategory.IN_PROGRESS, "URGENT", 8, false, false);
 
         DeadlineRiskRules.Label label = rules.evaluate(overdue, START_OF_31_DEC, HCMC, 0, 1).orElseThrow();
 
         assertThat(label.severity()).isEqualTo(Severity.HIGH);
-        assertThat(codes(label)).containsExactly(RiskReason.OVERDUE);
+        assertThat(codes(label)).as("the early rule is for upcoming due dates").containsExactly(RiskReason.OVERDUE);
         assertThat(label.reasons().getFirst().hours()).isEqualTo(240);
     }
 

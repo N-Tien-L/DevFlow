@@ -194,7 +194,8 @@ public class DeadlineRiskRules {
     private boolean withinEarlyDays(Instant now, Instant due, ZoneId zone) {
         LocalDate today = LocalDate.ofInstant(now, zone);
         LocalDate dueDate = LocalDate.ofInstant(due, zone);
-        return ChronoUnit.DAYS.between(today, dueDate) <= properties.getEarlyDays();
+        long days = ChronoUnit.DAYS.between(today, dueDate);
+        return days >= 0 && days <= properties.getEarlyDays();
     }
 
     private static Severity raised(Severity severity) {
