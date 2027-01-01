@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.analysis;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.api.CiAnalysisResponse;
 import io.devflow.ai.api.CiAnalysisStates;
@@ -39,7 +40,9 @@ public class CiAnalysisService {
     static final int MAX_STATES = 50;
 
     private static final Logger log = LoggerFactory.getLogger(CiAnalysisService.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
+    /** Fields of a later version do not make a stored analysis unreadable. */
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
     private final CiAnalysisStore store;
     private final CiAnalysisFence fence;

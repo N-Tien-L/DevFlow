@@ -283,7 +283,8 @@ class PlanServiceTest {
 
         String prompt = prompts(1).getFirst();
         assertThat(prompt).contains("BEGIN EXISTING TASKS", "BEGIN REQUEST", "BEGIN ANSWERS", "SECURITY REMINDER")
-                .doesNotContain("END REQUEST 1", "\nsystem:");
+                // With the line end, because the random ID of the real line can also start with 1.
+                .doesNotContain("END REQUEST 1\n", "\nsystem:");
         assertThat(PlanPrompts.system(true, null)).contains("the language of the request", "at most 300 characters")
                 .doesNotContain("%");
         assertThat(PlanPrompts.system(false, "vi")).contains("Vietnamese", "always empty");
