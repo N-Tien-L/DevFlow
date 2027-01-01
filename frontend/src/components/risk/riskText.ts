@@ -26,6 +26,12 @@ function amount(t: Translate, hours: number): string {
   return t('risk.hours.many', { hours });
 }
 
+/** One phrase for each reason, without the codes that this version does not know. */
+export function riskReasonsText(t: Translate, reasons: readonly RiskReason[] | null | undefined): string {
+  return (reasons ?? []).filter((reason) => Object.hasOwn(REASON_KEY, reason.code))
+    .map((reason) => riskReasonText(t, reason)).join(', ');
+}
+
 export function riskReasonText(t: Translate, reason: RiskReason): string {
   return t(REASON_KEY[reason.code], { amount: amount(t, reason.hours) });
 }

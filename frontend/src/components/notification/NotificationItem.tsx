@@ -2,7 +2,8 @@ import React from 'react';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { NotificationResponse } from '../../types/notification';
 import { formatRelativeTime } from '../../utils/formatRelativeTime';
-import { notificationText } from './notificationText';
+import { DigestTaskList } from './DigestTaskList';
+import { digestTasks, notificationText } from './notificationText';
 
 interface NotificationItemProps {
   notification: NotificationResponse;
@@ -23,6 +24,7 @@ export function getNotificationIcon(type: string) {
         ),
       };
     case 'risk.deadline_flagged':
+    case 'risk.deadline_digest':
       return {
         bg: 'bg-amber-100/90 text-amber-700 ring-amber-200/80',
         icon: (
@@ -117,7 +119,7 @@ export function NotificationItem({
     }
   };
 
-  return (
+  const row = (
     <div
       role="button"
       tabIndex={0}
@@ -154,6 +156,21 @@ export function NotificationItem({
           aria-hidden="true"
         />
       )}
+    </div>
+  );
+  if (digestTasks(notification).length === 0) return row;
+  // The tasks are buttons of their own, so they stand next to the row and not inside it.
+  return (
+    <div className="shrink-0">
+      {row}
+      <DigestTaskList
+        notification={notification}
+        className="bg-[var(--df-surface)] py-1 pr-2 pl-11"
+        onOpen={(task) => {
+          if (!notification.isRead) onMarkRead(notification.id);
+          onSelect?.(task);
+        }}
+      />
     </div>
   );
 }

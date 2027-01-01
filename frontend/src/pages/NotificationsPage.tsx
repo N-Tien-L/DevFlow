@@ -5,10 +5,11 @@ import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SecondaryButton, primaryButtonClass } from '../components/auth/FormControls';
 import { BellIcon } from '../components/common/Icons';
 import { Badge, EmptyStatePanel, LoadingSpinner } from '../components/common/UiPrimitives';
+import { DigestTaskList } from '../components/notification/DigestTaskList';
 import { INBOX_FILTERS, matchesFilter, type InboxFilter } from '../components/notification/notificationFilter';
 import { getNotificationIcon } from '../components/notification/NotificationItem';
 import { NotificationMuteMenu } from '../components/notification/NotificationMuteMenu';
-import { notificationText } from '../components/notification/notificationText';
+import { digestTasks, notificationText } from '../components/notification/notificationText';
 import { notificationTaskId, useOpenNotification } from '../components/notification/useOpenNotification';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useI18n } from '../i18n/I18nProvider';
@@ -60,10 +61,10 @@ export default function NotificationsPage() {
       notification={item}
       wide={wide}
       onMarkRead={() => { setFailedAction(null); void markRead(item.id); }}
-      onOpen={() => {
+      onOpen={(target) => {
         setFailedAction(null);
         if (!item.isRead) void markRead(item.id);
-        void open(item).catch(() => setFailedAction('open'));
+        void open(target).catch(() => setFailedAction('open'));
       }}
     />
   );
@@ -214,11 +215,13 @@ function NotificationDetail({ notification, wide, onMarkRead, onOpen }: {
   notification: NotificationResponse;
   wide: boolean;
   onMarkRead(): void;
-  onOpen(): void;
+  onOpen(notification: NotificationResponse): void;
 }) {
   const { t, locale } = useI18n();
   const { title, content } = notificationText(notification, t);
   const taskId = notificationTaskId(notification);
+  const tasks = digestTasks(notification);
+  const moreTasks = (notification.details?.total ?? 0) - tasks.length;
   return (
     <div className="space-y-4 p-4 sm:p-5">
       <div>
@@ -226,12 +229,14 @@ function NotificationDetail({ notification, wide, onMarkRead, onOpen }: {
           <time dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString(locale)}</time>
         </p>
         <h3 className="mt-1.5 text-base font-bold [overflow-wrap:anywhere]">{title}</h3>
-        <p className="mt-2 text-sm leading-6 whitespace-pre-line text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">{content}</p>
+        {tasks.length === 0 && <p className="mt-2 text-sm leading-6 whitespace-pre-line text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">{content}</p>}
       </div>
+      <DigestTaskList notification={notification} onOpen={onOpen} className="-mx-2" />
+      {moreTasks > 0 && <p className="text-xs text-[var(--df-ink-muted)]">{content}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {taskId && <button type="button" onClick={onOpen} className={primaryButtonClass}>{t('notification.openTask')}</button>}
+        {taskId && <button type="button" onClick={() => onOpen(notification)} className={primaryButtonClass}>{t('notification.openTask')}</button>}
         {!notification.isRead && <SecondaryButton onClick={onMarkRead}>{t('notification.markRead')}</SecondaryButton>}
-        {taskId && <NotificationMuteMenu workspaceId={notification.workspaceId} scope="TASK" targetId={taskId} inFlow={!wide} />}
+        {taskId && notification.workspaceId && <NotificationMuteMenu workspaceId={notification.workspaceId} scope="TASK" targetId={taskId} inFlow={!wide} />}
       </div>
     </div>
   );
