@@ -7935,7 +7935,8 @@
       "eventContracts": [],
       "specReferences": [
         "openspec/specs/ai-task-summary-and-board-generation/spec.md",
-        "openspec/changes/ai-task-context/specs/task-assistant/spec.md"
+        "openspec/changes/ai-task-context/specs/task-assistant/spec.md",
+        "openspec/changes/ai-proposal-feedback/specs/task-assistant/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/board/TaskSummarySection.test.tsx",
@@ -7956,8 +7957,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2027-01-01T15:40:00Z",
-      "sourceRevision": "feature/ai-task-context",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-proposal-feedback",
       "id": "CAP-AI-003",
       "name": "AI task summary",
       "module": "ai",
@@ -8167,7 +8168,11 @@
         "OWNER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "A checklist for a task with only a title starts after the member adds a description or chooses to use the title",
+        "A checklist request that is refused for the task, membership or archive uses no AI turn",
+        "The web reports a proposed checklist as accepted, changed or rejected when answers are recorded"
+      ],
       "screenIds": [
         "SCR-BOARD-007",
         "SCR-GITCI-001",
@@ -8232,7 +8237,8 @@
       "eventContracts": [],
       "specReferences": [
         "openspec/specs/ai-suggested-fix-and-checklist/spec.md",
-        "openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md"
+        "openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md",
+        "openspec/changes/ai-proposal-feedback/specs/task-assistant/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/board/TaskAiFixSection.test.tsx",
@@ -8254,8 +8260,8 @@
       ],
       "nextAction": "EXTEND",
       "verificationStatus": "SOURCE_VERIFIED",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-proposal-feedback",
       "id": "CAP-AI-005",
       "name": "AI suggested fix and checklist proposal",
       "module": "ai",

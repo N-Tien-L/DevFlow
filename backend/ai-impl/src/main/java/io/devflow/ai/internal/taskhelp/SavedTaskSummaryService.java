@@ -100,8 +100,8 @@ public class SavedTaskSummaryService {
         try {
             aiLimit.check(user, AiFeature.TASK_SUMMARY.tag());
             TaskSummaryProposal made = summaries.generate(workspace, taskId, safe(input), language);
-            saved = store.save(workspace, taskId, language, claim.get(), hashes.all(), json(new Content(hashes.task(), hashes.core(),
-                    made.overview(), made.decisions(), made.openQuestions(), made.nextActions())));
+            saved = store.save(workspace, taskId, language, claim.get(), hashes.all(),
+                    json(new Content(hashes.task(), hashes.core(), made.overview(), made.decisions(), made.openQuestions(), made.nextActions())));
         } finally {
             if (!saved) {
                 store.release(taskId, language, claim.get());
