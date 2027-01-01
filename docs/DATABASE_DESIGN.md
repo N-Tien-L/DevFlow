@@ -1003,7 +1003,7 @@ One analysis for each failed run, shared by the workspace. Runs of one failure g
 | `failure_id` / `group_id` | `UUID` | NULL | **Soft Reference** to GitCI |
 | `state` / `reason` | `VARCHAR(16)` / `VARCHAR(32)` | `state` NOT NULL | `WAITING`, `RUNNING`, `READY`, `TEAM_FIX`, `SKIPPED`, `FAILED`. `reason` says why it was skipped |
 | `source_pipeline_id` | `UUID` | FK, NULL | Row that holds the text for this group |
-| `content` / `model` | `TEXT` / `VARCHAR(255)` | NULL | Analysis as JSON and the model that wrote it |
+| `content` / `model` | `TEXT` / `VARCHAR(255)` | NULL | Analysis as JSON and the model that wrote it. With `DEVFLOW_AI_CI_LEVELS_ENABLED` the JSON also holds the level (`FIX`, `LOCATE`, `HANDOFF`), places and hypotheses. Model `rules` means that no AI was asked |
 | `last_attempt_failed` / `attempts` | `BOOLEAN` / `INTEGER` | NOT NULL | Result and number of attempts |
 | `due_at` / `lease_until` | `TIMESTAMPTZ` | NULL | Next step and lease of the worker |
 
