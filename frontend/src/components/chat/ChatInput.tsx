@@ -84,7 +84,7 @@ export const ChatInput = forwardRef<HTMLTextAreaElement, ChatInputProps>(functio
             <XIcon className="size-4" />
           </button>
         ) : asAsk ? (
-          <button type="button" onClick={submit} disabled={!canSubmit} className={ASK_SEND_CLASS}>{t('ask.send')}</button>
+          <button type="button" onClick={submit} disabled={disabled || overLimit} className={ASK_SEND_CLASS}>{t('ask.send')}</button>
         ) : (
           <button
             type="button"
