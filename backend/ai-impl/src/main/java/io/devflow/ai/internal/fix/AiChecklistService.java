@@ -15,6 +15,7 @@ import io.devflow.ai.internal.qa.PreviousTurns;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.taskhelp.TaskHelpCalls;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskCommentThread;
@@ -37,10 +38,11 @@ import org.springframework.stereotype.Service;
  * returns items, and the user persists the confirmed ones through the existing Board endpoint
  * {@code POST /api/v1/tasks/{taskId}/checklist-items}.
  *
- * <p>Order of checks (design D4): caller (401) — {@link #propose} also rejects a missing task id (400) — per-user AI
- * rate limit (429), task context (404 {@code TASK_NOT_FOUND}, 503 when Board cannot be read), workspace membership
- * (403, or a fail-closed 503), archived task (409 {@code TASK_ARCHIVED}), optional CI grounding, then the model. So a
- * foreign workspace, an unknown task, an archived card and an exhausted budget all cost zero model calls.
+ * <p>Order of checks: caller (401) — {@link #propose} also rejects a missing task id (400) — lookup limit, task context
+ * (404 {@code TASK_NOT_FOUND}, 503 when Board cannot be read), workspace membership (403, or a fail-closed 503),
+ * archived task (409 {@code TASK_ARCHIVED}), for the assistant a task with only a title (409
+ * {@code AI_CHECKLIST_NEEDS_DETAIL}), per-user AI rate limit (429), optional CI grounding, then the model. A refused
+ * request costs no AI turn.
  *
  * <p>The workspace always comes from {@link BoardApi#findTaskContext}, never from request data (O4). An answer outside
  * the checklist caps is asked for again up to {@code devflow.ai.ai-checklist.max-output-attempts} times in total, then
@@ -72,21 +74,22 @@ public class AiChecklistService {
     private final AiProperties properties;
     private final AnswerOutcomes outcomes;
     private final LogSanitizer secrets;
+    private final TaskHelpCalls lookups;
     private final MeterRegistry registry;
 
     @Autowired
     public AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter,
             WorkspaceMembershipChecker membership, BoardApi boardApi, TaskCiSummaryResolver resolver,
-            AiProperties properties, AnswerOutcomes outcomes, LogSanitizer secrets,
+            AiProperties properties, AnswerOutcomes outcomes, LogSanitizer secrets, TaskHelpCalls lookups,
             ObjectProvider<MeterRegistry> registryProvider) {
-        this(gateway, rateLimiter, membership, boardApi, resolver, properties, outcomes, secrets,
+        this(gateway, rateLimiter, membership, boardApi, resolver, properties, outcomes, secrets, lookups,
                 registryProvider.getIfAvailable(SimpleMeterRegistry::new));
     }
 
     /** Test seam: the same service over an explicit registry, so a slice test can assert on the bounded counter. */
     AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter, WorkspaceMembershipChecker membership,
             BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties,
-            AnswerOutcomes outcomes, LogSanitizer secrets, MeterRegistry registry) {
+            AnswerOutcomes outcomes, LogSanitizer secrets, TaskHelpCalls lookups, MeterRegistry registry) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
         this.membership = membership;
@@ -95,6 +98,7 @@ public class AiChecklistService {
         this.properties = properties;
         this.outcomes = outcomes;
         this.secrets = secrets;
+        this.lookups = lookups;
         this.registry = registry;
     }
 
@@ -110,6 +114,12 @@ public class AiChecklistService {
 
     /** {@code conversation} holds rendered earlier turns, for the assistant. Empty leaves the prompt as it is. */
     public AiChecklistProposal propose(UUID userId, UUID taskId, AiChecklistRequest request, String conversation) {
+        return propose(userId, taskId, request, conversation, false);
+    }
+
+    /** With {@code askForDetail} a task that holds nothing but a title is asked about instead of guessed. */
+    public AiChecklistProposal propose(UUID userId, UUID taskId, AiChecklistRequest request, String conversation,
+            boolean askForDetail) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -118,14 +128,18 @@ public class AiChecklistService {
         }
         String result = RESULT_ERROR;
         try {
-            rateLimiter.check(userId, AiFeature.AI_CHECKLIST.tag());
-
+            lookups.lookup(userId);
             TaskContext context = taskContext(taskId);
             membership.requireMember(userId, context.workspaceId());
             if (!context.active()) {
                 throw AiApiException.conflict("TASK_ARCHIVED",
                         "This task is archived, so no checklist can be proposed for it.");
             }
+            if (askForDetail && titleOnly(context.workspaceId(), taskId)) {
+                throw AiApiException.conflict("AI_CHECKLIST_NEEDS_DETAIL",
+                        "This task has only a title. Add a description, or go on with the title.");
+            }
+            rateLimiter.check(userId, AiFeature.AI_CHECKLIST.tag());
             AiChecklistProposal proposal = propose(userId, taskId, context.workspaceId(), optionalSummary(
                     context.workspaceId(), taskId, request), request == null ? null : request.language(),
                     conversation);
@@ -138,6 +152,7 @@ public class AiChecklistService {
                 case "WORKSPACE_ACCESS_DENIED" -> RESULT_FORBIDDEN;
                 case "TASK_ARCHIVED" -> RESULT_TASK_ARCHIVED;
                 case "AI_CHECKLIST_COMPLETE" -> "complete";
+                case "AI_CHECKLIST_NEEDS_DETAIL" -> "needs_detail";
                 case "AI_OUTPUT_INVALID" -> RESULT_INVALID_OUTPUT;
                 default -> RESULT_ERROR;
             };
@@ -148,6 +163,25 @@ public class AiChecklistService {
         } finally {
             registry.counter("devflow.ai.checklist_proposal", "result", result).increment();
         }
+    }
+
+    /** What cannot be read is not empty. An unreadable CI store ends the request, as it does for the proposal. */
+    private boolean titleOnly(UUID workspaceId, UUID taskId) {
+        TaskCommentThread thread = threadOf(workspaceId, taskId);
+        if (thread == null || thread.description() != null && !thread.description().isBlank()
+                || thread.totalCommentCount() > 0 || !thread.comments().isEmpty()) {
+            return false;
+        }
+        try {
+            if (!boardApi.findTaskChecklist(workspaceId, taskId).isEmpty()) {
+                return false;
+            }
+        } catch (RuntimeException failure) {
+            log.warn("Checklist could not be read taskId={} exceptionType={}", taskId,
+                    failure.getClass().getSimpleName());
+            return false;
+        }
+        return resolver.findLatestAttempt(workspaceId, taskId).isEmpty();
     }
 
     private Optional<ResolvedTaskCiSummary> optionalSummary(UUID workspaceId, UUID taskId,

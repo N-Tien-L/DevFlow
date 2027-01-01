@@ -111,8 +111,9 @@ public class AssistantService {
         if (action == AssistantAction.CREATE_CHECKLIST) {
             // Runs its own checks and takes its own unit of the personal limit.
             var proposal = checklists.propose(userId, taskId, new AiChecklistRequest(null, request.language()),
-                    conversation(request.history(), request.revision()));
-            return new AssistantActionResponse(action.name(), action.kind(), null, proposal.items(), null);
+                    conversation(request.history(), request.revision()), !request.titleOnly());
+            return new AssistantActionResponse(action.name(), action.kind(), null, proposal.items(), null,
+                    proposal.answerId());
         }
         if (action == AssistantAction.SUMMARIZE_TASK) {
             var proposal = summaries.summarize(userId, taskId, null, conversation(request.history(), request.revision()));

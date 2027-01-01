@@ -7,8 +7,8 @@
 
 ## 2. Checklist
 
-- [ ] 2.1 Check task, membership and archive before the AI limit, behind the lookup limit; verify in `AiChecklistServiceTest` that refused requests leave the allowance unchanged
-- [ ] 2.2 Answer `AI_CHECKLIST_NEEDS_DETAIL` for a title-only task and accept `titleOnly`; verify the three spec scenarios
+- [x] 2.1 Check task, membership and archive before the AI limit, behind the lookup limit; verify in `AiChecklistServiceTest` that refused requests leave the allowance unchanged
+- [x] 2.2 Answer `AI_CHECKLIST_NEEDS_DETAIL` for a title-only task and accept `titleOnly`; verify the three spec scenarios
 - [ ] 2.3 Show the two choices in the panel, in Vietnamese and English; verify with vitest
 
 ## 3. Summary
