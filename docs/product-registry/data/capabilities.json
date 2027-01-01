@@ -7478,7 +7478,10 @@
         "A question about a task uses its assignees, priority, points, sprint, checklist with ticked state and unfinished blockers; unreadable sources are named and the reader's time zone sets due dates and the current time",
         "A free-question answer names only task keys and pull request numbers found in the data, the question or earlier turns",
         "A greeting is answered in the panel without a model or reading project data",
-        "A message sent for the board or the workspace does not carry the task that was open before"
+        "A message sent for the board or the workspace does not carry the task that was open before",
+        "A follow-up that only the model understands keeps the conditions of the previous answer; the model is told which conditions exist, never a name, label or text",
+        "After an AI turn was used to read a question, the explanation waits for the Explain button",
+        "An explanation with a number or task key outside the given figures is not shown"
       ],
       "screenIds": [
         "SCR-AI-001"
@@ -7595,7 +7598,8 @@
         "openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md",
         "openspec/changes/ai-project-ask/specs/project-assistant/spec.md",
         "openspec/changes/ai-task-context/specs/task-assistant/spec.md",
-        "openspec/changes/ai-planning-handoff/specs/project-assistant/spec.md"
+        "openspec/changes/ai-planning-handoff/specs/project-assistant/spec.md",
+        "openspec/changes/ai-project-ask-follow-ups/specs/project-assistant/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/ChatPanel.test.tsx",
@@ -7619,8 +7623,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2027-01-01T15:00:00Z",
-      "sourceRevision": "feature/ai-planning-handoff",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-project-ask-follow-ups",
       "id": "CAP-AI-001",
       "name": "AI chat and project Q&A",
       "module": "ai",
