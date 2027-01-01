@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.ci;
 
 import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.api.TaskCiFailure;
 import io.devflow.ai.internal.entity.CiSummaryEntity;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
@@ -91,7 +92,8 @@ public class TaskCiSummaryResolver {
 
     /**
      * MCP path (T-060 O3a/O4): validates the inputs, checks membership and resolves the task's newest linked failed
-     * attempt, then returns that exact attempt's stored summary.
+     * attempt, then returns that exact attempt's stored summary and evidence. There is no transaction around the reads,
+     * because a failed read of the evidence would then take the summary with it.
      *
      * @param userId      the authenticated caller; must be a member of {@code workspaceId}
      * @param workspaceId the workspace the task and its CI failures are scoped to
@@ -99,8 +101,7 @@ public class TaskCiSummaryResolver {
      * @throws AiApiException 401 for a missing caller, 400 for a missing id, 403 for a non-member, 503 when the
      *                        membership decision or the GitCI read is unavailable, 404 when nothing is recorded
      */
-    @Transactional(readOnly = true)
-    public CiFailureSummary lookupLatestForMcp(UUID userId, UUID workspaceId, UUID taskId) {
+    public TaskCiFailure lookupLatestForMcp(UUID userId, UUID workspaceId, UUID taskId) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -113,9 +114,11 @@ public class TaskCiSummaryResolver {
         membership.requireMember(userId, workspaceId);
 
         TaskFailedCiAttempt attempt = latestAttempt(workspaceId, taskId, null);
-        Optional<CiFailureSummary> summary = storedSummary(workspaceId, attempt);
-        if (summary.isPresent()) {
-            return summary.get();
+        CiFailureSummary summary = storedSummary(workspaceId, attempt).orElse(null);
+        String evidence = evidence(workspaceId, attempt);
+        if (summary != null || evidence != null) {
+            return new TaskCiFailure(attempt.providerRunId(), attempt.runAttempt(), attempt.repoName(),
+                    attempt.commitSha(), summary, evidence);
         }
         log.info("CI summary not found userId={} workspaceId={} taskId={} logStatus={}", userId, workspaceId, taskId,
                 attempt.logStatus());
@@ -175,6 +178,17 @@ public class TaskCiSummaryResolver {
                     failure.getClass().getSimpleName());
             throw AiApiException.serviceUnavailable("CI_DATA_UNAVAILABLE", "The CI failure data for this task could "
                     + "not be loaded. Please try again later.");
+        }
+    }
+
+    /** Null when there is none or the read fails: the summary is useful without it. */
+    private String evidence(UUID workspaceId, TaskFailedCiAttempt attempt) {
+        try {
+            return gitCiApi.findFailureEvidence(workspaceId, attempt.pipelineId()).map(CiEvidenceText::render).orElse(null);
+        } catch (RuntimeException failure) {
+            log.warn("CI evidence read failed workspaceId={} pipelineId={} exceptionType={}", workspaceId,
+                    attempt.pipelineId(), failure.getClass().getSimpleName());
+            return null;
         }
     }
 

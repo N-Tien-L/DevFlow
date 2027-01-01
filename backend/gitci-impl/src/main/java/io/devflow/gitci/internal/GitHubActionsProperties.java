@@ -15,6 +15,7 @@ class GitHubActionsProperties {
     private boolean fetchEnabled;
     private boolean publishEnabled;
     private boolean retentionEnabled;
+    private boolean evidenceEnabled;
     private int repositoryBacklog = 100;
     private int globalBacklog = 5000;
     private int slots = 2;
@@ -63,6 +64,8 @@ class GitHubActionsProperties {
     public void setPublishEnabled(boolean value) { publishEnabled = value; }
     public boolean isRetentionEnabled() { return retentionEnabled; }
     public void setRetentionEnabled(boolean value) { retentionEnabled = value; }
+    public boolean isEvidenceEnabled() { return evidenceEnabled; }
+    public void setEvidenceEnabled(boolean value) { evidenceEnabled = value; }
     public int getRepositoryBacklog() { return repositoryBacklog; }
     public void setRepositoryBacklog(int value) { repositoryBacklog = value; }
     public int getGlobalBacklog() { return globalBacklog; }

@@ -119,6 +119,8 @@ final class CiLogFetchWorker {
                     github.fetch(claim.target(), deadline, () -> stillClaimed(claim)), secrets, deadline);
             boolean saved = Boolean.TRUE.equals(transactions.execute(status -> complete(claim, excerpt)));
             outcome(saved ? "ready" : "stale", "NONE");
+            if (saved && excerpt.evidence() != null)
+                metrics.counter("devflow.gitci.ci.evidence", "outcome", excerpt.evidence().outcome()).increment();
             if (saved) metrics.counter("devflow.gitci.ci.outbox.outcomes", "outcome", "enqueued").increment();
         } catch (GitHubActionsReadClient.FetchFailure ex) {
             String result = transactions.execute(status -> fail(claim, ex));
@@ -207,10 +209,11 @@ final class CiLogFetchWorker {
         jdbc.update("""
                 UPDATE ci_failures SET log_status='READY',log_ready_at=CURRENT_TIMESTAMP,
                     log_expires_at=CURRENT_TIMESTAMP + (? * INTERVAL '1 day'), raw_log_snippet=?,raw_log_reference=?,
-                    error_summary=?,log_truncated=?,log_bytes=?,log_digest=?,log_event_id=?,log_error_code=NULL,updated_at=CURRENT_TIMESTAMP
+                    error_summary=?,log_truncated=?,log_bytes=?,log_digest=?,log_event_id=?,evidence=?,log_error_code=NULL,updated_at=CURRENT_TIMESTAMP
                 WHERE id=?
                 """, properties.getRetentionDays(), excerpt.text(), "ci-log:" + claim.failure(), excerpt.summary(),
-                excerpt.truncated(), excerpt.bytes(), excerpt.digest(), eventId, claim.failure());
+                excerpt.truncated(), excerpt.bytes(), excerpt.digest(), eventId,
+                excerpt.evidence() == null ? null : CiEvidenceExtractor.toJson(excerpt.evidence().facts()), claim.failure());
         int marked = jdbc.update("UPDATE ci_pipelines SET failure_event_enqueued=TRUE WHERE id=? AND NOT failure_event_enqueued",
                 claim.pipeline());
         if (marked != 1) throw new IllegalStateException("CI attempt already has an event marker");

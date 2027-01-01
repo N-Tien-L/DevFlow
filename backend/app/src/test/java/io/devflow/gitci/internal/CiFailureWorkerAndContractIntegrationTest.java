@@ -28,6 +28,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import io.devflow.gitci.api.GitCiApi;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -78,6 +79,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
     @Autowired GitHubActionsProperties ciProperties;
     @Autowired MeterRegistry metrics;
     @Autowired ProbeConsumer consumer;
+    @Autowired GitCiApi gitCi;
     @MockitoBean GitHubActionsReadClient github;
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
@@ -174,6 +176,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
                 """, REPOSITORY, workspace, REPOSITORY_B, workspaceB);
         ciProperties.setFetchEnabled(false);
         ciProperties.setPublishEnabled(false);
+        ciProperties.setEvidenceEnabled(false);
         consumer.reset();
     }
 
@@ -425,6 +428,41 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         fetch.runOne();
         assertThat(logStatus(p1)).isEqualTo("READY");
         assertThat(jobMap(p1)).containsEntry("status", "DONE").containsEntry("attempts", 1);
+    }
+
+    @Test
+    void evidenceLivesAsLongAsTheLogAndOnlyForItsWorkspace() throws Exception {
+        String log = "src/auth/TokenService.java:42: error: cannot find symbol\n" + "working\n".repeat(300) + "Error: end";
+        var reads = GitCiService.taskReads(dataSource, false, true);
+        when(github.fetch(any(), anyLong(), any())).thenReturn(archive(log));
+        UUID before = seedPendingFailure(REPOSITORY, "2301", 1);
+        fetch.runOne();
+        assertThat(evidence(before)).as("turned off").isNull();
+
+        ciProperties.setEvidenceEnabled(true);
+        UUID pipeline = seedPendingFailure(REPOSITORY, "2302", 1);
+        fetch.runOne();
+
+        assertThat(reads.findFailureEvidence(workspace, pipeline).orElseThrow().errors()).singleElement()
+                .satisfies(error -> {
+                    assertThat(error.file()).isEqualTo("src/auth/TokenService.java");
+                    assertThat(error.line()).isEqualTo(42);
+                    assertThat(error.job()).isEqualTo("build");
+                });
+        assertThat(reads.findFailureEvidence(workspace, before)).isEmpty();
+        assertThat(reads.findFailureEvidence(workspaceB, pipeline)).isEmpty();
+        assertThat(gitCi.findFailureEvidence(workspace, pipeline)).as("turned off for reads").isEmpty();
+
+        jdbc.update("UPDATE ci_failures SET log_ready_at=now()-interval '10 days', log_expires_at=now()-interval '1 day'"
+                + " WHERE pipeline_id=?", pipeline);
+        assertThat(reads.findFailureEvidence(workspace, pipeline)).as("expired, not yet purged").isEmpty();
+        jdbc.update("UPDATE ci_failure_event_outbox SET status='PUBLISHED', published_at=now()");
+        outbox.purge();
+        assertThat(evidence(pipeline)).isNull();
+    }
+
+    private String evidence(UUID pipeline) {
+        return jdbc.queryForObject("SELECT evidence FROM ci_failures WHERE pipeline_id=?", String.class, pipeline);
     }
 
     @Test

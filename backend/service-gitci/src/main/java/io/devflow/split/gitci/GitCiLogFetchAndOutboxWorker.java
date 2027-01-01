@@ -1,6 +1,7 @@
 package io.devflow.split.gitci;
 
 import io.devflow.gitci.internal.CiClusterSignature;
+import io.devflow.gitci.internal.CiEvidenceExtractor;
 import io.devflow.gitci.internal.GitHubActionsLogs;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -39,6 +41,7 @@ public final class GitCiLogFetchAndOutboxWorker {
     private static final int MAX_NOT_FOUND = 3;
     private static final Duration LEASE_DURATION = Duration.ofSeconds(30);
     private static final Duration EXCERPT_TTL = Duration.ofHours(24);
+    private static final Duration EVIDENCE_BUDGET = Duration.ofSeconds(1);
 
     private static final String REDACTED = "[REDACTED]";
     // Keep text redaction in sync with the monolith's CiLogSanitizer.
@@ -55,10 +58,8 @@ public final class GitCiLogFetchAndOutboxWorker {
     private static final Pattern PRIVATE_KEY = Pattern.compile(
             "(?is)-----BEGIN[ \\t]+[A-Z0-9_ -]{0,40}PRIVATE[ \\t]+KEY-----.*?"
                     + "(?:-----END[ \\t]+[A-Z0-9_ -]{0,40}PRIVATE[ \\t]+KEY-----|\\z)");
-    private static final Pattern ASSIGNMENT = Pattern.compile(
-            "(?i)\\b[a-z0-9_.-]{0,64}(?:token|password|passwd|secret|api[_-]?key|credential|private[_-]?key)"
-                    + "[a-z0-9_.-]{0,32}[\"']?[^\\S\\n]*+[:=][^\\S\\n]*+"
-                    + "(?:\"[^\"\\n]*+\"?|'[^'\\n]*+'?|[^\\s,;]+)");
+    private static final Pattern ASSIGNMENT = assignment("");
+    private static final Pattern ASSIGNMENT_NOT_PLACE = assignment(CiEvidenceExtractor.NOT_A_PLACE);
     private static final Pattern URL = Pattern.compile("(?i)\\b[a-z][a-z0-9+.-]{0,15}://[^\\s<>\"']++");
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\\.[a-z]{2,24}\\b");
     private static final Pattern LABELED_PII = Pattern.compile(
@@ -72,30 +73,41 @@ public final class GitCiLogFetchAndOutboxWorker {
                 throws Exception;
 
         /** {@code live} tells whether this job may still read the repository. {@code secrets} must not be returned. */
-        default String fetch(GitHubActionsLogs.Run run, List<String> secrets, BooleanSupplier live) throws Exception {
-            return fetchRawLog(run.repositoryId(), run.remoteRepoId(), run.runId(), run.attempt(), run.commitSha());
+        default GitHubActionsLogs.Log fetch(GitHubActionsLogs.Run run, List<String> secrets, BooleanSupplier live)
+                throws Exception {
+            return new GitHubActionsLogs.Log(fetchRawLog(run.repositoryId(), run.remoteRepoId(), run.runId(), run.attempt(),
+                    run.commitSha()), null);
         }
     }
 
     private final DataSource gitciDataSource;
     private final GitCiLogFetcher logFetcher;
     private final byte[] bindingEncryptionKey;
+    private final Consumer<String> evidenceOutcomes;
 
     /** Compatibility for package-local fixtures. Applies pattern redaction without binding credentials. */
     GitCiLogFetchAndOutboxWorker(DataSource gitciDataSource, GitCiLogFetcher logFetcher) {
         this.gitciDataSource = gitciDataSource;
         this.logFetcher = logFetcher;
         this.bindingEncryptionKey = null;
+        this.evidenceOutcomes = null;
     }
 
     public GitCiLogFetchAndOutboxWorker(
             DataSource gitciDataSource, GitCiLogFetcher logFetcher, byte[] bindingEncryptionKey) {
+        this(gitciDataSource, logFetcher, bindingEncryptionKey, null);
+    }
+
+    /** @param evidenceOutcomes counts what became of the evidence of each log, or null to take no evidence */
+    public GitCiLogFetchAndOutboxWorker(DataSource gitciDataSource, GitCiLogFetcher logFetcher,
+            byte[] bindingEncryptionKey, Consumer<String> evidenceOutcomes) {
         if (bindingEncryptionKey == null || bindingEncryptionKey.length != 32) {
             throw new IllegalArgumentException("32-byte AES-256 encryption key is required");
         }
         this.gitciDataSource = gitciDataSource;
         this.logFetcher = logFetcher;
         this.bindingEncryptionKey = bindingEncryptionKey.clone();
+        this.evidenceOutcomes = evidenceOutcomes;
     }
 
     private record ClaimedJob(
@@ -140,12 +152,12 @@ public final class GitCiLogFetchAndOutboxWorker {
         }
 
         // External provider I/O strictly OUTSIDE any database transaction
-        String rawLog;
+        GitHubActionsLogs.Log fetched;
         try {
-            rawLog = logFetcher.fetch(new GitHubActionsLogs.Run(job.repositoryId(), job.remoteRepoId(),
+            fetched = logFetcher.fetch(new GitHubActionsLogs.Run(job.repositoryId(), job.remoteRepoId(),
                     job.repositoryUrl(), job.providerRunId(), job.runAttempt(), job.commitSha()), bindingSecrets,
                     () -> mayStillRead(job));
-            if (rawLog == null || rawLog.isBlank()) {
+            if (fetched.text() == null || fetched.text().isBlank()) {
                 throw new IllegalStateException("PROVIDER_EMPTY_LOG");
             }
         } catch (GitHubActionsLogs.Unavailable refused) {
@@ -158,7 +170,10 @@ public final class GitCiLogFetchAndOutboxWorker {
             return true;
         }
 
-        String redacted = redact(rawLog, bindingSecrets.stream().map(GitCiLogFetchAndOutboxWorker::secretPattern).toList());
+        String rawLog = fetched.text();
+        List<Pattern> secrets = bindingSecrets.stream().map(GitCiLogFetchAndOutboxWorker::secretPattern).toList();
+        String redacted = redact(rawLog, secrets, ASSIGNMENT);
+        var evidence = evidenceOutcomes == null ? null : evidence(fetched, secrets);
         String sanitized = boundExcerpt(redacted);
         byte[] utf8 = sanitized.getBytes(StandardCharsets.UTF_8);
         String digest = sha256Hex(utf8);
@@ -189,6 +204,7 @@ public final class GitCiLogFetchAndOutboxWorker {
                             log_bytes = ?,
                             log_digest = ?,
                             log_event_id = ?,
+                            evidence = ?,
                             normalized_hash = ?,
                             normalization_version = ?,
                             updated_at = ?
@@ -202,10 +218,11 @@ public final class GitCiLogFetchAndOutboxWorker {
                     ps.setInt(6, utf8.length);
                     ps.setString(7, digest);
                     ps.setObject(8, eventId);
-                    ps.setString(9, signature == null ? null : signature.hash());
-                    ps.setObject(10, signature == null ? null : signature.version(), java.sql.Types.INTEGER);
-                    ps.setTimestamp(11, Timestamp.from(now));
-                    ps.setObject(12, job.failureId());
+                    ps.setString(9, evidence == null ? null : CiEvidenceExtractor.toJson(evidence.facts()));
+                    ps.setString(10, signature == null ? null : signature.hash());
+                    ps.setObject(11, signature == null ? null : signature.version(), java.sql.Types.INTEGER);
+                    ps.setTimestamp(12, Timestamp.from(now));
+                    ps.setObject(13, job.failureId());
                     ps.executeUpdate();
                 }
 
@@ -263,7 +280,26 @@ public final class GitCiLogFetchAndOutboxWorker {
                 throw ex;
             }
         }
+        if (evidence != null) evidenceOutcomes.accept(evidence.outcome());
         return true;
+    }
+
+    /** A log from GitHub is already cut, so its evidence comes with it. A local file is still whole. */
+    private static CiEvidenceExtractor.Result evidence(GitHubActionsLogs.Log log, List<Pattern> secrets) {
+        if (log.evidence() != null) {
+            return new CiEvidenceExtractor.Result(CiEvidenceExtractor.clean(log.evidence().facts(),
+                    text -> redact(text, secrets, ASSIGNMENT_NOT_PLACE)), log.evidence().outcome());
+        }
+        var extractor = new CiEvidenceExtractor(System.nanoTime() + EVIDENCE_BUDGET.toNanos());
+        extractor.read(null, redact(log.text(), secrets, ASSIGNMENT_NOT_PLACE));
+        return extractor.result();
+    }
+
+    private static Pattern assignment(String guard) {
+        return Pattern.compile("(?i)\\b[a-z0-9_.-]{0,64}"
+                + "(?:token|password|passwd|secret|api[_-]?key|credential|private[_-]?key)"
+                + "[a-z0-9_.-]{0,32}[\"']?[^\\S\\n]*+" + guard + "[:=][^\\S\\n]*+"
+                + "(?:\"[^\"\\n]*+\"?|'[^'\\n]*+'?|[^\\s,;]+)");
     }
 
     private ClaimedJob claimNextJob(Instant now) throws SQLException {
@@ -460,7 +496,7 @@ public final class GitCiLogFetchAndOutboxWorker {
     }
 
     public static String sanitizeAndBound(String raw) {
-        return boundExcerpt(redact(raw, List.of()));
+        return boundExcerpt(redact(raw, List.of(), ASSIGNMENT));
     }
 
     private static String normalizeLogText(String raw) {
@@ -468,7 +504,7 @@ public final class GitCiLogFetchAndOutboxWorker {
         return CONTROLS.matcher(clean.replace("\r\n", "\n").replace('\r', '\n')).replaceAll("");
     }
 
-    private static String redact(String raw, List<Pattern> bindingSecrets) {
+    private static String redact(String raw, List<Pattern> bindingSecrets, Pattern assignment) {
         String clean = normalizeLogText(raw);
         for (Pattern credential : bindingSecrets) {
             clean = credential.matcher(clean).replaceAll(REDACTED);
@@ -477,7 +513,7 @@ public final class GitCiLogFetchAndOutboxWorker {
         clean = AUTH_HEADER.matcher(clean).replaceAll(REDACTED);
         clean = AUTH_SCHEME.matcher(clean).replaceAll(REDACTED);
         clean = TOKEN.matcher(clean).replaceAll(REDACTED);
-        clean = ASSIGNMENT.matcher(clean).replaceAll(REDACTED);
+        clean = assignment.matcher(clean).replaceAll(REDACTED);
         clean = LABELED_PII.matcher(clean).replaceAll(REDACTED);
         clean = URL.matcher(clean).replaceAll(match -> {
             String url = match.group();
