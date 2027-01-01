@@ -768,7 +768,8 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                   className="rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3.5 text-sm text-indigo-950"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold">
+                    {/* Hidden from screen readers, which would read the live region again every second. */}
+                    <p className="font-semibold" aria-hidden="true">
                       {t('ai.boardDraft.waitingElapsed', { seconds: elapsedSeconds })}
                     </p>
                     <button
