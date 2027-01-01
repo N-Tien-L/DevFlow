@@ -220,6 +220,7 @@ describe('ChatPanel with project questions', () => {
     await act(async () => { useAssistantStore.getState().openWithContext(context); });
     await click('Chia thành nhiều thẻ');
     expect(useAssistantStore.getState().planner?.request).toContain(context.title);
+    expect(useAssistantStore.getState().planner?.taskId).toBe(context.taskId);
     expect(mocks.request.mock.calls.some(([path]) => String(path).endsWith('/ai/plans'))).toBe(false);
   });
 

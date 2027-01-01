@@ -494,6 +494,7 @@ export default function ChatPanel() {
             onClick={() => openPlanner({
               workspaceId: context.workspaceId, boardId: context.projectId,
               request: t('planning.fromTask', { key: context.taskKey, title: context.title }),
+              taskId: context.taskId,
             })}
             className="df-tool !min-h-9 !px-3.5 !text-sm font-semibold"
           >
@@ -734,6 +735,7 @@ export default function ChatPanel() {
           boardId={planner.boardId}
           initialRequest={planner.request}
           initialTasks={planner.tasks}
+          taskId={planner.taskId}
           onClose={closePlanner}
         />
       )}

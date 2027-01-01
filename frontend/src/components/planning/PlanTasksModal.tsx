@@ -35,15 +35,20 @@ export interface PlanTasksModalProps {
   initialRequest?: string;
   /** Tasks proposed elsewhere, which go straight to the review. */
   initialTasks?: ProposedPlanTask[];
+  /** The task being split, when the plan replaces it. */
+  taskId?: string;
   onClose(): void;
   onCreated?(tasks: CreatedPlanTask[]): void;
 }
 
-function planErrorMessage(reason: unknown, t: Translate): string {
+function planErrorMessage(reason: unknown, t: Translate, task: boolean): string {
   if (reason instanceof ApiError && reason.status === 0) return t('planning.error.noAnswer');
   switch (problemCode(reason)) {
     case 'AI_FEATURE_DISABLED': return t('planning.error.off');
     case 'BOARD_NOT_FOUND': return t('planning.error.boardGone');
+    case 'TASK_NOT_FOUND': return t('planning.error.taskGone');
+    case 'TASK_ARCHIVED': return t('planning.error.taskArchived');
+    case 'PROJECT_DATA_UNAVAILABLE': return task ? t('planning.error.taskUnreadable') : t('planning.error.failed');
     case 'AI_RATE_LIMITED':
     case AuthErrorCode.RateLimitExceeded: return t('planning.error.limit');
     case 'AI_PROVIDER_UNAVAILABLE': return t('planning.error.provider');
@@ -54,7 +59,7 @@ function planErrorMessage(reason: unknown, t: Translate): string {
 }
 
 /** Plans work from a request: similar tasks or questions first, then one table to review. Nothing is sent before a click. */
-export function PlanTasksModal({ request, workspaceId, boardId, initialRequest = '', initialTasks, onClose, onCreated }: PlanTasksModalProps) {
+export function PlanTasksModal({ request, workspaceId, boardId, initialRequest = '', initialTasks, taskId, onClose, onCreated }: PlanTasksModalProps) {
   const { t, locale } = useI18n();
   const taskHref = useTaskHref();
   const [text, setText] = useState(initialRequest);
@@ -101,6 +106,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
     try {
       const result = await planWork(request, {
         workspaceId, boardId: boardId ?? null, request: text.trim(), language: locale, ...extra,
+        ...(taskId ? { taskId } : {}),
       }, current.signal);
       if (current.signal.aborted) return;
       setPlan(result);
@@ -110,7 +116,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
       if (current.signal.aborted) return;
       const seconds = retryAfterSeconds(reason);
       if (seconds) wait.start(seconds);
-      setError({ message: planErrorMessage(reason, t), until: seconds ? Date.now() + seconds * 1000 : undefined });
+      setError({ message: planErrorMessage(reason, t, Boolean(taskId)), until: seconds ? Date.now() + seconds * 1000 : undefined });
     } finally {
       if (controller.current === current) {
         controller.current = null;

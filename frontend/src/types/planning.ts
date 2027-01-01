@@ -17,6 +17,7 @@ export interface TaskPlanRequest {
   answers: { question: string; answer: string }[];
   ignoreSimilar: boolean;
   language: Locale;
+  taskId?: string;
 }
 
 export interface SimilarTask {

@@ -8,9 +8,9 @@
 
 ## 2. Splitting a task
 
-- [ ] 2.1 Add optional `taskId` to `TaskPlanRequest` and load title, description and checklist after the membership check; verify 404 for a foreign task, 409 for an archived one and 503 for unreadable content, each without an AI turn, in `PlanServiceTest`
-- [ ] 2.2 Add the `TASK TO SPLIT` block and its instruction, and take the task out of similar and closest; verify in a prompt test that the description is present, secrets are removed and the title is absent from `EXISTING TASKS`
-- [ ] 2.3 Send `taskId` from the split button; verify in `PlanTasksModal.test.tsx`
+- [x] 2.1 Add optional `taskId` to `TaskPlanRequest` and load title, description and checklist after the membership check; verify 404 for a foreign task, 409 for an archived one and 503 for unreadable content, each without an AI turn, in `PlanServiceTest`
+- [x] 2.2 Add the `TASK TO SPLIT` block and its instruction, and take the task out of similar and closest; verify in a prompt test that the description is present, secrets are removed and the title is absent from `EXISTING TASKS`
+- [x] 2.3 Send `taskId` from the split button; verify in `PlanTasksModal.test.tsx`
 
 ## 3. Better context and counters
 

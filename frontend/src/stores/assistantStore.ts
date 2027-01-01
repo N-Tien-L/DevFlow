@@ -20,6 +20,7 @@ export interface PlannerStart {
   boardId?: string;
   request?: string;
   tasks?: ProposedPlanTask[];
+  taskId?: string;
 }
 
 interface AssistantState {

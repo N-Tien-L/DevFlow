@@ -13,6 +13,7 @@ import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.ProjectFacts;
+import io.devflow.board.api.TaskCommentThread;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -69,13 +70,43 @@ public class PlanService {
             throw AiApiException.badRequest("AI_DESCRIPTION_REQUIRED", "Description is required.");
         }
         ProjectFacts facts = facts(user, request.workspaceId(), request.boardId());
-        var titles = new SimilarTitles(text, facts.tasks());
+        SplitTask split = request.taskId() == null ? null : splitTask(request.workspaceId(), request.taskId());
+        List<ProjectFacts.Task> candidates = split == null ? facts.tasks()
+                : facts.tasks().stream().filter(task -> !request.taskId().equals(task.id())).toList();
+        var titles = new SimilarTitles(text, candidates);
         List<ProjectFacts.Task> similar = request.ignoreSimilar() ? List.of() : titles.similar(MAX_SIMILAR);
         TaskPlan plan = similar.isEmpty()
-                ? withoutExisting(propose(user, request, text, titles), titles, facts,
+                ? withoutExisting(propose(user, request, text, titles, split), titles, facts,
                         request.ignoreSimilar()) : similar(similar, facts);
         meters.counter("devflow.ai.plan", "kind", plan.kind().name()).increment();
         return plan;
+    }
+
+    /** Membership was checked before this read; a task of another workspace looks missing. */
+    private SplitTask splitTask(UUID workspaceId, UUID taskId) {
+        TaskCommentThread thread;
+        try {
+            thread = board.findTaskCommentThread(workspaceId, taskId, 1).orElse(null);
+        } catch (RuntimeException failure) {
+            log.error("Task could not be read for planning workspaceId={} taskId={} exceptionType={}", workspaceId,
+                    taskId, failure.getClass().getSimpleName());
+            throw AiApiException.projectDataUnavailable();
+        }
+        if (thread == null || !workspaceId.equals(thread.workspaceId())) {
+            throw AiApiException.notFound("TASK_NOT_FOUND", "The task was not found.");
+        }
+        if (!thread.active()) {
+            throw AiApiException.conflict("TASK_ARCHIVED", "This task is archived, so it cannot be split.");
+        }
+        List<String> checklist;
+        try {
+            checklist = board.findTaskChecklist(workspaceId, taskId);
+        } catch (RuntimeException failure) {
+            log.error("Task checklist could not be read for planning workspaceId={} taskId={} exceptionType={}",
+                    workspaceId, taskId, failure.getClass().getSimpleName());
+            throw AiApiException.projectDataUnavailable();
+        }
+        return new SplitTask(thread.title(), thread.description(), checklist);
     }
 
     /** Membership comes before everything else, so nobody learns whether a workspace or board exists. */
@@ -96,13 +127,13 @@ public class PlanService {
         return facts;
     }
 
-    private TaskPlan propose(UUID user, TaskPlanRequest request, String text, SimilarTitles titles) {
+    private TaskPlan propose(UUID user, TaskPlanRequest request, String text, SimilarTitles titles, SplitTask split) {
         List<TaskPlanRequest.Answer> answers = request.answers() == null ? List.of() : request.answers();
         // Nobody is asked twice.
         boolean mayAsk = answers.isEmpty();
         aiLimit.check(user, AiFeature.TASK_BREAKDOWN.tag());
-        String system = PlanPrompts.system(mayAsk, request.language());
-        String prompt = PlanPrompts.user(secrets, text, answers, titles.closest(MAX_SIMILAR));
+        String system = PlanPrompts.system(mayAsk, request.language(), split != null);
+        String prompt = PlanPrompts.user(secrets, text, answers, titles.closest(MAX_SIMILAR), split);
         String retry = "";
         int attempts = properties.getBreakdown().getMaxOutputAttempts();
         for (int attempt = 1; attempt <= attempts; attempt++) {
