@@ -106,7 +106,7 @@ export async function saveCiAnalysisSettings(
 export async function runAssistantAction(
   request: ApiRequest,
   taskId: string,
-  input: { action: AssistantAction; language?: Locale; history?: ChatTurn[]; revision?: ChatTurn },
+  input: { action: AssistantAction; language?: Locale; history?: ChatTurn[]; revision?: ChatTurn; timeZone?: string },
   signal?: AbortSignal,
 ): Promise<AssistantActionResult> {
   const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/assistant-actions`, {

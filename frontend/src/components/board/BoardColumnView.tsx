@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { Fragment } from 'react';
 import type { BoardColumn, ColumnStatusCategory, TaskListItem, WorkspaceMember } from '../../types/board';
 import type { TaskGitSummary } from '../../types/gitci';
+import type { RiskLabel } from '../../types/risk';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -26,6 +27,7 @@ export interface BoardColumnViewProps {
   availableColumns: BoardColumn[];
   membersById: ReadonlyMap<string, WorkspaceMember>;
   gitSummariesByTaskId?: ReadonlyMap<string, TaskGitSummary>;
+  riskLabelsByTaskId?: ReadonlyMap<string, RiskLabel>;
   currentUserId?: string;
   index: number;
   /** Set while a dragged card would land in this column: before the named card, or at the end. */
@@ -52,6 +54,7 @@ export function BoardColumnView({
   availableColumns,
   membersById,
   gitSummariesByTaskId,
+  riskLabelsByTaskId,
   currentUserId,
   index,
   landing,
@@ -254,6 +257,7 @@ export function BoardColumnView({
                 membersById={membersById}
                 currentUserId={currentUserId}
                 gitSummary={gitSummariesByTaskId?.get(task.id)}
+                riskLabel={riskLabelsByTaskId?.get(task.id)}
                 isAssignedToMe={Boolean(currentUserId && taskAssigneeIds.includes(currentUserId))}
                 disabled={!canMoveCards}
                 onMoveTask={onMoveTask}

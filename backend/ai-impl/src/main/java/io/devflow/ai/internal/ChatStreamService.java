@@ -275,7 +275,7 @@ public class ChatStreamService implements DisposableBean {
                 // A conversation about a task asks about that task; breakdown and project answers do not apply.
                 if (intent != ChatIntent.GREETING) {
                     streamChunks(stream, assistant.discuss(userId, workspaceId, taskId, message,
-                            language == Language.VI ? "vi" : "en", request.history()));
+                            language == Language.VI ? "vi" : "en", request.history(), request.timeZone()));
                     return;
                 }
             }

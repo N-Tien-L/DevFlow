@@ -17,7 +17,7 @@ import java.util.UUID;
  * @param boardId the only board that counts, {@code null} for the whole workspace
  */
 record AskFacts(ProjectFacts project, Map<UUID, TaskGitSummary> git, Map<UUID, String> names, UUID caller,
-        UUID boardId, Instant now, ZoneId zone) {
+        UUID boardId, UUID workspaceId, Instant now, ZoneId zone) {
 
     /** Tasks in scope. */
     List<ProjectFacts.Task> tasks() {

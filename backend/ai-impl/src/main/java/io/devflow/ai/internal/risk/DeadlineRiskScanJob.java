@@ -222,8 +222,10 @@ public class DeadlineRiskScanJob {
             evaluated++;
             try {
                 long open = openDueInWindow.getOrDefault(candidate.workspaceId(), 0L);
+                // The scan knows only the due date and the status; the label-only fields stay empty.
+                RiskInput input = RiskInput.of(candidate);
                 // Without pace the rules give every result except LOW; pace is read only if LOW could still apply.
-                Optional<DeadlineRiskRules.Assessment> assessment = rules.evaluate(candidate, now, 0, open);
+                Optional<DeadlineRiskRules.Assessment> assessment = rules.assess(input, now, 0, open);
                 UUID workspace = candidate.workspaceId();
                 if (assessment.isEmpty() && open > 0 && candidate.statusCategory() == ColumnStatusCategory.TODO
                         && !paceUnavailable.contains(workspace)) {
@@ -241,7 +243,7 @@ public class DeadlineRiskScanJob {
                         }
                     }
                     if (pace != null) {
-                        assessment = rules.evaluate(candidate, now, pace, open);
+                        assessment = rules.assess(input, now, pace, open);
                     }
                 }
                 if (assessment.isPresent() && flagger.flag(candidate, assessment.get())) {

@@ -3,6 +3,7 @@ package io.devflow.ai.internal.ask;
 import io.devflow.ai.api.ProjectAnswer;
 import io.devflow.ai.api.ProjectHome;
 import io.devflow.board.api.ProjectFacts;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Severity;
 import io.devflow.gitci.api.TaskGitSummary;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,6 +22,7 @@ import java.util.stream.Collectors;
 final class ProjectDigest {
     private static final int MAX_CHANGES = 20;
     private static final int MAX_HOME_CHANGES = 5;
+    private static final int MAX_HOME_AT_RISK = 5;
     private static final int MAX_AT_RISK = 4;
     /** The name Board's task history uses for the due date. */
     private static final String DUE_FIELD = "dueDate";
@@ -39,7 +41,7 @@ final class ProjectDigest {
                 items.size() > MAX_CHANGES || facts.project().changes().size() >= ProjectFacts.MAX_CHANGES);
     }
 
-    static ProjectHome home(AskFacts facts) {
+    static ProjectHome home(AskFacts facts, List<RiskLabels.Labelled> risks) {
         List<ProjectFacts.Task> open = facts.tasks().stream().filter(task -> !FilterEngine.isDone(task)).toList();
         Instant yesterday = facts.today().minusDays(1).atStartOfDay(facts.zone()).toInstant();
         return new ProjectHome(facts.git() != null,
@@ -47,7 +49,15 @@ final class ProjectDigest {
                 (int) open.stream().filter(task -> FilterEngine.isCiFailed(task, facts)).count(),
                 (int) open.stream().filter(task -> !task.blockers().isEmpty()).count(),
                 (int) open.stream().filter(task -> task.assigneeIds().isEmpty()).count(),
+                risks.size(),
+                risks.stream().limit(MAX_HOME_AT_RISK).map(ProjectDigest::atRiskTask).toList(),
                 items(facts, yesterday, MAX_HOME_CHANGES));
+    }
+
+    private static ProjectHome.AtRiskTask atRiskTask(RiskLabels.Labelled labelled) {
+        ProjectFacts.Task task = labelled.task();
+        return new ProjectHome.AtRiskTask(task.id(), task.key(), task.title(), task.boardId(),
+                labelled.label().severity().name(), RiskLabels.reasons(labelled.label()));
     }
 
     /**
@@ -55,16 +65,20 @@ final class ProjectDigest {
      *
      * @param among IDs of the sprints that may be meant, empty for any
      */
-    static Optional<ProjectAnswer.Figures> figures(AskFacts facts, List<UUID> among) {
+    static Optional<ProjectAnswer.Figures> figures(AskFacts facts, List<UUID> among,
+            List<RiskLabels.Labelled> risks) {
+        Map<UUID, Severity> severity = risks.stream().collect(Collectors.toMap(
+                item -> item.task().id(), item -> item.label().severity(), (first, same) -> first));
         return FilterEngine.sprints(facts).stream().filter(sprint -> "ACTIVE".equals(sprint.status()))
                 .filter(sprint -> among.isEmpty() || among.contains(sprint.id()))
                 .min(Comparator.comparing((ProjectFacts.Sprint sprint) ->
                                 sprint.endDate() != null && sprint.endDate().isBefore(facts.today()))
                         .thenComparing(ProjectFacts.Sprint::endDate, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(sprint -> figures(sprint, facts));
+                .map(sprint -> figures(sprint, facts, severity));
     }
 
-    private static ProjectAnswer.Figures figures(ProjectFacts.Sprint sprint, AskFacts facts) {
+    private static ProjectAnswer.Figures figures(ProjectFacts.Sprint sprint, AskFacts facts,
+            Map<UUID, Severity> severity) {
         List<ProjectFacts.Task> tasks =
                 facts.tasks().stream().filter(task -> sprint.id().equals(task.sprintId())).toList();
         boolean points = tasks.stream().allMatch(task -> task.points() != null)
@@ -75,16 +89,19 @@ final class ProjectDigest {
                 size(tasks.stream().filter(FilterEngine::isDone).toList(), points),
                 size(tasks.stream().filter(task -> FilterEngine.isDoneSince(task, since)).toList(), points), end,
                 end == null ? null : (int) Math.max(0, ChronoUnit.DAYS.between(facts.today(), end)),
-                atRisk(tasks, end, facts));
+                atRisk(tasks, end, facts, severity));
     }
 
     private static int size(List<ProjectFacts.Task> tasks, boolean points) {
         return points ? tasks.stream().mapToInt(ProjectFacts.Task::points).sum() : tasks.size();
     }
 
-    private static List<ProjectAnswer.Task> atRisk(List<ProjectFacts.Task> tasks, LocalDate end, AskFacts facts) {
+    private static List<ProjectAnswer.Task> atRisk(List<ProjectFacts.Task> tasks, LocalDate end, AskFacts facts,
+            Map<UUID, Severity> severity) {
         Comparator<ProjectFacts.Task> risk = Comparator
-                .comparing((ProjectFacts.Task task) -> !FilterEngine.isOverdue(task, facts))
+                .comparing((ProjectFacts.Task task) -> severityRank(severity.get(task.id())),
+                        Comparator.reverseOrder())
+                .thenComparing(task -> !FilterEngine.isOverdue(task, facts))
                 .thenComparing(task -> !FilterEngine.isCiFailed(task, facts))
                 .thenComparing(task -> task.blockers().isEmpty())
                 .thenComparing(task -> !isDueUnstarted(task, end, facts))
@@ -92,6 +109,17 @@ final class ProjectDigest {
                 .thenComparing(FilterEngine.byKey());
         return tasks.stream().filter(task -> !FilterEngine.isDone(task)).sorted(risk).limit(MAX_AT_RISK)
                 .map(task -> FilterEngine.view(task, facts)).toList();
+    }
+
+    private static int severityRank(Severity severity) {
+        if (severity == null) {
+            return 0;
+        }
+        return switch (severity) {
+            case LOW -> 1;
+            case MEDIUM -> 2;
+            case HIGH -> 3;
+        };
     }
 
     private static boolean isDueUnstarted(ProjectFacts.Task task, LocalDate end, AskFacts facts) {

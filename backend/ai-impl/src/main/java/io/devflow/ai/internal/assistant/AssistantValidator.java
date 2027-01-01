@@ -3,6 +3,10 @@ package io.devflow.ai.internal.assistant;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.PromptDefense;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Rejects an answer outside the limits as a whole; nothing is shortened. Messages name the rule only. */
 final class AssistantValidator {
@@ -15,11 +19,56 @@ final class AssistantValidator {
     static final int MAX_SUMMARY = 1000;
     static final int MAX_REFERENCE = 200;
 
+    private static final Pattern TASK_KEY = Pattern.compile("(?<![A-Za-z0-9])T-\\d+(?!\\d)");
+    private static final Pattern PULL_REQUEST = Pattern.compile("(?<![0-9])#\\d+(?!\\d)");
+
     private AssistantValidator() {
     }
 
     static String text(String answer, int maxLength) {
         return within(clean(answer), 1, maxLength, "text");
+    }
+
+    /** Text whose task keys and pull request numbers must occur in the given references. */
+    static String text(String answer, int maxLength, String knownReferences) {
+        String text = text(answer, maxLength);
+        if (!referencesKnown(text, knownReferences)) {
+            throw new AiMalformedOutputException("unknown reference");
+        }
+        return text;
+    }
+
+    private static boolean referencesKnown(String answer, String known) {
+        Set<String> allowed = references(known);
+        Matcher keys = TASK_KEY.matcher(answer);
+        while (keys.find()) {
+            if (!allowed.contains(keys.group())) {
+                return false;
+            }
+        }
+        Matcher pullRequests = PULL_REQUEST.matcher(answer);
+        while (pullRequests.find()) {
+            if (!allowed.contains(pullRequests.group())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Set<String> references(String text) {
+        Set<String> found = new HashSet<>();
+        if (text == null || text.isEmpty()) {
+            return found;
+        }
+        Matcher keys = TASK_KEY.matcher(text);
+        while (keys.find()) {
+            found.add(keys.group());
+        }
+        Matcher pullRequests = PULL_REQUEST.matcher(text);
+        while (pullRequests.find()) {
+            found.add(pullRequests.group());
+        }
+        return found;
     }
 
     static AssistantFixDraft fix(AssistantFixDraft draft) {

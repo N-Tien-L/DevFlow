@@ -7,6 +7,7 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
@@ -163,6 +164,12 @@ public class BoardService implements BoardApi {
     @Transactional(readOnly = true)
     public List<String> findTaskChecklist(UUID workspaceId, UUID taskId) {
         return facts.checklist(workspaceId, taskId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TaskChecklistItem> findTaskChecklistItems(UUID workspaceId, UUID taskId) {
+        return facts.checklistItems(workspaceId, taskId);
     }
 
     @Override

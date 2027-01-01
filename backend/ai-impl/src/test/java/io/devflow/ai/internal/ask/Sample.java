@@ -28,6 +28,7 @@ final class Sample {
     static final UUID THU_HA = id("Thu Hà");
     static final UUID SHOP = id("FreshCart");
     static final UUID INFRA = id("Hạ tầng");
+    static final UUID WORKSPACE = id("Workspace");
     static final UUID SPRINT_4 = id("Sprint 4");
     static final UUID SPRINT_5 = id("Sprint 5");
 
@@ -100,7 +101,7 @@ final class Sample {
 
     AskFacts facts(Instant now) {
         return new AskFacts(new ProjectFacts(tasks.size(), boards, sprints, tasks, changes), git, names, caller, scope,
-                now, ZONE);
+                WORKSPACE, now, ZONE);
     }
 
     void sprint(String name, UUID boardId, String status, String start, String end) {

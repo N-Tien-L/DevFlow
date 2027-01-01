@@ -90,6 +90,8 @@ class AiTaskFeaturesSplitIntegrationTest {
     private static volatile int projectTotal = 1;
     private static volatile String description = "";
     private static volatile List<String> checklist = List.of();
+    private static volatile List<Map<String, Object>> checklistItems = List.of();
+    private static volatile boolean checklistItemsUnsupported;
     private static volatile boolean blocked;
     private static volatile String role = "MEMBER";
 
@@ -159,6 +161,8 @@ class AiTaskFeaturesSplitIntegrationTest {
         projectTotal = 1;
         description = "The cart total is empty";
         checklist = List.of();
+        checklistItems = List.of();
+        checklistItemsUnsupported = false;
         blocked = false;
         role = "MEMBER";
         var jdbc = new JdbcTemplate(data);
@@ -834,6 +838,60 @@ class AiTaskFeaturesSplitIntegrationTest {
     }
 
     @Test
+    void theAssistantReceivesTheChecklistWithItsTickedState() throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        UUID user = UUID.randomUUID();
+        checklistItems = List.of(Map.of("title", "Write the test", "done", true),
+                Map.of("title", "Deploy", "done", false));
+        providerAnswer = "The task still has work to do.";
+
+        var answer = post(stack, task(TASK, "assistant-actions"), user, "{\"action\":\"WHAT_BLOCKS\"}");
+
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        assertThat(PROMPTS).singleElement().asString().contains("- [x] Write^the^test", "- [ ] Deploy");
+    }
+
+    @Test
+    void withoutTheChecklistItemReadTheAssistantStillAnswersAndSaysChecklistUnknown() throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        UUID user = UUID.randomUUID();
+        checklistItemsUnsupported = true;
+        providerAnswer = "The task is being worked on.";
+
+        var answer = post(stack, task(TASK, "assistant-actions"), user, "{\"action\":\"WHAT_BLOCKS\"}");
+
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        assertThat(PROMPTS).singleElement().asString().contains("Checklist: could not be read");
+    }
+
+    @Test
+    void theActionRequestZoneSetsTheDueTimeAndAnInvalidZoneIsRefusedWithoutAModelCall() throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        UUID user = UUID.randomUUID();
+        providerAnswer = "Still being worked on.";
+
+        var answer = post(stack, task(TASK, "assistant-actions"), user,
+                "{\"action\":\"WHAT_BLOCKS\",\"timeZone\":\"Asia/Ho_Chi_Minh\"}");
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        assertThat(PROMPTS).singleElement().asString()
+                .contains("Due date: 2026-12-01 17:00 (Asia/Ho_Chi_Minh)");
+
+        PROMPTS.clear();
+        PROVIDER_CALLS.set(0);
+        var utc = post(stack, task(TASK, "assistant-actions"), user, "{\"action\":\"WHAT_BLOCKS\"}");
+        assertThat(utc.statusCode()).as(utc.body()).isEqualTo(200);
+        assertThat(PROMPTS).singleElement().asString().contains("Due date: 2026-12-01 10:00 (UTC)");
+
+        PROMPTS.clear();
+        PROVIDER_CALLS.set(0);
+        var invalid = post(stack, task(TASK, "assistant-actions"), user,
+                "{\"action\":\"WHAT_BLOCKS\",\"timeZone\":\"Mars/Olympus\"}");
+        assertRefused(invalid, 400, "INVALID_TIME_ZONE");
+        assertThat(PROMPTS).isEmpty();
+        assertThat(PROVIDER_CALLS).hasValue(0);
+    }
+
+    @Test
     void theWorkerAnalysesAWaitingRunAndWritesOneEventToTheOutbox() throws Exception {
         stack(temp.resolve("absent.key"), "--devflow.ai.auto-analysis.enabled=true",
                 "--devflow.ai.auto-analysis.poll-interval=100ms");
@@ -969,6 +1027,10 @@ class AiTaskFeaturesSplitIntegrationTest {
             case "ai-thread" -> theTask ? thread(TASK.toString().equals(path[6])) : "null";
             case "ai-facts" -> json(projectFacts(own));
             case "ai-checklist" -> json(theTask ? checklist : List.of());
+            case "ai-checklist-items" -> {
+                if (checklistItemsUnsupported) throw new IllegalStateException("Unknown read");
+                yield json(theTask ? checklistItems : List.of());
+            }
             case "ai-tasks" -> json(Map.of("total", own ? projectTotal : 0, "tasks", own
                     ? List.of(Map.of("id", TASK, "title", "Checkout fails", "status", "IN_PROGRESS",
                             "dueDate", "2026-12-31", "assigneeIds", List.of(ASSIGNEE)))

@@ -5,6 +5,7 @@ import type {
   AiFeatures,
   AnswerList,
   AnswerTask,
+  AtRiskTask,
   ProjectAnswer,
   ProjectChange,
   ProjectExplanation,
@@ -12,10 +13,15 @@ import type {
   ProjectQuestionRequest,
   SprintFigures,
 } from '../types/ask';
+import type { DeadlineRisks, RiskLabel, RiskReason, RiskReasonCode, RiskSeverity } from '../types/risk';
 import { translate as t } from '../i18n/translate';
 
 const QUESTIONS = '/api/v1/ai/project-questions';
 const KINDS: ReadonlySet<string> = new Set(['LIST', 'CHANGES', 'JUDGEMENT', 'CHOICE', 'MISSING', 'UNKNOWN', 'CHAT', 'GREETING', 'PLAN']);
+const SEVERITIES: ReadonlySet<string> = new Set(['LOW', 'MEDIUM', 'HIGH']);
+const REASON_CODES: ReadonlySet<string> = new Set([
+  'OVERDUE', 'NOT_STARTED', 'NOT_FINISHED', 'SLOW_PACE', 'LARGE', 'URGENT', 'BLOCKED', 'CI_FAILED',
+]);
 
 type Json = Record<string, unknown>;
 
@@ -39,6 +45,39 @@ const tasks = (value: unknown) =>
   objects(value).map((task) => ({ ...task, assignees: strings(task.assignees), formerAssignees: count(task.formerAssignees), blockedBy: strings(task.blockedBy) }) as unknown as AnswerTask);
 
 const changes = (value: unknown) => objects(value) as unknown as ProjectChange[];
+
+function parseReasons(value: unknown): RiskReason[] {
+  return objects(value).flatMap((reason) => (
+    typeof reason.code === 'string' && REASON_CODES.has(reason.code)
+      && typeof reason.hours === 'number' && Number.isFinite(reason.hours)
+      ? [{ code: reason.code as RiskReasonCode, hours: Math.max(0, Math.trunc(reason.hours)) }]
+      : []
+  ));
+}
+
+function parseRiskLabel(value: Json): RiskLabel | null {
+  if (typeof value.taskId !== 'string' || typeof value.severity !== 'string' || !SEVERITIES.has(value.severity)) return null;
+  const reasons = parseReasons(value.reasons);
+  if (reasons.length === 0) return null;
+  return { taskId: value.taskId, severity: value.severity as RiskSeverity, reasons };
+}
+
+function parseAtRiskTasks(value: unknown): AtRiskTask[] {
+  return objects(value).flatMap((task) => {
+    if (typeof task.id !== 'string' || typeof task.title !== 'string' || typeof task.boardId !== 'string'
+      || typeof task.severity !== 'string' || !SEVERITIES.has(task.severity)) return [];
+    const reasons = parseReasons(task.reasons);
+    if (reasons.length === 0) return [];
+    return [{
+      id: task.id,
+      ...(typeof task.key === 'string' ? { key: task.key } : {}),
+      title: task.title,
+      boardId: task.boardId,
+      severity: task.severity as RiskSeverity,
+      reasons,
+    }];
+  });
+}
 
 function parseList(raw: Json): AnswerList {
   const choices = isObject(raw.choices) ? raw.choices : {};
@@ -109,7 +148,29 @@ export async function fetchProjectHome(
     ciFailing: count(raw.ciFailing),
     blocked: count(raw.blocked),
     unassigned: count(raw.unassigned),
+    atRisk: count(raw.atRisk),
+    atRiskTasks: parseAtRiskTasks(raw.atRiskTasks),
     changes: changes(raw.changes),
+  };
+}
+
+/** Deadline-risk labels of one board or workspace. Never calls a model. */
+export async function fetchDeadlineRisks(
+  request: ApiRequest,
+  scope: { workspaceId: string; boardId?: string; timeZone?: string },
+  signal?: AbortSignal,
+): Promise<DeadlineRisks> {
+  const query = new URLSearchParams({ workspaceId: scope.workspaceId });
+  if (scope.boardId) query.set('boardId', scope.boardId);
+  if (scope.timeZone) query.set('timeZone', scope.timeZone);
+  const raw = dropNulls(await request<unknown>(`/api/v1/ai/deadline-risks?${query}`, { signal }));
+  if (!isObject(raw) || !Array.isArray(raw.items)) throw malformed();
+  return {
+    gitKnown: raw.gitKnown !== false,
+    items: objects(raw.items).flatMap((item) => {
+      const label = parseRiskLabel(item);
+      return label ? [label] : [];
+    }),
   };
 }
 
@@ -121,8 +182,9 @@ export async function fetchAiFeatures(request: ApiRequest, signal?: AbortSignal)
       projectAsk: isObject(raw) && raw.projectAsk === true,
       taskHelp: isObject(raw) && raw.taskHelp === true,
       planning: isObject(raw) && raw.planning === true,
+      riskLabels: isObject(raw) && raw.riskLabels === true,
     };
   } catch {
-    return { projectAsk: false, taskHelp: false, planning: false };
+    return { projectAsk: false, taskHelp: false, planning: false, riskLabels: false };
   }
 }

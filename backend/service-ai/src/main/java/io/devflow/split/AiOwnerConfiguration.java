@@ -8,6 +8,7 @@ import io.devflow.ai.internal.analysis.CiAnalysisFence;
 import io.devflow.ai.internal.analysis.CiAnalysisPoller;
 import io.devflow.ai.internal.analysis.CiAnalysisStore;
 import io.devflow.ai.internal.analysis.CiAnalysisWorker;
+import io.devflow.ai.internal.ask.DeadlineRiskController;
 import io.devflow.ai.internal.ask.ProjectAskController;
 import io.devflow.ai.internal.assistant.AssistantController;
 import io.devflow.ai.internal.fix.SuggestedFixGenerator;
@@ -86,7 +87,8 @@ class AiOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class,
             ProjectQueryController.class, TaskSummaryController.class, SuggestedFixController.class,
             AiChecklistController.class, CiAnalysisController.class, AssistantController.class,
-            ProjectAskController.class, TaskHelpController.class, PlanController.class);
+            ProjectAskController.class, TaskHelpController.class, PlanController.class,
+            DeadlineRiskController.class);
     /** The gateway's own limit for an AI write; its deadline can only shorten this. */
     private static final Duration LONGEST_ANSWER = Duration.ofSeconds(60);
     /** Time kept after the last provider call for the session and membership checks. */
