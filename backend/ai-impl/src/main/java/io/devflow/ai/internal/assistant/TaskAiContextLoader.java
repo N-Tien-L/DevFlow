@@ -13,6 +13,8 @@ import io.devflow.board.api.TaskSummary;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
 import io.devflow.gitci.api.TaskGitSummary;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -63,6 +65,9 @@ public class TaskAiContextLoader {
         if (task != null) {
             line(data, "Task", task.title(), 300);
             line(data, "Status", task.status(), 80);
+            // Without these the model says that a task with a due date has none.
+            data.append("Due date (UTC day): ").append(task.dueDate() == null ? "none" : task.dueDate()).append('\n');
+            data.append("Current time: ").append(Instant.now().truncatedTo(ChronoUnit.MINUTES)).append('\n');
             if (task.blocked()) {
                 data.append("Marked as blocked\n");
             }
