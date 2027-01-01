@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardColumn, TaskListItem } from '../../types/board';
 import type { CiStatus, PullRequestStatus, TaskGitSummary } from '../../types/gitci';
+import type { RiskLabel, RiskReasonCode } from '../../types/risk';
 import { TaskCard, type TaskCardProps } from './TaskCard';
 
 vi.mock('@dnd-kit/react', () => ({
@@ -110,7 +111,7 @@ describe('TaskCard & TaskGitBadges', () => {
 
   function renderCard(
     gitSummary?: TaskGitSummary,
-    options?: { disabled?: boolean; onOpenTask?: TaskCardProps['onOpenTask']; taskOverrides?: Partial<TaskListItem> },
+    options?: { disabled?: boolean; onOpenTask?: TaskCardProps['onOpenTask']; taskOverrides?: Partial<TaskListItem>; riskLabel?: RiskLabel },
   ) {
     const onOpenTask = options?.onOpenTask ?? vi.fn<TaskCardProps['onOpenTask']>();
     act(() => {
@@ -120,6 +121,7 @@ describe('TaskCard & TaskGitBadges', () => {
           column={baseColumn}
           columns={[baseColumn, otherColumn]}
           gitSummary={gitSummary}
+          riskLabel={options?.riskLabel}
           isAssignedToMe={false}
           disabled={Boolean(options?.disabled)}
           onMoveTask={vi.fn()}
@@ -404,5 +406,47 @@ describe('TaskCard & TaskGitBadges', () => {
     expect(badge).not.toBeNull();
     expect(badge?.textContent).toContain('3');
     expect(badge?.getAttribute('aria-label')).toBe('3 tệp đính kèm');
+  });
+
+  it('shows the risk label as text with an icon, the screen reader name and dark classes for every reason code', () => {
+    renderCard(undefined, { riskLabel: undefined });
+    expect(container?.querySelector('[data-testid="task-risk-label"]')).toBeNull();
+
+    const cases: Array<[RiskReasonCode, number, string]> = [
+      ['OVERDUE', 3, 'quá hạn 3 giờ'],
+      ['NOT_STARTED', 20, 'còn 20 giờ và chưa bắt đầu'],
+      ['NOT_FINISHED', 0, 'còn dưới 1 giờ và chưa xong'],
+      ['SLOW_PACE', 1, 'còn 1 giờ và nhịp làm chưa theo kịp'],
+      ['LARGE', 55, 'việc lớn'],
+      ['URGENT', 55, 'ưu tiên khẩn cấp'],
+      ['BLOCKED', 55, 'đang bị chặn'],
+      ['CI_FAILED', 55, 'CI đang lỗi'],
+    ];
+    for (const [code, hours, sentence] of cases) {
+      renderCard(undefined, {
+        riskLabel: { taskId: baseTask.id, severity: 'HIGH', reasons: [{ code, hours }] },
+      });
+      const label = container?.querySelector('[data-testid="task-risk-label"]');
+      const text = `Nguy cơ cao: ${sentence}`;
+      expect(label?.textContent).toBe(text);
+      expect(label?.getAttribute('role')).toBe('img');
+      expect(label?.getAttribute('aria-label')).toBe(text);
+      expect(label?.getAttribute('title')).toBe(text);
+      expect(label?.getAttribute('data-severity')).toBe('HIGH');
+      expect(label?.className).toContain('dark:');
+      expect(label?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+  });
+
+  it('shows the severity words for medium and low risk', () => {
+    renderCard(undefined, {
+      riskLabel: { taskId: baseTask.id, severity: 'MEDIUM', reasons: [{ code: 'LARGE', hours: 55 }] },
+    });
+    expect(container?.querySelector('[data-testid="task-risk-label"]')?.textContent).toBe('Nguy cơ vừa: việc lớn');
+    renderCard(undefined, {
+      riskLabel: { taskId: baseTask.id, severity: 'LOW', reasons: [{ code: 'SLOW_PACE', hours: 80 }] },
+    });
+    expect(container?.querySelector('[data-testid="task-risk-label"]')?.textContent)
+      .toBe('Nguy cơ thấp: còn 80 giờ và nhịp làm chưa theo kịp');
   });
 });

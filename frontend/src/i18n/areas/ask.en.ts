@@ -173,4 +173,22 @@ export const askEn: Record<keyof typeof askVi, string> = {
 
   'ask.board.filtering': 'Filtered by the question: {label}',
   'ask.board.clear': 'Clear filter',
+  'ask.home.risk': 'Deadline risk',
+  'ask.home.atRisk': '{count} tasks at risk of missing their due date',
+  'ask.home.atRiskOne': '{count} task at risk of missing its due date',
+
+  'risk.severity.HIGH': 'High risk',
+  'risk.severity.MEDIUM': 'Medium risk',
+  'risk.severity.LOW': 'Low risk',
+  'risk.hours.lt1': 'less than 1 hour',
+  'risk.hours.one': '1 hour',
+  'risk.hours.many': '{hours} hours',
+  'risk.reason.OVERDUE': 'overdue by {amount}',
+  'risk.reason.NOT_STARTED': 'due in {amount} and not started',
+  'risk.reason.NOT_FINISHED': 'due in {amount} and not finished',
+  'risk.reason.SLOW_PACE': 'due in {amount} and the pace is behind',
+  'risk.reason.LARGE': 'large task',
+  'risk.reason.URGENT': 'urgent priority',
+  'risk.reason.BLOCKED': 'blocked by another task',
+  'risk.reason.CI_FAILED': 'CI is failing',
 };

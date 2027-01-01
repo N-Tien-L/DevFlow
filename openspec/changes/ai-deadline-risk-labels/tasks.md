@@ -14,9 +14,9 @@
 ## 3. Frontend
 
 - [ ] 3.1 Check the Product Registry and get the owner's OK for the label in the Component Gallery; record the decision
-- [ ] 3.2 Show the label on `TaskCard` with reasons in Vietnamese and English; verify with vitest for each code, a screen reader name and dark mode
-- [ ] 3.3 Load risks after the board and after changes, at most every 30 seconds; verify with fake timers and a failing request
-- [ ] 3.4 Show tasks at risk in `AskHome`; verify the empty case and the link to a task
+- [x] 3.2 Show the label on `TaskCard` with reasons in Vietnamese and English; verify with vitest for each code, a screen reader name and dark mode
+- [x] 3.3 Load risks after the board and after changes, at most every 30 seconds; verify with fake timers and a failing request
+- [x] 3.4 Show tasks at risk in `AskHome`; verify the empty case and the link to a task
 
 ## 4. Verification
 

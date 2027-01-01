@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { askProject, explainProject, fetchAiFeatures, fetchProjectHome } from './askApi';
+import { askProject, explainProject, fetchAiFeatures, fetchDeadlineRisks, fetchProjectHome } from './askApi';
 import type { ApiRequest } from './boardApi';
 import { AI_REQUEST_TIMEOUT_MS } from './aiApi';
 
@@ -37,16 +37,46 @@ describe('askApi', () => {
   });
 
   it('reads the home view of a board in the reader\'s time zone', async () => {
-    const request = answering({ gitKnown: false, overdue: 2, ciFailing: 0, blocked: 1, unassigned: 0, changes: [] });
+    const request = answering({
+      gitKnown: false, overdue: 2, ciFailing: 0, blocked: 1, unassigned: 0, atRisk: 1,
+      atRiskTasks: [{
+        id: 't1', key: 'T-017', title: 'Thanh toán VNPay', boardId: 'b1', severity: 'MEDIUM',
+        reasons: [{ code: 'NOT_FINISHED', hours: 55 }, { code: 'LARGE', hours: 55 }],
+      }],
+      changes: [],
+    });
     const home = await fetchProjectHome(as(request), { workspaceId: 'w1', boardId: 'b1', timeZone: 'Asia/Ho_Chi_Minh' });
     expect(request).toHaveBeenCalledWith('/api/v1/ai/project-home?workspaceId=w1&boardId=b1&timeZone=Asia%2FHo_Chi_Minh', { signal: undefined });
-    expect(home).toMatchObject({ gitKnown: false, overdue: 2, blocked: 1 });
+    expect(home).toMatchObject({
+      gitKnown: false, overdue: 2, blocked: 1, atRisk: 1,
+      atRiskTasks: [{ id: 't1', key: 'T-017', title: 'Thanh toán VNPay', boardId: 'b1', severity: 'MEDIUM', reasons: [{ code: 'NOT_FINISHED', hours: 55 }, { code: 'LARGE', hours: 55 }] }],
+    });
+  });
+
+  it('reads the deadline risk labels of a board and drops unusable items', async () => {
+    const request = answering({
+      gitKnown: true,
+      items: [
+        { taskId: 't1', severity: 'HIGH', reasons: [{ code: 'OVERDUE', hours: 3 }, { code: 'CI_FAILED', hours: 3 }] },
+        { taskId: 't2', severity: 'NOPE', reasons: [{ code: 'OVERDUE', hours: 3 }] },
+        { taskId: 't3', severity: 'LOW', reasons: [{ code: 'UNKNOWN_CODE', hours: 3 }] },
+      ],
+    });
+    const signal = new AbortController().signal;
+    const risks = await fetchDeadlineRisks(as(request), { workspaceId: 'w1', boardId: 'b1', timeZone: 'Asia/Ho_Chi_Minh' }, signal);
+
+    expect(request).toHaveBeenCalledWith('/api/v1/ai/deadline-risks?workspaceId=w1&boardId=b1&timeZone=Asia%2FHo_Chi_Minh', { signal });
+    expect(risks).toEqual({
+      gitKnown: true,
+      items: [{ taskId: 't1', severity: 'HIGH', reasons: [{ code: 'OVERDUE', hours: 3 }, { code: 'CI_FAILED', hours: 3 }] }],
+    });
+    await expect(fetchDeadlineRisks(as(answering({ gitKnown: true })), { workspaceId: 'w1' })).rejects.toThrow();
   });
 
   it('treats any failure of the feature list as switched off', async () => {
-    expect(await fetchAiFeatures(as(answering({ projectAsk: true, taskHelp: true, planning: true })))).toEqual({ projectAsk: true, taskHelp: true, planning: true });
-    expect(await fetchAiFeatures(as(answering({ projectAsk: true })))).toEqual({ projectAsk: true, taskHelp: false, planning: false });
-    expect(await fetchAiFeatures(vi.fn().mockRejectedValue(new Error('404')) as unknown as ApiRequest)).toEqual({ projectAsk: false, taskHelp: false, planning: false });
-    expect(await fetchAiFeatures(as(answering(undefined)))).toEqual({ projectAsk: false, taskHelp: false, planning: false });
+    expect(await fetchAiFeatures(as(answering({ projectAsk: true, taskHelp: true, planning: true })))).toEqual({ projectAsk: true, taskHelp: true, planning: true, riskLabels: false });
+    expect(await fetchAiFeatures(as(answering({ projectAsk: true, riskLabels: true })))).toEqual({ projectAsk: true, taskHelp: false, planning: false, riskLabels: true });
+    expect(await fetchAiFeatures(vi.fn().mockRejectedValue(new Error('404')) as unknown as ApiRequest)).toEqual({ projectAsk: false, taskHelp: false, planning: false, riskLabels: false });
+    expect(await fetchAiFeatures(as(answering(undefined)))).toEqual({ projectAsk: false, taskHelp: false, planning: false, riskLabels: false });
   });
 });

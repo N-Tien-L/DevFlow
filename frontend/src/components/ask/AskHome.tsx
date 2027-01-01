@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { fetchProjectHome } from '../../api/askApi';
 import type { ApiRequest } from '../../api/boardApi';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import type { ProjectFilter, ProjectHome } from '../../types/ask';
+import { RiskLabelBadge } from '../risk/RiskLabelBadge';
 import { AskChanges } from './AskChanges';
-import { BUTTON_CLASS, GitUnknown, HEADING_CLASS } from './askShared';
+import { BUTTON_CLASS, GitUnknown, HEADING_CLASS, useTaskHref } from './askShared';
 import { readRecentQuestions } from './recentQuestions';
 
 const LINE = '-mx-2.5 flex min-h-11 w-[calc(100%+20px)] items-center gap-2.5 rounded-[9px] px-2.5 py-[9px] text-left hover:bg-[var(--df-surface-subtle)]';
@@ -30,6 +32,7 @@ interface Props {
 /** The first screen: what needs attention, what changed since yesterday and the last questions. */
 export function AskHome({ request, workspaceId, userId, boardId, timeZone, onAsk, onNavigate }: Props) {
   const { t } = useI18n();
+  const href = useTaskHref();
   const key = `${workspaceId}/${boardId ?? ''}`;
   const [loaded, setLoaded] = useState<{ key: string; home: ProjectHome | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -78,6 +81,36 @@ export function AskHome({ request, workspaceId, userId, boardId, timeZone, onAsk
               </button>
             );
           })}
+          {home.atRisk > 0 && (
+            <>
+              <h3 className={HEADING_CLASS}>{t('ask.home.risk')}</h3>
+              <p className="mb-1.5 text-sm">
+                {t(home.atRisk === 1 ? 'ask.home.atRiskOne' : 'ask.home.atRisk', { count: home.atRisk })}
+              </p>
+              {home.atRiskTasks.length > 0 && (
+                <ul className="mb-2.5 border-t border-[var(--df-border)]" aria-label={t('ask.home.risk')}>
+                  {home.atRiskTasks.map((task) => (
+                    <li key={task.id} className="border-b border-[var(--df-border)]">
+                      <Link
+                        to={href(task.boardId, task.id)}
+                        onClick={onNavigate}
+                        className="grid w-full grid-cols-[minmax(46px,auto)_1fr] gap-x-1.5 gap-y-1 rounded px-1.5 py-[9px] hover:bg-[var(--df-surface-subtle)]"
+                      >
+                        <span className="pt-0.5 font-mono text-xs leading-normal text-[var(--df-ink-muted)]">{task.key}</span>
+                        <strong className="min-w-0 font-semibold leading-[1.4] [overflow-wrap:anywhere]">{task.title}</strong>
+                        <span className="col-span-2 flex min-w-0">
+                          <RiskLabelBadge
+                            label={{ taskId: task.id, severity: task.severity, reasons: task.reasons }}
+                            testId="ask-risk-label"
+                          />
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
           {home.changes.length > 0 && (
             <>
               <h3 className={HEADING_CLASS}>{t('ask.home.since')}</h3>

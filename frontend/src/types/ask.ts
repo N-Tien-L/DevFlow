@@ -1,5 +1,7 @@
 /** Mirrors io.devflow.ai.api: ProjectFilter, ProjectQuestionRequest, ProjectAnswer, ProjectHome, ProjectExplanation. */
 
+import type { RiskReason, RiskSeverity } from './risk';
+
 export interface ProjectFilter {
   /** User id or 'none'. */
   assignee?: string;
@@ -103,12 +105,23 @@ export interface ProjectAnswer {
   ai: { state: 'NOT_USED' | 'USED' | 'LIMITED' | 'UNAVAILABLE'; retryAfterSeconds?: number };
 }
 
+export interface AtRiskTask {
+  id: string;
+  key?: string;
+  title: string;
+  boardId: string;
+  severity: RiskSeverity;
+  reasons: RiskReason[];
+}
+
 export interface ProjectHome {
   gitKnown: boolean;
   overdue: number;
   ciFailing: number;
   blocked: number;
   unassigned: number;
+  atRisk: number;
+  atRiskTasks: AtRiskTask[];
   changes: ProjectChange[];
 }
 
@@ -121,4 +134,5 @@ export interface AiFeatures {
   projectAsk: boolean;
   taskHelp: boolean;
   planning: boolean;
+  riskLabels: boolean;
 }

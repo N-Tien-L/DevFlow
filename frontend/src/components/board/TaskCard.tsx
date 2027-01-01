@@ -19,6 +19,8 @@ import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { cardFeedback, cardSensors } from '../../board/cardSensors';
 import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { TaskGitBadges } from './TaskGitBadges';
+import { RiskLabelBadge } from '../risk/RiskLabelBadge';
+import type { RiskLabel } from '../../types/risk';
 import { useI18n } from '../../i18n/I18nProvider';
 
 const SHOWN_LABELS = 1;
@@ -39,6 +41,7 @@ export interface TaskCardProps {
   membersById?: ReadonlyMap<string, WorkspaceMember>;
   currentUserId?: string;
   gitSummary?: TaskGitSummary;
+  riskLabel?: RiskLabel;
   isAssignedToMe: boolean;
   disabled: boolean;
   onMoveTask(taskId: string, destinationColumnId: string): void;
@@ -53,6 +56,7 @@ export function TaskCard({
   membersById,
   currentUserId,
   gitSummary,
+  riskLabel,
   isAssignedToMe,
   disabled,
   onMoveTask,
@@ -157,6 +161,8 @@ export function TaskCard({
           {task.title}
         </button>
       </h3>
+
+      {riskLabel && <RiskLabelBadge label={riskLabel} className="justify-self-start" />}
 
       <div className="flex items-center gap-1.5 text-xs text-[var(--df-ink-muted)]">
         <AssigneeAvatarStack

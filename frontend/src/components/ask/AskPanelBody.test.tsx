@@ -36,7 +36,7 @@ const listAnswer = (over: Partial<AnswerList> = {}) => answer({
 });
 
 const home: ProjectHome = {
-  gitKnown: true, overdue: 2, ciFailing: 1, blocked: 0, unassigned: 0,
+  gitKnown: true, overdue: 2, ciFailing: 1, blocked: 0, unassigned: 0, atRisk: 0, atRiskTasks: [],
   changes: [{ kind: 'CI_FAILED', taskId: 'id-T-007', boardId: 'b1', key: 'T-007', title: 'x', detail: '#8', at: '2027-01-01T01:00:00Z' }],
 };
 
@@ -59,11 +59,12 @@ describe('AskPanelBody', () => {
   let bodies: ProjectQuestionRequest[];
   let answers: unknown[];
   let explain: (init: ApiRequestInit) => Promise<unknown>;
+  let homeAnswer: ProjectHome;
   const onChat = vi.fn();
   const onNavigate = vi.fn();
 
   const request: ApiRequest = (<T,>(path: string, init: ApiRequestInit = {}) => {
-    if (path.startsWith('/api/v1/ai/project-home')) return Promise.resolve(home as T);
+    if (path.startsWith('/api/v1/ai/project-home')) return Promise.resolve(homeAnswer as T);
     if (path.endsWith('/explanation')) return explain(init) as Promise<T>;
     bodies.push(JSON.parse(init.body as string) as ProjectQuestionRequest);
     const next = answers.shift() ?? listAnswer();
@@ -75,6 +76,7 @@ describe('AskPanelBody', () => {
   beforeEach(() => {
     bodies = [];
     answers = [];
+    homeAnswer = home;
     explain = () => Promise.resolve({ text: 'T-018 waits for T-007, not T-999.', taskKeys: ['T-018', 'T-007'] });
     window.localStorage.clear();
     useAskStore.getState().clearFilter();
@@ -133,12 +135,37 @@ describe('AskPanelBody', () => {
     expect(text()).toContain('Cần chú ý');
     expect(text()).toContain('CI của T-007 bị lỗi ở PR #8');
     expect(text()).not.toContain('đang bị chặn');
+    expect(text()).not.toContain('Nguy cơ trễ hạn');
 
     await click(all('button').find((item) => item.textContent?.includes('việc quá hạn'))!);
     expect(bodies[0]).toMatchObject({ workspaceId: 'w1', boardId: 'b1', filter: { due: 'OVERDUE' }, language: 'vi' });
     expect(bodies[0]).not.toHaveProperty('question');
     expect(container.querySelector('article')?.textContent).toContain('Việc nào đang quá hạn?');
     expect(document.activeElement).toBe(input());
+  });
+
+  it('shows the tasks at risk with their reasons and links to the task', async () => {
+    homeAnswer = {
+      ...home,
+      atRisk: 3,
+      atRiskTasks: [{
+        id: 'id-T-017', key: 'T-017', title: 'Thanh toán VNPay', boardId: 'b1', severity: 'MEDIUM',
+        reasons: [{ code: 'NOT_FINISHED', hours: 55 }, { code: 'LARGE', hours: 55 }],
+      }],
+    };
+    await render();
+
+    expect(text()).toContain('Nguy cơ trễ hạn');
+    expect(text()).toContain('3 việc có nguy cơ trễ hạn');
+    expect(text()).toContain('Nguy cơ vừa: còn 55 giờ và chưa xong, việc lớn');
+    const label = container.querySelector('[data-testid="ask-risk-label"]');
+    expect(label?.getAttribute('role')).toBe('img');
+    expect(label?.getAttribute('aria-label')).toBe('Nguy cơ vừa: còn 55 giờ và chưa xong, việc lớn');
+    const link = all('a').find((item) => item.textContent?.includes('T-017'))!;
+    expect(link.getAttribute('href')).toBe('/boards/b1?task=id-T-017');
+    await click(link);
+    expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/boards/b1?task=id-T-017');
+    expect(onNavigate).toHaveBeenCalled();
   });
 
   it('shows a list with its chips and task links', async () => {
@@ -417,5 +444,21 @@ describe('AskPanelBody', () => {
     expect(bodies[0].language).toBe('en');
     expect(text()).toContain('2 tasks, 1 of them overdue.');
     expect(button('Not done')).toBeTruthy();
+  });
+
+  it('writes the risk label in English', async () => {
+    homeAnswer = {
+      ...home,
+      atRisk: 1,
+      atRiskTasks: [{
+        id: 'id-T-017', key: 'T-017', title: 'Checkout', boardId: 'b1', severity: 'HIGH',
+        reasons: [{ code: 'OVERDUE', hours: 1 }, { code: 'CI_FAILED', hours: 1 }],
+      }],
+    };
+    await render({ locale: 'en' });
+
+    expect(text()).toContain('Deadline risk');
+    expect(text()).toContain('1 task at risk of missing its due date');
+    expect(text()).toContain('High risk: overdue by 1 hour, CI is failing');
   });
 });
