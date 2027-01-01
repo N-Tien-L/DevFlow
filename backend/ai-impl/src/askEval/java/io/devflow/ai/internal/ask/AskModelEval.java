@@ -18,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
@@ -26,7 +25,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
  * Asks the configured model every labelled question and writes the accuracy per field. Paid calls: run it only with
  * {@code ./gradlew :ai-impl:askModelEval -PaskEval}.
  */
-@Tag("ai-eval")
 class AskModelEval {
 
     @Test
