@@ -161,6 +161,12 @@ public class BoardService implements BoardApi {
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> findTaskChecklist(UUID workspaceId, UUID taskId) {
+        return facts.checklist(workspaceId, taskId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<TaskSummary> findTasksByProject(UUID projectId) {
         List<TaskEntity> tasks = taskRepository.findActiveByWorkspaceIdInDisplayOrder(projectId);
         if (tasks.isEmpty()) {

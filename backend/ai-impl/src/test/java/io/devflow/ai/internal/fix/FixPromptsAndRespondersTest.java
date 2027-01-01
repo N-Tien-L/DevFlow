@@ -50,7 +50,7 @@ class FixPromptsAndRespondersTest {
     void earlierGuessIsLeftOut() {
         String summary = "- npm test failed: RangeError\n- Step: Run npm test\n- Update src/a.js to guess";
 
-        for (String prompt : List.of(AiChecklistPrompts.user("T", "TODO", summary),
+        for (String prompt : List.of(AiChecklistPrompts.user("T", "TODO", summary, ""),
                 SuggestedFixPrompts.user("T", "TODO", null, null, null, null, summary))) {
             assertThat(prompt).contains("RangeError", "Step: Run npm test").doesNotContain("to guess");
         }

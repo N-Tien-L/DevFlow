@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2027-01-01: Help in a task
+
+- Added DEC-029, approved by the owner on the running demo, and updated CAP-AI-003 for the change [ai-task-help](../../openspec/changes/ai-task-help/proposal.md). The Gallery and the Prototype were not changed.
+
 ## 2027-01-01: Ask the project
 
 - Added DEC-028 and updated CAP-AI-001 and SCR-AI-001 for the change [ai-project-ask](../../openspec/changes/ai-project-ask/proposal.md): project questions are answered with task lists and conditions, by rules first. The Gallery and the Prototype were not changed. The baseline was not refreshed.

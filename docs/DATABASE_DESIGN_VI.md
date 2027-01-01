@@ -900,6 +900,20 @@ Chống trùng `risk.deadline_flagged`: mức độ cao nhất đã publish cho 
 
 ---
 
+#### Bảng `ai_task_summaries` *(V91, V92 ở `service-ai`)*
+Một bản tóm tắt AI dùng chung cho mỗi task và ngôn ngữ. `input_hash` cho biết bản đó tạo từ nội dung nào, nên task đổi thì bản tóm tắt được báo là cũ.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/2), NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `language` | `VARCHAR(2)` | PK (2/2), NOT NULL | `vi` hoặc `en` |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `input_hash`, `content`, `created_at` | `VARCHAR(64)`, `TEXT`, `TIMESTAMPTZ` | Cùng NULL hoặc cùng có giá trị | Dấu vết đầu vào, nội dung và thời điểm tạo |
+| `claim_id`, `claimed_until` | `UUID`, `TIMESTAMPTZ` | Cùng NULL hoặc cùng có giá trị | Lượt đang gọi mô hình; tự hết hạn khi tiến trình hỏng |
+
+- **Chỉ mục:** `idx_ai_task_summaries_workspace` trên `(workspace_id)`.
+- Dòng bị xoá cùng task và workspace.
+
 #### Bảng `ai_answer_outcomes` *(V81 ở `app`, V82 ở `service-ai`)*
 Kết quả của một gợi ý sửa lỗi hoặc checklist AI. Chỉ ghi khi `devflow.ai.outcomes.enabled` là true (mặc định tắt). Bảng không giữ prompt, câu trả lời, công việc, lỗi CI hay người dùng.
 
@@ -1061,6 +1075,7 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | `V85` | `V85__ai_ci_analyses.sql` (service-ai: `V86`) | AI | `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` |
 | `V87` | `V87__board_comment_attachments.sql` (service-board: `V88`) | Board | `task_attachments.comment_id` |
 | `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
+| `V91` | `V91__ai_task_summaries.sql` (service-ai: `V92`) | AI | `ai_task_summaries` |
 
 ---
 
@@ -1071,6 +1086,6 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 10 |
 | **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
-| **AI** | `V14`, `V20`, `V23`, `V81`, `V85` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days` | 7 |
+| **AI** | `V14`, `V20`, `V23`, `V81`, `V85`, `V91` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days`, `ai_task_summaries` | 8 |
 | **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
-| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **43** |
+| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`, `V91`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **44** |

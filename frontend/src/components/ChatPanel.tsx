@@ -17,10 +17,12 @@ import type { ActionTarget, ChatConnectionStatus, ChatFrame, ChatMessage } from 
 import { translate } from '../i18n/translate';
 import { dateLocale } from '../utils/translate';
 import { AskPanelBody, type AskPanelHandle } from './ask/AskPanelBody';
+import { SCOPE_CLASS } from './ask/askShared';
 import { ChatInput } from './chat/ChatInput';
 import { actionTurn, recentTurns, withHistory } from './chat/chatHistory';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
+import { TaskHelpPanel } from './taskHelp/TaskHelpPanel';
 import { HomeIcon, RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
 import { Badge, type BadgeTone } from './common/UiPrimitives';
 
@@ -80,6 +82,12 @@ export default function ChatPanel() {
   const [ci, setCi] = useState<{ taskId: string; state: TaskCiState; missing: boolean } | null>(null);
   const [layered, setLayered] = useState(false);
   const [projectAsk, setProjectAsk] = useState(false);
+  const [taskHelp, setTaskHelp] = useState(false);
+  /** A task is open but the question is about the project. */
+  const [beyondTask, setBeyondTask] = useState(false);
+  /** The project panel was opened from a task and keeps its answers while the task is asked about. */
+  const [widened, setWidened] = useState(false);
+  const [askStart, setAskStart] = useState<{ scope: 'board' | 'all'; question?: string }>();
   /** A greeting or a request to plan work moved from the project questions to the chat. */
   const [chatting, setChatting] = useState(false);
   const [queued, setQueued] = useState<string | null>(null);
@@ -177,7 +185,10 @@ export default function ChatPanel() {
   const workspaceId = context?.workspaceId ?? board.workspaceId;
   const canSend = connected && !streaming && Boolean(workspaceId);
   /** The panel shows the project questions instead of the chat. */
-  const asking = projectAsk && !context && !chatting;
+  const asking = projectAsk && !chatting && (!context || beyondTask);
+  const canWiden = projectAsk && taskHelp && Boolean(context);
+  // With a scope row the place is there already.
+  const showPlace = !asking && !canWiden;
   const onBoard = Boolean(board.boardId) && matchPath('/boards/:boardId/*', location.pathname)?.params.boardId === board.boardId;
 
   const send = (text: string) => {
@@ -217,7 +228,10 @@ export default function ChatPanel() {
   useEffect(() => {
     const controller = new AbortController();
     void fetchAiFeatures(request, controller.signal).then((features) => {
-      if (!controller.signal.aborted) setProjectAsk(features.projectAsk);
+      if (!controller.signal.aborted) {
+        setProjectAsk(features.projectAsk);
+        setTaskHelp(features.taskHelp);
+      }
     });
     return () => controller.abort();
   }, [request]);
@@ -283,6 +297,10 @@ export default function ChatPanel() {
       ...(revision ? { revision: actionTurn(revision.instruction, revision.draft) } : {}) }, controller.signal)
       .then((card) => settle({ status: 'done', content: t(`assistant.intro.${card.kind}`), card }))
       .catch((reason: unknown) => {
+        if (problemCode(reason) === 'AI_CHECKLIST_COMPLETE') {
+          settle({ status: 'done', content: t('taskHelp.checklistComplete') });
+          return;
+        }
         const seconds = retryAfterSeconds(reason);
         settle({
           status: 'error',
@@ -301,6 +319,7 @@ export default function ChatPanel() {
       return;
     }
     let earlier = messages;
+    setBeyondTask(false);
     if (conversationTaskRef.current !== context.taskId) {
       conversationTaskRef.current = context.taskId;
       cancel();
@@ -344,6 +363,11 @@ export default function ChatPanel() {
   useEffect(() => {
     if (isOpen) setActivated(true);
   }, [isOpen]);
+
+  // The button that changed the scope is gone, and without focus Escape and Tab would leave the panel.
+  useEffect(() => {
+    if (useAssistantStore.getState().open) inputRef.current?.focus();
+  }, [asking]);
 
   // A modal dialog, such as the task, makes the rest of the page inert. The panel then has to be modal above it: its
   // node moves into a dialog of its own for that time, so that it is not mounted again.
@@ -408,14 +432,37 @@ export default function ChatPanel() {
   const current = context && ci?.taskId === context.taskId ? ci : null;
   const lastAction = [...messages].reverse().find((message) => message.card)?.card?.action;
   const actions = current
-    ? actionsFor(current.state, messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction)
+    ? actionsFor(current.state, !taskHelp && messages.length >= LONG_CONVERSATION).filter((action) => action !== lastAction
+      // The panel has answered it already, without AI.
+      && !(taskHelp && action === 'WHAT_BLOCKS'))
     : [];
 
   const intro = context && messages.length === 0 && (
-    <p className="text-sm leading-6">{t('assistant.next')}</p>
+    <>
+      {/* Mounted only while open, so that every opening reads the facts of the task again. */}
+      {taskHelp && isOpen && <TaskHelpPanel key={context.taskId} taskId={context.taskId} request={request} onNavigate={close} />}
+      <p className="text-sm leading-6">{t('assistant.next')}</p>
+    </>
   );
+  // An answer to a typed question is about the task. The same question can be asked about the project.
+  const lastQuestion = canWiden && messages.at(-1)?.status === 'done' && !messages.at(-1)?.target
+    ? [...messages].reverse().find((message) => message.role === 'user')?.content : undefined;
+  const widen = (scope: 'board' | 'all', question?: string) => {
+    setChatting(false);
+    setAskStart({ scope, question });
+    setWidened(true);
+    setBeyondTask(true);
+  };
   const footer = context && current && !streaming && (
     <>
+      {lastQuestion && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-[var(--df-ink-muted)]">
+          {t('taskHelp.scope.answered', { key: context.taskKey })}
+          <button type="button" onClick={() => widen(onBoard ? 'board' : 'all', lastQuestion)} className="df-tool !min-h-8 !px-3 !text-xs font-semibold">
+            {t('taskHelp.scope.askProject')}
+          </button>
+        </p>
+      )}
       {current.missing && <p role="status" className="text-xs text-[var(--df-ink-muted)]">{t('assistant.noCiData')}</p>}
       <div role="group" aria-label={t('assistant.actions')} className="flex flex-wrap gap-2">
         {actions.map((action) => (
@@ -483,7 +530,7 @@ export default function ChatPanel() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="devflow-chat-title"
-        aria-describedby={asking ? undefined : 'devflow-chat-context'}
+        aria-describedby={showPlace ? 'devflow-chat-context' : undefined}
         inert={!isOpen}
         onKeyDown={handlePanelKeyDown}
         className={clsx(
@@ -493,10 +540,10 @@ export default function ChatPanel() {
       >
         <div className={clsx(
           'flex justify-between gap-2 border-b border-[var(--df-border)]',
-          asking ? 'items-center py-2.5 pl-[18px] pr-3' : 'items-start px-3 py-3 sm:px-5',
+          projectAsk ? 'items-center py-2.5 pl-[18px] pr-3' : 'items-start px-3 py-3 sm:px-5',
         )}>
           <div className="flex min-w-0 items-start gap-2.5">
-            {!asking && (
+            {!projectAsk && (
               <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] sm:grid">
                 <SparklesIcon className="size-4" />
               </span>
@@ -505,7 +552,7 @@ export default function ChatPanel() {
               <h2 id="devflow-chat-title" className="text-base font-bold text-[var(--df-ink)]">
                 {t(projectAsk ? 'ask.title' : 'chat.title')}
               </h2>
-              {!asking && <><div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              {!asking && (!projectAsk || !connected) && <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <Badge tone={badge.tone} className="px-2 py-0.5 text-[11px]">
                   <span className={clsx('size-1.5 rounded-full', badge.dot)} aria-hidden="true" />
                   <span role="status">{t(badge.label)}</span>
@@ -520,8 +567,8 @@ export default function ChatPanel() {
                     <span>{t('chat.reconnect')}</span>
                   </button>
                 )}
-              </div>
-              <p id="devflow-chat-context" className="mt-1 text-xs leading-5 text-[var(--df-ink-muted)] [overflow-wrap:anywhere]">
+              </div>}
+              {showPlace && <p id="devflow-chat-context" className="mt-1 text-xs leading-5 text-[var(--df-ink-muted)] [overflow-wrap:anywhere]">
                 {board.workspaceName ? (
                   <>
                     <span>{board.workspaceName}</span>
@@ -536,11 +583,11 @@ export default function ChatPanel() {
                 ) : (
                   t('chat.intro')
                 )}
-              </p></>}
+              </p>}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {projectAsk && !context && (
+            {projectAsk && (!context || taskHelp) && (
               <button
                 type="button"
                 onClick={goHome}
@@ -551,7 +598,7 @@ export default function ChatPanel() {
                 <HomeIcon className="size-4" />
               </button>
             )}
-            {!asking && <button
+            {!asking && (!projectAsk || messages.length > 0) && <button
               type="button"
               onClick={resetConversation}
               disabled={messages.length === 0}
@@ -573,7 +620,17 @@ export default function ChatPanel() {
           </div>
         </div>
 
-        {context && (
+        {canWiden && context && !asking && (
+          <div role="group" aria-label={t('ask.scopeLabel')} className="flex flex-wrap items-center gap-1 border-b border-[var(--df-border)] px-[18px] py-2 text-[13px] text-[var(--df-ink-muted)]">
+            <span>{t('ask.scopeIn')}</span>
+            <button type="button" aria-pressed className={clsx(SCOPE_CLASS, 'bg-[var(--df-tint)] font-bold text-[var(--df-on-tint)]')}>{context.taskKey}</button>
+            {onBoard && board.boardName && (
+              <button type="button" aria-pressed={false} onClick={() => widen('board')} className={clsx(SCOPE_CLASS, 'text-[var(--df-ink-secondary)]')}>{board.boardName}</button>
+            )}
+            <button type="button" aria-pressed={false} onClick={() => widen('all')} className={clsx(SCOPE_CLASS, 'text-[var(--df-ink-secondary)]')}>{t('ask.scopeAll')}</button>
+          </div>
+        )}
+        {context && !asking && (
           <div className="flex items-center gap-2 px-3 pt-3 sm:px-5">
             <p className="min-w-0 flex-1 rounded-lg bg-[var(--df-surface-subtle)] px-3 py-2 text-sm text-[var(--df-ink-secondary)] wrap-anywhere">
               {t('assistant.about')}{' '}
@@ -595,7 +652,7 @@ export default function ChatPanel() {
           </div>
         )}
 
-        {projectAsk && (!context || chatting) && (workspaceId ? (
+        {projectAsk && (!context || chatting || widened) && (workspaceId ? (
           // Stays behind the chat, so its answers are there on the way back.
           <div hidden={!asking} className={asking ? 'contents' : undefined}>
             <AskPanelBody
@@ -606,6 +663,9 @@ export default function ChatPanel() {
               userId={user?.id ?? ''}
               board={onBoard && board.boardId && board.boardName ? { id: board.boardId, name: board.boardName } : null}
               request={request}
+              task={canWiden && context ? { key: context.taskKey, onSelect: () => setBeyondTask(false) } : undefined}
+              start={askStart}
+              onStarted={() => setAskStart(undefined)}
               onChat={(question) => { setChatting(true); setQueued(question); }}
               onNavigate={close}
             />
@@ -639,6 +699,7 @@ export default function ChatPanel() {
           streaming={streaming}
           disabled={!connected || !workspaceId}
           disabledReason={disabledReason}
+          askPlaceholder={projectAsk ? t(context ? 'taskHelp.placeholder' : 'ask.placeholder') : undefined}
         /></>}
       </section>
       </>, host)}

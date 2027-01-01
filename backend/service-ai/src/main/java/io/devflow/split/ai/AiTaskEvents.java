@@ -67,7 +67,7 @@ final class AiTaskEvents {
         var tasks = RemovedTasks.read(event);
         RemovedTasks.lockForRemoval(conn, event.workspaceId());
         RemovedTasks.remember(conn, event, tasks);
-        for (String table : List.of("ai_deadline_risk_flags", "ai_task_completions")) {
+        for (String table : List.of("ai_deadline_risk_flags", "ai_task_completions", "ai_task_summaries")) {
             try (var delete = conn.prepareStatement("DELETE FROM " + table + " WHERE task_id = ANY(?)")) {
                 delete.setArray(1, conn.createArrayOf("uuid", tasks.toArray()));
                 delete.executeUpdate();

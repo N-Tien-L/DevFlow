@@ -48,7 +48,8 @@ import org.springframework.stereotype.Service;
  *       without reading comments, Git/CI, or calling the model.</li>
  *   <li>After membership passes, reject archived tasks/boards ({@code !active}) with {@code 409 TASK_ARCHIVED}.</li>
  *   <li>Load bounded comment thread and optional Git/CI summary. If zero comments and no Git context exist,
- *       return {@code 400 AI_SUMMARY_NO_INPUT} without calling the model or consuming rate-limit quota.</li>
+ *       return {@code 400 AI_SUMMARY_NO_INPUT} without calling the model. With
+ *       {@code devflow.ai.task-help.enabled} a description is enough.</li>
  *   <li>Check shared per-user {@link AiRateLimiter} ({@code 429}), budget the prompt dynamically within
  *       {@code maxPromptChars}, call the model with up to {@code maxOutputAttempts}, and combine validated model
  *       sections with server-computed metadata.</li>
@@ -152,38 +153,10 @@ public class TaskSummaryService {
             rateLimiter.check(userId, AiFeature.TASK_SUMMARY.tag());
 
             UUID workspaceId = context.workspaceId();
-            TaskCommentThread thread = loadCommentThread(workspaceId, taskId);
-            if (thread == null) {
-                throw AiApiException.forbidden();
-            }
-            if (!thread.active()) {
-                throw AiApiException.conflict("TASK_ARCHIVED",
-                        "This task is archived, so it cannot be summarized.");
-            }
-
-            int totalComments = Math.max(thread.totalCommentCount(), thread.comments().size());
-            GitLookupResult gitLookup = loadOptionalGitContext(workspaceId, taskId);
-            TaskSummaryGitContext gitContext = gitLookup.gitContext();
-
-            if (totalComments == 0 && gitContext == null) {
-                if (gitLookup.failed()) {
-                    throw AiApiException.serviceUnavailable("GITCI_DATA_UNAVAILABLE",
-                            "Linked Git and CI activity could not be loaded. Please try again later.");
-                }
-                throw AiApiException.badRequest("AI_SUMMARY_NO_INPUT",
-                        "This task has no comments or linked Git/CI activity to summarize.");
-            }
-
-            BudgetedPrompt budgeted = TaskSummaryPromptBudgeter.assemble(
-                    thread, gitContext,
-                    properties.getChat().getMaxPromptChars() - PreviousTurns.block(conversation).length()
-                            - (conversation.isEmpty() ? 0 : PreviousTurns.CHANGE_RULE.length()));
-
-            boolean effectiveGitIncluded = budgeted.gitContextIncluded();
-            TaskSummaryGitContext effectiveGitContext = effectiveGitIncluded ? gitContext : null;
-
-            TaskSummaryProposal proposal = generate(
-                    workspaceId, taskId, budgeted, effectiveGitIncluded, effectiveGitContext, conversation);
+            Input input = load(workspaceId, taskId);
+            requireInput(input);
+            TaskSummaryProposal proposal = generate(workspaceId, taskId, input, TaskSummaryPrompts.SYSTEM,
+                    conversation);
             result = RESULT_SUCCESS;
             return proposal;
         } catch (AiApiException failure) {
@@ -204,13 +177,57 @@ public class TaskSummaryService {
         }
     }
 
-    private TaskSummaryProposal generate(
-            UUID workspaceId,
-            UUID taskId,
-            BudgetedPrompt budgeted,
-            boolean gitContextIncluded,
-            TaskSummaryGitContext gitContext,
+    /**
+     * What a summary is made from.
+     *
+     * @param git      null without activity, and when Git could not be read
+     * @param gitKnown whether Git could be read
+     */
+    public record Input(TaskCommentThread thread, TaskSummaryGitContext git, boolean gitKnown) {
+    }
+
+    /** Reads the input for a caller who was already found to be a member of the workspace. */
+    public Input load(UUID workspaceId, UUID taskId) {
+        TaskCommentThread thread = loadCommentThread(workspaceId, taskId);
+        if (thread == null) {
+            throw AiApiException.forbidden();
+        }
+        if (!thread.active()) {
+            throw AiApiException.conflict("TASK_ARCHIVED",
+                    "This task is archived, so it cannot be summarized.");
+        }
+        GitLookupResult git = loadOptionalGitContext(workspaceId, taskId);
+        return new Input(thread, git.gitContext(), !git.failed());
+    }
+
+    /** Refuses a task that has nothing to summarize. */
+    public void requireInput(Input input) {
+        TaskCommentThread thread = input.thread();
+        boolean described = properties.getTaskHelp().isEnabled()
+                && !AiTextSanitizer.sanitize(thread.description()).isEmpty();
+        if (described || input.git() != null || Math.max(thread.totalCommentCount(), thread.comments().size()) > 0) {
+            return;
+        }
+        if (!input.gitKnown()) {
+            throw AiApiException.serviceUnavailable("GITCI_DATA_UNAVAILABLE",
+                    "Linked Git and CI activity could not be loaded. Please try again later.");
+        }
+        throw AiApiException.badRequest("AI_SUMMARY_NO_INPUT",
+                "This task has no comments or linked Git/CI activity to summarize.");
+    }
+
+    /** Asks the model for the shared summary. The caller has checked access, input and the AI limit. */
+    public TaskSummaryProposal generate(UUID workspaceId, UUID taskId, Input input, String language) {
+        return generate(workspaceId, taskId, input, TaskSummaryPrompts.shared(language), "");
+    }
+
+    private TaskSummaryProposal generate(UUID workspaceId, UUID taskId, Input input, String systemPrompt,
             String conversation) {
+        BudgetedPrompt budgeted = TaskSummaryPromptBudgeter.assemble(systemPrompt, input.thread(), input.git(),
+                properties.getChat().getMaxPromptChars() - PreviousTurns.block(conversation).length()
+                        - (conversation.isEmpty() ? 0 : PreviousTurns.CHANGE_RULE.length()));
+        boolean gitContextIncluded = budgeted.gitContextIncluded();
+        TaskSummaryGitContext gitContext = gitContextIncluded ? input.git() : null;
         String system = budgeted.systemPrompt() + (conversation.isEmpty() ? "" : PreviousTurns.CHANGE_RULE);
         String user = budgeted.userPrompt() + PreviousTurns.block(conversation);
         int attempts = properties.getTaskSummary().getMaxOutputAttempts();

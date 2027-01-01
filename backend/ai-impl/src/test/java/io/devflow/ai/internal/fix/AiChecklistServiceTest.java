@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -28,7 +29,10 @@ import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskCommentExcerpt;
+import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.gitci.api.GitCiApi;
@@ -62,6 +66,7 @@ class AiChecklistServiceTest {
     private CiSummaryRepository summaries;
     private AnswerOutcomes outcomes;
     private MeterRegistry meterRegistry;
+    private AiProperties properties;
     private AiChecklistService service;
 
     @BeforeEach
@@ -74,10 +79,11 @@ class AiChecklistServiceTest {
         summaries = mock(CiSummaryRepository.class);
         outcomes = mock(AnswerOutcomes.class);
         meterRegistry = new SimpleMeterRegistry();
-        AiProperties properties = new AiProperties();
+        properties = new AiProperties();
         properties.getAiChecklist().setMaxOutputAttempts(2);
         service = new AiChecklistService(gateway, rateLimiter, membership, boardApi,
-                new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, outcomes, meterRegistry);
+                new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, outcomes,
+                new LogSanitizer(properties), meterRegistry);
 
         when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, UUID.randomUUID(),
                 USER, true)));
@@ -252,6 +258,7 @@ class AiChecklistServiceTest {
                     .allMatch(type -> type.equals(AiChatGateway.class) || type.equals(AiRateLimiter.class)
                             || type.equals(WorkspaceMembershipChecker.class) || type.equals(BoardApi.class)
                             || type.equals(TaskCiSummaryResolver.class) || type.equals(AiProperties.class)
+                            || type.equals(LogSanitizer.class)
                             // Writes only the record of AI answers, a table of this module.
                             || type.equals(AnswerOutcomes.class)
                             || type.equals(MeterRegistry.class)
@@ -268,7 +275,85 @@ class AiChecklistServiceTest {
                 eq(AiChecklistDraft.class), anyInt(), any());
     }
 
+    // ------------------------------------------------------------------ task help
+
+    @Test
+    @DisplayName("with the flag off neither the prompt nor the board reads change")
+    void switchedOffNothingChanges() {
+        service.propose(USER, TASK, new AiChecklistRequest(null, "vi"));
+
+        String user = prompt();
+        String id = user.substring(user.length() - 24);
+        assertThat(user).isEqualTo("Propose a checklist for this task.\nBEGIN TASK CONTEXT " + id
+                + "\nTitle: Checkout fails\nStatus: IN_PROGRESS\nCI failure summary: (none)\nEND TASK CONTEXT " + id);
+        verify(boardApi, never()).findTaskChecklist(any(), any());
+        verify(boardApi, never()).findTaskCommentThread(any(), any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("the prompt holds description, comments and existing items, no secrets, and stays in its limit")
+    void theModelSeesWhatTheTaskSays() {
+        givenDetails(java.util.Collections.nCopies(100, "Kiểm tra cổng thanh toán ".repeat(8)));
+        properties.getChat().setMaxPromptChars(16_000);
+
+        service.propose(USER, TASK, null);
+
+        assertThat(prompt()).contains("- Kiểm", "Description:", "password=[REDACTED]", "Comment: ")
+                .doesNotContain("hunter2");
+        assertThat(prompt().length()).isLessThan(8_000);
+
+        properties.getChat().setMaxPromptChars(4_000);
+        org.mockito.Mockito.clearInvocations(gateway);
+        service.propose(USER, TASK, null);
+        assertThat(prompt().length() + AiChecklistPrompts.systemWithDetails(null).length()).isLessThan(4_000);
+    }
+
+    @Test
+    @DisplayName("items that repeat an existing one or each other are dropped, whatever the case and accents")
+    void repeatsAreDropped() {
+        givenDetails(List.of("Viết kiểm thử cho giỏ hàng."));
+        givenModelAnswer(new AiChecklistDraft(List.of("viet kiem thu cho gio hang", "Sửa lỗi", "SỬA LỖI!", "修复")));
+
+        assertThat(service.propose(USER, TASK, null).items()).containsExactly("Sửa lỗi", "修复");
+    }
+
+    @Test
+    @DisplayName("an answer with nothing new says that the checklist is complete")
+    void onlyRepeatsMeansComplete() {
+        givenDetails(List.of("Re-run the suite", "Reproduce the failing checkout"));
+
+        assertApiFailure(409, "AI_CHECKLIST_COMPLETE");
+        verify(gateway).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
+        verifyNoInteractions(outcomes);
+    }
+
+    @Test
+    @DisplayName("without the existing items there is no proposal, without comments there is")
+    void unreadableItemsFailClosed() {
+        givenDetails(List.of());
+        when(boardApi.findTaskCommentThread(WORKSPACE, TASK, 8)).thenThrow(new IllegalStateException("down"));
+        assertThat(service.propose(USER, TASK, null).items()).hasSize(2);
+
+        when(boardApi.findTaskChecklist(WORKSPACE, TASK)).thenThrow(new IllegalStateException("down"));
+        assertApiFailure(503, "PROJECT_DATA_UNAVAILABLE");
+        verify(gateway).completeEntity(any(), anyString(), anyString(), any(), anyInt(), any());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private void givenDetails(List<String> items) {
+        properties.getTaskHelp().setEnabled(true);
+        when(boardApi.findTaskChecklist(WORKSPACE, TASK)).thenReturn(items);
+        when(boardApi.findTaskCommentThread(WORKSPACE, TASK, 8)).thenReturn(Optional.of(new TaskCommentThread(TASK,
+                WORKSPACE, UUID.randomUUID(), "Checkout fails", "The cart is empty", "IN_PROGRESS", true, 1, false,
+                List.of(new TaskCommentExcerpt(UUID.randomUUID(), "Lan", "password=hunter2", Instant.EPOCH)))));
+    }
+
+    private String prompt() {
+        org.mockito.ArgumentCaptor<String> user = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntity(any(), anyString(), user.capture(), any(), anyInt(), any());
+        return user.getValue();
+    }
 
     private void givenModelAnswer(AiChecklistDraft draft) {
         org.mockito.Mockito.doAnswer(invocation -> {

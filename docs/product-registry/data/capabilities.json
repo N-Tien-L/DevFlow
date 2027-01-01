@@ -7794,7 +7794,10 @@
         "OWNER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "What blocks a task is computed without AI: open blocking tasks, the open pull request, failed CI, overdue, nobody assigned",
+        "One saved summary per task and language is shared; it is made only by a click and says when the task changed since"
+      ],
       "screenIds": [
         "SCR-BOARD-007"
       ],
@@ -7804,6 +7807,10 @@
           {
             "ref": "develop",
             "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java"
+          },
+          {
+            "ref": "worktree",
+            "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/taskhelp/TaskHelpController.java"
           }
         ],
         "dataBinding": "SERVER_MANAGED"
@@ -7814,6 +7821,10 @@
           {
             "ref": "develop",
             "path": "frontend/src/components/board/TaskSummarySection.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/taskHelp/TaskHelpPanel.tsx"
           }
         ],
         "dataBinding": "API_CONNECTED"
@@ -7843,7 +7854,9 @@
         "note": "Task summary generate, retry, local edit and discard with production length limits. Source review 2026-12-28 (13-DEVELOP_PARITY); fixture/local state; browser verification and owner approval pending."
       },
       "apiContracts": [
-        "POST /api/v1/ai/tasks/{taskId}/summary"
+        "POST /api/v1/ai/tasks/{taskId}/summary",
+        "GET /api/v1/ai/tasks/{taskId}/blockers",
+        "GET, POST /api/v1/ai/tasks/{taskId}/saved-summary"
       ],
       "eventContracts": [],
       "specReferences": [
@@ -7864,8 +7877,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-01T05:00:00Z",
+      "sourceRevision": "feature/ai-task-assistant",
       "id": "CAP-AI-003",
       "name": "AI task summary",
       "module": "ai",

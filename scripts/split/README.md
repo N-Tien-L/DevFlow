@@ -191,6 +191,11 @@ alert. A second one follows only for another assignee, another due date or a hig
 Project questions are answered with rules and exact task lists. AI is asked only for a question that the rules do not
 understand. `DEVFLOW_AI_PROJECT_ASK_ENABLED=false` brings back the earlier chat panel.
 
+## Help in a task
+
+`DEVFLOW_AI_TASK_HELP_ENABLED` (on by default) says what blocks a task without AI, keeps one summary of a task for
+the whole team and gives the checklist the description, comments and existing items. Off is the earlier assistant.
+
 ## What became of an AI answer
 
 `DEVFLOW_AI_OUTCOMES_ENABLED=true` (off by default) shows three choices below a suggested fix and records what the

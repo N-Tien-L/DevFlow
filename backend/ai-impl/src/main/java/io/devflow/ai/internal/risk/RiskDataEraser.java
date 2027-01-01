@@ -41,6 +41,7 @@ public class RiskDataEraser implements RiskData.ExpiredFlags {
         Map<String, Object> params = Map.of("ids", taskIds);
         jdbc.update("DELETE FROM ai_deadline_risk_flags WHERE task_id IN (:ids)", params);
         jdbc.update("DELETE FROM ai_task_completions WHERE task_id IN (:ids)", params);
+        jdbc.update("DELETE FROM ai_task_summaries WHERE task_id IN (:ids)", params);
     }
 
     /** Deletes flags whose due date is before {@code cutoff}; returns how many were deleted. */
@@ -57,6 +58,7 @@ public class RiskDataEraser implements RiskData.ExpiredFlags {
         Map<String, Object> params = Map.of("workspaceId", workspaceId);
         jdbc.update("DELETE FROM ai_deadline_risk_flags WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_task_completions WHERE workspace_id = :workspaceId", params);
+        jdbc.update("DELETE FROM ai_task_summaries WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_answer_outcomes WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_ci_analyses WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_ci_analysis_settings WHERE workspace_id = :workspaceId", params);

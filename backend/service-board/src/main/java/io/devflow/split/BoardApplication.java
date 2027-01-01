@@ -145,6 +145,7 @@ public final class BoardApplication {
             case "task-home" -> AiTaskReads.home(jdbc, UUID.fromString(p[5]));
             case "ai-task" -> AiTaskReads.task(jdbc, workspace, UUID.fromString(p[6]));
             case "ai-thread" -> AiTaskReads.thread(jdbc, workspace, UUID.fromString(p[6]));
+            case "ai-checklist" -> AiTaskReads.checklist(jdbc, workspace, UUID.fromString(p[6]));
             case "ai-tasks" -> AiTaskReads.tasks(jdbc, workspace);
             case "ai-facts" -> AiTaskReads.facts(jdbc, workspace);
             // Titles only, in the board's display order, as context for a task breakdown.

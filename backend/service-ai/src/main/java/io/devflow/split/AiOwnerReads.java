@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.springframework.context.event.EventListener;
@@ -52,7 +53,7 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     /** Board ends its query after the same time. */
     private static final Duration DUE_TASKS_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
-    private static final Duration HOME_GIT_TIMEOUT = Duration.ofMillis(700);
+    private static final Duration GET_GIT_TIMEOUT = Duration.ofMillis(700);
     private static final String UNNAMED_MEMBER = "Th\u00e0nh vi\u00ean";
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
@@ -111,10 +112,10 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         return parse(reads.get(owner, read + "/" + workspaceId + (rest.isEmpty() ? "" : "/" + rest), timeout(read)), type);
     }
 
-    /** The overview goes without Git rather than miss the gateway's deadline for a GET. */
+    /** The overview and the facts of a task go without Git rather than miss the gateway's deadline for a GET. */
     private static Duration timeout(String read) {
-        return "project-git".equals(read) && request().getRequestURI().endsWith("/project-home") ? HOME_GIT_TIMEOUT
-                : READ_TIMEOUT;
+        return Set.of("project-git", "task-git").contains(read) && "GET".equals(request().getMethod())
+                ? GET_GIT_TIMEOUT : READ_TIMEOUT;
     }
 
     @Override
@@ -175,6 +176,11 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
         request().setAttribute(NAMES, names(workspaceId, Stream.concat(Stream.of(session(request()).actorUserId()),
                 facts.tasks().stream().flatMap(task -> task.assigneeIds().stream())).toList()));
         return facts;
+    }
+
+    @Override
+    public List<String> findTaskChecklist(UUID workspaceId, UUID taskId) {
+        return List.of(read("board", "ai-checklist", workspaceId, taskId.toString(), String[].class));
     }
 
     /** Only the names read together with the project's tasks. Nothing else of a user exists here. */

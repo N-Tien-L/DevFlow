@@ -35,6 +35,11 @@ public interface BoardApi {
         throw new UnsupportedOperationException("findProjectFacts is not implemented");
     }
 
+    /** Titles of the checklist of one task in display order, at most 100. Empty for a task of another workspace. */
+    default List<String> findTaskChecklist(UUID workspaceId, UUID taskId) {
+        throw new UnsupportedOperationException("findTaskChecklist is not implemented");
+    }
+
     /** Single task lookup, e.g. to attach a CI failure summary (PRODUCT_SPEC 5.2a). */
     Optional<TaskSummary> findTask(UUID taskId);
 

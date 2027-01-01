@@ -11,14 +11,13 @@ import { ApiError } from '../../types/board';
 import { AskAnswer } from './AskAnswer';
 import { filterSummary } from './askFormat';
 import { AskHome } from './AskHome';
-import { BUTTON_CLASS, Countdown } from './askShared';
+import { ASK_FIELD_CLASS, ASK_SEND_CLASS, BUTTON_CLASS, Countdown, SCOPE_CLASS } from './askShared';
 import type { AskError, Explanation, Turn } from './askTurn';
 import { rememberQuestion } from './recentQuestions';
 
 const MAX_QUESTION_LENGTH = 500;
 /** Wait assumed when a limit answer names none. */
 const DEFAULT_WAIT_SECONDS = 60;
-const SCOPE = 'min-h-8 max-[700px]:min-h-11 max-w-[55%] truncate rounded-[7px] px-2.5 py-1';
 
 export interface AskPanelHandle {
   /** Clears the answers and shows the first screen; the drawer's home button calls it through `ref`. */
@@ -31,6 +30,12 @@ interface Props {
   userId: string;
   board: { id: string; name: string } | null;
   request: ApiRequest;
+  /** The open task, offered as a third scope. */
+  task?: { key: string; onSelect(): void };
+  /** Where the panel starts. A new object with a question asks it. */
+  start?: { scope: 'board' | 'all'; question?: string };
+  /** The start was used and must not come again when the panel is mounted anew. */
+  onStarted?(): void;
   onChat(question: string): void;
   onNavigate?(): void;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -56,10 +61,10 @@ function browserTimeZone(): string | undefined {
 }
 
 /** Content of the "Ask the project" panel: scope switch, log and input. The drawer around it is the caller's. */
-export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNavigate, inputRef, ref }: Props) {
+export function AskPanelBody({ workspaceId, userId, board, request, task, start, onStarted, onChat, onNavigate, inputRef, ref }: Props) {
   const { t, locale } = useI18n();
   const { pathname } = useLocation();
-  const [scope, setScope] = useState<'board' | 'all'>('board');
+  const [scope, setScope] = useState<'board' | 'all'>(start?.scope ?? 'board');
   const [turns, setTurns] = useState<Turn[]>([]);
   /** Changes with every "go home", so that the first screen is read again. */
   const [homeVisit, setHomeVisit] = useState(0);
@@ -131,7 +136,8 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
     );
   };
 
-  const ask = (question: string, filter?: ProjectFilter) => {
+  const ask = (question: string, filter?: ProjectFilter, within = scope) => {
+    const boardId = within === 'board' ? board?.id : undefined;
     const asked = question.trim();
     if (!asked) return;
     // A new question replaces one that still waits for its first answer.
@@ -155,6 +161,21 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
     run(id, asked, body);
     textareaRef.current?.focus();
   };
+
+  useEffect(() => {
+    if (!start) return undefined;
+    let gone = false;
+    // After this effect, because StrictMode ends the first one at once and with it the question.
+    queueMicrotask(() => {
+      if (gone) return;
+      onStarted?.();
+      setScope(start.scope);
+      if (start.question) ask(start.question, undefined, start.scope);
+    });
+    return () => { gone = true; };
+    // Only a new start asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
 
   /** The same answer with other conditions: a filter runs as it is, without any interpretation. */
   const replace = (turn: Turn, filter: ProjectFilter, changed: FilterField[]) => {
@@ -227,6 +248,11 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
     <div className="flex min-h-0 flex-1 flex-col text-sm font-normal normal-nums leading-normal">
       <div role="group" aria-label={t('ask.scopeLabel')} className="flex items-center gap-1 border-b border-[var(--df-border)] px-[18px] py-2 text-[13px] text-[var(--df-ink-muted)]">
         <span>{t('ask.scopeIn')}</span>
+        {task && (
+          <button type="button" aria-pressed={false} onClick={task.onSelect} className={clsx(SCOPE_CLASS, 'text-[var(--df-ink-secondary)]')}>
+            {task.key}
+          </button>
+        )}
         {scopes.map(([key, label]) => {
           const pressed = key === (board ? scope : 'all');
           return (
@@ -235,7 +261,7 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
               type="button"
               aria-pressed={pressed}
               onClick={() => setScope(key)}
-              className={clsx(SCOPE, pressed ? 'bg-[var(--df-tint)] font-bold text-[var(--df-on-tint)]' : 'text-[var(--df-ink-secondary)]')}
+              className={clsx(SCOPE_CLASS, pressed ? 'bg-[var(--df-tint)] font-bold text-[var(--df-on-tint)]' : 'text-[var(--df-ink-secondary)]')}
             >
               {label}
             </button>
@@ -300,9 +326,9 @@ export function AskPanelBody({ workspaceId, userId, board, request, onChat, onNa
             placeholder={t('ask.placeholder')}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
-            className="max-h-[110px] min-h-11 min-w-0 flex-1 resize-none rounded-[10px] border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-2.5 leading-[1.45] placeholder:text-[var(--df-ink-muted)]"
+            className={ASK_FIELD_CLASS}
           />
-          <button type="submit" className="min-h-11 rounded-[10px] bg-[var(--df-brand)] px-[17px] font-bold text-[var(--df-on-brand)] hover:bg-[var(--df-brand-hover)]">
+          <button type="submit" className={ASK_SEND_CLASS}>
             {t('ask.send')}
           </button>
         </div>

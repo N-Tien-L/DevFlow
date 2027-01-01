@@ -4,7 +4,6 @@ import io.devflow.ai.api.CiAnalysisResponse;
 import io.devflow.ai.internal.analysis.CiAnalysisService;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
 import io.devflow.ai.internal.exception.AiApiException;
-import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
@@ -14,6 +13,8 @@ import io.devflow.board.api.TaskSummary;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
 import io.devflow.gitci.api.TaskGitSummary;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -64,6 +65,9 @@ public class TaskAiContextLoader {
         if (task != null) {
             line(data, "Task", task.title(), 300);
             line(data, "Status", task.status(), 80);
+            // Without these the model says that a task with a due date has none.
+            data.append("Due date (UTC day): ").append(task.dueDate() == null ? "none" : task.dueDate()).append('\n');
+            data.append("Current time: ").append(Instant.now().truncatedTo(ChronoUnit.MINUTES)).append('\n');
             if (task.blocked()) {
                 data.append("Marked as blocked\n");
             }
@@ -163,25 +167,16 @@ public class TaskAiContextLoader {
     }
 
     private void line(StringBuilder data, String label, String value, int maxChars) {
-        String clean = clean(value, maxChars).replaceAll("\\s+", " ");
+        String clean = PromptDefense.taskText(secrets, value, maxChars).replaceAll("\\s+", " ");
         if (!clean.isEmpty()) {
             data.append(label).append(": ").append(clean).append('\n');
         }
     }
 
     private void block(StringBuilder data, String label, String value, int maxChars) {
-        String clean = clean(value, maxChars);
+        String clean = PromptDefense.taskText(secrets, value, maxChars);
         if (!clean.isEmpty()) {
             data.append(label).append(":\n").append(clean).append('\n');
         }
-    }
-
-    /** Secrets are removed before and after the markup, so that formatting cannot hide one. */
-    private String clean(String value, int maxChars) {
-        if (value == null) {
-            return "";
-        }
-        String safe = secrets.sanitize(AiTextSanitizer.sanitize(secrets.sanitize(value)));
-        return AiTextSanitizer.truncate(PromptDefense.protectProse(safe), maxChars).strip();
     }
 }
