@@ -127,6 +127,8 @@ export const boardVi = {
   'aiBoardDraft.theTitleOfTaskCannot': 'Tiêu đề công việc thứ {value} không được vượt quá {boardDraftMaxTaskTitleLength} ký tự.',
   'aiBoardDraft.theDescriptionOfTaskCannot': 'Mô tả công việc thứ {value} không được vượt quá {boardDraftMaxTaskDescriptionLength} ký tự.',
   'aiBoardDraft.taskPointsToAColumn': 'Công việc thứ {value} đang trỏ tới cột không hợp lệ.',
+  'aiBoardDraft.tooManyChecklistItems': 'Công việc thứ {value} chỉ được có tối đa {items} mục checklist.',
+  'aiBoardDraft.checklistItemTooLong': 'Một mục checklist của công việc thứ {value} không được vượt quá {length} ký tự.',
   'aiBoardDraft.theRequestTimedOutOr': 'Yêu cầu quá thời gian chờ hoặc mất kết nối. Chưa có board nào được tạo, bạn có thể thử lại.',
   'aiBoardDraft.theProjectDescriptionIsNot': 'Mô tả dự án chưa đủ rõ ràng để AI lập kế hoạch board. Hãy bổ sung mục tiêu hoặc tính năng chính.',
   'aiBoardDraft.theProjectDescriptionMustBe': 'Mô tả dự án phải có từ 1 đến 4.000 ký tự.',

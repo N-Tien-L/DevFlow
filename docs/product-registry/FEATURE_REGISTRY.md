@@ -1624,19 +1624,19 @@
 - **Description:** Generate board/columns/tasks draft from AI prompt and confirm save as board.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** —
+- **Business rules:** Starter tasks carry an optional priority and up to five checklist items, saved with the board or not at all; Starter tasks are never proposed in a finished column; A refused answer is asked again with the broken rule, never the refused text; Deadlines are compared with today in the member's time zone
 - **Screens:** SCR-BOARD-010
 - **Interactions:** INT-AI-004
 - **API contracts:** `POST /api/v1/ai/board-drafts`, `POST /api/v1/workspaces/{workspaceId}/boards/from-draft`
 - **Event contracts:** —
 - **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
-- **Tests:** frontend/src/components/board/AiBoardDraftModal.test.tsx
+- **Tests:** frontend/src/components/board/AiBoardDraftModal.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/draft/BoardDraftValidatorTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/draft/BoardDraftServiceTest.java; backend/board-impl/src/test/java/io/devflow/board/internal/BoardDraftSaveServiceUnitTest.java; backend/app/src/test/java/io/devflow/ai/AiSummaryAndBoardDraftApiIntegrationTest.java
 - **Known limitations:** Scripted draft.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftService.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftValidator.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java; worktree:backend/board-impl/src/main/java/io/devflow/board/internal/BoardDraftSaveService.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/AiBoardDraftModal.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |

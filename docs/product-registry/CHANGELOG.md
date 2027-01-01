@@ -10,6 +10,10 @@ Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.
 
 - Updated CAP-AI-001 and CAP-AI-003 for the change [ai-task-context](../../openspec/changes/ai-task-context/proposal.md): a question about a task and the assistant actions get the task's assignees, priority, points, sprint, checklist with ticked state, blocking tasks by key and title, due date and current time in the reader's time zone; unreadable sources are named and invented task keys or pull request numbers are refused once and counted. The Gallery and the Prototype were not changed. The baseline was not refreshed.
 
+## 2027-01-01: Board draft quality
+
+- Updated CAP-AI-004, SCR-BOARD-010 and INT-AI-004 for the change [ai-board-draft-quality](../../openspec/changes/ai-board-draft-quality/proposal.md): starter tasks carry an optional priority and up to five checklist items, a retry names the broken rule, finished columns are avoided, deadlines use the member's day, and waiting shows elapsed seconds and cancel. No design decision, Gallery or Prototype change; owner approval was not requested. The baseline was not refreshed.
+
 ## 2027-01-01: Planning
 
 - Added DEC-030, approved by the owner on the running demo, and updated CAP-AI-002 for the change [ai-planning](../../openspec/changes/ai-planning/proposal.md). The Gallery and the Prototype were not changed.

@@ -31,11 +31,16 @@ import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -91,6 +96,18 @@ class BoardDraftServiceTest {
     }
 
     @Test
+    @DisplayName("a secret in the description is redacted before the prompt")
+    void secretsNeverReachTheModel() {
+        service.propose(USER, new BoardDraftRequest(WORKSPACE, "Connect with key sk-secretkey12345678901234567890"));
+
+        ArgumentCaptor<String> userPrompt = ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntityWithSystemSchema(any(), anyString(), userPrompt.capture(), any(), anyInt(), any());
+        assertThat(userPrompt.getValue())
+                .doesNotContain("sk-secretkey12345678901234567890")
+                .contains("[REDACTED]");
+    }
+
+    @Test
     @DisplayName("team size, deadline and language are told to the model, and only when they are given")
     void factsOfTheFormReachTheModel() {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
@@ -120,6 +137,56 @@ class BoardDraftServiceTest {
                 });
         verifyNoInteractions(membership, rateLimiter, gateway);
         assertThat(service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app", null, today, null))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("deadline is compared with today in the member's time zone")
+    void deadlineUsesMemberTimeZone() {
+        Clock atOneInTheMorning = Clock.fixed(Instant.parse("2027-01-01T18:00:00Z"), ZoneOffset.UTC);
+        BoardDraftService zoned = new BoardDraftService(
+                gateway, rateLimiter, membership, new AiProperties(), meterRegistry, atOneInTheMorning);
+        LocalDate firstJanuary = LocalDate.of(2027, 1, 1);
+
+        assertThatThrownBy(() -> zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, firstJanuary, null, "Asia/Ho_Chi_Minh")))
+                .isInstanceOfSatisfying(AiApiException.class, api -> {
+                    assertThat(api.status().value()).isEqualTo(400);
+                    assertThat(api.code()).isEqualTo("VALIDATION_ERROR");
+                });
+        verifyNoInteractions(membership, rateLimiter, gateway);
+
+        assertThat(zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, firstJanuary, null, "UTC"))).isNotNull();
+        assertThat(zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, firstJanuary, null, null))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("an invalid time zone is refused before anything is read")
+    void invalidTimeZoneIsRefused() {
+        assertThatThrownBy(() -> service.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, null, null, "Mars/Olympus")))
+                .isInstanceOfSatisfying(AiApiException.class, api -> {
+                    assertThat(api.status().value()).isEqualTo(400);
+                    assertThat(api.code()).isEqualTo("INVALID_TIME_ZONE");
+                });
+        verifyNoInteractions(membership, rateLimiter, gateway);
+    }
+
+    @Test
+    @DisplayName("without a time zone the installation default time zone is used")
+    void withoutTimeZoneUsesDefault() {
+        AiProperties properties = new AiProperties();
+        properties.setDefaultTimeZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+        BoardDraftService zoned = new BoardDraftService(
+                gateway, rateLimiter, membership, properties, meterRegistry,
+                Clock.fixed(Instant.parse("2027-01-01T18:00:00Z"), ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, LocalDate.of(2027, 1, 1), null, null)))
+                .isInstanceOfSatisfying(AiApiException.class, api ->
+                        assertThat(api.code()).isEqualTo("VALIDATION_ERROR"));
+        verifyNoInteractions(membership, rateLimiter, gateway);
     }
 
     @Test
@@ -155,6 +222,39 @@ class BoardDraftServiceTest {
                 });
         verify(gateway, times(2)).completeEntityWithSystemSchema(any(), anyString(), anyString(), any(), anyInt(), any());
         assertThat(result("invalid_output")).isEqualTo(1.0);
+        assertThat(result("invalid_output", "2")).isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("the second attempt is told the broken rule and not the refused answer")
+    void retryTellsTheBrokenRuleOnly() {
+        List<String> userPrompts = new ArrayList<>();
+        List<BoardDraftLlmOutput> answers = List.of(
+                new BoardDraftLlmOutput(
+                        Boolean.TRUE, null, "Summary REFUSED-ANSWER-CANARY", "Board",
+                        List.of(new RawColumn("Todo", "TODO"), new RawColumn("todo", "DONE")),
+                        List.of(new RawTask(0, "Task", null))),
+                validDraft());
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            int call = calls.getAndIncrement();
+            userPrompts.add(invocation.getArgument(2));
+            @SuppressWarnings("unchecked")
+            UnaryOperator<BoardDraftLlmOutput> validator = invocation.getArgument(5);
+            return new AiStructuredCompletion<>(validator.apply(answers.get(call)), "gpt-test", 30, 50);
+        }).when(gateway).completeEntityWithSystemSchema(any(), anyString(), anyString(), any(), anyInt(), any());
+
+        BoardDraftProposal proposal =
+                service.propose(USER, new BoardDraftRequest(WORKSPACE, "Build a delivery tracker"));
+
+        assertThat(proposal.boardName()).isEqualTo("Todo App Board");
+        assertThat(userPrompts).hasSize(2);
+        assertThat(userPrompts.get(0)).doesNotContain("previous answer was refused");
+        assertThat(userPrompts.get(1))
+                .contains("Your previous answer was refused: duplicate column name. Answer again.")
+                .doesNotContain("REFUSED-ANSWER-CANARY");
+        assertThat(result("success")).isEqualTo(1.0);
+        assertThat(result("success", "2")).isEqualTo(1.0);
     }
 
     @Test
@@ -298,6 +398,14 @@ class BoardDraftServiceTest {
     }
 
     private double result(String result) {
-        return meterRegistry.counter("devflow.ai.board_draft", "result", result).count();
+        return meterRegistry.find("devflow.ai.board_draft").tag("result", result).counters().stream()
+                .mapToDouble(counter -> counter.count())
+                .sum();
+    }
+
+    private double result(String result, String attempt) {
+        var counter = meterRegistry.find("devflow.ai.board_draft")
+                .tag("result", result).tag("attempt", attempt).counter();
+        return counter == null ? 0.0 : counter.count();
     }
 }

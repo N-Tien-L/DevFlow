@@ -39,7 +39,7 @@ Route, overlay, state, deep link and variant records link to logical screens. Pr
 | (NotificationBell dropdown) | OVERLAY | SCR-NOTIF-001 | — | Header notification bell dropdown in production shell; /notifications inbox route does not exist in production App.tsx (see SCR-NOTIF-002 production implemented as components only). | develop:frontend/src/components/notification/NotificationBell.tsx |
 | (CreateTaskModal) | OVERLAY | SCR-BOARD-008 | — | Modal overlay from board page. | develop:frontend/src/components/board/CreateTaskModal.tsx |
 | (CreateBoardModal) | OVERLAY | SCR-BOARD-009 | — | Create board dialog from workspace/board entry. | develop:frontend/src/components/board/CreateBoardModal.tsx |
-| (AiBoardDraftModal) | OVERLAY | SCR-BOARD-010 | — | AI board draft modal overlay; production implemented, no prototype equivalent. | develop:frontend/src/components/board/AiBoardDraftModal.tsx |
+| (AiBoardDraftModal) | OVERLAY | SCR-BOARD-010 | — | AI board draft modal overlay; production implemented, no prototype equivalent. Review edits task priority and checklist; waiting shows elapsed seconds and cancel. | develop:frontend/src/components/board/AiBoardDraftModal.tsx |
 | (BoardSettingsModal) | OVERLAY | SCR-BOARD-011 | — | Board lifecycle settings modal overlay. | develop:frontend/src/components/board/BoardSettingsModal.tsx |
 | (ColumnModal) | OVERLAY | SCR-BOARD-012 | — | Column settings modal overlay. | develop:frontend/src/components/board/ColumnModal.tsx |
 | (ArchivedCardsDrawer) | OVERLAY | SCR-BOARD-013 | — | Archived cards drawer overlay. | develop:frontend/src/components/board/ArchivedCardsDrawer.tsx |
