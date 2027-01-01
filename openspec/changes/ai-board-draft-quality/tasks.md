@@ -13,8 +13,8 @@
 
 ## 3. Frontend
 
-- [ ] 3.1 Edit priority and checklist in the review; verify with vitest and a screen of 375 px
-- [ ] 3.2 Show elapsed time and cancel; verify with fake timers that a late answer is ignored
+- [x] 3.1 Edit priority and checklist in the review; verify with vitest and a screen of 375 px
+- [x] 3.2 Show elapsed time and cancel; verify with fake timers that a late answer is ignored
 
 ## 4. Verification
 

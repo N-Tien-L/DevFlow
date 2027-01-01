@@ -1,3 +1,5 @@
+import { isTaskPriority, type TaskPriority } from './board';
+
 export const SUGGESTED_FIX_CONFIDENCES = ['LOW', 'MEDIUM', 'HIGH'] as const;
 export type SuggestedFixConfidence = (typeof SUGGESTED_FIX_CONFIDENCES)[number];
 
@@ -32,6 +34,9 @@ export const BOARD_DRAFT_MIN_TASKS = 1;
 export const BOARD_DRAFT_MAX_TASKS = 12;
 export const BOARD_DRAFT_MAX_TASK_TITLE_LENGTH = 200;
 export const BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH = 1_000;
+export const BOARD_DRAFT_MAX_CHECKLIST_ITEMS = 5;
+export const BOARD_DRAFT_MAX_CHECKLIST_ITEM_LENGTH = 200;
+export const BOARD_DRAFT_PRIORITIES: readonly TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
 /** Mirrors the backend `ProposedBoardColumn` record (T-073). */
 export interface ProposedBoardColumn {
@@ -44,6 +49,8 @@ export interface ProposedBoardTask {
   columnIndex: number;
   title: string;
   description: string | null;
+  priority: TaskPriority | null;
+  checklist: string[];
 }
 
 /**
@@ -123,6 +130,8 @@ export function parseBoardDraftProposal(raw: unknown, expectedWorkspaceId?: stri
   const tasks: ProposedBoardTask[] = [];
   for (const entry of raw.tasks) {
     if (!isRecord(entry)) return null;
+    const priority = entry.priority ?? null;
+    const checklist = entry.checklist ?? [];
     if (
       !isNonNegativeInt(entry.columnIndex) ||
       entry.columnIndex >= columns.length ||
@@ -133,6 +142,17 @@ export function parseBoardDraftProposal(raw: unknown, expectedWorkspaceId?: stri
         entry.description === null ||
         entry.description === undefined ||
         (typeof entry.description === 'string' && entry.description.length <= BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH)
+      ) ||
+      !(priority === null || (typeof priority === 'string' && isTaskPriority(priority))) ||
+      !(
+        Array.isArray(checklist) &&
+        checklist.length <= BOARD_DRAFT_MAX_CHECKLIST_ITEMS &&
+        checklist.every(
+          (item) =>
+            typeof item === 'string' &&
+            item.trim().length > 0 &&
+            item.length <= BOARD_DRAFT_MAX_CHECKLIST_ITEM_LENGTH,
+        )
       )
     ) {
       return null;
@@ -141,6 +161,8 @@ export function parseBoardDraftProposal(raw: unknown, expectedWorkspaceId?: stri
       columnIndex: entry.columnIndex,
       title: entry.title,
       description: typeof entry.description === 'string' ? entry.description : null,
+      priority: priority as TaskPriority | null,
+      checklist: checklist as string[],
     });
   }
 

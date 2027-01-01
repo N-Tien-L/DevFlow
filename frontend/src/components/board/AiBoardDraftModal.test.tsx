@@ -371,6 +371,10 @@ describe('AiBoardDraftModal', () => {
     );
     // Edits remain intact!
     expect(container!.querySelector<HTMLInputElement>('#ai-board-draft-name')?.value).toBe('Edited Board Name');
+    expect(container!.querySelector<HTMLTextAreaElement>('#ai-board-draft-prompt')?.value).toBe(
+      'Todo app cho sinh viên',
+    );
+    expect(container!.querySelector('[data-testid="ai-board-draft-generate-error"] button')).not.toBeNull();
 
     // Discard clears draft
     await act(async () => {
@@ -542,6 +546,192 @@ describe('AiBoardDraftModal', () => {
         { columnIndex: 1, title: 'Task 2', description: null },
       ],
     });
+  });
+
+  it('edits task priority and checklist and sends them on save', async () => {
+    const saved: Array<Record<string, unknown>> = [];
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/ai/board-drafts') {
+        return draftProposal({
+          tasks: [
+            {
+              columnIndex: 0,
+              title: 'Thiết kế schema DB',
+              description: 'Tạo bảng orders',
+              priority: 'MEDIUM',
+              checklist: ['Một', 'Hai'],
+            },
+            {
+              columnIndex: 1,
+              title: 'Xây dựng API đơn hàng',
+              description: 'CRUD đơn hàng',
+              priority: null,
+              checklist: [],
+            },
+          ],
+        });
+      }
+      if (path === '/api/v1/workspaces/ws-1/boards/from-draft') {
+        saved.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        return createdBoard;
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(
+        <AiBoardDraftModal workspaceId="ws-1" workspaceName="DevFlow Core" onClose={vi.fn()} onCreated={vi.fn()} />,
+      );
+    });
+    await act(async () => {
+      typePrompt('Xây dựng ứng dụng theo dõi đơn hàng nội bộ');
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-generate-btn"]')!.click();
+    });
+    await settle();
+
+    const priority0 = container!.querySelector<HTMLSelectElement>('[data-testid="ai-board-draft-priority-0"]')!;
+    const checklist0 = container!.querySelector<HTMLTextAreaElement>('[data-testid="ai-board-draft-checklist-0"]')!;
+    expect(priority0.value).toBe('MEDIUM');
+    expect(checklist0.value).toBe('Một\nHai');
+
+    await act(async () => {
+      setNativeValue(priority0, 'URGENT');
+      setNativeValue(checklist0, 'Một\nBa');
+      setNativeValue(
+        container!.querySelector<HTMLSelectElement>('[data-testid="ai-board-draft-priority-1"]')!,
+        'HIGH',
+      );
+      setNativeValue(
+        container!.querySelector<HTMLTextAreaElement>('[data-testid="ai-board-draft-checklist-1"]')!,
+        'Bước một',
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-save-btn"]')!.click();
+    });
+    await settle();
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0].tasks).toEqual([
+      {
+        columnIndex: 0,
+        title: 'Thiết kế schema DB',
+        description: 'Tạo bảng orders',
+        priority: 'URGENT',
+        checklist: ['Một', 'Ba'],
+      },
+      {
+        columnIndex: 1,
+        title: 'Xây dựng API đơn hàng',
+        description: 'CRUD đơn hàng',
+        priority: 'HIGH',
+        checklist: ['Bước một'],
+      },
+    ]);
+  });
+
+  it('refuses more than five checklist items or an item over 200 characters', async () => {
+    const { calls } = mockAuth(async (path) => {
+      if (path === '/api/v1/ai/board-drafts') return draftProposal();
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(
+        <AiBoardDraftModal workspaceId="ws-1" workspaceName="DevFlow Core" onClose={vi.fn()} onCreated={vi.fn()} />,
+      );
+    });
+    await act(async () => {
+      typePrompt('Xây dựng hệ thống đặt lịch');
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-generate-btn"]')!.click();
+    });
+    await settle();
+
+    const checklist0 = container!.querySelector<HTMLTextAreaElement>('[data-testid="ai-board-draft-checklist-0"]')!;
+    await act(async () => {
+      setNativeValue(
+        checklist0,
+        Array.from({ length: 6 }, (_, index) => `Mục ${index + 1}`).join('\n'),
+      );
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-save-btn"]')!.click();
+    });
+    const error = container!.querySelector('[data-testid="ai-board-draft-validation-error"]')?.textContent ?? '';
+    expect(error).toContain('5');
+    expect(calls.filter((call) => call.path.endsWith('/from-draft'))).toHaveLength(0);
+
+    await act(async () => {
+      setNativeValue(checklist0, 'x'.repeat(201));
+    });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-save-btn"]')!.click();
+    });
+    const lengthError =
+      container!.querySelector('[data-testid="ai-board-draft-validation-error"]')?.textContent ?? '';
+    expect(lengthError).toContain('200');
+    expect(calls.filter((call) => call.path.endsWith('/from-draft'))).toHaveLength(0);
+  });
+
+  it('shows elapsed seconds, keeps the description on cancel, and ignores a late answer', async () => {
+    let resolveDraft!: (value: unknown) => void;
+    const { calls } = mockAuth(
+      async () =>
+        new Promise((resolve) => {
+          resolveDraft = resolve;
+        }),
+    );
+
+    await act(async () => {
+      root?.render(
+        <AiBoardDraftModal workspaceId="ws-1" workspaceName="DevFlow Core" onClose={vi.fn()} onCreated={vi.fn()} />,
+      );
+    });
+    await act(async () => {
+      typePrompt('Xây dựng hệ thống quản lý kho');
+    });
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-generate-btn"]')!.click();
+      });
+      const waiting = container!.querySelector('[data-testid="ai-board-draft-waiting"]');
+      expect(waiting).not.toBeNull();
+      expect(waiting?.textContent).toContain('0');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(container!.querySelector('[data-testid="ai-board-draft-waiting"]')?.textContent).toContain('5');
+
+      await act(async () => {
+        container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-cancel-generate-btn"]')!.click();
+      });
+      expect(container!.querySelector('[data-testid="ai-board-draft-waiting"]')).toBeNull();
+      expect(container!.querySelector('[data-testid="ai-board-draft-review"]')).toBeNull();
+      expect(container!.querySelector<HTMLTextAreaElement>('#ai-board-draft-prompt')?.value).toBe(
+        'Xây dựng hệ thống quản lý kho',
+      );
+
+      await act(async () => {
+        resolveDraft(draftProposal({ boardName: 'Late Board' }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(container!.querySelector('[data-testid="ai-board-draft-review"]')).toBeNull();
+      expect(container!.textContent).not.toContain('Late Board');
+      expect(calls.filter((call) => call.path === '/api/v1/ai/board-drafts')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('restores keyboard focus to the opener button when closed via Escape (PR-5)', async () => {
