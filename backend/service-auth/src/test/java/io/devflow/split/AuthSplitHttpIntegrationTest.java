@@ -56,6 +56,7 @@ import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -136,6 +137,7 @@ class AuthSplitHttpIntegrationTest {
     private static String[] authArguments;
     private static ServletWebServerApplicationContext owner;
     private static ServletWebServerApplicationContext gateway;
+    private static boolean erasurePaused;
 
     @BeforeAll
     static void startSplitHttp() throws Exception {
@@ -230,6 +232,9 @@ class AuthSplitHttpIntegrationTest {
                 "--resilience4j.circuitbreaker.instances.passwordResetEmail.sliding-window-size=100",
                 "--resilience4j.circuitbreaker.instances.passwordResetEmail.minimum-number-of-calls=100"};
         owner = start("auth", authArguments);
+        // The tests run the jobs themselves. A timer would change rows or borrow a connection at any moment.
+        owner.getBeansOfType(org.springframework.scheduling.config.ScheduledTaskHolder.class).values()
+                .forEach(holder -> holder.getScheduledTasks().forEach(task -> task.cancel(false)));
         gateway = start("", "--devflow.split.internal-secret-file=" + keyFile,
                 "--devflow.split.auth-url=" + base(owner));
     }
@@ -256,6 +261,26 @@ class AuthSplitHttpIntegrationTest {
         BOARD_READS.clear();
         ON_AUDIT_READ.set(() -> {});
         HELD_CONNECTIONS.set(0);
+    }
+
+    /**
+     * For a test that compares all rows or counts the borrowed connections. The workers poll every second, and they
+     * retry for ever what earlier tests deleted, because no service confirms an erasure here.
+     */
+    private static void pauseErasure() throws Exception {
+        erasurePaused = true;
+        owner.getBean(ErasureJobs.class).close();
+        for (Thread worker : Thread.getAllStackTraces().keySet()) {
+            if (!worker.getName().startsWith("erasure-")) continue;
+            worker.join(Duration.ofSeconds(30));
+            assertFalse(worker.isAlive(), worker.getName() + " is still running");
+        }
+    }
+
+    @AfterEach
+    void resumeErasure() {
+        if (erasurePaused) owner.getBean(ErasureJobs.class).start();
+        erasurePaused = false;
     }
 
     @BeforeEach
@@ -1495,6 +1520,7 @@ class AuthSplitHttpIntegrationTest {
 
     @Test
     void theAuditLogMergesBothSourcesAndPagesWithOneCutoff() throws Exception {
+        pauseErasure();
         var admin = person();
         String space = createWorkspace(admin, "Audit Merge").path("id").asText();
         Instant start = Instant.parse("2026-12-01T08:00:00.000001Z");
@@ -3050,6 +3076,7 @@ class AuthSplitHttpIntegrationTest {
 
     @Test
     void onlyTheOwnerWithTheExactNameDeletesAWorkspace() throws Exception {
+        pauseErasure();
         var boss = person();
         var admin = person();
         var member = person();
