@@ -15,6 +15,7 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.TaskChecklistItem;
+import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.TaskSummary;
@@ -250,6 +251,23 @@ class TaskAiContextLoaderTest {
         when(board.findTaskChecklistItems(WORKSPACE, TASK)).thenThrow(new IllegalStateException("down"));
 
         assertThat(loader.load(WORKSPACE, TASK, HCM).data()).contains("Checklist: could not be read");
+    }
+
+    @Test
+    void commentsAreCutFirstWhenThePromptBudgetIsTight() {
+        when(board.findTaskCommentThread(WORKSPACE, TASK, 8)).thenReturn(Optional.of(
+                new TaskCommentThread(TASK, WORKSPACE, BOARD, "Empty task", null, "TODO", true, 2, false,
+                        List.of(new TaskCommentExcerpt(UUID.randomUUID(), "Member", "Newer comment", NOW),
+                                new TaskCommentExcerpt(UUID.randomUUID(), "Member", "Older comment",
+                                        NOW.minusSeconds(60))))));
+        String full = loader.load(WORKSPACE, TASK, HCM).data();
+        String newer = "Comment: Newer^comment";
+        assertThat(full).contains("Comment: Older^comment\n" + newer);
+
+        String cut = loader.load(WORKSPACE, TASK, HCM, full.indexOf("Comment: ") + newer.length() + 1).data();
+
+        assertThat(cut).contains("Task key:", "Checklist: none", "Blocking tasks: unknown", newer)
+                .doesNotContain("Comment: Older^comment");
     }
 
     @Test
