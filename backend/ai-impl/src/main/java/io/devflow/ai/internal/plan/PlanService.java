@@ -78,6 +78,7 @@ public class PlanService {
         TaskPlan plan = similar.isEmpty()
                 ? withoutExisting(propose(user, request, text, titles, split), titles, facts,
                         request.ignoreSimilar()) : similar(similar, facts);
+        plan = plan.withPartialSearch(facts.totalTasks() > facts.tasks().size());
         meters.counter("devflow.ai.plan", "kind", plan.kind().name()).increment();
         return plan;
     }
@@ -173,7 +174,7 @@ public class PlanService {
             }
         }
         return fresh.isEmpty() ? similar(existing.stream().limit(MAX_SIMILAR).toList(), facts)
-                : new TaskPlan(TaskPlan.Kind.TASKS, List.of(), List.of(), List.copyOf(fresh));
+                : new TaskPlan(TaskPlan.Kind.TASKS, List.of(), List.of(), List.copyOf(fresh), false);
     }
 
     private static TaskPlan similar(List<ProjectFacts.Task> tasks, ProjectFacts facts) {
@@ -181,6 +182,6 @@ public class PlanService {
                 .collect(Collectors.toMap(ProjectFacts.Board::id, ProjectFacts.Board::name));
         return new TaskPlan(TaskPlan.Kind.SIMILAR, tasks.stream().map(task -> new TaskPlan.Similar(task.id(),
                 task.key(), task.title(), task.boardId(), boards.get(task.boardId()), task.status())).toList(),
-                List.of(), List.of());
+                List.of(), List.of(), false);
     }
 }

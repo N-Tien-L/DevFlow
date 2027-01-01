@@ -167,6 +167,36 @@ class PlanServiceTest {
     }
 
     @Test
+    void existingTasksCarryTheirStatusAndDoneIsExplained() {
+        existing(taskWithId(UUID.randomUUID(), "Thanh toán VNPay", "DONE"),
+                taskWithId(UUID.randomUUID(), "Thanh toán VNPay QR", "IN_PROGRESS"));
+        modelReturns(tasks(planned("Giỏ hàng")));
+
+        service.plan(ME, new TaskPlanRequest(WORKSPACE, null, "Thanh toán VNPay", null, true, "vi", null));
+
+        String prompt = prompts(1).getFirst();
+        assertThat(prompt).contains("- DONE: Thanh toán VNPay", "- IN_PROGRESS: Thanh toán VNPay QR");
+        assertThat(PlanPrompts.system(true, "vi")).contains("DONE", "finished work", "built on");
+        assertThat(new SimilarTitles("Thanh toán VNPay", List.of(taskWithId(UUID.randomUUID(), "Trang giỏ hàng",
+                "TODO"))).closest(5)).isEmpty();
+    }
+
+    @Test
+    void aLargeWorkspaceSearchesOnlyPartOfItsTasksAndSaysSo() {
+        var tasks = java.util.stream.IntStream.range(0, 2_000)
+                .mapToObj(i -> SimilarTitlesTest.task("Task " + i, "TODO")).toList();
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(new ProjectFacts(2_001,
+                List.of(new ProjectFacts.Board(BOARD, "Shop")), List.of(), tasks, List.of()));
+        modelReturns(tasks(planned("Việc mới")));
+
+        TaskPlan plan = service.plan(ME, ask("Làm việc mới"));
+
+        assertThat(plan.partialSearch()).isTrue();
+        existing(SimilarTitlesTest.task("Thanh toán VNPay", "TODO"));
+        assertThat(service.plan(ME, ask("Thanh toán VNPay")).partialSearch()).isFalse();
+    }
+
+    @Test
     void theUserCanPlanAnyway() {
         modelReturns(tasks(new PlannedTask(" Hoàn tiền\nVNPay ", "Trả lại tiền.", "high", List.of("Gọi API", " "))));
 
@@ -184,7 +214,7 @@ class PlanServiceTest {
     void aVagueRequestIsAskedBackOnceAndNeverAfterAnswers() {
         modelReturns(new PlanOutput(List.of("Ai dùng?"), List.of()));
         assertThat(service.plan(ME, ask("Làm cho app tốt hơn"))).isEqualTo(
-                new TaskPlan(Kind.QUESTIONS, List.of(), List.of("Ai dùng?"), List.of()));
+                new TaskPlan(Kind.QUESTIONS, List.of(), List.of("Ai dùng?"), List.of(), false));
 
         assertCode("AI_OUTPUT_INVALID", () -> service.plan(ME, answered("Khách hàng")));
         assertThat(prompts(3).get(1)).contains("BEGIN ANSWERS", "Khách^hàng");

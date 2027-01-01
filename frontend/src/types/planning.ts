@@ -36,10 +36,11 @@ export interface ProposedPlanTask {
   checklist: string[];
 }
 
-export type TaskPlan =
+export type TaskPlan = (
   | { kind: 'SIMILAR'; similar: SimilarTask[] }
   | { kind: 'QUESTIONS'; questions: string[] }
-  | { kind: 'TASKS'; tasks: ProposedPlanTask[] };
+  | { kind: 'TASKS'; tasks: ProposedPlanTask[] }
+) & { partialSearch: boolean };
 
 export interface PlannedTaskInput {
   title: string;
@@ -57,6 +58,8 @@ export interface PlannedTasksRequest {
   planId: string;
   columnId: string;
   tasks: PlannedTaskInput[];
+  proposed: number;
+  edited: number;
 }
 
 export interface CreatedPlanTask {

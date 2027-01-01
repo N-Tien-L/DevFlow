@@ -9,6 +9,7 @@ export const planningEn: Record<keyof typeof planningVi, string> = {
   'planning.waiting': 'Looking for similar tasks and writing a plan. This can take up to a minute.',
   'planning.stop': 'Stop',
 
+  'planning.partialSearch': 'This workspace has many tasks, so similar tasks were searched only in part of them.',
   'planning.similar.title': 'Similar tasks exist',
   'planning.similar.anyway': 'Plan anyway',
   'planning.questions.title': 'More information needed',

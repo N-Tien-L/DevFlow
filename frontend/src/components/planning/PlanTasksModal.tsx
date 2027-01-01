@@ -63,7 +63,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
   const { t, locale } = useI18n();
   const taskHref = useTaskHref();
   const [text, setText] = useState(initialRequest);
-  const [plan, setPlan] = useState<TaskPlan | null>(initialTasks?.length ? { kind: 'TASKS', tasks: initialTasks } : null);
+  const [plan, setPlan] = useState<TaskPlan | null>(initialTasks?.length ? { kind: 'TASKS', tasks: initialTasks, partialSearch: false } : null);
   const [answers, setAnswers] = useState<string[]>([]);
   const [ignoreSimilar, setIgnoreSimilar] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -168,6 +168,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
     <ToolDialog open title={t('planning.title')} className={reviewing ? 'max-w-6xl' : 'max-w-xl'} onClose={requestClose}>
       <LeaveGuard blocks={unsaved} onBlocked={(blocker) => { setHeld(blocker); setConfirming(true); }} />
       <div ref={body} className="space-y-4">
+      {plan?.partialSearch && !done && <p role="status" className="text-xs text-[var(--df-ink-muted)]">{t('planning.partialSearch')}</p>}
       {confirming && (
         // Without `preventDefault`, Escape would also reach the dialog and ask again.
         <div onKeyDownCapture={(event) => { if (event.key === 'Escape') event.preventDefault(); }}>

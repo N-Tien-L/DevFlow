@@ -124,6 +124,20 @@ describe('PlanTasksModal', () => {
     });
   });
 
+  it('says when only part of a large workspace was searched', async () => {
+    plans = [{ ...tasksPlan, partialSearch: true }];
+    await render();
+    await click('Lập kế hoạch');
+    expect(text()).toContain('Workspace có nhiều thẻ nên chỉ tìm thẻ giống trong một phần danh sách.');
+
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    plans = [tasksPlan];
+    await render();
+    await click('Lập kế hoạch');
+    expect(text()).not.toContain('Workspace có nhiều thẻ nên chỉ tìm thẻ giống trong một phần danh sách.');
+  });
+
   it('sends the task that is being split', async () => {
     await render({ boardId: 'b1', initialRequest: 'Chia thẻ T-002 thành các thẻ nhỏ hơn', taskId: 't1' });
     await click('Lập kế hoạch');
@@ -191,6 +205,8 @@ describe('PlanTasksModal', () => {
     expect(createCalls()[0].body).toEqual({
       planId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       columnId: 'b1-todo',
+      proposed: 2,
+      edited: 1,
       tasks: [{
         title: 'Tích hợp VNPay', description: 'Gọi API', priority: 'HIGH', assigneeId: 'u1',
         dueDate: new Date('2027-02-03T23:59').toISOString(), sprintId: 's1', storyPoints: null, checklist: ['Một', 'Hai'],

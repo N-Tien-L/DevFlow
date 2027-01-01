@@ -14,9 +14,9 @@
 
 ## 3. Better context and counters
 
-- [ ] 3.1 Set the floor for closest titles from `title-pairs.txt`, add the status to each line; verify that the test states the kept pairs and that an unrelated title is not listed
-- [ ] 3.2 Return and show that only part of a large workspace was searched; verify with 2,001 tasks in `PlanServiceTest` and a vitest case
-- [ ] 3.3 Count created, edited and dropped tasks in Board once per plan; verify with an H2 API test that a retry does not count and that a value of 7 gives 400
+- [x] 3.1 Set the floor for closest titles from `title-pairs.txt`, add the status to each line; verify that the test states the kept pairs and that an unrelated title is not listed
+- [x] 3.2 Return and show that only part of a large workspace was searched; verify with 2,001 tasks in `PlanServiceTest` and a vitest case
+- [x] 3.3 Count created, edited and dropped tasks in Board once per plan; verify with an H2 API test that a retry does not count and that a value of 7 gives 400
 
 ## 4. Verification
 

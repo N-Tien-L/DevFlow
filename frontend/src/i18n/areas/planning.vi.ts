@@ -7,6 +7,7 @@ export const planningVi = {
   'planning.waiting': 'Đang tìm thẻ giống và soạn kế hoạch. Có thể mất đến một phút.',
   'planning.stop': 'Dừng',
 
+  'planning.partialSearch': 'Workspace có nhiều thẻ nên chỉ tìm thẻ giống trong một phần danh sách.',
   'planning.similar.title': 'Đã có thẻ giống',
   'planning.similar.anyway': 'Vẫn lập kế hoạch',
   'planning.questions.title': 'Cần biết thêm',
