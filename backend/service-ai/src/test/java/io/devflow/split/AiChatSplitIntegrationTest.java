@@ -290,6 +290,20 @@ class AiChatSplitIntegrationTest {
     }
 
     @Test
+    void aQuestionAboutATaskUsesTheReaderZoneForItsDates() throws Exception {
+        var tab = chatting(stack("provider.key"), alice);
+        providerStatus = 400;
+        var body = new LinkedHashMap<String, Object>(Map.of("conversationId", conversation, "workspaceId", WORKSPACE,
+                "message", "When is it due?", "contextTaskId", TASK, "timeZone", "Asia/Ho_Chi_Minh"));
+
+        tab.send("/app/chat", JSON.writeValueAsString(body));
+
+        assertThat(tab.next().path("type").asText()).isEqualTo("ERROR");
+        assertThat(PROMPTS.getFirst()).contains("Due date: 2026-12-01 17:00 (Asia/Ho_Chi_Minh)",
+                "Assignees: Sam^Assignee", "Checklist: none", "Blocking tasks: none");
+    }
+
+    @Test
     void anAnswerMayTakeLongerThanTheGatewayWaitsForASignOfLife() throws Exception {
         var tab = chatting(stack("provider.key"), alice);
         duringCall = () -> pause(6500);
@@ -553,6 +567,9 @@ class AiChatSplitIntegrationTest {
             }
         }
         if ("ai-thread".equals(path[4])) return "null";
+        if ("ai-facts".equals(path[4])) return facts(WORKSPACE.toString().equals(path[5]));
+        if ("ai-checklist".equals(path[4]) || "ai-checklist-items".equals(path[4])
+                || "ai-tasks".equals(path[4]) && !WORKSPACE.toString().equals(path[5])) return "[]";
         if (!WORKSPACE.toString().equals(path[5])) return "[]";
         if (!"ai-tasks".equals(path[4])) return "[]";
         try {
@@ -567,6 +584,37 @@ class AiChatSplitIntegrationTest {
                 tasks.add(task);
             }
             return JSON.writeValueAsString(Map.of("total", 3, "tasks", tasks));
+        } catch (IOException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static String facts(boolean own) {
+        if (!own) {
+            return json(Map.of("totalTasks", 0, "boards", List.of(), "sprints", List.of(), "tasks", List.of(),
+                    "changes", List.of()));
+        }
+        var task = new LinkedHashMap<String, Object>();
+        task.put("id", TASK.toString());
+        task.put("key", "T-1");
+        task.put("title", "Checkout button fails");
+        task.put("boardId", UUID.randomUUID().toString());
+        task.put("status", "TODO");
+        task.put("assigneeIds", List.of(ASSIGNEE));
+        task.put("dueAt", "2026-12-01T10:00:00Z");
+        task.put("priority", "HIGH");
+        task.put("points", 3);
+        task.put("sprintId", null);
+        task.put("completedAt", null);
+        task.put("labels", List.of());
+        task.put("blockers", List.of());
+        return json(Map.of("totalTasks", 1, "boards", List.of(), "sprints", List.of(),
+                "tasks", List.of(task), "changes", List.of()));
+    }
+
+    private static String json(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
         } catch (IOException impossible) {
             throw new IllegalStateException(impossible);
         }

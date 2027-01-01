@@ -862,6 +862,33 @@ class AiTaskFeaturesSplitIntegrationTest {
     }
 
     @Test
+    void theActionRequestZoneSetsTheDueTimeAndAnInvalidZoneIsRefusedWithoutAModelCall() throws Exception {
+        var stack = stack(temp.resolve("provider.key"));
+        UUID user = UUID.randomUUID();
+        providerAnswer = "Still being worked on.";
+
+        var answer = post(stack, task(TASK, "assistant-actions"), user,
+                "{\"action\":\"WHAT_BLOCKS\",\"timeZone\":\"Asia/Ho_Chi_Minh\"}");
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        assertThat(PROMPTS).singleElement().asString()
+                .contains("Due date: 2026-12-01 17:00 (Asia/Ho_Chi_Minh)");
+
+        PROMPTS.clear();
+        PROVIDER_CALLS.set(0);
+        var utc = post(stack, task(TASK, "assistant-actions"), user, "{\"action\":\"WHAT_BLOCKS\"}");
+        assertThat(utc.statusCode()).as(utc.body()).isEqualTo(200);
+        assertThat(PROMPTS).singleElement().asString().contains("Due date: 2026-12-01 10:00 (UTC)");
+
+        PROMPTS.clear();
+        PROVIDER_CALLS.set(0);
+        var invalid = post(stack, task(TASK, "assistant-actions"), user,
+                "{\"action\":\"WHAT_BLOCKS\",\"timeZone\":\"Mars/Olympus\"}");
+        assertRefused(invalid, 400, "INVALID_TIME_ZONE");
+        assertThat(PROMPTS).isEmpty();
+        assertThat(PROVIDER_CALLS).hasValue(0);
+    }
+
+    @Test
     void theWorkerAnalysesAWaitingRunAndWritesOneEventToTheOutbox() throws Exception {
         stack(temp.resolve("absent.key"), "--devflow.ai.auto-analysis.enabled=true",
                 "--devflow.ai.auto-analysis.poll-interval=100ms");
