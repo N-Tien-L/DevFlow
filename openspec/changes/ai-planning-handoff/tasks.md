@@ -2,9 +2,9 @@
 
 ## 1. Greeting and planning in the panel
 
-- [ ] 1.1 Expose the three-way intent in `ProjectQuestions`, add kinds `GREETING` and `PLAN`, and return a greeting after the membership check and before facts are read; verify with `ProjectAskServiceTest` that the board is never read for a greeting, that an outsider gets 403 and that `PLAN` becomes `CHAT` with planning off
-- [ ] 1.2 Show the greeting as a turn in `AskPanelBody` and open the planning table for `PLAN` with the typed text; verify with vitest that the next question still calls `/project-questions` and that closing keeps the text
-- [ ] 1.3 Leave `contextTaskId` out of a STOMP frame when the scope is the board or workspace; verify with a `ChatPanel` test for a widened task
+- [x] 1.1 Expose the three-way intent in `ProjectQuestions`, add kinds `GREETING` and `PLAN`, and return a greeting after the membership check and before facts are read; verify with `ProjectAskServiceTest` that the board is never read for a greeting, that an outsider gets 403 and that `PLAN` becomes `CHAT` with planning off
+- [x] 1.2 Show the greeting as a turn in `AskPanelBody` and open the planning table for `PLAN` with the typed text; verify with vitest that the next question still calls `/project-questions` and that closing keeps the text
+- [x] 1.3 Leave `contextTaskId` out of a STOMP frame when the scope is the board or workspace; verify with a `ChatPanel` test for a widened task
 
 ## 2. Splitting a task
 
