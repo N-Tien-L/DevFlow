@@ -406,6 +406,7 @@ persistent project.
 | `MCP_APPROVED_USERS` | Auth only. Who may use MCP with a personal access token: user IDs separated by commas, or `*` for every active account. Empty by default, which lets nobody in. Auth does not start with a value that it cannot read. A change needs a restart of Auth |
 | `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
 | `DEVFLOW_GITCI_RESOLUTIONS_ENABLED` | GitCI only. `true` lets members write down how a CI failure was solved, and shows the text at similar failures. `false` by default. Turning it off keeps the stored texts and erasure goes on |
+| `DEVFLOW_GITCI_EVIDENCE_ENABLED` | GitCI only. `true` keeps the errors, failed tests and their places from the full log of a failed run, and gives them to the MCP tool `lookupTaskFailure`. `false` by default. They expire with the log |
 | `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |

@@ -14,7 +14,7 @@ def compose(*cmd):
 
 
 owners = {"auth": (20, 24, 69, 1, 4, 3), "board": (30, 37, 109, 3, 6, 7),
-          "gitci": (17, 18, 65, 0, 4, 8), "ai": (8, 1, 16, 0, 3, 9),
+          "gitci": (17, 18, 65, 0, 4, 9), "ai": (8, 1, 16, 0, 3, 9),
           "notification": (13, 5, 47, 0, 3, 7)}
 expected_transport_tables = {
     "auth": ["split_erasure_jobs", "split_erasure_steps"],

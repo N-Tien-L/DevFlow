@@ -53,4 +53,12 @@ public interface GitCiApi {
     default Optional<CiFailureContext> findFailureContext(UUID workspaceId, UUID pipelineId) {
         throw new UnsupportedOperationException("findFailureContext");
     }
+
+    /**
+     * What fixed rules took from the full log of one failed run. Empty when the workspace has no such run, the log has
+     * expired, the rules found nothing or the feature is off. A failed read throws.
+     */
+    default Optional<CiFailureEvidence> findFailureEvidence(UUID workspaceId, UUID pipelineId) {
+        throw new UnsupportedOperationException("findFailureEvidence");
+    }
 }

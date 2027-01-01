@@ -72,7 +72,7 @@ public interface AiServiceApi {
     MyTasks getMyTasks(UUID userId, UUID workspaceId);
 
     /**
-     * Returns the stored likely-cause summary of the task's newest linked failed CI attempt in one workspace
+     * Returns the stored likely-cause summary and the log evidence of the task's newest linked failed CI attempt in one workspace
      * (T-060 O2/O4; exposed to coding agents as the MCP tool {@code lookupTaskFailure}). Membership is checked before
      * any read; the winning attempt is selected by chronology and its summary is read by exact internal attempt id
      * only, so an older attempt's summary never stands in for a rerun that has none. Missing summaries are reported
@@ -83,10 +83,10 @@ public interface AiServiceApi {
      * @param workspaceId the workspace the task and its linked CI attempts are scoped to
      * @param taskId      DevFlow task whose newest linked failed CI attempt is resolved
      * @throws RuntimeException forbidden for a foreign workspace; not found when the task has no linked failed
-     *                          attempt or that attempt has no stored summary; unavailable when GitCI data cannot be
+     *                          attempt or that attempt has neither summary nor evidence; unavailable when GitCI data cannot be
      *                          read (fail closed)
      */
-    CiFailureSummary lookupTaskCiFailureSummary(UUID userId, UUID workspaceId, UUID taskId);
+    TaskCiFailure lookupTaskCiFailure(UUID userId, UUID workspaceId, UUID taskId);
 
     /**
      * Proposes a structured remediation for a task's failed CI attempt (T-060 D3; {@code POST

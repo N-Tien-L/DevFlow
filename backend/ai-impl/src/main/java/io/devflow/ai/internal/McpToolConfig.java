@@ -2,6 +2,7 @@ package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.api.TaskCiFailure;
 import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.mcp.McpToolText;
@@ -100,8 +101,9 @@ public class McpToolConfig {
 
         @Tool(description = "Get the stored summary of the likely cause of your task's newest linked failed CI/CD "
                 + "run in one DevFlow workspace you belong to — use this right after a push fails CI when you know "
-                + "the task but not the run id. Returns that exact attempt's summary; when no summary is stored the "
-                + "error says whether the log is still being processed (retry shortly) or ended in a terminal state "
+                + "the task but not the run id. Returns that exact attempt's summary and, when recorded, the errors, "
+                + "failed tests and places found in the log; when neither is stored the error says whether the log "
+                + "is still being processed (retry shortly) or ended in a terminal state "
                 + "(a summary will not appear). Errors start with a code: UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, "
                 + "INVALID_INPUT or UNAVAILABLE.",
                 resultConverter = McpToolText.PlainText.class)
@@ -110,9 +112,9 @@ public class McpToolConfig {
                 @ToolParam(description = "DevFlow task UUID (see getMyTasks) whose newest linked failed CI run is "
                         + "summarized") String taskId) {
             return errors.call("lookupTaskFailure", () -> {
-                CiFailureSummary summary = aiService.lookupTaskCiFailureSummary(actorProvider.requireUserId(),
+                TaskCiFailure failure = aiService.lookupTaskCiFailure(actorProvider.requireUserId(),
                         uuid("workspaceId", workspaceId), uuid("taskId", taskId));
-                return McpToolText.ciFailure(summary);
+                return McpToolText.taskFailure(failure);
             });
         }
 

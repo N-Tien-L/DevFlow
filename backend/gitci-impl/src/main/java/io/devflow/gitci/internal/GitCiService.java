@@ -1,6 +1,7 @@
 package io.devflow.gitci.internal;
 
 import io.devflow.gitci.api.CiFailureContext;
+import io.devflow.gitci.api.CiFailureEvidence;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
@@ -11,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -87,11 +89,14 @@ public class GitCiService implements GitCiApi {
 
     /** The workspace-scoped task reads alone, for a process that serves them outside the module's own context. */
     public static GitCiApi taskReads(DataSource data) {
-        return taskReads(data, false);
+        return taskReads(data, false, false);
     }
 
-    /** @param fixes whether saved fixes are turned on, for the failure context */
-    public static GitCiApi taskReads(DataSource data, boolean fixes) {
+    /**
+     * @param fixes    whether saved fixes are turned on, for the failure context
+     * @param evidence whether evidence is turned on
+     */
+    public static GitCiApi taskReads(DataSource data, boolean fixes, boolean evidence) {
         var jdbc = new JdbcTemplate(data);
         jdbc.setQueryTimeout(2);
         // Without Spring's proxy the query has no transaction of its own, so its counts could disagree and its
@@ -108,6 +113,7 @@ public class GitCiService implements GitCiApi {
             }
         };
         ((GitCiService) reads).fixesEnabled = fixes;
+        ((GitCiService) reads).evidenceEnabled = evidence;
         return reads;
     }
 
@@ -116,6 +122,9 @@ public class GitCiService implements GitCiApi {
 
     @Value("${devflow.gitci.resolutions.enabled:false}")
     private boolean fixesEnabled;
+
+    @Value("${devflow.gitci.ci.evidence-enabled:false}")
+    private boolean evidenceEnabled;
 
     GitCiService(JdbcTemplate jdbc, PlatformTransactionManager txManager) {
         this(jdbc, txManager, new GitCiTaskSummaryQuery(jdbc));
@@ -175,6 +184,18 @@ public class GitCiService implements GitCiApi {
                 .addValue("taskId", taskId)
                 .addValue("pipelineId", pipelineId);
         return readAttempt(ATTEMPT_SELECT + PIPELINE_PREDICATE + ORDER_AND_LIMIT, params);
+    }
+
+    @Override
+    public Optional<CiFailureEvidence> findFailureEvidence(UUID workspaceId, UUID pipelineId) {
+        if (!evidenceEnabled || workspaceId == null || pipelineId == null) return Optional.empty();
+        return readTx.execute(status -> namedJdbc.getJdbcTemplate().queryForList("""
+                SELECT f.evidence FROM ci_failures f JOIN ci_pipelines p ON p.id=f.pipeline_id
+                JOIN repositories r ON r.id=p.repository_id
+                WHERE r.workspace_id=? AND p.id=? AND r.disconnected_at IS NULL AND f.failure_key='workflow-run'
+                    AND f.log_status='READY' AND f.log_expires_at>clock_timestamp() AND f.evidence IS NOT NULL
+                """, String.class, workspaceId, pipelineId)).stream()
+                .map(CiEvidenceExtractor::fromJson).filter(Objects::nonNull).findFirst();
     }
 
     @Override
