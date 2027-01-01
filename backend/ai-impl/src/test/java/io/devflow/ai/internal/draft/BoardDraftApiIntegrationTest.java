@@ -138,6 +138,24 @@ class BoardDraftApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("accepts a member time zone and rejects an unknown one with 400 INVALID_TIME_ZONE")
+    void acceptsTimeZoneAndRejectsUnknown() throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("workspaceId", workspaceId);
+        body.put("description", "Todo app");
+        body.put("timeZone", "Asia/Ho_Chi_Minh");
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk());
+
+        body.put("timeZone", "Not/AZone");
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TIME_ZONE"));
+    }
+
+    @Test
     @DisplayName("requires authentication (401) and denies foreign workspace (403) before any model call")
     void enforcesAuthAndWorkspaceMembership() throws Exception {
         double before = draftRequests("success");

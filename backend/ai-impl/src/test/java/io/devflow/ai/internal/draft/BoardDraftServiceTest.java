@@ -31,7 +31,10 @@ import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -134,6 +137,56 @@ class BoardDraftServiceTest {
                 });
         verifyNoInteractions(membership, rateLimiter, gateway);
         assertThat(service.propose(USER, new BoardDraftRequest(WORKSPACE, "Todo app", null, today, null))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("deadline is compared with today in the member's time zone")
+    void deadlineUsesMemberTimeZone() {
+        Clock atOneInTheMorning = Clock.fixed(Instant.parse("2027-01-01T18:00:00Z"), ZoneOffset.UTC);
+        BoardDraftService zoned = new BoardDraftService(
+                gateway, rateLimiter, membership, new AiProperties(), meterRegistry, atOneInTheMorning);
+        LocalDate firstJanuary = LocalDate.of(2027, 1, 1);
+
+        assertThatThrownBy(() -> zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, firstJanuary, null, "Asia/Ho_Chi_Minh")))
+                .isInstanceOfSatisfying(AiApiException.class, api -> {
+                    assertThat(api.status().value()).isEqualTo(400);
+                    assertThat(api.code()).isEqualTo("VALIDATION_ERROR");
+                });
+        verifyNoInteractions(membership, rateLimiter, gateway);
+
+        assertThat(zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, firstJanuary, null, "UTC"))).isNotNull();
+        assertThat(zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, firstJanuary, null, null))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("an invalid time zone is refused before anything is read")
+    void invalidTimeZoneIsRefused() {
+        assertThatThrownBy(() -> service.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, null, null, "Mars/Olympus")))
+                .isInstanceOfSatisfying(AiApiException.class, api -> {
+                    assertThat(api.status().value()).isEqualTo(400);
+                    assertThat(api.code()).isEqualTo("INVALID_TIME_ZONE");
+                });
+        verifyNoInteractions(membership, rateLimiter, gateway);
+    }
+
+    @Test
+    @DisplayName("without a time zone the installation default time zone is used")
+    void withoutTimeZoneUsesDefault() {
+        AiProperties properties = new AiProperties();
+        properties.setDefaultTimeZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+        BoardDraftService zoned = new BoardDraftService(
+                gateway, rateLimiter, membership, properties, meterRegistry,
+                Clock.fixed(Instant.parse("2027-01-01T18:00:00Z"), ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> zoned.propose(USER,
+                new BoardDraftRequest(WORKSPACE, "Todo app", null, LocalDate.of(2027, 1, 1), null, null)))
+                .isInstanceOfSatisfying(AiApiException.class, api ->
+                        assertThat(api.code()).isEqualTo("VALIDATION_ERROR"));
+        verifyNoInteractions(membership, rateLimiter, gateway);
     }
 
     @Test

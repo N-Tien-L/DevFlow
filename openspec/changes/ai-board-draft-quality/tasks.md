@@ -5,7 +5,7 @@
 - [x] 1.1 Add priority and checklist to output, validation and proposal; verify limits, missing fields and the token limit for the largest draft
 - [x] 1.2 Move starter tasks out of finished columns; verify a draft with and without a TODO column and one with finished columns only
 - [x] 1.3 Tell the model the broken rule on the second attempt; verify that the prompt holds the rule and not the refused answer
-- [ ] 1.4 Accept a time zone; verify the 01:00 case, an invalid zone and no zone
+- [x] 1.4 Accept a time zone; verify the 01:00 case, an invalid zone and no zone
 
 ## 2. Save
 

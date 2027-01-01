@@ -9,13 +9,16 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.qa.ReaderTime;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,6 +57,7 @@ public class BoardDraftService {
     private final AiProperties properties;
     private final MeterRegistry registry;
     private final LogSanitizer secrets;
+    private final Clock clock;
 
     @Autowired
     public BoardDraftService(
@@ -62,9 +66,11 @@ public class BoardDraftService {
             WorkspaceMembershipChecker membership,
             AiProperties properties,
             ObjectProvider<MeterRegistry> registryProvider,
+            ObjectProvider<Clock> clockProvider,
             LogSanitizer secrets) {
         this(gateway, rateLimiter, membership, properties,
-                registryProvider.getIfAvailable(SimpleMeterRegistry::new), secrets);
+                registryProvider.getIfAvailable(SimpleMeterRegistry::new),
+                clockProvider.getIfAvailable(Clock::systemUTC), secrets);
     }
 
     /** Package-private test seam accepting an explicit {@link MeterRegistry}. */
@@ -74,7 +80,8 @@ public class BoardDraftService {
             WorkspaceMembershipChecker membership,
             AiProperties properties,
             MeterRegistry registry) {
-        this(gateway, rateLimiter, membership, properties, registry, new LogSanitizer(properties));
+        this(gateway, rateLimiter, membership, properties, registry, Clock.systemUTC(),
+                new LogSanitizer(properties));
     }
 
     BoardDraftService(
@@ -83,6 +90,17 @@ public class BoardDraftService {
             WorkspaceMembershipChecker membership,
             AiProperties properties,
             MeterRegistry registry,
+            Clock clock) {
+        this(gateway, rateLimiter, membership, properties, registry, clock, new LogSanitizer(properties));
+    }
+
+    BoardDraftService(
+            AiChatGateway gateway,
+            AiRateLimiter rateLimiter,
+            WorkspaceMembershipChecker membership,
+            AiProperties properties,
+            MeterRegistry registry,
+            Clock clock,
             LogSanitizer secrets) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
@@ -90,6 +108,7 @@ public class BoardDraftService {
         this.properties = properties;
         this.registry = registry;
         this.secrets = secrets;
+        this.clock = clock;
     }
 
     public BoardDraftProposal propose(UUID userId, BoardDraftRequest request) {
@@ -117,8 +136,9 @@ public class BoardDraftService {
                     "description must not exceed " + BoardDraftRequest.MAX_DESCRIPTION_LENGTH + " characters.");
         }
 
-        // A day of the installation: the request has no time zone.
-        LocalDate today = LocalDate.now(properties.getDefaultTimeZone());
+        // "Today" is a day in the member's zone, with the installation default when none is given.
+        ZoneId zone = ReaderTime.zone(request.timeZone(), properties.getDefaultTimeZone());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
         if (request.deadline() != null && request.deadline().isBefore(today)) {
             throw AiApiException.badRequest("VALIDATION_ERROR", "deadline must not be in the past.");
         }
