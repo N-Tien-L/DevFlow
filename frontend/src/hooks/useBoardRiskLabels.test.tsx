@@ -52,7 +52,10 @@ describe('useBoardRiskLabels', () => {
   it('asks once after the board loads and at most once per 30 seconds after changes', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2027-01-01T10:00:00Z'));
-    const requestMock = vi.fn(async (_path: string) => ({ gitKnown: true, items: [label(TASK)] }));
+    const requestMock = vi.fn(async (path: string) => {
+      expect(path).toContain('/api/v1/ai/deadline-risks');
+      return { gitKnown: true, items: [label(TASK)] };
+    });
     const request = requestMock as unknown as ApiRequest;
 
     await act(async () => {
