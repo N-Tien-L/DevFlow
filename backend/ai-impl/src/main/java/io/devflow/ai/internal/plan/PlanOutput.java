@@ -39,8 +39,8 @@ record PlanOutput(List<String> questions, List<PlannedTask> tasks) {
         require(planned.size() <= MAX_TASKS, "at most " + MAX_TASKS + " tasks");
         return asked.isEmpty()
                 ? new TaskPlan(TaskPlan.Kind.TASKS, List.of(), List.of(),
-                        planned.stream().map(PlanOutput::task).toList())
-                : new TaskPlan(TaskPlan.Kind.QUESTIONS, List.of(), asked, List.of());
+                        planned.stream().map(PlanOutput::task).toList(), false)
+                : new TaskPlan(TaskPlan.Kind.QUESTIONS, List.of(), asked, List.of(), false);
     }
 
     private static TaskPlan.Task task(PlannedTask task) {

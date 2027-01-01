@@ -16,6 +16,7 @@ import io.devflow.board.internal.repository.BoardPlanReceiptRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -32,6 +33,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,7 @@ public class PlannedTasksService {
     private final AuthenticatedActorProvider actorProvider;
     private final EntityManager entityManager;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     public PlannedTasksService(
             TaskManagementService taskService,
@@ -62,7 +65,8 @@ public class PlannedTasksService {
             SprintRepository sprintRepository,
             AuthenticatedActorProvider actorProvider,
             EntityManager entityManager,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.taskService = taskService;
         this.sprintService = sprintService;
         this.checklistService = checklistService;
@@ -73,6 +77,7 @@ public class PlannedTasksService {
         this.actorProvider = actorProvider;
         this.entityManager = entityManager;
         this.objectMapper = objectMapper;
+        this.meterRegistryProvider = meterRegistryProvider;
     }
 
     @Transactional(timeout = 6)
@@ -105,9 +110,26 @@ public class PlannedTasksService {
 
         receiptRepository.save(new BoardPlanReceiptEntity(receiptId, fingerprint,
                 created.stream().map(PlannedTasksResponse.Task::id).toList(), Instant.now()));
+        recordPlanCounters(request, created.size());
         log.info("Planned tasks created correlationId={} boardId={} tasks={}",
                 BoardRequestContext.correlationId(), boardId, created.size());
         return new PlannedTasksResponse(false, created);
+    }
+
+    private void recordPlanCounters(PlannedTasksRequest request, int created) {
+        try {
+            MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+            if (registry == null) return;
+            int edited = request.edited() == null ? 0 : request.edited();
+            int proposed = request.proposed() == null ? created : request.proposed();
+            registry.counter("devflow.board.planned_tasks", "result", "created").increment(created);
+            registry.counter("devflow.board.planned_tasks", "result", "edited").increment(edited);
+            registry.counter("devflow.board.planned_tasks", "result", "dropped")
+                    .increment(Math.max(0, proposed - created));
+        } catch (RuntimeException failure) {
+            log.warn("Planned task counters failed correlationId={} exceptionType={}",
+                    BoardRequestContext.correlationId(), failure.getClass().getSimpleName());
+        }
     }
 
     /** A refusal names the task by its place in the request. */
@@ -164,11 +186,14 @@ public class PlannedTasksService {
                 checklist(task).stream().map(PlainText::singleLine).toList())).toList();
         try {
             byte[] content = objectMapper.writeValueAsBytes(
-                    new PlannedTasksRequest(request.planId(), request.columnId(), tasks));
+                    new Fingerprint(request.planId(), request.columnId(), tasks));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
         } catch (JsonProcessingException | NoSuchAlgorithmException exception) {
             throw new IllegalStateException("The plan could not be hashed", exception);
         }
+    }
+
+    private record Fingerprint(UUID planId, UUID columnId, List<PlannedTasksRequest.Task> tasks) {
     }
 
     private static TaskPriority priority(PlannedTasksRequest.Task task) {

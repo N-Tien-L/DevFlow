@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2027-01-01: Planning handoff
+
+- Updated CAP-AI-001, CAP-AI-002 and DEC-030 for the change [ai-planning-handoff](../../openspec/changes/ai-planning-handoff/proposal.md): typed planning requests open the planning table, greetings stay in the panel, splits read the task content, near existing tasks carry status and reviewed plans count created, edited and dropped tasks. The Gallery and the Prototype were not changed. The baseline was not refreshed.
+
 ## 2027-01-01: Planning
 
 - Added DEC-030, approved by the owner on the running demo, and updated CAP-AI-002 for the change [ai-planning](../../openspec/changes/ai-planning/proposal.md). The Gallery and the Prototype were not changed.

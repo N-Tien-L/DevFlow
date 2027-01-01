@@ -266,6 +266,8 @@ services:
       DEVFLOW_AI_OUTCOMES_ENABLED: ${DEVFLOW_AI_OUTCOMES_ENABLED:-false}
       # Analyses a failed run by itself. Each workspace can turn it off and has a daily limit.
       DEVFLOW_AI_AUTO_ANALYSIS_ENABLED: ${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:-false}
+      # Makes the analysis from the evidence of the log and sets its level by code. Needs the evidence of GitCI.
+      DEVFLOW_AI_CI_LEVELS_ENABLED: ${DEVFLOW_AI_CI_LEVELS_ENABLED:-false}
       # "Ask the project": rules first, AI only for what they miss.
       DEVFLOW_AI_PROJECT_ASK_ENABLED: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:-true}
       # What blocks a task, a shared summary and a checklist without repeats.

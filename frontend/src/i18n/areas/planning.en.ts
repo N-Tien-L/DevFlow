@@ -9,6 +9,7 @@ export const planningEn: Record<keyof typeof planningVi, string> = {
   'planning.waiting': 'Looking for similar tasks and writing a plan. This can take up to a minute.',
   'planning.stop': 'Stop',
 
+  'planning.partialSearch': 'This workspace has many tasks, so similar tasks were searched only in part of them.',
   'planning.similar.title': 'Similar tasks exist',
   'planning.similar.anyway': 'Plan anyway',
   'planning.questions.title': 'More information needed',
@@ -58,6 +59,9 @@ export const planningEn: Record<keyof typeof planningVi, string> = {
   'planning.error.badAnswer': 'The server sent data that cannot be read.',
   'planning.error.off': 'Planning is turned off.',
   'planning.error.boardGone': 'This board was not found.',
+  'planning.error.taskGone': 'This task was not found.',
+  'planning.error.taskArchived': 'This task is archived.',
+  'planning.error.taskUnreadable': 'Could not read this task.',
   'planning.error.limit': 'You have used up the limit for now.',
   'planning.error.retryIn': 'Try again in',
   'planning.error.provider': 'The AI service is not responding.',

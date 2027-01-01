@@ -249,6 +249,7 @@ def reviewed_value(project, name, key, value):
     if key == 'AI_PROVIDER':
         return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
     if key in ('AI_RISK_SCAN_ENABLED', 'DEVFLOW_AI_OUTCOMES_ENABLED', 'DEVFLOW_AI_AUTO_ANALYSIS_ENABLED',
+               'DEVFLOW_AI_CI_LEVELS_ENABLED',
                'DEVFLOW_AI_PROJECT_ASK_ENABLED', 'DEVFLOW_AI_TASK_HELP_ENABLED', 'DEVFLOW_AI_PLANNING_ENABLED',
                'DEVFLOW_AI_RISK_LABELS_ENABLED', 'AI_CHAT_HISTORY_ENABLED'):
         return name == 'ai' and value in ('true', 'false')

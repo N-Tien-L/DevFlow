@@ -17,7 +17,7 @@ import type { DeadlineRisks, RiskLabel, RiskReason, RiskReasonCode, RiskSeverity
 import { translate as t } from '../i18n/translate';
 
 const QUESTIONS = '/api/v1/ai/project-questions';
-const KINDS: ReadonlySet<string> = new Set(['LIST', 'CHANGES', 'JUDGEMENT', 'CHOICE', 'MISSING', 'UNKNOWN', 'CHAT']);
+const KINDS: ReadonlySet<string> = new Set(['LIST', 'CHANGES', 'JUDGEMENT', 'CHOICE', 'MISSING', 'UNKNOWN', 'CHAT', 'GREETING', 'PLAN']);
 const SEVERITIES: ReadonlySet<string> = new Set(['LOW', 'MEDIUM', 'HIGH']);
 const REASON_CODES: ReadonlySet<string> = new Set([
   'OVERDUE', 'NOT_STARTED', 'NOT_FINISHED', 'SLOW_PACE', 'LARGE', 'URGENT', 'BLOCKED', 'CI_FAILED',

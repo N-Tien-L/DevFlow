@@ -158,6 +158,7 @@ export const askVi = {
   'ask.missing.person': 'Không có ai tên như vậy đang có việc ở đây.',
   'ask.missing.personDetail': 'Hãy kiểm tra lại tên, hoặc xem việc chưa giao cho ai.',
 
+  'ask.greeting': 'Chào bạn! Hỏi mình bất cứ điều gì về dự án.',
   'ask.unknown.title': 'Chưa hiểu hết câu này.',
   'ask.unknown.rest': 'Phần chưa rõ: “{rest}”.',
   'ask.unknown.unavailable': 'AI hiện không trả lời. Tra cứu việc vẫn dùng được.',

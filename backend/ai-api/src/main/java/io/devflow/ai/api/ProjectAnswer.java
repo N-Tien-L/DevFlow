@@ -21,8 +21,11 @@ import java.util.UUID;
 public record ProjectAnswer(Kind kind, boolean gitKnown, TaskList list, Changes changes, Figures figures,
         List<Option> options, Missing missing, String notUnderstood, Ai ai) {
 
-    /** CHAT is a greeting or a request to plan work: the client sends it to the chat instead. */
-    public enum Kind { LIST, CHANGES, JUDGEMENT, CHOICE, MISSING, UNKNOWN, CHAT }
+    /**
+     * CHAT is a request to plan work when planning is off: the client sends it to the earlier chat instead.
+     * GREETING is answered in the panel without reading project data; PLAN opens the planning table.
+     */
+    public enum Kind { LIST, CHANGES, JUDGEMENT, CHOICE, MISSING, UNKNOWN, CHAT, GREETING, PLAN }
 
     /** REVIEWERS: who was asked to review. SPRINT: there is no active sprint. PERSON: nobody with a task here has that name. */
     public enum Missing { REVIEWERS, SPRINT, PERSON }

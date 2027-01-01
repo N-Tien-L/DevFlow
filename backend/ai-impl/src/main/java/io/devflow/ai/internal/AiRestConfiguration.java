@@ -61,7 +61,7 @@ import org.springframework.context.annotation.Import;
 // The offline responders and AskModel are package-private, so they are found by name.
 @ComponentScan(basePackages = "io.devflow.ai.internal", useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
-                pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|AiChecklist|"
+                pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|CiDiagnosis|AiChecklist|"
                 + "Assistant|Plan)Responder|.*\\.ask\\.AskModel"))
 @Import({AiProperties.class, AiChatClientConfig.class, AiChatGateway.class, AiMetrics.class, AiRateLimiter.class,
         AiActorProvider.class, WorkspaceMembershipChecker.class, LogSanitizer.class,

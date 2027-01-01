@@ -94,7 +94,7 @@ export interface SprintFigures {
 }
 
 export interface ProjectAnswer {
-  kind: 'LIST' | 'CHANGES' | 'JUDGEMENT' | 'CHOICE' | 'MISSING' | 'UNKNOWN' | 'CHAT';
+  kind: 'LIST' | 'CHANGES' | 'JUDGEMENT' | 'CHOICE' | 'MISSING' | 'UNKNOWN' | 'CHAT' | 'GREETING' | 'PLAN';
   gitKnown: boolean;
   list?: AnswerList;
   changes?: { completed: number; ciFailed: number; items: ProjectChange[]; more: boolean };
