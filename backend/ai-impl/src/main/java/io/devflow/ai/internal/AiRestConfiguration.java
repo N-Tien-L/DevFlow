@@ -4,8 +4,11 @@ import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.internal.analysis.CiAnalysisController;
 import io.devflow.ai.internal.analysis.CiAnalysisService;
 import io.devflow.ai.internal.analysis.CiAnalysisSettingsService;
+import io.devflow.ai.internal.ask.DeadlineRiskController;
+import io.devflow.ai.internal.ask.DeadlineRiskService;
 import io.devflow.ai.internal.ask.ProjectAskController;
 import io.devflow.ai.internal.ask.ProjectAskService;
+import io.devflow.ai.internal.ask.RiskLabels;
 import io.devflow.ai.internal.assistant.AssistantController;
 import io.devflow.ai.internal.assistant.AssistantService;
 import io.devflow.ai.internal.assistant.TaskAiContextLoader;
@@ -31,6 +34,7 @@ import io.devflow.ai.internal.plan.PlanController;
 import io.devflow.ai.internal.plan.PlanService;
 import io.devflow.ai.internal.qa.ProjectQueryController;
 import io.devflow.ai.internal.qa.ProjectQueryService;
+import io.devflow.ai.internal.risk.DeadlineRiskRules;
 import io.devflow.ai.internal.security.AiActorProvider;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
@@ -66,6 +70,7 @@ import org.springframework.context.annotation.Import;
         ProjectQueryController.class, ProjectQueryService.class, TaskSummaryController.class, TaskSummaryService.class,
         SuggestedFixController.class, SuggestedFixService.class, AiChecklistController.class, AiChecklistService.class,
         AiFeaturesController.class, ProjectAskController.class, ProjectAskService.class,
+        RiskLabels.class, DeadlineRiskRules.class, DeadlineRiskController.class, DeadlineRiskService.class,
         PlanController.class, PlanService.class,
         TaskHelpController.class, TaskHelpCalls.class, TaskBlockersService.class, SavedTaskSummaryService.class,
         AnswerOutcomeController.class, AnswerIdJson.class,

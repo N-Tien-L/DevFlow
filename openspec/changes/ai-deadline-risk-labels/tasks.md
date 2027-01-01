@@ -7,9 +7,9 @@
 
 ## 2. Backend answer
 
-- [ ] 2.1 Add the flag, `riskLabels` in `AiFeatures`, the route and its row in the route matrix; verify gateway route tests, 403, 404 and 429
-- [ ] 2.2 Compute labels from `AskFacts` and the stored pace; verify unassigned, unreadable Git, unreadable pace and a workspace that is too large
-- [ ] 2.3 Add tasks at risk to `ProjectHome` and order `ProjectDigest.atRisk` by severity first; verify `ProjectAskServiceTest` and that no model is called
+- [x] 2.1 Add the flag, `riskLabels` in `AiFeatures`, the route and its row in the route matrix; verify gateway route tests, 403, 404 and 429
+- [x] 2.2 Compute labels from `AskFacts` and the stored pace; verify unassigned, unreadable Git, unreadable pace and a workspace that is too large
+- [x] 2.3 Add tasks at risk to `ProjectHome` and order `ProjectDigest.atRisk` by severity first; verify `ProjectAskServiceTest` and that no model is called
 
 ## 3. Frontend
 

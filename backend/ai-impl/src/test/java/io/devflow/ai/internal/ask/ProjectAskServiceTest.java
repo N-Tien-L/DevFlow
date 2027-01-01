@@ -12,10 +12,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.devflow.ai.api.DeadlineRisks;
 import io.devflow.ai.api.ProjectAnswer;
 import io.devflow.ai.api.ProjectAnswer.AiState;
 import io.devflow.ai.api.ProjectAnswer.Kind;
 import io.devflow.ai.api.ProjectFilter;
+import io.devflow.ai.api.ProjectHome;
 import io.devflow.ai.api.ProjectQuestionRequest;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
@@ -24,6 +26,8 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.risk.DeadlineRiskRules;
+import io.devflow.ai.internal.risk.RiskData;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.auth.api.AuthApi;
@@ -70,7 +74,8 @@ class ProjectAskServiceTest {
         when(git.findProjectGitFacts(WORKSPACE)).thenReturn(new ProjectGitFacts(true, List.of()));
         when(auth.findUsers(any())).thenReturn(Map.of(ME, new UserSummary(ME, "me@example.test", "Tiến Lâm"),
                 LAN, new UserSummary(LAN, "lan@example.test", "Hoàng Lan")));
-        service = new ProjectAskService(board, git, auth, membership, new AskModel(gateway, properties), limit,
+        service = new ProjectAskService(board, git, auth, membership, new AskModel(gateway, properties),
+                new RiskLabels(new DeadlineRiskRules(properties), (RiskData.Pace) null, properties), limit,
                 properties, new SimpleMeterRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -312,5 +317,28 @@ class ProjectAskServiceTest {
             assertThat(task.assignees()).isEmpty();
             assertThat(task.formerAssignees()).isEqualTo(1);
         });
+    }
+
+    @Test
+    void theHomeListsTasksAtRiskWithoutCallingTheModel() {
+        properties.getRiskLabels().setEnabled(true);
+
+        ProjectHome home = service.home(ME, WORKSPACE, null, null);
+
+        assertThat(home.atRisk()).isEqualTo(1);
+        assertThat(home.atRiskTasks()).singleElement().satisfies(task -> {
+            assertThat(task.key()).isEqualTo("T-1");
+            assertThat(task.severity()).isEqualTo("HIGH");
+            assertThat(task.reasons()).extracting(DeadlineRisks.Reason::code).containsExactly("OVERDUE");
+        });
+        verifyNoInteractions(gateway, limit);
+    }
+
+    @Test
+    void withoutTheRiskLabelsFlagTheHomeHasNoRisks() {
+        ProjectHome home = service.home(ME, WORKSPACE, null, null);
+
+        assertThat(home.atRisk()).isZero();
+        assertThat(home.atRiskTasks()).isEmpty();
     }
 }

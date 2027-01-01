@@ -114,6 +114,9 @@ public class AiProperties {
     @Valid
     private final Risk risk = new Risk();
 
+    @Valid
+    private final RiskLabels riskLabels = new RiskLabels();
+
     private final AutoAnalysis autoAnalysis = new AutoAnalysis();
 
     public Provider getProvider() {
@@ -207,6 +210,25 @@ public class AiProperties {
 
     public Risk getRisk() {
         return risk;
+    }
+
+    public RiskLabels getRiskLabels() {
+        return riskLabels;
+    }
+
+    /** Deadline-risk labels on task cards and in the project panel (ai-deadline-risk-labels). */
+    public static class RiskLabels {
+
+        /** {@code DEVFLOW_AI_RISK_LABELS_ENABLED}: off, the route answers 404 and neither the board nor the panel shows risks. */
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
     }
 
     public AutoAnalysis getAutoAnalysis() {

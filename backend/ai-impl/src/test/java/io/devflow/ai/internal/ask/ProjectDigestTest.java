@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.devflow.ai.api.ProjectAnswer;
 import io.devflow.ai.api.ProjectHome;
+import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.risk.DeadlineRiskRules;
+import io.devflow.ai.internal.risk.RiskData;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -29,7 +32,7 @@ class ProjectDigestTest {
 
     @Test
     void homeShowsWhatNeedsAttention() {
-        ProjectHome home = ProjectDigest.home(sample.facts());
+        ProjectHome home = ProjectDigest.home(sample.facts(), List.of());
         assertThat(List.of(home.overdue(), home.ciFailing(), home.blocked(), home.unassigned()))
                 .containsExactly(2, 1, 1, 2);
         assertThat(home.gitKnown()).isTrue();
@@ -43,7 +46,7 @@ class ProjectDigestTest {
         sample.git.clear();
         sample.change("T-010", "CREATE", null, null, List.of(), "2026-12-30T17:00:00Z");
         sample.change("T-016", "CREATE", null, null, List.of(), "2026-12-30T16:59:59Z");
-        assertThat(items(ProjectDigest.home(sample.facts()).changes())).containsExactly("T-010 CREATED");
+        assertThat(items(ProjectDigest.home(sample.facts(), List.of()).changes())).containsExactly("T-010 CREATED");
     }
 
     @Test
@@ -80,7 +83,7 @@ class ProjectDigestTest {
             sample.change("T-" + i, "CREATE", null, null, List.of(), "2026-12-31T10:00:00Z");
         }
         assertThat(ProjectDigest.changes(sample.facts()).items()).hasSize(20);
-        assertThat(ProjectDigest.home(sample.facts()).changes()).hasSize(5);
+        assertThat(ProjectDigest.home(sample.facts(), List.of()).changes()).hasSize(5);
     }
 
     @Test
@@ -97,7 +100,7 @@ class ProjectDigestTest {
         sample.task("T-040", "No points", null, "TODO", "LOW", null, Sample.SPRINT_4, null);
         ProjectAnswer.Figures figures = figures().orElseThrow();
         assertThat(List.of(figures.unit(), figures.total(), figures.done())).containsExactly("TASKS", 11, 3);
-        assertThat(ProjectDigest.figures(sample.facts(Instant.parse("2027-01-09T03:00:00Z")), List.of()).orElseThrow().daysLeft())
+        assertThat(ProjectDigest.figures(sample.facts(Instant.parse("2027-01-09T03:00:00Z")), List.of(), List.of()).orElseThrow().daysLeft())
                 .isZero();
     }
 
@@ -113,13 +116,13 @@ class ProjectDigestTest {
     void anEmptyProjectHasNothingToShow() {
         Sample empty = Sample.empty();
         empty.git = null;
-        assertThat(ProjectDigest.home(empty.facts())).isEqualTo(new ProjectHome(false, 0, 0, 0, 0, List.of()));
+        assertThat(ProjectDigest.home(empty.facts(), List.of())).isEqualTo(new ProjectHome(false, 0, 0, 0, 0, 0, List.of(), List.of()));
         assertThat(ProjectDigest.changes(empty.facts())).isEqualTo(new ProjectAnswer.Changes(0, 0, List.of(), false));
-        assertThat(ProjectDigest.figures(empty.facts(), List.of())).isEmpty();
+        assertThat(ProjectDigest.figures(empty.facts(), List.of(), List.of())).isEmpty();
     }
 
     private java.util.Optional<ProjectAnswer.Figures> figures(java.util.UUID... among) {
-        return ProjectDigest.figures(sample.facts(), List.of(among));
+        return ProjectDigest.figures(sample.facts(), List.of(among), List.of());
     }
 
     @Test
@@ -136,6 +139,22 @@ class ProjectDigestTest {
         sample.task("T-030", "Waits too", null, "TODO", "LOW", null, null, 1, "T-018");
         assertThat(ProjectDigest.changes(sample.facts()).items()).extracting(ProjectAnswer.Change::kind)
                 .doesNotContain("BLOCKED");
+    }
+
+    @Test
+    void theSprintOutlookOrdersTasksByRiskSeverityFirst() {
+        Sample sample = Sample.empty();
+        sample.sprint("Sprint 4", Sample.SHOP, "ACTIVE", "2026-12-28", "2027-01-03");
+        sample.task("T-001", "In review", Sample.MINH_ANH, "IN_REVIEW", "HIGH", "2027-01-01", Sample.SPRINT_4, 3);
+        sample.task("T-002", "CI only", Sample.MINH_ANH, "TODO", "LOW", "2027-01-06", Sample.SPRINT_4, 3);
+        sample.git("T-002", 9, "FAILED", "2026-12-31T08:00:00Z", false);
+        AiProperties properties = new AiProperties();
+        RiskLabels labels = new RiskLabels(new DeadlineRiskRules(properties), (RiskData.Pace) null, properties);
+        AskFacts facts = sample.facts();
+
+        ProjectAnswer.Figures figures = ProjectDigest.figures(facts, List.of(), labels.labels(facts)).orElseThrow();
+
+        assertThat(figures.atRisk()).extracting(ProjectAnswer.Task::key).containsExactly("T-001", "T-002");
     }
 
     @Test

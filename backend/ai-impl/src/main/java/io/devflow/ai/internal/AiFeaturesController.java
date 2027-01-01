@@ -19,6 +19,6 @@ public class AiFeaturesController {
     @GetMapping("/features")
     public AiFeatures features() {
         return new AiFeatures(properties.getProjectAsk().isEnabled(), properties.getTaskHelp().isEnabled(),
-                properties.getPlanning().isEnabled());
+                properties.getPlanning().isEnabled(), properties.getRiskLabels().isEnabled());
     }
 }

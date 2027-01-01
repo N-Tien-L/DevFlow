@@ -2,6 +2,7 @@ package io.devflow.ai.internal.support;
 
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
+import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
@@ -25,11 +26,17 @@ import org.springframework.stereotype.Component;
 public class TestBoardDirectory implements BoardApi {
 
     private final Map<UUID, List<TaskSummary>> tasksByProject = new ConcurrentHashMap<>();
+    private final Map<UUID, ProjectFacts> projectFacts = new ConcurrentHashMap<>();
     private final Map<UUID, TaskContext> contextsByTask = new ConcurrentHashMap<>();
     private final Map<String, TaskCommentThread> commentThreads = new ConcurrentHashMap<>();
     private final Map<UUID, RuntimeException> failures = new ConcurrentHashMap<>();
     private final AtomicInteger projectReads = new AtomicInteger();
+    private final AtomicInteger projectFactReads = new AtomicInteger();
     private final AtomicInteger commentThreadReads = new AtomicInteger();
+
+    public void setProjectFacts(UUID workspaceId, ProjectFacts facts) {
+        projectFacts.put(workspaceId, facts);
+    }
 
     public void setTasks(UUID projectId, List<TaskSummary> tasks) {
         tasksByProject.put(projectId, List.copyOf(tasks));
@@ -49,15 +56,21 @@ public class TestBoardDirectory implements BoardApi {
 
     public void clear() {
         tasksByProject.clear();
+        projectFacts.clear();
         contextsByTask.clear();
         commentThreads.clear();
         failures.clear();
         projectReads.set(0);
+        projectFactReads.set(0);
         commentThreadReads.set(0);
     }
 
     public int projectReads() {
         return projectReads.get();
+    }
+
+    public int projectFactReads() {
+        return projectFactReads.get();
     }
 
     public int commentThreadReads() {
@@ -82,6 +95,17 @@ public class TestBoardDirectory implements BoardApi {
     @Override
     public List<TaskDeadlineCandidate> findOpenAssignedTasksDueBetween(Instant from, Instant to, int limit) {
         return List.of();
+    }
+
+    @Override
+    public ProjectFacts findProjectFacts(UUID workspaceId) {
+        projectFactReads.incrementAndGet();
+        RuntimeException failure = failures.get(workspaceId);
+        if (failure != null) {
+            throw failure;
+        }
+        ProjectFacts facts = projectFacts.get(workspaceId);
+        return facts != null ? facts : new ProjectFacts(0, List.of(), List.of(), List.of(), List.of());
     }
 
     @Override
