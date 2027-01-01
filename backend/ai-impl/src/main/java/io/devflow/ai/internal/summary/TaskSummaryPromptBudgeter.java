@@ -22,6 +22,8 @@ final class TaskSummaryPromptBudgeter {
     static final int MAX_STATUS_CHARS = 64;
     static final int MAX_DESCRIPTION_CHARS = 2_000;
     static final int MAX_GIT_BLOCK_CHARS = 1_200;
+    static final int MAX_FACTS_BLOCK_CHARS = 2_500;
+    static final int MAX_CHECKLIST_ITEMS = 30;
     static final int MAX_SINGLE_COMMENT_CHARS = 1_000;
     static final int MIN_COMMENT_BUDGET_CHARS = 80;
     static final int MAX_AUTHOR_CHARS = 80;
@@ -51,6 +53,16 @@ final class TaskSummaryPromptBudgeter {
             String systemPrompt,
             TaskCommentThread thread,
             TaskSummaryGitContext gitContext,
+            int maxPromptChars) {
+        return assemble(systemPrompt, thread, gitContext, TaskSummaryService.Facts.NONE, maxPromptChars);
+    }
+
+    /** {@code facts} is null when they could not be read. */
+    static BudgetedPrompt assemble(
+            String systemPrompt,
+            TaskCommentThread thread,
+            TaskSummaryGitContext gitContext,
+            TaskSummaryService.Facts facts,
             int maxPromptChars) {
         Objects.requireNonNull(systemPrompt, "systemPrompt must not be null");
         Objects.requireNonNull(thread, "thread must not be null");
@@ -99,6 +111,18 @@ final class TaskSummaryPromptBudgeter {
                 }
             }
         }
+
+        // The checklist, due date and blockers stand with the task, in front of Git and the comments.
+        String factsBlock = formatFactsBlock(facts);
+        int factsAllowance = Math.min(MAX_FACTS_BLOCK_CHARS, Math.max(0, availableUserChars - taskBlock.length()));
+        if (factsBlock.length() > factsAllowance) {
+            factsBlock = AiTextSanitizer.truncate(factsBlock, factsAllowance);
+            anyTextTrimmed = true;
+        }
+        if (facts != null && facts.checklist().size() > MAX_CHECKLIST_ITEMS) {
+            anyTextTrimmed = true;
+        }
+        taskBlock += factsBlock;
 
         int remainingAfterTask = Math.max(0, availableUserChars - taskBlock.length());
 
@@ -197,6 +221,33 @@ final class TaskSummaryPromptBudgeter {
         return "Title: " + title + "\n"
                 + "Status: " + status + "\n"
                 + "Description: " + (description.isEmpty() ? "(none)" : description);
+    }
+
+    /** Empty for a task without any of them. Each line starts with a line break. */
+    private static String formatFactsBlock(TaskSummaryService.Facts facts) {
+        if (facts == null) {
+            return "";
+        }
+        StringBuilder block = new StringBuilder();
+        if (facts.dueAt() != null) {
+            block.append("\nDue: ").append(facts.dueAt());
+        }
+        if (!facts.checklist().isEmpty()) {
+            block.append("\nChecklist:");
+            facts.checklist().stream().limit(MAX_CHECKLIST_ITEMS).forEach(item -> block
+                    .append(item.done() ? "\n- [x] " : "\n- [ ] ").append(line(item.title())));
+        }
+        if (!facts.blockers().isEmpty()) {
+            block.append("\nBlocked by unfinished tasks:");
+            facts.blockers().forEach(blocker -> block.append("\n- ").append(line(blocker.key())).append(": ")
+                    .append(line(blocker.title())));
+        }
+        return block.toString();
+    }
+
+    private static String line(String text) {
+        String clean = AiTextSanitizer.sanitizeSingleLine(text);
+        return clean.isEmpty() ? "(untitled)" : AiTextSanitizer.truncate(clean, MAX_TITLE_CHARS);
     }
 
     private static String formatGitBlock(TaskSummaryGitContext git) {

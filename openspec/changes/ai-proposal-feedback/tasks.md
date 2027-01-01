@@ -13,8 +13,8 @@
 
 ## 3. Summary
 
-- [ ] 3.1 Add checklist, due date and blockers to input and hash and raise the prompt version; verify that a tick makes it old, unchanged content stays current and two clicks still cost one call
-- [ ] 3.2 Drop next actions that repeat a ticked item; verify with other case and accents
+- [x] 3.1 Add checklist, due date and blockers to input and hash and raise the prompt version; verify that a tick makes it old, unchanged content stays current and two clicks still cost one call
+- [x] 3.2 Drop next actions that repeat a ticked item; verify with other case and accents
 
 ## 4. Verification
 

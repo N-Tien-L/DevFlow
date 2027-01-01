@@ -14,6 +14,7 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.summary.TaskSummaryService;
 import io.devflow.ai.internal.taskhelp.TaskHelpCalls.Counted;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import java.security.MessageDigest;
@@ -30,7 +31,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class SavedTaskSummaryService {
     /** Raise it when the prompt changes so much that every stored text should count as old. */
-    private static final int PROMPT_VERSION = 1;
+    private static final int PROMPT_VERSION = 2;
     private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule());
 
     private final TaskHelpCalls calls;
@@ -48,13 +49,19 @@ public class SavedTaskSummaryService {
         this.secrets = secrets;
     }
 
-    /** @param taskHash of the input without Git, for the time when Git cannot be read */
-    private record Content(String taskHash, String overview, List<String> decisions, List<String> openQuestions,
-            List<String> nextActions) {
+    /**
+     * @param taskHash of the input without Git, for the time when Git cannot be read
+     * @param coreHash also without checklist, due date and blockers, for the time when those cannot be read
+     */
+    private record Content(String taskHash, String coreHash, String overview, List<String> decisions,
+            List<String> openQuestions, List<String> nextActions) {
     }
 
-    /** @param all null when Git could not be read */
-    private record Hashes(String task, String all) {
+    /**
+     * @param task null when checklist or blockers could not be read
+     * @param all  null when they or Git could not be read
+     */
+    private record Hashes(String core, String task, String all) {
     }
 
     public SavedTaskSummary read(UUID user, UUID taskId, String language) {
@@ -80,6 +87,10 @@ public class SavedTaskSummaryService {
             throw AiApiException.serviceUnavailable("GITCI_DATA_UNAVAILABLE",
                     "Linked Git and CI activity could not be loaded. Please try again later.");
         }
+        if (input.facts() == null) {
+            // A hash without them would call a text current that may not be.
+            throw AiApiException.projectDataUnavailable();
+        }
         summaries.requireInput(input);
         Optional<UUID> claim = store.claim(workspace, taskId, language, hashes.all());
         if (claim.isEmpty()) {
@@ -89,7 +100,7 @@ public class SavedTaskSummaryService {
         try {
             aiLimit.check(user, AiFeature.TASK_SUMMARY.tag());
             TaskSummaryProposal made = summaries.generate(workspace, taskId, safe(input), language);
-            saved = store.save(workspace, taskId, language, claim.get(), hashes.all(), json(new Content(hashes.task(),
+            saved = store.save(workspace, taskId, language, claim.get(), hashes.all(), json(new Content(hashes.task(), hashes.core(),
                     made.overview(), made.decisions(), made.openQuestions(), made.nextActions())));
         } finally {
             if (!saved) {
@@ -111,7 +122,14 @@ public class SavedTaskSummaryService {
                 git == null ? null : new TaskSummaryGitContext(git.commitCount(), git.latestCommitShortSha(),
                         safe(git.latestCommitMessagePreview()), git.latestCommitAt(), git.prCount(), git.openPrCount(),
                         git.primaryPrNumber(), safe(git.primaryPrTitle()), git.primaryPrStatus(), git.ciStatus(),
-                        git.ciConclusion(), git.ciStaleForLatestCommit()), input.gitKnown());
+                        git.ciConclusion(), git.ciStaleForLatestCommit()), input.gitKnown(), safe(input.facts()));
+    }
+
+    private TaskSummaryService.Facts safe(TaskSummaryService.Facts facts) {
+        return new TaskSummaryService.Facts(facts.checklist().stream()
+                .map(item -> new TaskChecklistItem(safe(item.title()), item.done())).toList(), facts.dueAt(),
+                facts.blockers().stream().map(blocker -> new TaskSummaryService.Blocking(blocker.key(),
+                        safe(blocker.title()))).toList());
     }
 
     private String safe(String text) {
@@ -139,7 +157,8 @@ public class SavedTaskSummaryService {
         } catch (JsonProcessingException unreadable) {
             throw new IllegalStateException("Stored summary is unreadable");
         }
-        boolean stale = now.all() == null ? !now.task().equals(text.taskHash()) : !now.all().equals(row.inputHash());
+        boolean stale = now.all() != null ? !now.all().equals(row.inputHash())
+                : now.task() != null ? !now.task().equals(text.taskHash()) : !now.core().equals(text.coreHash());
         return new SavedTaskSummary(claimed ? State.GENERATING : State.READY, stale, text.overview(),
                 text.decisions(), text.openQuestions(), text.nextActions(), row.createdAt());
     }
@@ -147,10 +166,11 @@ public class SavedTaskSummaryService {
     /** Names of authors are left out, because a renamed member does not make a summary old. */
     private static Hashes hashes(TaskSummaryService.Input input) {
         TaskCommentThread thread = input.thread();
-        String task = sha256(PROMPT_VERSION, thread.title(), thread.description(), thread.status(),
+        String core = sha256(PROMPT_VERSION, thread.title(), thread.description(), thread.status(),
                 thread.comments().stream().map(comment -> Arrays.asList(comment.createdAt(), comment.content()))
                         .toList());
-        return new Hashes(task, input.gitKnown() ? sha256(task, input.git()) : null);
+        String task = input.facts() == null ? null : sha256(core, input.facts());
+        return new Hashes(core, task, task != null && input.gitKnown() ? sha256(task, input.git()) : null);
     }
 
     private static String sha256(Object... parts) {
