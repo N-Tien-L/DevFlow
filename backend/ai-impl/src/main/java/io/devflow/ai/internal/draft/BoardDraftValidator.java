@@ -61,6 +61,7 @@ final class BoardDraftValidator {
         String boardName = requireSingleLine(draft.boardName(), MAX_BOARD_NAME_LENGTH, "boardName");
         List<RawColumn> normalizedColumns = normalizeColumns(draft.columns());
         List<RawTask> normalizedTasks = normalizeTasks(draft.tasks(), normalizedColumns.size());
+        normalizedTasks = relocateFinishedTasks(normalizedColumns, normalizedTasks);
 
         return new BoardDraftLlmOutput(
                 Boolean.TRUE,
@@ -128,6 +129,36 @@ final class BoardDraftValidator {
             normalized.add(new RawTask(columnIndex, title, description, priority, checklist));
         }
         return List.copyOf(normalized);
+    }
+
+    private static List<RawTask> relocateFinishedTasks(List<RawColumn> columns, List<RawTask> tasks) {
+        int firstTodo = -1;
+        int firstNotDone = -1;
+        for (int index = 0; index < columns.size(); index++) {
+            String category = columns.get(index).statusCategory();
+            if (firstTodo < 0 && BoardDraftColumnCategory.TODO.name().equals(category)) {
+                firstTodo = index;
+            }
+            if (firstNotDone < 0 && !BoardDraftColumnCategory.DONE.name().equals(category)) {
+                firstNotDone = index;
+            }
+        }
+        int target = firstTodo >= 0 ? firstTodo : firstNotDone;
+        List<RawTask> relocated = new ArrayList<>(tasks.size());
+        for (RawTask task : tasks) {
+            boolean finished = BoardDraftColumnCategory.DONE.name()
+                    .equals(columns.get(task.columnIndex()).statusCategory());
+            if (!finished) {
+                relocated.add(task);
+                continue;
+            }
+            if (target < 0) {
+                throw new AiMalformedOutputException("task in a done column without a work column");
+            }
+            relocated.add(new RawTask(target, task.title(), task.description(),
+                    task.priority(), task.checklist()));
+        }
+        return List.copyOf(relocated);
     }
 
     private static String normalizedPriority(String rawPriority) {

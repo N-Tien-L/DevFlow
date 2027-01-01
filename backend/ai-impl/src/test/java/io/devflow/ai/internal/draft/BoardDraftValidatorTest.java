@@ -194,6 +194,60 @@ class BoardDraftValidatorTest {
     }
 
     @Test
+    @DisplayName("starter tasks in a DONE column move to the first TODO column")
+    void movesDoneColumnTasksToFirstTodoColumn() {
+        List<RawColumn> columns = List.of(
+                new RawColumn("Doing", "IN_PROGRESS"),
+                new RawColumn("Backlog", "TODO"),
+                new RawColumn("Done", "DONE"));
+        BoardDraftLlmOutput draft = new BoardDraftLlmOutput(
+                Boolean.TRUE, null, "Summary", "Board", columns,
+                List.of(
+                        new RawTask(2, "Task in done", "Desc", "HIGH", List.of("step")),
+                        new RawTask(0, "Task in progress", null)));
+
+        BoardDraftProposal proposal = BoardDraftValidator.toProposal(
+                UUID.randomUUID(), BoardDraftValidator.normalize(draft));
+
+        assertThat(proposal.tasks().get(0).columnIndex()).isEqualTo(1);
+        assertThat(proposal.tasks().get(0).priority()).isEqualTo("HIGH");
+        assertThat(proposal.tasks().get(0).checklist()).containsExactly("step");
+        assertThat(proposal.tasks().get(1).columnIndex()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("without a TODO column a done-column task moves to the first column that is not DONE")
+    void movesDoneColumnTasksToFirstNonDoneColumn() {
+        List<RawColumn> columns = List.of(
+                new RawColumn("Doing", "IN_PROGRESS"),
+                new RawColumn("Review", "IN_REVIEW"),
+                new RawColumn("Done", "DONE"));
+        BoardDraftLlmOutput draft = new BoardDraftLlmOutput(
+                Boolean.TRUE, null, "Summary", "Board", columns,
+                List.of(
+                        new RawTask(2, "Task in done", null),
+                        new RawTask(1, "Task in review", null)));
+
+        BoardDraftLlmOutput normalized = BoardDraftValidator.normalize(draft);
+
+        assertThat(normalized.tasks().get(0).columnIndex()).isEqualTo(0);
+        assertThat(normalized.tasks().get(1).columnIndex()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a draft of only DONE columns is refused with a fixed rule")
+    void refusesDraftWithOnlyDoneColumns() {
+        List<RawColumn> columns = List.of(new RawColumn("Done", "DONE"), new RawColumn("Finished", "DONE"));
+        BoardDraftLlmOutput draft = new BoardDraftLlmOutput(
+                Boolean.TRUE, null, "Summary", "Board", columns,
+                List.of(new RawTask(0, "Task in done", null)));
+
+        assertThatThrownBy(() -> BoardDraftValidator.normalize(draft))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessage("task in a done column without a work column");
+    }
+
+    @Test
     @DisplayName("largest draft of 12 tasks with five checklist items fits the output token limit")
     void largestDraftFitsOutputTokenBudget() throws Exception {
         List<RawColumn> columns = List.of(
