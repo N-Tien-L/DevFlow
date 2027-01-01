@@ -738,7 +738,7 @@
 - **Module:** ai · **Type:** dialog · **Parent:** —
 - **Description:** Generate a board draft from AI and confirm creating board/columns/tasks.
 - **Routes:** —
-- **Sources:** `frontend/src/components/board/AiBoardDraftModal.tsx`, `backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java`
+- **Sources:** `frontend/src/components/board/AiBoardDraftModal.tsx`, `backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftService.java`, `backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java`, `backend/board-impl/src/main/java/io/devflow/board/internal/BoardDraftSaveService.java`
 - **Components:** AiBoardDraftModal
 - **Entry points:** Board toolbar → Create board with AI
 - **Wireframes:** —
@@ -747,11 +747,11 @@
 - **Interactions:** INT-AI-004
 - **Decisions:** DEC-013
 - **Verification:** SOURCE_VERIFIED · **Design:** PROPOSED · **Next action:** REUSE · **Confidence:** medium
-- **Notes:** Production implemented; prototype has no equivalent. Don’t create a second wizard when integrating.
+- **Notes:** Production implemented; prototype has no equivalent. Don’t create a second wizard when integrating. Review edits an optional priority and up to five checklist items; waiting shows elapsed seconds, what the member will get and a cancel button.
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop: openspec/specs/ai-task-summary-and-board-generation/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop: backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; worktree: backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftValidator.java; develop: openspec/specs/ai-task-summary-and-board-generation/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop: frontend/src/components/board/AiBoardDraftModal.tsx; develop: frontend/src/components/board/AiBoardDraftModal.test.tsx |
 | frontendDemo | UNKNOWN · UNKNOWN | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx; worktree: docs/component-gallery/src/product/index.tsx |

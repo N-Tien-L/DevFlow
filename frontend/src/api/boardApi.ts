@@ -132,6 +132,8 @@ export interface DraftTaskInput {
   columnIndex: number;
   title: string;
   description?: string | null;
+  priority?: TaskPriority | null;
+  checklist?: string[] | null;
 }
 
 export interface CreateBoardFromDraftInput {
@@ -154,10 +156,13 @@ export function createBoardFromDraft(
     })),
     tasks: payload.tasks.map((task) => {
       const trimmedDescription = task.description?.trim();
+      const checklist = task.checklist?.map((item) => item.trim()).filter(Boolean) ?? [];
       return {
         columnIndex: task.columnIndex,
         title: task.title.trim(),
         description: trimmedDescription ? trimmedDescription : null,
+        ...(task.priority ? { priority: task.priority } : {}),
+        ...(checklist.length > 0 ? { checklist } : {}),
       };
     }),
   };

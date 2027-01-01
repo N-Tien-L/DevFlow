@@ -10,6 +10,10 @@ Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.
 
 - Updated CAP-AI-001, CAP-AI-002 and DEC-030 for the change [ai-planning-handoff](../../openspec/changes/ai-planning-handoff/proposal.md): typed planning requests open the planning table, greetings stay in the panel, splits read the task content, near existing tasks carry status and reviewed plans count created, edited and dropped tasks. The Gallery and the Prototype were not changed. The baseline was not refreshed.
 
+## 2027-01-01: Board draft quality
+
+- Updated CAP-AI-004, SCR-BOARD-010 and INT-AI-004 for the change [ai-board-draft-quality](../../openspec/changes/ai-board-draft-quality/proposal.md): starter tasks carry an optional priority and up to five checklist items, a retry names the broken rule, finished columns are avoided, deadlines use the member's day, and waiting shows elapsed seconds and cancel. No design decision, Gallery or Prototype change; owner approval was not requested. The baseline was not refreshed.
+
 ## 2027-01-01: Planning
 
 - Added DEC-030, approved by the owner on the running demo, and updated CAP-AI-002 for the change [ai-planning](../../openspec/changes/ai-planning/proposal.md). The Gallery and the Prototype were not changed.

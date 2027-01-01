@@ -24,6 +24,11 @@ record BoardDraftLlmOutput(
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record RawTask(Integer columnIndex, String title, String description) {
+    record RawTask(Integer columnIndex, String title, String description, String priority,
+            List<String> checklist) {
+
+        RawTask(Integer columnIndex, String title, String description) {
+            this(columnIndex, title, description, null, null);
+        }
     }
 }

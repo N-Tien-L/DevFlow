@@ -94,7 +94,9 @@ class BoardDraftApiIntegrationTest {
                 .andExpect(jsonPath("$.columns[2].statusCategory").value("IN_REVIEW"))
                 .andExpect(jsonPath("$.columns[3].statusCategory").value("DONE"))
                 .andExpect(jsonPath("$.tasks", hasSize(4)))
-                .andExpect(jsonPath("$.tasks[0].columnIndex").value(0));
+                .andExpect(jsonPath("$.tasks[0].columnIndex").value(0))
+                .andExpect(jsonPath("$.tasks[0].priority").value("HIGH"))
+                .andExpect(jsonPath("$.tasks[0].checklist", hasSize(2)));
 
         assertThat(draftRequests("success")).isEqualTo(before + 1);
         assertThat(meterRegistry.timer("devflow.ai.request.latency", "feature", "board_draft", "result", "success")
@@ -133,6 +135,24 @@ class BoardDraftApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("AI_DESCRIPTION_UNPLANNABLE"))
                 .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    @DisplayName("accepts a member time zone and rejects an unknown one with 400 INVALID_TIME_ZONE")
+    void acceptsTimeZoneAndRejectsUnknown() throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("workspaceId", workspaceId);
+        body.put("description", "Todo app");
+        body.put("timeZone", "Asia/Ho_Chi_Minh");
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk());
+
+        body.put("timeZone", "Not/AZone");
+        mockMvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TIME_ZONE"));
     }
 
     @Test

@@ -8009,7 +8009,12 @@
         "OWNER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "Starter tasks carry an optional priority and up to five checklist items, saved with the board or not at all",
+        "Starter tasks are never proposed in a finished column",
+        "A refused answer is asked again with the broken rule, never the refused text",
+        "Deadlines are compared with today in the member's time zone"
+      ],
       "screenIds": [
         "SCR-BOARD-010"
       ],
@@ -8021,8 +8026,21 @@
             "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java"
           },
           {
+            "ref": "worktree",
+            "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftService.java"
+          },
+          {
+            "ref": "worktree",
+            "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftValidator.java"
+          },
+          {
             "ref": "develop",
             "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java",
+            "note": "from-draft"
+          },
+          {
+            "ref": "worktree",
+            "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardDraftSaveService.java",
             "note": "from-draft"
           }
         ],
@@ -8076,7 +8094,11 @@
         "openspec/specs/ai-task-summary-and-board-generation/spec.md"
       ],
       "testReferences": [
-        "frontend/src/components/board/AiBoardDraftModal.test.tsx"
+        "frontend/src/components/board/AiBoardDraftModal.test.tsx",
+        "backend/ai-impl/src/test/java/io/devflow/ai/internal/draft/BoardDraftValidatorTest.java",
+        "backend/ai-impl/src/test/java/io/devflow/ai/internal/draft/BoardDraftServiceTest.java",
+        "backend/board-impl/src/test/java/io/devflow/board/internal/BoardDraftSaveServiceUnitTest.java",
+        "backend/app/src/test/java/io/devflow/ai/AiSummaryAndBoardDraftApiIntegrationTest.java"
       ],
       "evidence": [
         {
@@ -8090,8 +8112,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-01T15:30:00Z",
+      "sourceRevision": "feature/ai-board-draft-quality",
       "id": "CAP-AI-004",
       "name": "AI board draft and creation",
       "module": "ai",

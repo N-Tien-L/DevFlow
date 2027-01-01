@@ -83,7 +83,7 @@
 | INT-AI-001 | CAP-AI-001 | SCR-AI-001 | Open chat panel, ask project question and cancel stream | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 3 | 1 | TEST_EXISTS | REUSE |
 | INT-AI-002 | CAP-AI-002 | SCR-AI-001 | Approve task proposal from chat | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 2 | 0 | TEST_EXISTS | REUSE |
 | INT-AI-003 | CAP-AI-003 | SCR-BOARD-007 | Generate and manage task summary | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 1 | 0 | SOURCE_VERIFIED | REUSE |
-| INT-AI-004 | CAP-AI-004 | SCR-BOARD-010 | Generate and confirm AI board draft | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 1 | 0 | TEST_EXISTS | REUSE |
+| INT-AI-004 | CAP-AI-004 | SCR-BOARD-010 | Generate and confirm AI board draft | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 3 | 0 | TEST_EXISTS | REUSE |
 | INT-AI-005 | CAP-AI-001 | SCR-AI-001 | Ask grounded project Q&A in chat | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
 | INT-NOTIF-001 | CAP-NOTIF-001 | SCR-NOTIF-001 | Open notification and navigate to target | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | SOURCE_VERIFIED | PRESERVE |
 | INT-NOTIF-002 | CAP-NOTIF-001 | SCR-NOTIF-002 | Filter/search inbox and preview notification | PARTIAL | UNKNOWN | IMPLEMENTED | LOCAL_STATE | 8 | 3 | SOURCE_VERIFIED | ALIGN |
@@ -1848,14 +1848,14 @@
 - **Trigger:** Board → Create board with AI → prompt → review draft → confirm
 - **Preconditions:** Workspace member
 - **Allowed roles:** MEMBER, ADMIN, OWNER
-- **State:** idle -> generating -> draft -> confirm creating -> created → Board/columns/tasks created from confirmed draft
+- **State:** idle -> generating (elapsed seconds, cancel) -> draft (editable priority and checklist) -> confirm creating -> created → Board/columns/tasks created from confirmed draft
 - **Transition:** workspace boards grows
 - **Navigation target:** New board
 - **Connected data source:** API_CONNECTED
-- **Implemented states:** production modal
+- **Implemented states:** production modal; review with priority and checklist; waiting elapsed seconds and cancel
 - **Missing states:** —
 - **Error handling:** Production ProblemDetail
-- **Keyboard / mobile:** Production modal / Not verified
+- **Keyboard / mobile:** Production modal / 375 px build preview checked with a mock draft response
 - **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
@@ -1866,7 +1866,7 @@
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** develop:frontend/src/components/board/AiBoardDraftModal.test.tsx
+**Evidence:** develop:frontend/src/components/board/AiBoardDraftModal.test.tsx, worktree:backend/ai-impl/src/test/java/io/devflow/ai/internal/draft/BoardDraftValidatorTest.java, worktree:backend/board-impl/src/test/java/io/devflow/board/internal/BoardDraftSaveServiceUnitTest.java
 
 ### INT-AI-005 · Ask grounded project Q&A in chat
 

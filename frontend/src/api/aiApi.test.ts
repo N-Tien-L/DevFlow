@@ -61,7 +61,15 @@ describe('aiApi', () => {
         { name: 'Backlog', statusCategory: 'TODO' },
         { name: 'Done', statusCategory: 'DONE' },
       ],
-      tasks: [{ columnIndex: 0, title: 'Lập kế hoạch phát hành', description: 'Chốt mốc release' }],
+      tasks: [
+        {
+          columnIndex: 0,
+          title: 'Lập kế hoạch phát hành',
+          description: 'Chốt mốc release',
+          priority: 'HIGH',
+          checklist: ['Chốt mốc release'],
+        },
+      ],
     };
     const { request, calls } = recordingRequest(draftPayload);
     const controller = new AbortController();

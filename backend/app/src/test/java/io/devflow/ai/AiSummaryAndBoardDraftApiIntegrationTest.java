@@ -370,6 +370,106 @@ class AiSummaryAndBoardDraftApiIntegrationTest {
         assertThat(boardCounts().get("boards")).isEqualTo(boards);
     }
 
+    @Test
+    @DisplayName("(c) a saved draft keeps task priority and checklist, replays, and conflicts on another checklist")
+    void draftSavePersistsPriorityAndChecklist() throws Exception {
+        String key = UUID.randomUUID().toString();
+        List<Map<String, Object>> tasks = List.of(
+                taskItem(0, "Build API", "REST", "HIGH", List.of("Step one", "Step two")),
+                taskItem(0, "Write docs", "Guide", null, null));
+        Map<String, Object> saveBody = draftSaveBody("Rich Draft Board", tasks);
+
+        String created = saveDraft(alice, workspaceId, key, saveBody)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID boardId = UUID.fromString(objectMapper.readTree(created).get("id").asText());
+
+        UUID apiTaskId = jdbc.queryForObject(
+                "SELECT t.id FROM tasks t JOIN columns c ON c.id = t.column_id WHERE c.board_id = ? AND t.title = ?",
+                UUID.class, boardId, "Build API");
+        UUID docsTaskId = jdbc.queryForObject(
+                "SELECT t.id FROM tasks t JOIN columns c ON c.id = t.column_id WHERE c.board_id = ? AND t.title = ?",
+                UUID.class, boardId, "Write docs");
+        assertThat(jdbc.queryForObject("SELECT priority FROM tasks WHERE id = ?", String.class, apiTaskId))
+                .isEqualTo("HIGH");
+        assertThat(jdbc.queryForObject("SELECT priority FROM tasks WHERE id = ?", String.class, docsTaskId))
+                .isEqualTo("MEDIUM");
+        List<Map<String, Object>> checklistRows = jdbc.queryForList(
+                "SELECT title, position, created_by FROM task_checklist_items WHERE task_id = ? ORDER BY position",
+                apiTaskId);
+        assertThat(checklistRows).extracting(row -> row.get("title")).containsExactly("Step one", "Step two");
+        assertThat(checklistRows).extracting(row -> ((Number) row.get("position")).intValue())
+                .containsExactly(0, 1);
+        assertThat(checklistRows).allSatisfy(row -> assertThat(row.get("created_by")).isEqualTo(alice.id()));
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_checklist_items WHERE task_id = ?", Integer.class, docsTaskId)).isZero();
+
+        int boardsBeforeReplay = boardCounts().get("boards");
+        saveDraft(alice, workspaceId, key, saveBody)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(boardId.toString()));
+        assertThat(boardCounts().get("boards")).isEqualTo(boardsBeforeReplay);
+
+        Map<String, Object> changedChecklist = draftSaveBody("Rich Draft Board", List.of(
+                taskItem(0, "Build API", "REST", "HIGH", List.of("Step one")),
+                taskItem(0, "Write docs", "Guide", null, null)));
+        saveDraft(alice, workspaceId, key, changedChecklist)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+        assertThat(boardCounts().get("boards")).isEqualTo(boardsBeforeReplay);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_checklist_items WHERE task_id = ?", Integer.class, apiTaskId))
+                .isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("(c) an invalid checklist item is refused with 400 and creates nothing")
+    void invalidChecklistItemCreatesNothing() throws Exception {
+        Map<String, Integer> before = boardCounts();
+        int checklistBefore = jdbc.queryForObject("SELECT COUNT(*) FROM task_checklist_items", Integer.class);
+
+        Map<String, Object> invisibleItem = draftSaveBody("Broken Draft Board", List.of(
+                taskItem(0, "Task one", "Desc", "LOW", List.of("ok", "  \u00A0\u200B "))));
+        saveDraft(alice, workspaceId, UUID.randomUUID().toString(), invisibleItem)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        assertThat(boardCounts()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_checklist_items", Integer.class))
+                .isEqualTo(checklistBefore);
+
+        Map<String, Object> tooLongItem = draftSaveBody("Broken Draft Board", List.of(
+                taskItem(0, "Task one", "Desc", "LOW", List.of("x".repeat(201)))));
+        saveDraft(alice, workspaceId, UUID.randomUUID().toString(), tooLongItem)
+                .andExpect(status().isBadRequest());
+        assertThat(boardCounts()).isEqualTo(before);
+
+        Map<String, Object> tooManyItems = draftSaveBody("Broken Draft Board", List.of(
+                taskItem(0, "Task one", "Desc", "LOW", List.of("1", "2", "3", "4", "5", "6"))));
+        saveDraft(alice, workspaceId, UUID.randomUUID().toString(), tooManyItems)
+                .andExpect(status().isBadRequest());
+        assertThat(boardCounts()).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_checklist_items", Integer.class))
+                .isEqualTo(checklistBefore);
+    }
+
+    @Test
+    @DisplayName("(c) an older client without priority and checklist still saves the board")
+    void olderClientWithoutNewFieldsStillSaves() throws Exception {
+        Map<String, Object> legacyBody = draftSaveBody("Legacy Draft Board", List.of(
+                taskItem(0, "Legacy task", "Old payload", null, null)));
+        String created = saveDraft(alice, workspaceId, UUID.randomUUID().toString(), legacyBody)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID boardId = UUID.fromString(objectMapper.readTree(created).get("id").asText());
+        UUID taskId = jdbc.queryForObject(
+                "SELECT t.id FROM tasks t JOIN columns c ON c.id = t.column_id WHERE c.board_id = ?",
+                UUID.class, boardId);
+        assertThat(jdbc.queryForObject("SELECT priority FROM tasks WHERE id = ?", String.class, taskId))
+                .isEqualTo("MEDIUM");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_checklist_items WHERE task_id = ?", Integer.class, taskId)).isZero();
+    }
+
     // ------------------------------------------------------------------ (d) T-060 contracts
 
     @Test
@@ -398,6 +498,31 @@ class AiSummaryAndBoardDraftApiIntegrationTest {
             request.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
         }
         return request;
+    }
+
+    private Map<String, Object> draftSaveBody(String name, List<Map<String, Object>> tasks) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", name);
+        body.put("columns", List.of(
+                Map.of("name", "To do", "statusCategory", "TODO"),
+                Map.of("name", "Done", "statusCategory", "DONE")));
+        body.put("tasks", tasks);
+        return body;
+    }
+
+    private static Map<String, Object> taskItem(int columnIndex, String title, String description, String priority,
+            List<String> checklist) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("columnIndex", columnIndex);
+        task.put("title", title);
+        task.put("description", description);
+        if (priority != null) {
+            task.put("priority", priority);
+        }
+        if (checklist != null) {
+            task.put("checklist", checklist);
+        }
+        return task;
     }
 
     private ResultActions saveDraft(TestUser actor, UUID workspace, String key, Map<String, Object> body)

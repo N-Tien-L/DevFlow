@@ -179,6 +179,11 @@ class BoardDraftProviderIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(PROVIDER.requests()).hasSize(2);
+        JsonNode retryBody = objectMapper.readTree(PROVIDER.requests().get(1).body());
+        String retryUserMessage = retryBody.path("messages").get(1).path("content").asText();
+        assertThat(retryUserMessage)
+                .contains("Your previous answer was refused: duplicate column name. Answer again.")
+                .doesNotContain(ANSWER_CANARY);
         assertThat(response).doesNotContain(ANSWER_CANARY);
         assertThat(output).doesNotContain(ANSWER_CANARY, INPUT_CANARY, userId.toString());
         assertThat(resilience.circuitBreaker().getMetrics().getNumberOfFailedCalls()).isZero();

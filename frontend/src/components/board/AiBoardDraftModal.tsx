@@ -13,6 +13,8 @@ import { FIELD_CLASS } from '../planning/planningStyles';
 import {
   BOARD_DRAFT_COLUMN_CATEGORIES,
   BOARD_DRAFT_MAX_BOARD_NAME_LENGTH,
+  BOARD_DRAFT_MAX_CHECKLIST_ITEMS,
+  BOARD_DRAFT_MAX_CHECKLIST_ITEM_LENGTH,
   BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH,
   BOARD_DRAFT_MAX_COLUMNS,
   BOARD_DRAFT_MAX_DESCRIPTION_LENGTH,
@@ -21,10 +23,11 @@ import {
   BOARD_DRAFT_MAX_TASKS,
   BOARD_DRAFT_MIN_COLUMNS,
   BOARD_DRAFT_MIN_TASKS,
+  BOARD_DRAFT_PRIORITIES,
   type BoardDraftColumnCategory,
   type BoardDraftProposal,
 } from '../../types/ai';
-import { ApiError, type BoardResponse } from '../../types/board';
+import { ApiError, type BoardResponse, type TaskPriority } from '../../types/board';
 import {
   AlertCircleIcon,
   PlusIcon,
@@ -33,7 +36,7 @@ import {
   TrashIcon,
   XIcon,
 } from '../common/Icons';
-import { LoadingSpinner } from '../common/UiPrimitives';
+import { LoadingSpinner, PRIORITY_KEY } from '../common/UiPrimitives';
 import { type Translate } from '../../utils/translate';
 import { newId } from '../../utils/newId';
 
@@ -57,6 +60,8 @@ interface EditableTask {
   columnIndex: number;
   title: string;
   description: string;
+  priority: TaskPriority | null;
+  checklist: string;
 }
 
 interface EditableBoardDraft {
@@ -66,11 +71,23 @@ interface EditableBoardDraft {
   tasks: EditableTask[];
 }
 
+function checklistLines(value: string): string[] {
+  return value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 function isAbort(reason: unknown): boolean {
   return (
     (reason instanceof DOMException && reason.name === 'AbortError') ||
     (reason instanceof Error && reason.name === 'AbortError')
   );
+}
+
+function browserTimeZone(): string | undefined {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone && zone !== 'Etc/Unknown' ? zone : undefined;
 }
 
 function validateEditableDraft(draft: EditableBoardDraft, t: Translate): string | null {
@@ -107,6 +124,13 @@ function validateEditableDraft(draft: EditableBoardDraft, t: Translate): string 
     }
     if (task.description.length > BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH) {
       return t('aiBoardDraft.theDescriptionOfTaskCannot', { value: i + 1, boardDraftMaxTaskDescriptionLength: BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH });
+    }
+    const checklist = checklistLines(task.checklist);
+    if (checklist.length > BOARD_DRAFT_MAX_CHECKLIST_ITEMS) {
+      return t('aiBoardDraft.tooManyChecklistItems', { value: i + 1, items: BOARD_DRAFT_MAX_CHECKLIST_ITEMS });
+    }
+    if (checklist.some((item) => item.length > BOARD_DRAFT_MAX_CHECKLIST_ITEM_LENGTH)) {
+      return t('aiBoardDraft.checklistItemTooLong', { value: i + 1, length: BOARD_DRAFT_MAX_CHECKLIST_ITEM_LENGTH });
     }
     if (!Number.isInteger(task.columnIndex) || task.columnIndex < 0 || task.columnIndex >= draft.columns.length) {
       return t('aiBoardDraft.taskPointsToAColumn', { value: i + 1 });
@@ -227,6 +251,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
   const [description, setDescription] = useState('');
   const [promptError, setPromptError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [teamSize, setTeamSize] = useState('');
   const [deadline, setDeadline] = useState('');
@@ -260,6 +285,8 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       columnIndex: task.columnIndex,
       title: task.title,
       description: task.description ?? '',
+      priority: task.priority ?? null,
+      checklist: (task.checklist ?? []).join('\n'),
     })),
   }), []);
 
@@ -298,6 +325,15 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     };
   }, []);
 
+  useEffect(() => {
+    if (!generating) return;
+    setElapsedSeconds(0);
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [generating]);
+
   const updateDraft = useCallback((updater: (current: EditableBoardDraft) => EditableBoardDraft) => {
     setDraft((current) => (current ? updater(current) : current));
     idempotencyKeyRef.current = newId();
@@ -313,6 +349,14 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     restoreOpenerFocus();
     onClose();
   }, [onClose, restoreOpenerFocus, saving]);
+
+  const cancelGenerate = useCallback(() => {
+    generateControllerRef.current?.abort();
+    generateControllerRef.current = null;
+    generateSeqRef.current += 1;
+    setGenerating(false);
+    setGenerateError(null);
+  }, []);
 
   const handleCancel = useCallback(
     (event: SyntheticEvent<HTMLDialogElement>) => {
@@ -356,7 +400,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     try {
       const proposal = await proposeBoardDraft(request, workspaceId, trimmed, {
         signal: controller.signal,
-        planning: planning ? { teamSize: teamSize ? people : undefined, deadline: deadline || undefined, language: locale } : undefined,
+        planning: planning ? { teamSize: teamSize ? people : undefined, deadline: deadline || undefined, language: locale, timeZone: browserTimeZone() } : undefined,
       });
       if (controller.signal.aborted || seq !== generateSeqRef.current) return;
       setDraft(toEditableDraft(proposal));
@@ -422,6 +466,8 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
             columnIndex: task.columnIndex,
             title: task.title.trim(),
             description: task.description.trim() || null,
+            priority: task.priority,
+            checklist: checklistLines(task.checklist),
           })),
         },
         { idempotencyKey, signal: controller.signal },
@@ -530,7 +576,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
         ...current,
         tasks: [
           ...current.tasks,
-          { id: nextIdRef.current++, columnIndex: 0, title: '', description: '' },
+          { id: nextIdRef.current++, columnIndex: 0, title: '', description: '', priority: null, checklist: '' },
         ],
       };
     });
@@ -715,8 +761,36 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                   </button>
                 )}
               </div>
-              {planning && generating && (
-                <p role="status" className="text-sm text-[var(--df-ink-muted)]">{t('planning.draft.waiting')}</p>
+              {generating && (
+                <div
+                  role="status"
+                  data-testid="ai-board-draft-waiting"
+                  className="rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3.5 text-sm text-indigo-950"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {/* Hidden from screen readers, which would read the live region again every second. */}
+                    <p className="font-semibold" aria-hidden="true">
+                      {t('ai.boardDraft.waitingElapsed', { seconds: elapsedSeconds })}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={cancelGenerate}
+                      data-testid="ai-board-draft-cancel-generate-btn"
+                      className="min-h-9 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 transition hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-indigo-900/80">{t('planning.draft.waiting')}</p>
+                  <p className="mt-2 text-xs font-semibold text-indigo-900">
+                    {t('ai.boardDraft.waitingWillGet')}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-indigo-900/90">
+                    <li>{t('ai.boardDraft.waitingStepColumns')}</li>
+                    <li>{t('ai.boardDraft.waitingStepTasks')}</li>
+                    <li>{t('ai.boardDraft.waitingStepReview')}</li>
+                  </ul>
+                </div>
               )}
             </section>
 
@@ -1020,6 +1094,62 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
                           }}
                           className="w-full resize-y rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-5 text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
                         />
+
+                        <div className="grid gap-2 sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)]">
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            <span className="mb-1 block">
+                              {t('ai.boardDraft.taskPriorityLabel', { index: index + 1 })}
+                            </span>
+                            <select
+                              value={task.priority ?? ''}
+                              disabled={saving || generating}
+                              aria-label={t('ai.boardDraft.taskPriorityLabel', { index: index + 1 })}
+                              data-testid={`ai-board-draft-priority-${index}`}
+                              onChange={(event) => {
+                                const nextPriority = event.target.value
+                                  ? (event.target.value as TaskPriority)
+                                  : null;
+                                updateDraft((current) => ({
+                                  ...current,
+                                  tasks: current.tasks.map((item) =>
+                                    item.id === task.id ? { ...item, priority: nextPriority } : item,
+                                  ),
+                                }));
+                              }}
+                              className="min-h-9 w-full rounded-lg border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                            >
+                              <option value="">{t('ai.boardDraft.noPriority')}</option>
+                              {BOARD_DRAFT_PRIORITIES.map((priority) => (
+                                <option key={priority} value={priority}>
+                                  {t(PRIORITY_KEY[priority])}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="block text-[11px] font-semibold text-slate-600">
+                            <span className="mb-1 block">
+                              {t('ai.boardDraft.taskChecklistLabel', { index: index + 1 })}
+                            </span>
+                            <textarea
+                              rows={2}
+                              value={task.checklist}
+                              disabled={saving || generating}
+                              aria-label={t('ai.boardDraft.taskChecklistLabel', { index: index + 1 })}
+                              placeholder={t('ai.boardDraft.taskChecklistPlaceholder')}
+                              data-testid={`ai-board-draft-checklist-${index}`}
+                              onChange={(event) => {
+                                const nextChecklist = event.target.value;
+                                updateDraft((current) => ({
+                                  ...current,
+                                  tasks: current.tasks.map((item) =>
+                                    item.id === task.id ? { ...item, checklist: nextChecklist } : item,
+                                  ),
+                                }));
+                              }}
+                              className="w-full resize-y rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-5 text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                            />
+                          </label>
+                        </div>
                       </li>
                     ))}
                   </ul>

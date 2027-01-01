@@ -129,6 +129,8 @@ export const boardEn: Record<keyof typeof boardVi, string> = {
   'aiBoardDraft.theTitleOfTaskCannot': 'The title of task {value} cannot be longer than {boardDraftMaxTaskTitleLength} characters.',
   'aiBoardDraft.theDescriptionOfTaskCannot': 'The description of task {value} cannot be longer than {boardDraftMaxTaskDescriptionLength} characters.',
   'aiBoardDraft.taskPointsToAColumn': 'Task {value} points to a column that is not valid.',
+  'aiBoardDraft.tooManyChecklistItems': 'Task {value} can have at most {items} checklist items.',
+  'aiBoardDraft.checklistItemTooLong': 'A checklist item of task {value} cannot be longer than {length} characters.',
   'aiBoardDraft.theRequestTimedOutOr': 'The request timed out or the connection dropped. No board was created, so you can try again.',
   'aiBoardDraft.theProjectDescriptionIsNot': 'The project description is not clear enough for AI to plan a board. Add goals or main features.',
   'aiBoardDraft.theProjectDescriptionMustBe': 'The project description must be 1 to 4,000 characters.',

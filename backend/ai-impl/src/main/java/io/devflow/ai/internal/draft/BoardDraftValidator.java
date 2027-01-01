@@ -7,8 +7,11 @@ import static io.devflow.ai.api.BoardDraftProposal.MAX_TASKS;
 import static io.devflow.ai.api.BoardDraftProposal.MIN_COLUMNS;
 import static io.devflow.ai.api.BoardDraftProposal.MIN_TASKS;
 import static io.devflow.ai.api.ProposedBoardColumn.MAX_NAME_LENGTH;
+import static io.devflow.ai.api.ProposedBoardTask.MAX_CHECKLIST_ITEMS;
+import static io.devflow.ai.api.ProposedBoardTask.MAX_CHECKLIST_ITEM_LENGTH;
 import static io.devflow.ai.api.ProposedBoardTask.MAX_DESCRIPTION_LENGTH;
 import static io.devflow.ai.api.ProposedBoardTask.MAX_TITLE_LENGTH;
+import static io.devflow.ai.api.ProposedBoardTask.PRIORITIES;
 
 import io.devflow.ai.api.BoardDraftColumnCategory;
 import io.devflow.ai.api.BoardDraftProposal;
@@ -58,6 +61,7 @@ final class BoardDraftValidator {
         String boardName = requireSingleLine(draft.boardName(), MAX_BOARD_NAME_LENGTH, "boardName");
         List<RawColumn> normalizedColumns = normalizeColumns(draft.columns());
         List<RawTask> normalizedTasks = normalizeTasks(draft.tasks(), normalizedColumns.size());
+        normalizedTasks = relocateFinishedTasks(normalizedColumns, normalizedTasks);
 
         return new BoardDraftLlmOutput(
                 Boolean.TRUE,
@@ -73,7 +77,8 @@ final class BoardDraftValidator {
                 .map(col -> new ProposedBoardColumn(col.name(), BoardDraftColumnCategory.valueOf(col.statusCategory())))
                 .toList();
         List<ProposedBoardTask> tasks = normalized.tasks().stream()
-                .map(task -> new ProposedBoardTask(task.columnIndex(), task.title(), task.description()))
+                .map(task -> new ProposedBoardTask(
+                        task.columnIndex(), task.title(), task.description(), task.priority(), task.checklist()))
                 .toList();
         return new BoardDraftProposal(
                 workspaceId,
@@ -119,9 +124,69 @@ final class BoardDraftValidator {
             }
             String title = requireSingleLine(task.title(), MAX_TITLE_LENGTH, "task title");
             String description = optionalText(task.description(), MAX_DESCRIPTION_LENGTH, "task description");
-            normalized.add(new RawTask(columnIndex, title, description));
+            String priority = normalizedPriority(task.priority());
+            List<String> checklist = normalizedChecklist(task.checklist());
+            normalized.add(new RawTask(columnIndex, title, description, priority, checklist));
         }
         return List.copyOf(normalized);
+    }
+
+    private static List<RawTask> relocateFinishedTasks(List<RawColumn> columns, List<RawTask> tasks) {
+        int firstTodo = -1;
+        int firstNotDone = -1;
+        for (int index = 0; index < columns.size(); index++) {
+            String category = columns.get(index).statusCategory();
+            if (firstTodo < 0 && BoardDraftColumnCategory.TODO.name().equals(category)) {
+                firstTodo = index;
+            }
+            if (firstNotDone < 0 && !BoardDraftColumnCategory.DONE.name().equals(category)) {
+                firstNotDone = index;
+            }
+        }
+        int target = firstTodo >= 0 ? firstTodo : firstNotDone;
+        List<RawTask> relocated = new ArrayList<>(tasks.size());
+        for (RawTask task : tasks) {
+            boolean finished = BoardDraftColumnCategory.DONE.name()
+                    .equals(columns.get(task.columnIndex()).statusCategory());
+            if (!finished) {
+                relocated.add(task);
+                continue;
+            }
+            if (target < 0) {
+                throw new AiMalformedOutputException("task in a done column without a work column");
+            }
+            relocated.add(new RawTask(target, task.title(), task.description(),
+                    task.priority(), task.checklist()));
+        }
+        return List.copyOf(relocated);
+    }
+
+    private static String normalizedPriority(String rawPriority) {
+        if (rawPriority == null) {
+            return null;
+        }
+        String candidate = AiTextSanitizer.sanitizeSingleLine(rawPriority).toUpperCase(Locale.ROOT);
+        return PRIORITIES.contains(candidate) ? candidate : null;
+    }
+
+    private static List<String> normalizedChecklist(List<String> rawItems) {
+        if (rawItems == null) {
+            return List.of();
+        }
+        List<String> items = new ArrayList<>();
+        for (String rawItem : rawItems) {
+            String cleaned = AiTextSanitizer.sanitizeSingleLine(rawItem);
+            if (!cleaned.isEmpty()) {
+                items.add(cleaned);
+            }
+        }
+        if (items.size() > MAX_CHECKLIST_ITEMS) {
+            throw new AiMalformedOutputException("checklist: at most " + MAX_CHECKLIST_ITEMS);
+        }
+        if (items.stream().anyMatch(item -> item.length() > MAX_CHECKLIST_ITEM_LENGTH)) {
+            throw new AiMalformedOutputException("checklist: at most " + MAX_CHECKLIST_ITEM_LENGTH + " characters");
+        }
+        return List.copyOf(items);
     }
 
     private static String normalizeCategory(String rawCategory) {

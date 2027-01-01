@@ -9,12 +9,16 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.qa.ReaderTime;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +56,8 @@ public class BoardDraftService {
     private final WorkspaceMembershipChecker membership;
     private final AiProperties properties;
     private final MeterRegistry registry;
+    private final LogSanitizer secrets;
+    private final Clock clock;
 
     @Autowired
     public BoardDraftService(
@@ -59,9 +65,12 @@ public class BoardDraftService {
             AiRateLimiter rateLimiter,
             WorkspaceMembershipChecker membership,
             AiProperties properties,
-            ObjectProvider<MeterRegistry> registryProvider) {
+            ObjectProvider<MeterRegistry> registryProvider,
+            ObjectProvider<Clock> clockProvider,
+            LogSanitizer secrets) {
         this(gateway, rateLimiter, membership, properties,
-                registryProvider.getIfAvailable(SimpleMeterRegistry::new));
+                registryProvider.getIfAvailable(SimpleMeterRegistry::new),
+                clockProvider.getIfAvailable(Clock::systemUTC), secrets);
     }
 
     /** Package-private test seam accepting an explicit {@link MeterRegistry}. */
@@ -71,11 +80,35 @@ public class BoardDraftService {
             WorkspaceMembershipChecker membership,
             AiProperties properties,
             MeterRegistry registry) {
+        this(gateway, rateLimiter, membership, properties, registry, Clock.systemUTC(),
+                new LogSanitizer(properties));
+    }
+
+    BoardDraftService(
+            AiChatGateway gateway,
+            AiRateLimiter rateLimiter,
+            WorkspaceMembershipChecker membership,
+            AiProperties properties,
+            MeterRegistry registry,
+            Clock clock) {
+        this(gateway, rateLimiter, membership, properties, registry, clock, new LogSanitizer(properties));
+    }
+
+    BoardDraftService(
+            AiChatGateway gateway,
+            AiRateLimiter rateLimiter,
+            WorkspaceMembershipChecker membership,
+            AiProperties properties,
+            MeterRegistry registry,
+            Clock clock,
+            LogSanitizer secrets) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
         this.membership = membership;
         this.properties = properties;
         this.registry = registry;
+        this.secrets = secrets;
+        this.clock = clock;
     }
 
     public BoardDraftProposal propose(UUID userId, BoardDraftRequest request) {
@@ -103,12 +136,14 @@ public class BoardDraftService {
                     "description must not exceed " + BoardDraftRequest.MAX_DESCRIPTION_LENGTH + " characters.");
         }
 
-        // A day of the installation: the request has no time zone.
-        LocalDate today = LocalDate.now(properties.getDefaultTimeZone());
+        // "Today" is a day in the member's zone, with the installation default when none is given.
+        ZoneId zone = ReaderTime.zone(request.timeZone(), properties.getDefaultTimeZone());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), zone);
         if (request.deadline() != null && request.deadline().isBefore(today)) {
             throw AiApiException.badRequest("VALIDATION_ERROR", "deadline must not be in the past.");
         }
 
+        int attemptUsed = 0;
         String result = RESULT_ERROR;
         try {
             // D1: Check live workspace membership strictly before rate limit or LLM invocation.
@@ -116,16 +151,18 @@ public class BoardDraftService {
             rateLimiter.check(userId, AiFeature.BOARD_DRAFT.tag());
 
             String systemPrompt = BoardDraftPrompts.system(request, today);
-            String userPrompt = BoardDraftPrompts.user(sanitized);
+            String userPrompt = BoardDraftPrompts.user(secrets.sanitize(sanitized));
             int attempts = properties.getBoardDraft().getMaxOutputAttempts();
             int maxTokens = properties.getBoardDraft().getMaxOutputTokens();
+            String retry = "";
 
             for (int attempt = 1; attempt <= attempts; attempt++) {
+                attemptUsed = attempt;
                 try {
                     AiStructuredCompletion<BoardDraftLlmOutput> completion = gateway.completeEntityWithSystemSchema(
                             AiFeature.BOARD_DRAFT,
                             systemPrompt,
-                            userPrompt,
+                            userPrompt + retry,
                             BoardDraftLlmOutput.class,
                             maxTokens,
                             BoardDraftValidator::normalize);
@@ -144,6 +181,7 @@ public class BoardDraftService {
                 } catch (AiMalformedOutputException malformed) {
                     log.warn("Board draft answer unusable workspaceId={} attempt={}/{} reason={}",
                             workspaceId, attempt, attempts, malformed.getMessage());
+                    retry = "\n\nYour previous answer was refused: " + malformed.getMessage() + ". Answer again.";
                 }
             }
             throw AiApiException.invalidResponse();
@@ -160,7 +198,8 @@ public class BoardDraftService {
             result = RESULT_PROVIDER_UNAVAILABLE;
             throw unavailable;
         } finally {
-            registry.counter("devflow.ai.board_draft", "result", result).increment();
+            registry.counter("devflow.ai.board_draft", "result", result, "attempt", Integer.toString(attemptUsed))
+                    .increment();
         }
     }
 }
