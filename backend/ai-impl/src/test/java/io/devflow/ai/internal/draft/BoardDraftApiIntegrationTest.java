@@ -94,7 +94,9 @@ class BoardDraftApiIntegrationTest {
                 .andExpect(jsonPath("$.columns[2].statusCategory").value("IN_REVIEW"))
                 .andExpect(jsonPath("$.columns[3].statusCategory").value("DONE"))
                 .andExpect(jsonPath("$.tasks", hasSize(4)))
-                .andExpect(jsonPath("$.tasks[0].columnIndex").value(0));
+                .andExpect(jsonPath("$.tasks[0].columnIndex").value(0))
+                .andExpect(jsonPath("$.tasks[0].priority").value("HIGH"))
+                .andExpect(jsonPath("$.tasks[0].checklist", hasSize(2)));
 
         assertThat(draftRequests("success")).isEqualTo(before + 1);
         assertThat(meterRegistry.timer("devflow.ai.request.latency", "feature", "board_draft", "result", "success")

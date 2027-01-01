@@ -34,13 +34,17 @@ class DeterministicBoardDraftResponder implements DeterministicResponder {
                     new RawColumn("Done", "DONE")),
             List.of(
                     new RawTask(0, "Define scope and milestones",
-                            "Outline core deliverables and acceptance criteria for the first release."),
+                            "Outline core deliverables and acceptance criteria for the first release.",
+                            "HIGH", List.of("List core deliverables", "Agree acceptance criteria")),
                     new RawTask(0, "Set up repository and CI pipeline",
-                            "Initialize project structure, linting, and automated test workflows."),
+                            "Initialize project structure, linting, and automated test workflows.",
+                            "MEDIUM", List.of("Create repository", "Run lint and tests in CI")),
                     new RawTask(1, "Implement core application workflow",
-                            "Build the primary user-facing functionality with automated tests."),
+                            "Build the primary user-facing functionality with automated tests.",
+                            "HIGH", List.of("Build the main flow", "Cover it with automated tests")),
                     new RawTask(2, "Review release readiness",
-                            "Verify security checks, documentation, and deployment steps.")));
+                            "Verify security checks, documentation, and deployment steps.",
+                            "LOW", List.of("Check security and docs", "Confirm deployment steps"))));
 
     static final BoardDraftLlmOutput UNPLANNABLE_DRAFT = new BoardDraftLlmOutput(
             Boolean.FALSE,

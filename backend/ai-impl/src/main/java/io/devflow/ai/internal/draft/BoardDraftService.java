@@ -12,6 +12,7 @@ import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.LocalDate;
@@ -52,6 +53,7 @@ public class BoardDraftService {
     private final WorkspaceMembershipChecker membership;
     private final AiProperties properties;
     private final MeterRegistry registry;
+    private final LogSanitizer secrets;
 
     @Autowired
     public BoardDraftService(
@@ -59,9 +61,10 @@ public class BoardDraftService {
             AiRateLimiter rateLimiter,
             WorkspaceMembershipChecker membership,
             AiProperties properties,
-            ObjectProvider<MeterRegistry> registryProvider) {
+            ObjectProvider<MeterRegistry> registryProvider,
+            LogSanitizer secrets) {
         this(gateway, rateLimiter, membership, properties,
-                registryProvider.getIfAvailable(SimpleMeterRegistry::new));
+                registryProvider.getIfAvailable(SimpleMeterRegistry::new), secrets);
     }
 
     /** Package-private test seam accepting an explicit {@link MeterRegistry}. */
@@ -71,11 +74,22 @@ public class BoardDraftService {
             WorkspaceMembershipChecker membership,
             AiProperties properties,
             MeterRegistry registry) {
+        this(gateway, rateLimiter, membership, properties, registry, new LogSanitizer(properties));
+    }
+
+    BoardDraftService(
+            AiChatGateway gateway,
+            AiRateLimiter rateLimiter,
+            WorkspaceMembershipChecker membership,
+            AiProperties properties,
+            MeterRegistry registry,
+            LogSanitizer secrets) {
         this.gateway = gateway;
         this.rateLimiter = rateLimiter;
         this.membership = membership;
         this.properties = properties;
         this.registry = registry;
+        this.secrets = secrets;
     }
 
     public BoardDraftProposal propose(UUID userId, BoardDraftRequest request) {
@@ -116,7 +130,7 @@ public class BoardDraftService {
             rateLimiter.check(userId, AiFeature.BOARD_DRAFT.tag());
 
             String systemPrompt = BoardDraftPrompts.system(request, today);
-            String userPrompt = BoardDraftPrompts.user(sanitized);
+            String userPrompt = BoardDraftPrompts.user(secrets.sanitize(sanitized));
             int attempts = properties.getBoardDraft().getMaxOutputAttempts();
             int maxTokens = properties.getBoardDraft().getMaxOutputTokens();
 

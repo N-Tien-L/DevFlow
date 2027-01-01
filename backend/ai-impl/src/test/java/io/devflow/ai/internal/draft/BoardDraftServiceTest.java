@@ -91,6 +91,18 @@ class BoardDraftServiceTest {
     }
 
     @Test
+    @DisplayName("a secret in the description is redacted before the prompt")
+    void secretsNeverReachTheModel() {
+        service.propose(USER, new BoardDraftRequest(WORKSPACE, "Connect with key sk-secretkey12345678901234567890"));
+
+        ArgumentCaptor<String> userPrompt = ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntityWithSystemSchema(any(), anyString(), userPrompt.capture(), any(), anyInt(), any());
+        assertThat(userPrompt.getValue())
+                .doesNotContain("sk-secretkey12345678901234567890")
+                .contains("[REDACTED]");
+    }
+
+    @Test
     @DisplayName("team size, deadline and language are told to the model, and only when they are given")
     void factsOfTheFormReachTheModel() {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
