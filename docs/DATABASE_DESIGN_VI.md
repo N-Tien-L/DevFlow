@@ -956,7 +956,7 @@ Mỗi lần chạy CI lỗi có một bản phân tích dùng chung cho workspac
 | `failure_id` / `group_id` | `UUID` | NULL | **Soft Reference** tới GitCI |
 | `state` / `reason` | `VARCHAR(16)` / `VARCHAR(32)` | `state` NOT NULL | `WAITING`, `RUNNING`, `READY`, `TEAM_FIX`, `SKIPPED`, `FAILED`. `reason` cho biết vì sao bỏ qua |
 | `source_pipeline_id` | `UUID` | FK, NULL | Dòng giữ nội dung của nhóm |
-| `content` / `model` | `TEXT` / `VARCHAR(255)` | NULL | Bản phân tích dạng JSON và model đã viết |
+| `content` / `model` | `TEXT` / `VARCHAR(255)` | NULL | Bản phân tích dạng JSON và model đã viết. Khi bật `DEVFLOW_AI_CI_LEVELS_ENABLED`, JSON có thêm mức (`FIX`, `LOCATE`, `HANDOFF`), vị trí và giả thuyết. Model `rules` nghĩa là không gọi AI |
 | `last_attempt_failed` / `attempts` | `BOOLEAN` / `INTEGER` | NOT NULL | Kết quả và số lần thử |
 | `due_at` / `lease_until` | `TIMESTAMPTZ` | NULL | Bước kế tiếp và lease của worker |
 

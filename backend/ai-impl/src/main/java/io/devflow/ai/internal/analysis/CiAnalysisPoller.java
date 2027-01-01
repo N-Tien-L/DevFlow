@@ -1,20 +1,25 @@
 package io.devflow.ai.internal.analysis;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.api.CiAnalysisLevel;
 import io.devflow.ai.api.CiAnalysisResponse.Analysis;
+import io.devflow.ai.api.SuggestedFixConfidence;
 import io.devflow.ai.internal.analysis.CiAnalysisStore.Row;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.fix.SuggestedFixGenerator;
 import io.devflow.common.event.CiAnalysisFinishedEvent;
 import io.devflow.gitci.api.CiFailureContext;
+import io.devflow.gitci.api.CiFailureEvidence;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +35,8 @@ public class CiAnalysisPoller {
     static final Duration SOURCE_WAIT = Duration.ofMinutes(15);
 
     private static final Logger log = LoggerFactory.getLogger(CiAnalysisPoller.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .setSerializationInclusion(JsonInclude.Include.NON_NULL);
 
     private final CiAnalysisStore store;
     private final CiAnalysisSources sources;
@@ -65,7 +71,7 @@ public class CiAnalysisPoller {
         var requested = store.claimRequested(now);
         if (requested.isPresent()) {
             var row = requested.get();
-            generate(row, context(row));
+            generate(row, context(row), facts(row));
             return true;
         }
         var waiting = store.claimWaiting(now);
@@ -111,14 +117,42 @@ public class CiAnalysisPoller {
             store.waitAgain(row, now.plus(AGAIN), now);
         } else if (context.teamFixFailureId() != null && !context.teamFixFailed()) {
             end(row, context, "TEAM_FIX", null, null);
-        } else if (start(row, context)) {
+        } else {
+            decideOnCall(row, context, now);
+        }
+    }
+
+    private void decideOnCall(Row row, CiFailureContext context, Instant now) {
+        Facts facts = facts(row);
+        if (start(row, context, facts.none())) {
             generate(new Row(row.pipelineId(), row.workspaceId(), context.failureId(), context.groupId(), "RUNNING",
-                    null, null, null, null, false, row.attempts(), row.createdAt(), now), context);
+                    null, null, null, null, false, row.attempts(), row.createdAt(), now), context, facts);
+        }
+    }
+
+    /**
+     * @param evidence null when there is none, when it could not be read or when the levels are off
+     * @param none     it was read and there is none
+     */
+    private record Facts(CiFailureEvidence evidence, boolean none) {}
+
+    private Facts facts(Row row) {
+        if (!properties.getAutoAnalysis().isLevelsEnabled()) {
+            return new Facts(null, false);
+        }
+        try {
+            var evidence = sources.evidence(row.workspaceId(), row.pipelineId())
+                    .filter(found -> !found.errors().isEmpty() || !found.tests().isEmpty()).orElse(null);
+            return new Facts(evidence, evidence == null);
+        } catch (RuntimeException unavailable) {
+            log.warn("CI failure evidence could not be read workspaceId={} pipelineId={} exceptionType={}",
+                    row.workspaceId(), row.pipelineId(), unavailable.getClass().getSimpleName());
+            return new Facts(null, false);
         }
     }
 
     /** Rules 5 to 8, in one transaction so that a group is analysed once and the limit holds. */
-    private boolean start(Row row, CiFailureContext context) {
+    private boolean start(Row row, CiFailureContext context, boolean withoutCall) {
         Outcome outcome = store.inTransaction(() -> {
             // A person's request may have taken the row since the claim. Then nothing is decided and no unit is used.
             if (!fence.writable(row.workspaceId()) || !store.lockClaim(row)) {
@@ -142,7 +176,7 @@ public class CiAnalysisPoller {
             }
             var settings = store.settings(row.workspaceId());
             String reason = !properties.getAutoAnalysis().isEnabled() || !settings.enabled() ? "OFF" : null;
-            if (reason == null && !store.consume(row.workspaceId(), LocalDate.ofInstant(now, ZoneOffset.UTC),
+            if (reason == null && !withoutCall && !store.consume(row.workspaceId(), LocalDate.ofInstant(now, ZoneOffset.UTC),
                     settings.dailyLimit())) {
                 reason = "LIMIT";
             }
@@ -195,16 +229,11 @@ public class CiAnalysisPoller {
         store.waitAgain(row, now.plusSeconds(delay), now);
     }
 
-    private void generate(Row row, CiFailureContext context) {
+    private void generate(Row row, CiFailureContext context, Facts facts) {
         CiFailureContext forEvent = row.announced() ? context : null;
-        SuggestedFixGenerator.Generated answer = null;
+        SuggestedFixGenerator.Diagnosis answer = null;
         try {
-            var summary = summary(row);
-            if (summary != null) {
-                answer = generator.generate(store.settings(row.workspaceId()).language(),
-                        task(row, context), summary.repo(), summary.commitSha(), summary.providerRunId(),
-                        summary.runAttempt(), summary.markdown());
-            }
+            answer = answer(row, context, facts);
         } catch (RuntimeException failure) {
             log.warn("CI analysis failed workspaceId={} pipelineId={} exceptionType={}", row.workspaceId(),
                     row.pipelineId(), failure.getClass().getSimpleName());
@@ -214,14 +243,42 @@ public class CiAnalysisPoller {
             count("failed");
             return;
         }
-        String content = json(new Analysis(answer.summary(), answer.steps(), answer.diff(), answer.confidence(),
-                answer.caveats()));
+        Analysis analysis = answer.analysis();
+        String content = json(analysis);
         String model = answer.model();
         finish(row, forEvent, "READY", () -> store.complete(row, content, model,
                 context != null && context.teamFixFailed(), clock.instant()));
         count("ready");
-        log.info("CI analysis stored workspaceId={} pipelineId={} steps={} requested={}", row.workspaceId(),
-                row.pipelineId(), answer.steps().size(), row.requested());
+        if (analysis.level() != null) {
+            meters.counter("devflow.ai.ci_analysis.level", "level", analysis.level().name(), "reason",
+                    analysis.levelReason() == null ? "NONE" : analysis.levelReason()).increment();
+        }
+        log.info("CI analysis stored workspaceId={} pipelineId={} steps={} requested={} level={}", row.workspaceId(),
+                row.pipelineId(), analysis.steps().size(), row.requested(), analysis.level());
+    }
+
+    /** Null when there is nothing to make an analysis from. */
+    private SuggestedFixGenerator.Diagnosis answer(Row row, CiFailureContext context, Facts facts) {
+        String language = store.settings(row.workspaceId()).language();
+        if (facts.evidence() != null) {
+            return generator.diagnose(language, task(row, context), facts.evidence());
+        }
+        // A person may ask about an old failure whose evidence expired; the summary still tells something then.
+        if (facts.none() && !row.requested()) {
+            return new SuggestedFixGenerator.Diagnosis(SuggestedFixGenerator.withoutEvidence(language),
+                    CiAnalysisStore.RULES);
+        }
+        var summary = summary(row);
+        if (summary == null) {
+            return null;
+        }
+        var made = generator.generate(language, task(row, context), summary.repo(), summary.commitSha(),
+                summary.providerRunId(), summary.runAttempt(), summary.markdown());
+        Analysis analysis = properties.getAutoAnalysis().isLevelsEnabled()
+                ? new Analysis(made.summary(), made.steps(), null, SuggestedFixConfidence.LOW, made.caveats(),
+                        CiAnalysisLevel.HANDOFF, "NO_EVIDENCE", List.of(), List.of(), null, null, List.of("FULL_LOG"))
+                : new Analysis(made.summary(), made.steps(), made.diff(), made.confidence(), made.caveats());
+        return new SuggestedFixGenerator.Diagnosis(analysis, made.model());
     }
 
     /** Null without evidence: the fallback text says nothing about the failure, so the model could only guess. */
