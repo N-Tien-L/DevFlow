@@ -17,6 +17,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-task-context --strict`; all pass
+- [x] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-task-context --strict`; all pass
 - [ ] 4.2 With the owner's OK for paid calls, ask 12 labelled questions about 4 tasks on the split stack before and after; record correct answers, tokens and time
-- [ ] 4.3 Update the affected Product Registry records, run its three scripts and open the PR against `develop`
+- [x] 4.3 Update the affected Product Registry records, run its three scripts and open the PR against `develop`
