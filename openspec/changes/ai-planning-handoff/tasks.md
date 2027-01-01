@@ -20,7 +20,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-planning-handoff --strict`; all pass
+- [x] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-planning-handoff --strict`; all pass
 - [ ] 4.2 On the split stack, type a greeting, a lookup and a planning request, and split a task with a description; record AI turns used and screenshots
 - [ ] 4.3 With the owner's OK for paid calls, split 10 tasks before and after the change and record how many proposals cover the description and how many repeat the source task
-- [ ] 4.4 Update the affected Product Registry records, run its three scripts and open the PR against `develop`
+- [x] 4.4 Update the affected Product Registry records, run its three scripts and open the PR against `develop`
