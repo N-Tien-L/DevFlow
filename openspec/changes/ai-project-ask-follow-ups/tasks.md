@@ -9,7 +9,7 @@
 ## 2. Follow-ups and turns
 
 - [ ] 2.1 Give the model the shape of the previous filter and merge a follow-up in code; verify in a prompt test that no name, label, text or ID is present, and both spec scenarios
-- [ ] 2.2 Start the explanation by itself only when no turn was used; verify with vitest for both states
+- [x] 2.2 Start the explanation by itself only when no turn was used; verify with vitest for both states
 
 ## 3. Explanation
 
