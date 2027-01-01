@@ -40,6 +40,11 @@ public interface BoardApi {
         throw new UnsupportedOperationException("findTaskChecklist is not implemented");
     }
 
+    /** Items of the checklist of one task in display order with their ticked state, at most 100. Empty for a task of another workspace. */
+    default List<TaskChecklistItem> findTaskChecklistItems(UUID workspaceId, UUID taskId) {
+        throw new UnsupportedOperationException("findTaskChecklistItems is not implemented");
+    }
+
     /** Single task lookup, e.g. to attach a CI failure summary (PRODUCT_SPEC 5.2a). */
     Optional<TaskSummary> findTask(UUID taskId);
 

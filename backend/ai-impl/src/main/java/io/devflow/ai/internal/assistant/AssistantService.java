@@ -15,6 +15,7 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.qa.PreviousTurns;
+import io.devflow.ai.internal.qa.ReaderTime;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.PromptDefense;
@@ -24,6 +25,7 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -44,6 +46,7 @@ public class AssistantService {
 
     private static final int MAX_OUTPUT_TOKENS = 1024;
     private static final int ATTEMPTS = 2;
+    private static final int PROMPT_BOUNDARY_OVERHEAD = 256;
     private static final Logger log = LoggerFactory.getLogger(AssistantService.class);
 
     private final AiChatGateway gateway;
@@ -104,6 +107,7 @@ public class AssistantService {
 
     private AssistantActionResponse run(UUID userId, UUID taskId, AssistantAction action,
             AssistantActionRequest request) {
+        ZoneId zone = ReaderTime.zone(request.timeZone(), properties.getDefaultTimeZone());
         if (action == AssistantAction.CREATE_CHECKLIST) {
             // Runs its own checks and takes its own unit of the personal limit.
             var proposal = checklists.propose(userId, taskId, new AiChecklistRequest(null, request.language()),
@@ -120,16 +124,17 @@ public class AssistantService {
                 .orElseThrow(() -> AiApiException.notFound("TASK_NOT_FOUND", "No task with this id exists."))
                 .workspaceId();
         membership.requireMember(userId, workspaceId);
-        TaskAiContext context = contexts.load(workspaceId, taskId);
+        String language = request.language() != null ? request.language() : analyses.language(workspaceId);
+        String system = AssistantPrompts.system(action.kind(), action.instruction(), language);
+        String conversation = conversation(request.history(), request.revision());
+        TaskAiContext context = contexts.load(workspaceId, taskId, zone, dataBudget(system, conversation, null));
         if ((action == AssistantAction.EXPLAIN_MORE || action == AssistantAction.DRAFT_FIX) && !context.hasFailure()) {
             throw context.ciUnavailable()
                     ? AiApiException.serviceUnavailable("CI_DATA_UNAVAILABLE",
                             "The CI failure data for this task could not be loaded. Please try again later.")
                     : AiApiException.notFound("CI_SUMMARY_NOT_FOUND", "No summarized CI failure is linked to this task.");
         }
-        String language = request.language() != null ? request.language() : analyses.language(workspaceId);
-        String system = AssistantPrompts.system(action.kind(), action.instruction(), language);
-        String user = AssistantPrompts.user(context.data(), conversation(request.history(), request.revision()), null);
+        String user = AssistantPrompts.user(context.data(), conversation, null);
         log.info("Assistant action userId={} workspaceId={} taskId={} action={}", userId, workspaceId, taskId, action);
         if ("FIX".equals(action.kind())) {
             AssistantFixDraft fix = ask(system, user, AssistantFixDraft.class, AssistantValidator::fix);
@@ -137,7 +142,9 @@ public class AssistantService {
                     new AssistantActionResponse.Fix(fix.sign(), fix.cause(), fix.summary(), fix.reference()));
         }
         int limit = "COMMENT".equals(action.kind()) ? AssistantValidator.MAX_COMMENT : AssistantValidator.MAX_TEXT;
-        String answer = askText(system, user, limit);
+        String references = action == AssistantAction.DRAFT_COMMENT
+                ? context.data() + "\n" + conversation : null;
+        String answer = askText(system, user, limit, references);
         // Comments are shown without Markdown.
         return new AssistantActionResponse(action.name(), action.kind(),
                 "COMMENT".equals(action.kind()) ? AiTextSanitizer.withoutCodeMarks(answer) : answer, null, null);
@@ -155,25 +162,36 @@ public class AssistantService {
      * {@link #requireTaskOf} passed.
      */
     public String discuss(UUID userId, UUID workspaceId, UUID taskId, String question, String language,
-            List<ChatTurn> history) {
+            List<ChatTurn> history, String timeZone) {
         String result = "error";
         try {
+            ZoneId zone = ReaderTime.zone(timeZone, properties.getDefaultTimeZone());
             rateLimiter.check(userId, AiFeature.CHAT.tag());
             String asked = PromptDefense.protectTrustedQuestion(question);
             if (asked.isBlank()) {
                 throw AiApiException.badRequest("AI_QUESTION_REQUIRED", "Question is required.");
             }
-            TaskAiContext context = contexts.load(workspaceId, taskId);
+            String conversation = conversation(history, null);
             String system = AssistantPrompts.system("REPLY", "Answer the question of the developer about this task.",
                     language);
+            TaskAiContext context = contexts.load(workspaceId, taskId, zone,
+                    dataBudget(system, conversation, asked));
+            String references = context.data() + "\n" + question + "\n" + conversation;
             String answer = askText(system,
-                    AssistantPrompts.user(context.data(), conversation(history, null), asked),
-                    AssistantValidator.MAX_TEXT);
+                    AssistantPrompts.user(context.data(), conversation, asked),
+                    AssistantValidator.MAX_TEXT, references);
             result = "success";
             return answer;
         } finally {
             count("discuss", result);
         }
+    }
+
+    private int dataBudget(String system, String conversation, String question) {
+        long reserved = (long) system.length() + conversation.length()
+                + (question == null ? 0 : question.length()) + PROMPT_BOUNDARY_OVERHEAD;
+        long available = (long) properties.getChat().getMaxPromptChars() - reserved;
+        return available <= 0 ? 0 : (int) Math.min(Integer.MAX_VALUE, available);
     }
 
     private String conversation(List<ChatTurn> history, ChatTurn revision) {
@@ -188,8 +206,36 @@ public class AssistantService {
 
     /** Text needs no JSON around it: models that answer in plain words would be refused for a correct answer. */
     private String askText(String system, String user, int maxLength) {
+        return askText(system, user, maxLength, null);
+    }
+
+    private String askText(String system, String user, int maxLength, String knownReferences) {
         return retried(() -> gateway.completeText(AiFeature.CHAT, system, user, MAX_OUTPUT_TOKENS,
-                answer -> AssistantValidator.text(answer, maxLength)).text());
+                answer -> validatedText(answer, maxLength, knownReferences)).text());
+    }
+
+    private String validatedText(String answer, int maxLength, String knownReferences) {
+        try {
+            return knownReferences == null ? AssistantValidator.text(answer, maxLength)
+                    : AssistantValidator.text(answer, maxLength, knownReferences);
+        } catch (AiMalformedOutputException refused) {
+            countRefusal(refused);
+            throw refused;
+        }
+    }
+
+    private void countRefusal(AiMalformedOutputException refusal) {
+        String message = refusal.getMessage() == null ? "" : refusal.getMessage();
+        if (message.contains("unknown reference")) {
+            countRefused("unknown_reference");
+        } else if (message.contains("length") || message.contains("overlong token")) {
+            countRefused("length");
+        }
+    }
+
+    private void countRefused(String reason) {
+        meters.getIfAvailable(() -> fallback)
+                .counter("devflow.ai.assistant.refused", "reason", reason).increment();
     }
 
     private static <T> T retried(Supplier<T> call) {

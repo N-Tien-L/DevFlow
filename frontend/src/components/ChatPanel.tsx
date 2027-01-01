@@ -297,7 +297,10 @@ export default function ChatPanel() {
       setStreaming(false);
       patchMessage(answerId, patch);
     };
-    runAssistantAction(request, taskId, { action, language: locale, ...(history.length ? { history } : {}),
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const timeZone = zone === 'Etc/Unknown' ? undefined : zone;
+    runAssistantAction(request, taskId, { action, language: locale, ...(timeZone ? { timeZone } : {}),
+      ...(history.length ? { history } : {}),
       ...(revision ? { revision: actionTurn(revision.instruction, revision.draft) } : {}) }, controller.signal)
       .then((card) => settle({ status: 'done', content: t(`assistant.intro.${card.kind}`), card }))
       .catch((reason: unknown) => {

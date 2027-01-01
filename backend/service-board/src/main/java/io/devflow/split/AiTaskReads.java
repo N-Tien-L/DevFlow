@@ -123,6 +123,10 @@ final class AiTaskReads {
         return json(new ProjectFactsReader(jdbc).checklist(workspace, task));
     }
 
+    static String checklistItems(JdbcTemplate jdbc, UUID workspace, UUID task) {
+        return json(new ProjectFactsReader(jdbc).checklistItems(workspace, task));
+    }
+
     /** Newest comments first. An archived task answers without its comments, as the monolith does. */
     static String thread(JdbcTemplate jdbc, UUID workspace, UUID task) {
         var found = jdbc.query("""

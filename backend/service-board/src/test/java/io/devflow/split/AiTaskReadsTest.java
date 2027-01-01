@@ -223,6 +223,28 @@ class AiTaskReadsTest {
         assertEquals("[]", read("ai-checklist/" + FOREIGN_WORKSPACE + "/" + task));
     }
 
+    @Test
+    void theChecklistItemsCarryTickedStateInDisplayOrderAndIgnoreForeignWorkspaces() throws Exception {
+        jdbc.update("INSERT INTO task_checklist_items (task_id, title, is_completed, position) VALUES (?, ?, ?, ?)",
+                plain, "Third ticked", true, 2);
+        jdbc.update("INSERT INTO task_checklist_items (task_id, title, is_completed, position) VALUES (?, ?, ?, ?)",
+                plain, "First open", false, 0);
+        jdbc.update("INSERT INTO task_checklist_items (task_id, title, is_completed, position) VALUES (?, ?, ?, ?)",
+                plain, "Second ticked", true, 1);
+
+        JsonNode items = JSON.readTree(read("ai-checklist-items/" + WORKSPACE + "/" + plain));
+
+        assertEquals(3, items.size());
+        assertEquals("First open", items.get(0).path("title").asText());
+        assertFalse(items.get(0).path("done").asBoolean());
+        assertEquals("Second ticked", items.get(1).path("title").asText());
+        assertTrue(items.get(1).path("done").asBoolean());
+        assertEquals("Third ticked", items.get(2).path("title").asText());
+        assertTrue(items.get(2).path("done").asBoolean());
+        assertEquals("[]", read("ai-checklist-items/" + FOREIGN_WORKSPACE + "/" + plain));
+        assertEquals("[]", read("ai-checklist-items/" + WORKSPACE + "/" + UUID.randomUUID()));
+    }
+
     private static void change(UUID subject, String action, String fields, int daysAgo, UUID workspace) {
         jdbc.update("""
                 INSERT INTO board_audit_events (actor_id, action, resource_type, resource_id, workspace_id,
@@ -235,7 +257,7 @@ class AiTaskReadsTest {
     void onlyAiMayAskAndOnlyWithWellFormedArguments() {
         List<String> reads = List.of("task-home/" + task, "ai-task/" + WORKSPACE + "/" + task,
                 "ai-thread/" + WORKSPACE + "/" + task, "ai-tasks/" + WORKSPACE, "ai-facts/" + WORKSPACE,
-                "ai-checklist/" + WORKSPACE + "/" + task);
+                "ai-checklist/" + WORKSPACE + "/" + task, "ai-checklist-items/" + WORKSPACE + "/" + task);
         for (String caller : List.of("gateway", "auth", "gitci", "notification", "board")) {
             var other = new ScopedReads(caller, KEY, owner -> origin);
             for (String resource : reads) {
@@ -244,7 +266,8 @@ class AiTaskReadsTest {
         }
         for (String resource : List.of("task-home/" + WORKSPACE + "/" + task, "ai-task/" + WORKSPACE,
                 "ai-thread/" + WORKSPACE + "/not-a-task", "ai-tasks/" + WORKSPACE + "/" + task,
-                "ai-facts/" + WORKSPACE + "/" + task, "ai-checklist/" + WORKSPACE)) {
+                "ai-facts/" + WORKSPACE + "/" + task, "ai-checklist/" + WORKSPACE,
+                "ai-checklist-items/" + WORKSPACE)) {
             assertThrows(IllegalStateException.class, () -> read(resource), resource);
         }
     }

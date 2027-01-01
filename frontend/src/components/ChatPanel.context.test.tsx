@@ -237,6 +237,39 @@ describe('ChatPanel with a task', () => {
     }
   });
 
+  it('sends the browser time zone with an assistant action', async () => {
+    routes['POST /assistant-actions'] = { action: 'DRAFT_COMMENT', kind: 'COMMENT', text: 'Đang sửa Java' };
+    routes['ci-status'] = { state: 'NONE', askToSave: false };
+    const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
+      function (this: Intl.DateTimeFormat) {
+        return { ...resolvedOptions.call(this), timeZone: 'Asia/Ho_Chi_Minh' };
+      });
+    try {
+      await open();
+      await press('Soạn bình luận cập nhật');
+      expect(writes().at(-1)?.body).toMatchObject({ action: 'DRAFT_COMMENT', timeZone: 'Asia/Ho_Chi_Minh' });
+    } finally {
+      zone.mockRestore();
+    }
+  });
+
+  it('omits an unknown browser time zone from an assistant action', async () => {
+    routes['POST /assistant-actions'] = { action: 'EXPLAIN_MORE', kind: 'TEXT', text: 'Giải thích' };
+    const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+    const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(
+      function (this: Intl.DateTimeFormat) {
+        return { ...resolvedOptions.call(this), timeZone: 'Etc/Unknown' };
+      });
+    try {
+      await open({ initialAction: 'EXPLAIN_MORE' });
+      expect(writes().at(-1)?.body?.action).toBe('EXPLAIN_MORE');
+      expect(writes().at(-1)?.body).not.toHaveProperty('timeZone');
+    } finally {
+      zone.mockRestore();
+    }
+  });
+
   it('offers a retry after a refused action', async () => {
     routes['POST /assistant-actions'] = new ApiError('limit', 429, { status: 429, code: 'AI_RATE_LIMITED', retryAfterSeconds: 30 });
     await open({ initialAction: 'EXPLAIN_MORE' });
