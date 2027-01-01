@@ -362,6 +362,9 @@ devflow:
     # Help in a task: what blocks it without AI, a summary that the team shares, a checklist without repeats.
     task-help:
       enabled: ${DEVFLOW_AI_TASK_HELP_ENABLED:true}
+    # Planning: similar tasks first, questions for a vague request, then one table to review.
+    planning:
+      enabled: ${DEVFLOW_AI_PLANNING_ENABLED:true}
     chat:
       model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}

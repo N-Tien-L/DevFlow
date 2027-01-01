@@ -27,6 +27,8 @@ import io.devflow.ai.internal.llm.AiChatGateway;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.outcome.AnswerIdJson;
 import io.devflow.ai.internal.outcome.AnswerOutcomeController;
+import io.devflow.ai.internal.plan.PlanController;
+import io.devflow.ai.internal.plan.PlanService;
 import io.devflow.ai.internal.qa.ProjectQueryController;
 import io.devflow.ai.internal.qa.ProjectQueryService;
 import io.devflow.ai.internal.security.AiActorProvider;
@@ -55,8 +57,8 @@ import org.springframework.context.annotation.Import;
 // The offline responders and AskModel are package-private, so they are found by name.
 @ComponentScan(basePackages = "io.devflow.ai.internal", useDefaultFilters = false,
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
-                pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|AiChecklist|Assistant)"
-                + "Responder|.*\\.ask\\.AskModel"))
+                pattern = ".*\\.Deterministic(BoardDraft|TaskBreakdown|ProjectQuery|TaskSummary|SuggestedFix|AiChecklist|"
+                + "Assistant|Plan)Responder|.*\\.ask\\.AskModel"))
 @Import({AiProperties.class, AiChatClientConfig.class, AiChatGateway.class, AiMetrics.class, AiRateLimiter.class,
         AiActorProvider.class, WorkspaceMembershipChecker.class, LogSanitizer.class,
         BoardDraftController.class, BoardDraftService.class,
@@ -64,6 +66,7 @@ import org.springframework.context.annotation.Import;
         ProjectQueryController.class, ProjectQueryService.class, TaskSummaryController.class, TaskSummaryService.class,
         SuggestedFixController.class, SuggestedFixService.class, AiChecklistController.class, AiChecklistService.class,
         AiFeaturesController.class, ProjectAskController.class, ProjectAskService.class,
+        PlanController.class, PlanService.class,
         TaskHelpController.class, TaskHelpCalls.class, TaskBlockersService.class, SavedTaskSummaryService.class,
         AnswerOutcomeController.class, AnswerIdJson.class,
         CiAnalysisService.class, CiAnalysisSettingsService.class, CiAnalysisController.class,

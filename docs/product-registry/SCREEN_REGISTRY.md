@@ -1031,7 +1031,7 @@
 - **Design references:** —
 - **Capabilities:** CAP-AI-001, CAP-AI-002, CAP-RT-004
 - **Interactions:** INT-AI-001, INT-AI-002, INT-AI-005
-- **Decisions:** DEC-016, DEC-028, DEC-029
+- **Decisions:** DEC-016, DEC-028, DEC-029, DEC-030
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** REUSE · **Confidence:** medium
 - **Notes:** Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch. Production opens the panel from the AI tab with the task as context. With devflow.ai.project-ask.enabled the panel is called Ask the project and shows lists of tasks (DEC-028).
 

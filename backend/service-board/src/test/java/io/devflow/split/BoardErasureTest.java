@@ -146,6 +146,7 @@ class BoardErasureTest extends ErasureContract {
                 Map.entry("task_comment_mentions.start_offset", "0"),
                 Map.entry("board_custom_fields.field_type", "'TEXT'"),
                 Map.entry("board_recurring_tasks.cadence", "'DAILY'"),
+                Map.entry("board_plan_receipts.task_ids", "ARRAY[gen_random_uuid()]"),
                 // Keeps the attachment worker, which runs in this test, away from the seeded rows.
                 Map.entry("attachment_deletion_outbox.next_attempt_at", "now() + interval '1 day'"),
                 Map.entry("task_tags.color", "'#123456'"),
@@ -157,7 +158,7 @@ class BoardErasureTest extends ErasureContract {
     @Override
     Set<String> notPeople() {
         return Set.of("event_id", "aggregate_id", "correlation_id", "causation_id", "resource_id",
-                "idempotency_key", "repository_id");
+                "idempotency_key", "plan_id", "repository_id");
     }
 
     @Override

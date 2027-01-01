@@ -268,6 +268,8 @@ services:
       DEVFLOW_AI_PROJECT_ASK_ENABLED: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:-true}
       # What blocks a task, a shared summary and a checklist without repeats.
       DEVFLOW_AI_TASK_HELP_ENABLED: ${DEVFLOW_AI_TASK_HELP_ENABLED:-true}
+      # Planning: similar tasks first, questions for a vague request.
+      DEVFLOW_AI_PLANNING_ENABLED: ${DEVFLOW_AI_PLANNING_ENABLED:-true}
     secrets:
       - {source: ai_runtime, target: db_password}
       - broker_password

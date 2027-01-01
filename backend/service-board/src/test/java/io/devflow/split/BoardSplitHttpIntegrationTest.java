@@ -1062,6 +1062,116 @@ class BoardSplitHttpIntegrationTest {
         assertThat(json(limited).path("retryAfterSeconds").isNumber()).isTrue();
     }
 
+    @Test
+    void aReviewedPlanIsCreatedTogetherAndOnlyOnce() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Planning", WORKSPACE, actor);
+        String path = scrum.boardPath() + "/planned-tasks";
+        UUID sprint = seedSprint(scrum.boardId(), "Sprint 1", "PLANNED", null, null);
+        var plan = plan(scrum.todo(), plannedTask("Create the order", Map.of("assigneeId", MEMBER, "sprintId", sprint,
+                "storyPoints", 3, "dueDate", "2027-02-01T09:00:00Z", "checklist", List.of("Sign", "Send"))),
+                plannedTask("Refund", Map.of("description", "")));
+
+        var created = featureJson("POST", path, actor, plan, 201);
+
+        assertThat(created.path("replayed").asBoolean()).isFalse();
+        assertThat(created.path("tasks").findValuesAsText("title")).containsExactly("Create the order", "Refund");
+        var ids = ids(created.path("tasks"));
+        assertThat(sprintOf(ids.get(0))).isEqualTo(sprint);
+        assertThat(count("SELECT count(*) FROM task_checklist_items WHERE task_id=?", ids.get(0))).isEqualTo(2);
+        assertThat(taskEvents(ids.get(0))).containsExactlyInAnyOrder("task.created", "task.assigned");
+        assertThat(taskEvents(ids.get(1))).containsExactly("task.created");
+
+        var replayed = featureJson("POST", path, actor, plan, 200);
+        assertThat(replayed.path("replayed").asBoolean()).isTrue();
+        assertThat(replayed.path("tasks")).isEqualTo(created.path("tasks"));
+        var changed = new LinkedHashMap<>(plan);
+        changed.put("tasks", List.of(plannedTask("Other", Map.of())));
+        rejectFeature("POST", path, actor, changed, 409, "PLAN_CONFLICT");
+
+        String body = JSON.writeValueAsString(plan(scrum.todo(), plannedTask("Raced", Map.of())));
+        var answers = race(scrum.boardId(), actor, new Racing("POST", path, body), new Racing("POST", path, body));
+        assertThat(answers).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 201);
+        assertThat(json(answers.get(0)).path("tasks")).isEqualTo(json(answers.get(1)).path("tasks"));
+
+        // A repeat is answered even if the plan could not be created any more.
+        jdbc.update("DELETE FROM sprints WHERE id=?", sprint);
+        jdbc.update("UPDATE boards SET is_archived=true WHERE id=?", scrum.boardId());
+        assertThat(featureJson("POST", path, actor, plan, 200).path("tasks")).isEqualTo(created.path("tasks"));
+        rejectFeature("POST", path, actor, plan(scrum.todo(), plannedTask("New", Map.of())), 409, "BOARD_ARCHIVED");
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=?", scrum.todo())).isEqualTo(3);
+    }
+
+    @Test
+    void aRefusedPlanWritesNothing() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Refused plans", WORKSPACE, actor);
+        var other = scrumBoard("Other plans", WORKSPACE, actor);
+        var foreign = scrumBoard("Foreign plans", FOREIGN_WORKSPACE, FOREIGN_USER);
+        String path = scrum.boardPath() + "/planned-tasks";
+        var good = plannedTask("Good", Map.of("checklist", List.of("Step")));
+        var plan = plan(scrum.todo(), good);
+        var before = boardState(scrum.boardId(), other.boardId());
+
+        featureCall("POST", path, null, plan, 401);
+        for (UUID refused : List.of(OUTSIDER, FOREIGN_USER)) {
+            rejectFeature("POST", path, refused, plan, 404, "RESOURCE_NOT_FOUND");
+        }
+        rejectFeature("POST", foreign.boardPath() + "/planned-tasks", actor, plan(foreign.todo(), good), 404,
+                "RESOURCE_NOT_FOUND");
+        for (UUID column : List.of(other.todo(), foreign.todo())) {
+            rejectFeature("POST", path, actor, plan(column, good), 404, "RESOURCE_NOT_FOUND");
+        }
+        var stranger = featureJson("POST", path, actor,
+                plan(scrum.todo(), good, plannedTask("Bad", Map.of("assigneeId", OUTSIDER))), 400);
+        assertThat(stranger.path("code").asText()).isEqualTo("INVALID_ASSIGNEE");
+        assertThat(stranger.path("detail").asText()).startsWith("tasks[1]: ");
+        var invalid = featureJson("POST", path, actor, plan(scrum.todo(), good, plannedTask(" ", Map.of())), 400);
+        assertThat(invalid.path("code").asText()).isEqualTo("VALIDATION_FAILED");
+        assertThat(invalid.path("errors").has("tasks[1].title")).isTrue();
+        ACCESS_AVAILABLE.set(false);
+        try {
+            rejectFeature("POST", path, actor, plan, 503, "PERMISSION_CHECK_UNAVAILABLE");
+        } finally {
+            ACCESS_AVAILABLE.set(true);
+        }
+
+        assertThat(boardState(scrum.boardId(), other.boardId())).isEqualTo(before);
+        assertThat(count("SELECT count(*) FROM board_plan_receipts WHERE board_id=?", scrum.boardId())).isZero();
+    }
+
+    /** Six tasks with ten steps each, in a column that is almost full, within the two seconds of one request. */
+    @Test
+    void theLargestPlanFitsTheBudget() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Largest plan", WORKSPACE, actor);
+        UUID sprint = seedSprint(scrum.boardId(), "Sprint 1", "PLANNED", null, null);
+        jdbc.update("INSERT INTO tasks (column_id, title, \"position\") SELECT ?, 'Card ' || n, n - 1"
+                + " FROM generate_series(1, 990) n", scrum.todo());
+        var steps = java.util.stream.IntStream.range(0, 10).mapToObj(step -> "Step " + step).toList();
+        var tasks = java.util.stream.IntStream.range(0, 6).mapToObj(task -> plannedTask("Task " + task,
+                Map.of("description", "d".repeat(4_000), "assigneeId", MEMBER, "sprintId", sprint,
+                        "checklist", steps))).toArray(Map[]::new);
+
+        var created = featureJson("POST", scrum.boardPath() + "/planned-tasks", actor, plan(scrum.todo(), tasks), 201);
+
+        assertThat(created.path("tasks")).hasSize(6);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM task_checklist_items i JOIN tasks t ON t.id=i.task_id WHERE t.column_id=?
+                """, Long.class, scrum.todo())).isEqualTo(60);
+    }
+
+    @SafeVarargs
+    private static Map<String, Object> plan(UUID column, Map<String, Object>... tasks) {
+        return Map.of("planId", UUID.randomUUID(), "columnId", column, "tasks", List.of(tasks));
+    }
+
+    private static Map<String, Object> plannedTask(String title, Map<String, Object> fields) {
+        var task = new LinkedHashMap<String, Object>(fields);
+        task.put("title", title);
+        return task;
+    }
+
     private record ScrumBoard(String boardPath, UUID boardId, UUID todo) {}
 
     private static ScrumBoard scrumBoard(String name, UUID workspace, UUID actor) throws Exception {

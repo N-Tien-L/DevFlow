@@ -10,7 +10,10 @@ import static io.devflow.ai.api.ProposedBoardColumn.MAX_NAME_LENGTH;
 import static io.devflow.ai.api.ProposedBoardTask.MAX_DESCRIPTION_LENGTH;
 import static io.devflow.ai.api.ProposedBoardTask.MAX_TITLE_LENGTH;
 
+import io.devflow.ai.api.BoardDraftRequest;
 import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 
 /**
@@ -52,6 +55,27 @@ final class BoardDraftPrompts {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private BoardDraftPrompts() {
+    }
+
+    /** The system prompt, with the facts of the form when it has any. They are numbers, dates and a fixed language. */
+    static String system(BoardDraftRequest request, LocalDate today) {
+        var facts = new StringBuilder(SYSTEM);
+        if (request.teamSize() != null) {
+            facts.append("\nPeople who will do the work: ").append(request.teamSize()).append('.');
+        }
+        if (request.deadline() != null) {
+            facts.append("\nThe work has to be done by ").append(request.deadline()).append(", ")
+                    .append(ChronoUnit.DAYS.between(today, request.deadline())).append(" days from today.");
+        }
+        if (request.teamSize() != null || request.deadline() != null) {
+            facts.append("\nPropose fewer and smaller tasks when people or days are few, the most important first. ")
+                    .append("Never state that the work will be finished in time.");
+        }
+        if (request.language() != null) {
+            facts.append("\nWrite all text in ").append("vi".equals(request.language()) ? "Vietnamese" : "English")
+                    .append(", also when the project description is in another language.");
+        }
+        return facts.toString();
     }
 
     static String user(String sanitizedDescription) {

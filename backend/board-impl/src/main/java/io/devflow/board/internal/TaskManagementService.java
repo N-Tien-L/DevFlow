@@ -703,7 +703,7 @@ public class TaskManagementService {
                 task.getColumn().getId());
     }
 
-    private BoardEntity lockAccessibleBoard(UUID boardId, UUID actorId) {
+    BoardEntity lockAccessibleBoard(UUID boardId, UUID actorId) {
         UUID workspaceId = boardRepository.findWorkspaceIdByBoardId(boardId)
                 .orElseThrow(BoardApiException::notFound);
         requireMember(actorId, workspaceId);
@@ -725,7 +725,7 @@ public class TaskManagementService {
         }
     }
 
-    private static void requireActive(BoardEntity board) {
+    static void requireActive(BoardEntity board) {
         if (board.isArchived()) {
             throw BoardApiException.boardArchived();
         }

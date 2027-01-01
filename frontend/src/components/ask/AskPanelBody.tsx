@@ -37,6 +37,7 @@ interface Props {
   /** The start was used and must not come again when the panel is mounted anew. */
   onStarted?(): void;
   onChat(question: string): void;
+  onPlan?(): void;
   onNavigate?(): void;
   inputRef?: Ref<HTMLTextAreaElement>;
   ref?: Ref<AskPanelHandle>;
@@ -61,7 +62,7 @@ function browserTimeZone(): string | undefined {
 }
 
 /** Content of the "Ask the project" panel: scope switch, log and input. The drawer around it is the caller's. */
-export function AskPanelBody({ workspaceId, userId, board, request, task, start, onStarted, onChat, onNavigate, inputRef, ref }: Props) {
+export function AskPanelBody({ workspaceId, userId, board, request, task, start, onStarted, onChat, onPlan, onNavigate, inputRef, ref }: Props) {
   const { t, locale } = useI18n();
   const { pathname } = useLocation();
   const [scope, setScope] = useState<'board' | 'all'>(start?.scope ?? 'board');
@@ -271,7 +272,10 @@ export function AskPanelBody({ workspaceId, userId, board, request, task, start,
 
       <div ref={logRef} aria-live="polite" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-5 pt-4">
         {turns.length === 0 ? (
-          <AskHome key={homeVisit} request={request} workspaceId={workspaceId} userId={userId} boardId={boardId} timeZone={timeZone} onAsk={ask} onNavigate={onNavigate} />
+          <>
+            <AskHome key={homeVisit} request={request} workspaceId={workspaceId} userId={userId} boardId={boardId} timeZone={timeZone} onAsk={ask} onNavigate={onNavigate} />
+            {onPlan && <button type="button" onClick={onPlan} className={BUTTON_CLASS}>{t('planning.open')}</button>}
+          </>
         ) : turns.map((turn) => (
           <article key={turn.id} data-turn={turn.id} className="mb-[26px]">
             <p className="mb-3 ml-auto w-fit max-w-[85%] rounded-[12px_12px_3px_12px] bg-[var(--df-tint)] px-[13px] py-2 font-semibold text-[var(--df-on-tint)] [overflow-wrap:anywhere]">

@@ -1572,10 +1572,10 @@
 - **Description:** Break down requirement/error into editable subtasks and create them after explicit confirmation.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** —
+- **Business rules:** Similar tasks are found without AI before anything is planned; A request that is too vague gets one to three questions, once; Reviewed tasks are created together or not at all, and a retry creates nothing twice; AI never proposes story points
 - **Screens:** SCR-AI-001
 - **Interactions:** INT-AI-002
-- **API contracts:** `POST /api/v1/ai/task-breakdown`
+- **API contracts:** `POST /api/v1/ai/task-breakdown`, `POST /api/v1/ai/plans`, `POST /api/v1/boards/{boardId}/planned-tasks`
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md
 - **Tests:** frontend/src/components/chat/TaskProposalCard.test.tsx
@@ -1584,8 +1584,8 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md |
-| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/plan/PlanController.java; worktree:backend/board-impl/src/main/java/io/devflow/board/internal/PlannedTasksController.java |
+| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx; worktree:frontend/src/components/planning/PlanTasksModal.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |

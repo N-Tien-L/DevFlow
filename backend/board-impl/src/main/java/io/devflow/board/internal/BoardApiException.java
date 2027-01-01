@@ -134,6 +134,11 @@ public final class BoardApiException extends RuntimeException {
                 "Too many search requests. Please try again later.", retryAfterSeconds);
     }
 
+    /** The same refusal for one item of a request, such as {@code tasks[1]}. */
+    BoardApiException at(String item) {
+        return new BoardApiException(status, code, item + ": " + getMessage(), retryAfterSeconds);
+    }
+
     public HttpStatus status() {
         return status;
     }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
 import { ApiError, type BoardResponse } from '../../types/board';
 import { AiBoardDraftModal } from './AiBoardDraftModal';
+import { formatIsoDate } from '../../board/scheduleDateUtils';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -570,5 +571,74 @@ describe('AiBoardDraftModal', () => {
     } finally {
       opener.remove();
     }
+  });
+
+  const generateWith = async (planning: boolean, handler: () => Promise<unknown>, fill?: () => void) => {
+    const { calls } = mockAuth(handler);
+    await act(async () => {
+      root!.render(
+        <AiBoardDraftModal workspaceId="ws-1" workspaceName="DevFlow Core" onClose={vi.fn()} onCreated={vi.fn()} planning={planning} />,
+      );
+    });
+    await act(async () => { typePrompt('Ứng dụng theo dõi đơn hàng'); });
+    if (fill) await act(async () => { fill(); });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-generate-btn"]')!.click();
+    });
+    return calls;
+  };
+  const inDays = (days: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return formatIsoDate(date);
+  };
+  const field = (type: string) => container!.querySelector<HTMLInputElement>(`input[type="${type}"]`)!;
+
+  it('sends team size, deadline and language with planning, and only compares the numbers', async () => {
+    const deadline = inDays(9);
+    const calls = await generateWith(true, async () => draftProposal(), () => {
+      setNativeValue(field('number'), '3');
+      setNativeValue(field('date'), deadline);
+    });
+    await settle();
+
+    expect(JSON.parse(calls[0].init!.body as string)).toEqual({
+      workspaceId: 'ws-1', description: 'Ứng dụng theo dõi đơn hàng', teamSize: 3, deadline, language: 'vi',
+    });
+    const comparison = container!.querySelector('[data-testid="ai-board-draft-comparison"]')!.textContent;
+    expect(comparison).toContain('2 việc, 3 người, 10 ngày (tính cả hôm nay)');
+    expect(comparison).toContain('chưa kết luận được');
+  });
+
+  it('refuses a past deadline without a request, and shows progress while waiting', async () => {
+    const calls = await generateWith(true, () => new Promise(() => {}), () => setNativeValue(field('date'), inDays(-1)));
+    expect(calls).toHaveLength(0);
+    expect(container!.textContent).toContain('Hạn hoàn thành không được ở trong quá khứ.');
+
+    await act(async () => { setNativeValue(field('date'), ''); });
+    await act(async () => {
+      container!.querySelector<HTMLButtonElement>('[data-testid="ai-board-draft-generate-btn"]')!.click();
+    });
+    expect(container!.querySelector('[role="status"]')?.textContent).toContain('AI đang soạn bản nháp');
+  });
+
+  it('keeps the server reason in English out of the dialog with planning', async () => {
+    await generateWith(true, async () => {
+      throw new ApiError('The description is unclear.', 400, {
+        status: 400, code: 'AI_DESCRIPTION_UNPLANNABLE', detail: 'The description is unclear.',
+      });
+    });
+    await settle();
+    expect(container!.textContent).not.toContain('The description is unclear.');
+    expect(container!.textContent).toContain('chưa đủ rõ ràng');
+  });
+
+  it('is unchanged without planning', async () => {
+    const calls = await generateWith(false, async () => draftProposal());
+    await settle();
+    expect(JSON.parse(calls[0].init!.body as string)).toEqual({ workspaceId: 'ws-1', description: 'Ứng dụng theo dõi đơn hàng' });
+    expect(field('number')).toBeNull();
+    expect(field('date')).toBeNull();
+    expect(container!.querySelector('[data-testid="ai-board-draft-comparison"]')).toBeNull();
   });
 });

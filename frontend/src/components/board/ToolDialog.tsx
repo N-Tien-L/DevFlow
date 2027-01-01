@@ -37,6 +37,12 @@ export function ToolDialog({ open, title, className = 'max-w-xl', onClose, child
         event.preventDefault();
         onClose();
       }}
+      onClose={(event) => {
+        // A browser may close a dialog on the second Escape without asking.
+        if (event.target !== event.currentTarget || !open) return;
+        event.currentTarget.showModal();
+        onClose();
+      }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
       className={`devflow-dialog m-auto max-h-[90dvh] w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-0 text-[var(--df-ink)] shadow-2xl ${className}`}
     >

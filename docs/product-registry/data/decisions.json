@@ -1971,6 +1971,56 @@
       "notes": "Extends DEC-028. The running demo was approved, outside the Gallery.",
       "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "NOT_ASSESSED"
+    },
+    {
+      "id": "DEC-030",
+      "scope": "Planning work with AI",
+      "title": "One table to review a plan before anything is created",
+      "selectedDesign": "Tasks with nearly the same title come first. A vague request is asked back. The proposed tasks are edited in one table (person, due date, sprint, priority, points, checklist) and created together. It opens from the board, a task and the assistant panel.",
+      "alternatives": [
+        "One card with checkboxes in the chat, created one by one"
+      ],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2027-01-01 owner approved the running screens"
+        }
+      ],
+      "currentImplementation": {
+        "productionFrontend": [
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/planning/PlanTasksModal.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/planning/PlanReview.tsx"
+          }
+        ]
+      },
+      "affectedScreenIds": [
+        "SCR-AI-001"
+      ],
+      "affectedComponents": [
+        "PlanTasksModal",
+        "AiBoardDraftModal",
+        "ChatPanel"
+      ],
+      "knownDeviations": [
+        "The Gallery and the Prototype do not show it."
+      ],
+      "status": "APPROVED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "openspec/changes/ai-planning/design.md"
+        }
+      ],
+      "notes": "The earlier breakdown card stays when planning is off. The running demo was approved, outside the Gallery.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     }
   ]
 }

@@ -20,6 +20,7 @@ import io.devflow.board.internal.BoardRestConfiguration;
 import io.devflow.board.internal.BoardScheduleController;
 import io.devflow.board.internal.BoardTaskTemplateController;
 import io.devflow.board.internal.ColumnController;
+import io.devflow.board.internal.PlannedTasksController;
 import io.devflow.board.internal.SprintController;
 import io.devflow.board.internal.TaskChecklistController;
 import io.devflow.board.internal.TaskCommentReactionController;
@@ -69,7 +70,7 @@ class BoardOwnerConfiguration {
             SprintController.class, BacklogController.class, BoardScheduleController.class,
             BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class,
             TaskCommentReactionController.class, TaskWatcherController.class,
-            BoardAutomationController.class, BoardBulkActionController.class,
+            BoardAutomationController.class, BoardBulkActionController.class, PlannedTasksController.class,
             TaskAttachmentController.class);
 
     @Bean

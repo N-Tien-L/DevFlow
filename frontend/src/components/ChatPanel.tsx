@@ -13,7 +13,7 @@ import type { AssistantAction } from '../types/ai';
 import type { TaskCiState } from '../types/gitci';
 import { useChatBoardContext } from '../hooks/useChatBoardContext';
 import { useChatWebSocket } from '../hooks/useChatWebSocket';
-import type { ActionTarget, ChatConnectionStatus, ChatFrame, ChatMessage } from '../types/chat';
+import type { ActionTarget, ChatConnectionStatus, ChatFrame, ChatMessage, ProposedTask } from '../types/chat';
 import { translate } from '../i18n/translate';
 import { dateLocale } from '../utils/translate';
 import { AskPanelBody, type AskPanelHandle } from './ask/AskPanelBody';
@@ -22,6 +22,7 @@ import { ChatInput } from './chat/ChatInput';
 import { actionTurn, recentTurns, withHistory } from './chat/chatHistory';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
+import { PlanTasksModal } from './planning/PlanTasksModal';
 import { TaskHelpPanel } from './taskHelp/TaskHelpPanel';
 import { HomeIcon, RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
 import { Badge, type BadgeTone } from './common/UiPrimitives';
@@ -75,6 +76,7 @@ export default function ChatPanel() {
   const location = useLocation();
   const isOpen = useAssistantStore((state) => state.open);
   const context = useAssistantStore((state) => state.context);
+  const { planning, planner, openPlanner, closePlanner } = useAssistantStore();
   // Stay connected once opened, so closing the drawer does not drop an answer that is still streaming.
   const [activated, setActivated] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -190,6 +192,7 @@ export default function ChatPanel() {
   // With a scope row the place is there already.
   const showPlace = !asking && !canWiden;
   const onBoard = Boolean(board.boardId) && matchPath('/boards/:boardId/*', location.pathname)?.params.boardId === board.boardId;
+  const boardHere = onBoard ? board.boardId ?? undefined : undefined;
 
   const send = (text: string) => {
     const question = text.trim();
@@ -231,6 +234,7 @@ export default function ChatPanel() {
       if (!controller.signal.aborted) {
         setProjectAsk(features.projectAsk);
         setTaskHelp(features.taskHelp);
+        useAssistantStore.getState().setPlanning(features.planning);
       }
     });
     return () => controller.abort();
@@ -453,6 +457,12 @@ export default function ChatPanel() {
     setWidened(true);
     setBeyondTask(true);
   };
+  const review = (tasks: ProposedTask[]) => {
+    if (!workspaceId) return;
+    openPlanner({ workspaceId, boardId: context?.projectId ?? boardHere, tasks: tasks.map((task) => ({
+      title: task.title, description: task.description, checklist: task.checklist ?? [],
+    })) });
+  };
   const footer = context && current && !streaming && (
     <>
       {lastQuestion && (
@@ -478,6 +488,18 @@ export default function ChatPanel() {
             {t(`assistant.action.${action}`)}
           </button>
         ))}
+        {planning && (
+          <button
+            type="button"
+            onClick={() => openPlanner({
+              workspaceId: context.workspaceId, boardId: context.projectId,
+              request: t('planning.fromTask', { key: context.taskKey, title: context.title }),
+            })}
+            className="df-tool !min-h-9 !px-3.5 !text-sm font-semibold"
+          >
+            {t('planning.split')}
+          </button>
+        )}
       </div>
     </>
   );
@@ -666,6 +688,7 @@ export default function ChatPanel() {
               task={canWiden && context ? { key: context.taskKey, onSelect: () => setBeyondTask(false) } : undefined}
               start={askStart}
               onStarted={() => setAskStart(undefined)}
+              onPlan={planning ? () => openPlanner({ workspaceId, boardId: boardHere }) : undefined}
               onChat={(question) => { setChatting(true); setQueued(question); }}
               onNavigate={close}
             />
@@ -684,6 +707,7 @@ export default function ChatPanel() {
           onRetry={send}
           intro={intro || undefined}
           footer={footer || undefined}
+          onReview={planning ? review : undefined}
           onRetryAction={(action) => { if (context) runAction(action, context, messages); }}
           onDiscard={(id) => patchMessage(id, { card: undefined, content: t('assistant.discarded') })}
           onRevise={(id, instruction, draft) => {
@@ -703,6 +727,16 @@ export default function ChatPanel() {
         /></>}
       </section>
       </>, host)}
+      {planner && (
+        <PlanTasksModal
+          request={request}
+          workspaceId={planner.workspaceId}
+          boardId={planner.boardId}
+          initialRequest={planner.request}
+          initialTasks={planner.tasks}
+          onClose={closePlanner}
+        />
+      )}
     </>
   );
 }

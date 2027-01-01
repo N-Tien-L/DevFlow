@@ -14,6 +14,7 @@ import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.entity.TaskStatusTransitionEntity;
 import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
+import io.devflow.board.internal.repository.BoardPlanReceiptRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -78,6 +79,7 @@ public class BoardDraftSaveService {
     private final TaskRepository taskRepository;
     private final TaskStatusTransitionRepository transitionRepository;
     private final BoardDraftSaveReceiptRepository receiptRepository;
+    private final BoardPlanReceiptRepository planReceiptRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardRateLimiter rateLimiter;
@@ -95,6 +97,7 @@ public class BoardDraftSaveService {
             TaskRepository taskRepository,
             TaskStatusTransitionRepository transitionRepository,
             BoardDraftSaveReceiptRepository receiptRepository,
+            BoardPlanReceiptRepository planReceiptRepository,
             AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService,
             BoardRateLimiter rateLimiter,
@@ -108,6 +111,7 @@ public class BoardDraftSaveService {
         this.taskRepository = taskRepository;
         this.transitionRepository = transitionRepository;
         this.receiptRepository = receiptRepository;
+        this.planReceiptRepository = planReceiptRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.rateLimiter = rateLimiter;
@@ -285,7 +289,7 @@ public class BoardDraftSaveService {
         });
     }
 
-    /** Bounded scheduled sweep purging expired draft-save idempotency receipts. */
+    /** Bounded scheduled sweep purging expired receipts of saved drafts and reviewed plans. */
     @Scheduled(
             initialDelayString = "${devflow.board.draft-save.purge-initial-delay:PT5M}",
             fixedDelayString = "${devflow.board.draft-save.purge-interval:PT1H}")
@@ -293,15 +297,15 @@ public class BoardDraftSaveService {
         try {
             int deleted = purgeExpiredReceipts();
             if (deleted > 0) {
-                log.info("Purged expired board draft save receipts count={}", deleted);
+                log.info("Purged expired board receipts count={}", deleted);
             }
         } catch (RuntimeException exception) {
-            log.warn("Expired board draft save receipt purge failed exceptionType={}",
+            log.warn("Expired board receipt purge failed exceptionType={}",
                     exception.getClass().getSimpleName());
         }
     }
 
-    /** Deletes expired receipts ({@code expires_at < now}) in bounded batches; returns total deleted count. */
+    /** Deletes expired draft receipts in bounded batches, then plan receipts older than a day; returns the total. */
     public int purgeExpiredReceipts() {
         Instant now = clock.instant();
         int totalDeleted = 0;
@@ -320,7 +324,9 @@ public class BoardDraftSaveService {
                 break;
             }
         }
-        return totalDeleted;
+        // The index on created_at finds the few plans of the last hour, so one statement is enough.
+        Integer plans = purgeTx.execute(status -> planReceiptRepository.deleteCreatedBefore(now.minus(RECEIPT_TTL)));
+        return totalDeleted + (plans == null ? 0 : plans);
     }
 
     private Optional<BoardResponse> loadBoardResponse(UUID boardId) {

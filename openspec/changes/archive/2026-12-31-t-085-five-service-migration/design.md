@@ -184,7 +184,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
 
 ### 5. Gateway, identity, realtime and edge
 
-- Appendix D pins 217 controller mappings including M-003 and M-022. Match method and exact segments,
+- Appendix D pins 219 controller mappings including M-003 and M-022. Match method and exact segments,
   literals before variables (including `/tasks/me`). Reject ambiguous encodings, method
   overrides and unknown routes without SPA fallback. Separate workspace settings (Auth),
   boards/search (Board) and webhooks (Notification). No wildcard workspace proxy.
@@ -904,13 +904,14 @@ matrix. Health probes outside the public matrix stay private. STOMP and
 MCP follow §5 separately: `GET /sse` and `POST /mcp/message` are no controller mappings, so `McpRoutes` lists them and the
 counts below do not change. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 211 required, 0 optional and 6 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 213 required, 0 optional and 6 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/features` | Required |
 | ai | GET | `/api/v1/ai/health` | Required |
+| ai | POST | `/api/v1/ai/plans` | Required |
 | ai | GET | `/api/v1/ai/project-home` | Required |
 | ai | GET | `/api/v1/ai/tasks/{taskId}/blockers` | Required |
 | ai | GET | `/api/v1/ai/tasks/{taskId}/ci-analysis` | Required |
@@ -1062,6 +1063,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/boards/{boardId}/custom-fields` | Required |
 | board | POST | `/api/v1/boards/{boardId}/filter-presets` | Required |
 | board | POST | `/api/v1/boards/{boardId}/labels` | Required |
+| board | POST | `/api/v1/boards/{boardId}/planned-tasks` | Required |
 | board | POST | `/api/v1/boards/{boardId}/recurring-tasks` | Required |
 | board | POST | `/api/v1/boards/{boardId}/sprints` | Required |
 | board | POST | `/api/v1/boards/{boardId}/task-templates` | Required |

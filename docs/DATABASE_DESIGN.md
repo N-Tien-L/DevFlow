@@ -894,6 +894,18 @@ The team is asked once whether to save the fix after CI passes again. A row mean
 
 > **Scope note:** Persistent per-user chat conversation history is deferred to **Future / Phase 2 (not yet implemented in MVP)**. Chat Q&A currently runs statelessly over STOMP `/app/chat` → `/user/queue/chat` and REST `/api/v1/ai/project-query`.
 
+#### Table `board_plan_receipts` *(V93, V94 in `service-board`)*
+One row for each reviewed plan whose tasks were created, so that sending it again creates nothing twice.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `board_id` | `UUID` | PK (1/3), FK `boards(id)` ON DELETE CASCADE | Board that got the tasks |
+| `actor_id` | `UUID` | PK (2/3), NOT NULL | **Soft Reference** pointing to `users.id` (Auth); deleted with the account |
+| `plan_id` | `UUID` | PK (3/3), NOT NULL | Chosen by the browser for one reviewed plan |
+| `fingerprint` | `VARCHAR(64)` | NOT NULL | SHA-256 of the content; the same id with other content gets a `409` |
+| `task_ids` | `UUID[]` | NOT NULL | The created tasks |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL | Rows older than 24 hours are purged every hour |
+
 #### Table `ai_ci_summaries` *(V14, V20 — T-031, T-035)*
 Stores summarized CI failure logs for idempotency and workspace-scoped MCP `lookupCiFailure` retrieval.
 
@@ -1125,6 +1137,7 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V87` | `V87__board_comment_attachments.sql` (service-board: `V88`) | Board | `task_attachments.comment_id` |
 | `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
 | `V91` | `V91__ai_task_summaries.sql` (service-ai: `V92`) | AI | `ai_task_summaries` |
+| `V93` | `V93__board_plan_receipts.sql` (service-board: `V94`) | Board | `board_plan_receipts` |
 
 ---
 
@@ -1133,8 +1146,8 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | Module | Applied Migrations | Owned Tables | Count |
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45`, `V65` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens`, `oauth_mobile_completions` | 12 |
-| **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 11 |
+| **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27`, `V93` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts`, `board_plan_receipts` | 12 |
 | **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
 | **AI** | `V14`, `V20`, `V23`, `V81`, `V85`, `V91` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days`, `ai_task_summaries` | 8 |
 | **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
-| **Total** | **V1–V27, V45, V79, V81, V83, V85, V89 and V91** | **Tables listed above** | **46** |
+| **Total** | **V1–V27, V45, V79, V81, V83, V85, V89, V91 and V93** | **Tables listed above** | **47** |

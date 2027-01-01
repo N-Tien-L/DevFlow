@@ -8,14 +8,15 @@ import java.util.List;
  */
 public final class AppendixDRouteMatrix {
 
-    public static final int EXPECTED_TOTAL = 217;
-    public static final int EXPECTED_REQUIRED = 211;
+    public static final int EXPECTED_TOTAL = 219;
+    public static final int EXPECTED_REQUIRED = 213;
     public static final int EXPECTED_OPTIONAL = 0;
     public static final int EXPECTED_CLOSED = 6;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/features", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/plans", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/project-home", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/tasks/{taskId}/blockers", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/tasks/{taskId}/ci-analysis", RouteDisposition.REQUIRED),
@@ -167,6 +168,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/custom-fields", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/filter-presets", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/labels", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/planned-tasks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/recurring-tasks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/sprints", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/task-templates", RouteDisposition.REQUIRED),
