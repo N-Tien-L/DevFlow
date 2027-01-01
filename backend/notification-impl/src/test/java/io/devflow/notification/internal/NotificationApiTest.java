@@ -39,6 +39,7 @@ class NotificationApiTest {
                     .replace("gen_random_uuid()", "random_uuid()").replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE");
             for (String statement : schema.split(";")) { if (!statement.isBlank()) { jdbc.execute(statement); } }
         }
+        jdbc.execute("ALTER TABLE notifications ADD COLUMN details JSONB");
         jdbc.update("INSERT INTO users VALUES (?), (?)", user, other);
         repository = new NotificationRepository(jdbc);
         service = new NotificationService(repository, mock(SimpMessagingTemplate.class), new SimpleMeterRegistry(),

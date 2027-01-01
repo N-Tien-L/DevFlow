@@ -12,7 +12,8 @@ TEMPLATE = Path(__file__).resolve().parents[2] / 'deploy/split/hosted.env.exampl
 LINE = re.compile(r'([A-Z][A-Z0-9_]*)=(.*)')
 HOST = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
 SWITCHES = {'DEVFLOW_TUNNEL', 'GITHUB_OAUTH_ENABLED', 'DEVFLOW_GITHUB_APP', 'DEVFLOW_GITHUB_LOGS', 'AI_RISK_SCAN_ENABLED',
-            'DEVFLOW_CHAT_WEBHOOKS', 'NOTIFICATION_PUSH_ENABLED', 'DEVFLOW_METRICS', 'AI_CHAT_HISTORY_ENABLED'}
+            'DEVFLOW_CHAT_WEBHOOKS', 'NOTIFICATION_PUSH_ENABLED', 'DEVFLOW_METRICS', 'AI_CHAT_HISTORY_ENABLED',
+            'NOTIFICATION_DEADLINE_DIGEST_ENABLED'}
 REQUIRED = ('DEVFLOW_EDGE_HOST', 'DEVFLOW_FILES_HOST', 'DEVFLOW_TURNSTILE_SITE_KEY', 'DEVFLOW_MAIL_HOST',
             'DEVFLOW_MAIL_USERNAME', 'DEVFLOW_MAIL_FROM')
 # RFC 2606 and the words of the template. Nothing real is called like that.

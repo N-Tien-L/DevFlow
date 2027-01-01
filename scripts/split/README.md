@@ -183,7 +183,9 @@ AI_RISK_SCAN_CRON='*/30 * * * * *' scripts/split/demo.sh up
 ```
 
 Give a task in a "To do" column an assignee and a due date within 24 hours. The assignee and the watchers get one
-alert. A second one follows only for another assignee, another due date or a higher severity.
+alert. A second one follows only for another assignee, another due date or a higher severity. This is a HIGH alert. MEDIUM and LOW are collected into one alert a day, at
+the digest time of each person or at 09:00 in `AI_DEFAULT_TIME_ZONE`; `NOTIFICATION_DEADLINE_DIGEST_ENABLED=false`
+sends them at once.
 `AI_RISK_SCAN_ENABLED=false` turns the scan off.
 
 ## Ask the project

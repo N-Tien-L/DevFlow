@@ -6,7 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent.Severity;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Reason;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.ReasonCode;
+import io.devflow.notification.api.NotificationDetails;
 import io.devflow.notification.api.NotificationResponse;
+import io.devflow.notification.internal.NotificationRepository;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.ReplayAuthorization;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
@@ -205,6 +209,35 @@ class DeadlineAlertIntegrationTest {
                 .containsEntry("mode", "IMMEDIATE");
     }
 
+    @Test
+    void theReasonsAreKeptWithTheAlertAndAnEventWithoutThemStillCounts() throws Exception {
+        var event = reasons("[{\"code\":\"NOT_STARTED\",\"hours\":16},{\"code\":\"BLOCKED\",\"hours\":16}]");
+
+        assertThat(consume(event)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        var expected = NotificationDetails.of(List.of(new Reason(ReasonCode.NOT_STARTED, 16),
+                new Reason(ReasonCode.BLOCKED, 16)));
+        assertThat(pages).hasSize(3).allMatch(item -> expected.equals(item.details()));
+        assertThat(new NotificationRepository(jdbc).list(assignee, 0, 10)).singleElement()
+                .satisfies(item -> assertThat(item.details()).isEqualTo(expected));
+
+        consume(flagged("HIGH", assignee, DUE));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notifications WHERE details IS NULL", Integer.class))
+                .isEqualTo(3);
+        assertThat(pages.getLast().details()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "{}", "null", "\"BLOCKED\"", "[\"BLOCKED\"]", "[{\"code\":\"BLOCKED\"}]",
+            "[{\"code\":\"SOMEDAY\",\"hours\":1}]", "[{\"code\":\"BLOCKED\",\"hours\":-1}]",
+            "[{\"code\":\"BLOCKED\",\"hours\":100000}]", "[{\"code\":\"BLOCKED\",\"hours\":1.5}]",
+            "[{\"code\":\"BLOCKED\",\"hours\":1,\"title\":\"private\"}]",
+            "[{\"code\":\"BLOCKED\",\"hours\":1},{\"code\":\"BLOCKED\",\"hours\":1}]"})
+    void brokenReasonsAreKeptForAnOperator(String broken) throws Exception {
+        assertThat(consume(reasons(broken))).isEqualTo(ConsumerDeliveryOutcome.QUARANTINED);
+        assertThat(count("notifications")).isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"another task", "no assignee", "short assignee", "no due date", "bad due date", "URGENT",
             "markup", "link", "long", "extra"})
@@ -272,7 +305,13 @@ class DeadlineAlertIntegrationTest {
                 due.toString(), "severity", severity, "reason", "Due in 16 hours and not started"));
     }
 
-    private SplitEventEnvelope event(Map<String, String> payload) throws Exception {
+    private SplitEventEnvelope reasons(String list) throws Exception {
+        var payload = new LinkedHashMap<String, Object>(payload("HIGH", assignee, DUE));
+        payload.put("reasons", JSON.readTree(list));
+        return event(payload);
+    }
+
+    private SplitEventEnvelope event(Map<String, ?> payload) throws Exception {
         return new SplitEventEnvelope(UUID.randomUUID(), "risk.deadline_flagged", 1, NOW, UUID.randomUUID(),
                 UUID.randomUUID(), workspace, task, "ai", "notification", ++sequence, JSON.writeValueAsString(payload));
     }

@@ -565,6 +565,21 @@ class WebPolicyTests(unittest.TestCase):
                 config['services']['ai']['environment'][key] = value
                 self.assertEqual(verify(config, '--web').returncode, 0)
 
+    def test_deadline_digest_has_only_a_switch_and_the_default_time_zone(self):
+        environment = self.config['services']['notification']['environment']
+        self.assertEqual(('UTC', 'true'),
+                         (environment['AI_DEFAULT_TIME_ZONE'], environment['NOTIFICATION_DEADLINE_DIGEST_ENABLED']))
+        for service, key, value in (('notification', 'AI_DEFAULT_TIME_ZONE', 'secret'),
+                                    ('notification', 'NOTIFICATION_DEADLINE_DIGEST_ENABLED', 'yes'),
+                                    ('ai', 'NOTIFICATION_DEADLINE_DIGEST_ENABLED', 'true')):
+            with self.subTest(service=service, key=key):
+                self.reject(f'Unreviewed setting: {service} {key}',
+                            lambda config: config['services'][service]['environment'].update({key: value}))
+        config = copy.deepcopy(self.config)
+        config['services']['notification']['environment'].update(
+            {'AI_DEFAULT_TIME_ZONE': 'Asia/Ho_Chi_Minh', 'NOTIFICATION_DEADLINE_DIGEST_ENABLED': 'false'})
+        self.assertEqual(verify(config, '--web').returncode, 0)
+
     def test_committed_overlay_passes_only_in_web_mode(self):
         run = verify(self.config, '--web')
         self.assertEqual(run.returncode, 0, run.stderr)

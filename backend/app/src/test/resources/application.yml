@@ -58,6 +58,9 @@ devflow:
     # Tests expect CI alerts at once. The tests of holding set the delay themselves.
     ci-alert:
       delay: PT0S
+    # As above for deadline alerts.
+    deadline-digest:
+      enabled: false
     email:
       retention-cron: "-"
       orphan-cleanup-cron: "-"

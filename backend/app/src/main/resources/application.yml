@@ -203,6 +203,11 @@ devflow:
     # An alert about a failed run waits for its analysis, at most this long. 0 sends it at once.
     ci-alert:
       delay: ${NOTIFICATION_CI_ALERT_DELAY:PT5M}
+    # MEDIUM and LOW deadline alerts are collected into one alert a day, at the digest time of each person, or at
+    # 09:00 in this zone without a preference. false sends each of them at once.
+    deadline-digest:
+      enabled: ${NOTIFICATION_DEADLINE_DIGEST_ENABLED:true}
+      time-zone: ${AI_DEFAULT_TIME_ZONE:UTC}
     email:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
       allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}

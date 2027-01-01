@@ -304,6 +304,8 @@ services:
       SPLIT_BROKER_USER: devflow
       SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+      NOTIFICATION_DEADLINE_DIGEST_ENABLED: ${NOTIFICATION_DEADLINE_DIGEST_ENABLED:-true}
+      AI_DEFAULT_TIME_ZONE: ${AI_DEFAULT_TIME_ZONE:-UTC}
     secrets:
       - {source: notification_runtime, target: db_password}
       - broker_password

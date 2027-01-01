@@ -45,6 +45,7 @@ class NotificationErasureTest extends ErasureContract {
     @Override
     Map<String, String> values() {
         return Map.ofEntries(
+                Map.entry("deadline_risk_pending.severity", "'LOW'"),
                 Map.entry("notification_email_outbox.mode", "'DAILY'"));
     }
 

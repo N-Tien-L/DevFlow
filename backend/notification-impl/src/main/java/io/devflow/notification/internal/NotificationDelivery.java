@@ -89,7 +89,7 @@ public final class NotificationDelivery {
             case EventTypes.CI_TASK_FAILED -> Category.CI_FAILURE;
             case EventTypes.TASK_COMMENTED -> Category.COMMENT;
             case "task.comment_mentioned" -> Category.MENTION;
-            case EventTypes.RISK_DEADLINE_FLAGGED -> Category.DEADLINE_RISK;
+            case EventTypes.RISK_DEADLINE_FLAGGED, DeadlineDigest.TYPE -> Category.DEADLINE_RISK;
             default -> null;
         };
     }

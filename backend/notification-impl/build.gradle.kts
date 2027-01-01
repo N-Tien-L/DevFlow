@@ -27,5 +27,5 @@ dependencies {
 
 sourceSets.test {
     resources.srcDir("../app/src/main/resources")
-    resources.include("db/migration/V11__notification_schema.sql")
+    resources.include("db/migration/V11__notification_schema.sql", "db/migration/V97__notification_deadline_digest.sql")
 }

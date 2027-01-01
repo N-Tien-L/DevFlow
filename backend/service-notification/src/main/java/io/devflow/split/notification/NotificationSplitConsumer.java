@@ -7,10 +7,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.CiAnalysisFinishedEvent;
 import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
+import io.devflow.notification.api.NotificationDetails;
 import io.devflow.notification.api.NotificationResponse;
 import io.devflow.notification.internal.CiHeldAlertStore;
+import io.devflow.notification.internal.DeadlineDigestStore;
 import io.devflow.notification.internal.ChatWebhookQueue;
 import io.devflow.notification.internal.NotificationDelivery;
+import io.devflow.notification.internal.NotificationDetailsJson;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.ErasedWorkspaces;
@@ -28,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,6 +66,7 @@ public final class NotificationSplitConsumer {
     private final boolean queuesEmail;
     private final ChatWebhookQueue chat;
     private final Holding holding;
+    private final boolean collectsDeadlines;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** Alerts about a failed run wait this long for the analysis. Null where no sweep runs, as in a replay. */
@@ -126,7 +131,7 @@ public final class NotificationSplitConsumer {
             Set<String> handledEventTypes,
             boolean queuesEmail) {
         this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, handledEventTypes, queuesEmail,
-                null, null);
+                null, null, false);
     }
 
     private NotificationSplitConsumer(
@@ -138,7 +143,9 @@ public final class NotificationSplitConsumer {
             Set<String> handledEventTypes,
             boolean queuesEmail,
             ChatWebhookQueue chat,
-            Holding holding) {
+            Holding holding,
+            boolean collectsDeadlines) {
+        this.collectsDeadlines = collectsDeadlines;
         this.holding = holding;
         this.push = push;
         this.inboxPush = inboxPush;
@@ -153,7 +160,7 @@ public final class NotificationSplitConsumer {
     /** The same consumer, which also queues messages for the chat webhooks of the event's workspace. */
     public NotificationSplitConsumer withChat(ChatWebhookQueue queue) {
         return new NotificationSplitConsumer(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush,
-                handledEventTypes, queuesEmail, queue, holding);
+                handledEventTypes, queuesEmail, queue, holding, collectsDeadlines);
     }
 
     /**
@@ -164,7 +171,13 @@ public final class NotificationSplitConsumer {
     public NotificationSplitConsumer holdingCiAlerts(Duration delay, MeterRegistry metrics) {
         return new NotificationSplitConsumer(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush,
                 handledEventTypes, queuesEmail, chat,
-                new Holding(delay, metrics));
+                new Holding(delay, metrics), collectsDeadlines);
+    }
+
+    /** The same consumer, which keeps MEDIUM and LOW deadline alerts for {@code DeadlineDigest} to send. */
+    public NotificationSplitConsumer collectingDeadlines() {
+        return new NotificationSplitConsumer(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush,
+                handledEventTypes, queuesEmail, chat, holding, true);
     }
 
     public void stop() {
@@ -443,7 +456,7 @@ public final class NotificationSplitConsumer {
     }
 
     /** {@code alertType} selects the text and the channel: a mention and a comment have separate settings. */
-    private record Recipient(UUID user, String alertType) {
+    private record Recipient(UUID user, String alertType, boolean assigned) {
     }
 
     private record Audience(UUID board, List<Recipient> recipients, String excerpt) {
@@ -639,6 +652,7 @@ public final class NotificationSplitConsumer {
         }
         UUID workspace = envelope.workspaceId();
         Map<UUID, String> candidates = new LinkedHashMap<>();
+        Set<UUID> assigned = new LinkedHashSet<>();
         if ("task.assigned".equals(type)) {
             if (assignees(reads, workspace, validated.taskId()).contains(validated.targetUserId())) {
                 candidates.put(validated.targetUserId(), type);
@@ -653,7 +667,8 @@ public final class NotificationSplitConsumer {
             if (validated.comment() != null) {
                 validated.comment().mentionedUserIds().forEach(user -> candidates.put(user, MENTIONED));
             }
-            assignees(reads, workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
+            assigned.addAll(assignees(reads, workspace, validated.taskId()));
+            assigned.forEach(user -> candidates.putIfAbsent(user, type));
             watchers(reads, workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
         }
         candidates.remove(null);
@@ -668,7 +683,8 @@ public final class NotificationSplitConsumer {
         }
         candidates.keySet().retainAll(reads.currentMembers(workspace, candidates.keySet()));
         return candidates.entrySet().stream()
-                .map(candidate -> new Recipient(candidate.getKey(), candidate.getValue())).toList();
+                .map(candidate -> new Recipient(candidate.getKey(), candidate.getValue(),
+                        assigned.contains(candidate.getKey()))).toList();
     }
 
     private static List<UUID> assignees(NotificationScopedReadGateway reads, UUID workspace, UUID task)
@@ -724,6 +740,9 @@ public final class NotificationSplitConsumer {
         if (decision == NotificationDelivery.Decision.WITHHOLD) {
             return null;
         }
+        if (payload.deadline() != null && collected(conn, env, recipient, payload.deadline(), now)) {
+            return null;
+        }
         String type;
         String title;
         String content;
@@ -776,12 +795,14 @@ public final class NotificationSplitConsumer {
             default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
         }
         UUID id = UUID.randomUUID();
+        var details = payload.deadline() == null ? null : NotificationDetails.of(payload.deadline().reasons());
         var stored = new NotificationResponse(id, env.eventId(), env.workspaceId(), type, title,
-                summary != null ? summary : content, env.aggregateId(), false, now, null);
+                summary != null ? summary : content, env.aggregateId(), false, now, null, details);
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notifications (
-                    id, event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at, ci_pipeline_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at, ci_pipeline_id,
+                    details
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                 """)) {
             ps.setObject(1, id);
             ps.setObject(2, env.eventId());
@@ -793,6 +814,7 @@ public final class NotificationSplitConsumer {
             ps.setObject(8, env.aggregateId());
             ps.setTimestamp(9, Timestamp.from(now));
             ps.setObject(10, pipelineId);
+            ps.setString(11, NotificationDetailsJson.write(details));
             ps.executeUpdate();
         }
         // The push keeps the fixed text: a stored AI summary can exceed Expo's size limit and lock screens show it.
@@ -801,6 +823,23 @@ public final class NotificationSplitConsumer {
                         env.aggregateId(), false, now, null);
         return new Alert(recipient.alertType(), recipientId, boardId, stored, phone, payload.deadline() == null ? null
                 : RiskDeadlineFlaggedEvent.Severity.valueOf(payload.deadline().severity()));
+    }
+
+    /** True when the alert waits for the digest. A HIGH alert is sent now and takes the place of the waiting one. */
+    private boolean collected(Connection conn, SplitEventEnvelope env, Recipient recipient,
+            TaskAlertPayloads.DeadlineFlagged deadline, Instant now) {
+        var store = new DeadlineDigestStore(new JdbcTemplate(new SingleConnectionDataSource(conn, true)));
+        var severity = RiskDeadlineFlaggedEvent.Severity.valueOf(deadline.severity());
+        if (severity == RiskDeadlineFlaggedEvent.Severity.HIGH) {
+            store.remove(recipient.user(), deadline.taskId());
+            return false;
+        }
+        if (!collectsDeadlines) {
+            return false;
+        }
+        store.add(recipient.user(), env.workspaceId(), deadline.taskId(), deadline.dueDate(), recipient.assigned(),
+                severity, deadline.reasons(), now);
+        return true;
     }
 
     private static UUID parseUuid(String raw) {
