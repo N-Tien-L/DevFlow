@@ -122,7 +122,7 @@ class CiEvidenceExtractorTest {
     @Test
     void readsEslintUnderTheRightFileAndSkipsWarnings() {
         var facts = read("""
-                /home/runner/work/DevFlow/DevFlow/frontend/src/App.tsx
+                /home/runner/work/DevFlow/DevFlow/frontend/src/Sample.tsx
                    3:10  warning  Unexpected any     @typescript-eslint/no-explicit-any
                   12:7   error    'x' is never used  @typescript-eslint/no-unused-vars
 
@@ -130,7 +130,7 @@ class CiEvidenceExtractorTest {
                 """);
 
         assertThat(facts.errors()).singleElement().satisfies(error -> {
-            assertThat(error.file()).isEqualTo("frontend/src/App.tsx");
+            assertThat(error.file()).isEqualTo("frontend/src/Sample.tsx");
             assertThat(error.line()).isEqualTo(12);
             assertThat(error.code()).isEqualTo("@typescript-eslint/no-unused-vars");
             assertThat(error.message()).isEqualTo("'x' is never used");
@@ -141,7 +141,7 @@ class CiEvidenceExtractorTest {
     void readsTheLastProjectPlaceOfAPythonTraceback() {
         var facts = read("""
                 Traceback (most recent call last):
-                  File "/home/runner/work/DevFlow/DevFlow/scripts/split/test_stack.py", line 120, in test_x
+                  File "/home/runner/work/DevFlow/DevFlow/scripts/sample/test_sample.py", line 120, in test_x
                     self.assertEqual(1, 2)
                   File "/opt/hostedtoolcache/Python/3.12/x64/lib/python3.12/unittest/case.py", line 885, in assertEqual
                     assertion_func(first, second, msg=msg)
@@ -149,7 +149,7 @@ class CiEvidenceExtractorTest {
                 """);
 
         assertThat(facts.errors()).singleElement().satisfies(error -> {
-            assertThat(error.file()).isEqualTo("scripts/split/test_stack.py");
+            assertThat(error.file()).isEqualTo("scripts/sample/test_sample.py");
             assertThat(error.line()).isEqualTo(120);
             assertThat(error.message()).isEqualTo("AssertionError: 1 != 2");
         });
