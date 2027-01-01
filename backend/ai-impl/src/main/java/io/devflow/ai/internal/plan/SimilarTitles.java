@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
  */
 final class SimilarTitles {
     static final double THRESHOLD = 0.71;
+    /** Below this a title is too far from the request to be worth showing as context. */
+    static final double CLOSEST_FLOOR = 0.25;
     /** "Đăng nhập" also starts "Đăng nhập bằng Google", so shorter titles are only compared with the whole request. */
     private static final int MIN_START_WORDS = 3;
     /** Words that ask for work and do not say which. The count is bounded because Java matches groups recursively. */
@@ -65,9 +67,9 @@ final class SimilarTitles {
                 .sorted(Comparator.comparing(task -> !isOpen(task))).limit(max).toList();
     }
 
-    /** The nearest titles, near or not. */
+    /** The nearest titles that are near enough to be worth showing. */
     List<ProjectFacts.Task> closest(int max) {
-        return scored.stream().filter(found -> found.score() > 0).limit(max).map(Scored::task).toList();
+        return scored.stream().filter(found -> found.score() >= CLOSEST_FLOOR).limit(max).map(Scored::task).toList();
     }
 
     /** Open tasks by their title as {@link #normal} writes it. */

@@ -37,7 +37,7 @@ interface Props {
   /** The start was used and must not come again when the panel is mounted anew. */
   onStarted?(): void;
   onChat(question: string): void;
-  onPlan?(): void;
+  onPlan?(request?: string): void;
   onNavigate?(): void;
   inputRef?: Ref<HTMLTextAreaElement>;
   ref?: Ref<AskPanelHandle>;
@@ -121,6 +121,12 @@ export function AskPanelBody({ workspaceId, userId, board, request, task, start,
         if (answer.kind === 'CHAT') {
           setTurns((current) => current.filter((turn) => turn.id !== id));
           onChat(question);
+          return;
+        }
+        if (answer.kind === 'PLAN' && onPlan) {
+          setTurns((current) => current.filter((turn) => turn.id !== id));
+          setText(question);
+          onPlan(question);
           return;
         }
         patch(id, {
@@ -274,7 +280,7 @@ export function AskPanelBody({ workspaceId, userId, board, request, task, start,
         {turns.length === 0 ? (
           <>
             <AskHome key={homeVisit} request={request} workspaceId={workspaceId} userId={userId} boardId={boardId} timeZone={timeZone} onAsk={ask} onNavigate={onNavigate} />
-            {onPlan && <button type="button" onClick={onPlan} className={BUTTON_CLASS}>{t('planning.open')}</button>}
+            {onPlan && <button type="button" onClick={() => onPlan()} className={BUTTON_CLASS}>{t('planning.open')}</button>}
           </>
         ) : turns.map((turn) => (
           <article key={turn.id} data-turn={turn.id} className="mb-[26px]">

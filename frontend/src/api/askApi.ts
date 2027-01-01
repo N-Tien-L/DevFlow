@@ -15,7 +15,7 @@ import type {
 import { translate as t } from '../i18n/translate';
 
 const QUESTIONS = '/api/v1/ai/project-questions';
-const KINDS: ReadonlySet<string> = new Set(['LIST', 'CHANGES', 'JUDGEMENT', 'CHOICE', 'MISSING', 'UNKNOWN', 'CHAT']);
+const KINDS: ReadonlySet<string> = new Set(['LIST', 'CHANGES', 'JUDGEMENT', 'CHOICE', 'MISSING', 'UNKNOWN', 'CHAT', 'GREETING', 'PLAN']);
 
 type Json = Record<string, unknown>;
 

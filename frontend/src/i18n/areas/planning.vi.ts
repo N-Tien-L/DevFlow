@@ -7,6 +7,7 @@ export const planningVi = {
   'planning.waiting': 'Đang tìm thẻ giống và soạn kế hoạch. Có thể mất đến một phút.',
   'planning.stop': 'Dừng',
 
+  'planning.partialSearch': 'Workspace có nhiều thẻ nên chỉ tìm thẻ giống trong một phần danh sách.',
   'planning.similar.title': 'Đã có thẻ giống',
   'planning.similar.anyway': 'Vẫn lập kế hoạch',
   'planning.questions.title': 'Cần biết thêm',
@@ -56,6 +57,9 @@ export const planningVi = {
   'planning.error.badAnswer': 'Máy chủ trả về dữ liệu không đọc được.',
   'planning.error.off': 'Tính năng lập kế hoạch đang tắt.',
   'planning.error.boardGone': 'Không tìm thấy board này.',
+  'planning.error.taskGone': 'Không tìm thấy thẻ này.',
+  'planning.error.taskArchived': 'Thẻ này đã được lưu trữ.',
+  'planning.error.taskUnreadable': 'Chưa đọc được nội dung của thẻ.',
   'planning.error.limit': 'Bạn đã dùng hết lượt trong lúc này.',
   'planning.error.retryIn': 'Thử lại sau',
   'planning.error.provider': 'Dịch vụ AI đang không phản hồi.',

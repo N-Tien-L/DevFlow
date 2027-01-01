@@ -91,12 +91,12 @@ describe('AskPanelBody', () => {
     vi.useRealTimers();
   });
 
-  const render = async ({ locale = 'vi' as Locale, board = BOARD as typeof BOARD | null, at = '/boards/b1', handle = createRef<AskPanelHandle>() } = {}) => {
+  const render = async ({ locale = 'vi' as Locale, board = BOARD as typeof BOARD | null, at = '/boards/b1', handle = createRef<AskPanelHandle>(), onPlan }: { locale?: Locale; board?: typeof BOARD | null; at?: string; handle?: ReturnType<typeof createRef<AskPanelHandle>>; onPlan?: (request?: string) => void } = {}) => {
     await act(async () => {
       root.render(
         <I18nProvider initialLocale={locale}>
           <MemoryRouter initialEntries={[at]}>
-            <AskPanelBody ref={handle} workspaceId="w1" userId="u1" board={board} request={request} onChat={onChat} onNavigate={onNavigate} />
+            <AskPanelBody ref={handle} workspaceId="w1" userId="u1" board={board} request={request} onChat={onChat} onNavigate={onNavigate} onPlan={onPlan} />
             <Where />
           </MemoryRouter>
         </I18nProvider>,
@@ -296,6 +296,28 @@ describe('AskPanelBody', () => {
     await ask('chào bạn');
     expect(onChat).toHaveBeenCalledWith('chào bạn');
     expect(all('article')).toHaveLength(0);
+  });
+
+  it('answers a greeting itself and keeps asking the project', async () => {
+    answers = [answer({ kind: 'GREETING' })];
+    await render();
+    await ask('xin chào');
+    expect(onChat).not.toHaveBeenCalled();
+    expect(text()).toContain('Chào bạn!');
+    await ask('việc quá hạn');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].question).toBe('việc quá hạn');
+    expect(onChat).not.toHaveBeenCalled();
+  });
+
+  it('opens the planning table with the typed text and keeps it in the input', async () => {
+    answers = [answer({ kind: 'PLAN' })];
+    const onPlan = vi.fn();
+    await render({ onPlan });
+    await ask('Chia task cho tính năng thanh toán');
+    expect(onPlan).toHaveBeenCalledWith('Chia task cho tính năng thanh toán');
+    expect(all('article')).toHaveLength(0);
+    expect(input().value).toBe('Chia task cho tính năng thanh toán');
   });
 
   it('aborts the waiting question when another one is asked', async () => {

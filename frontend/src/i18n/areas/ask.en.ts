@@ -160,6 +160,7 @@ export const askEn: Record<keyof typeof askVi, string> = {
   'ask.missing.person': 'Nobody with a task here has that name.',
   'ask.missing.personDetail': 'Check the name, or view the tasks nobody has.',
 
+  'ask.greeting': 'Hello! Ask me anything about the project.',
   'ask.unknown.title': 'Not all of this question was understood.',
   'ask.unknown.rest': 'Unclear part: “{rest}”.',
   'ask.unknown.unavailable': 'AI does not answer now. Looking up tasks still works.',

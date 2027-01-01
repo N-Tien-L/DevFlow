@@ -93,13 +93,26 @@ public class ProjectAskService {
         if (request.filter() == null && question.isEmpty()) {
             throw AiApiException.badRequest("AI_QUESTION_REQUIRED", "Question is required.");
         }
-        AskFacts facts = facts(user, request.workspaceId(), request.boardId(), request.timeZone());
-        ProjectAnswer answer = request.filter() != null
-                ? list(request.filter(), List.of(), facts, Ai.NOT_USED)
-                : understand(user, question, request.previous(), facts);
+        ProjectAnswer answer;
+        if (request.filter() == null && ProjectQuestions.intent(question) == ProjectQuestions.Intent.GREETING) {
+            answer = greeting(user, request.workspaceId());
+        } else {
+            AskFacts facts = facts(user, request.workspaceId(), request.boardId(), request.timeZone());
+            answer = request.filter() != null
+                    ? list(request.filter(), List.of(), facts, Ai.NOT_USED)
+                    : understand(user, question, request.previous(), facts);
+        }
         meters.counter("devflow.ai.project_ask", "kind", answer.kind().name(), "ai", answer.ai().state().name())
                 .increment();
         return answer;
+    }
+
+    /** Membership first, then a greeting without reading project data. */
+    private ProjectAnswer greeting(UUID user, UUID workspace) {
+        requireEnabled();
+        membership.requireMember(user, workspace);
+        lookupLimit.check(user, "project_lookup");
+        return new ProjectAnswer(Kind.GREETING, false, null, null, null, null, null, null, Ai.NOT_USED);
     }
 
     /** Costs one AI turn. The figures are computed again, so the client cannot have the model explain other numbers. */
@@ -122,8 +135,13 @@ public class ProjectAskService {
     private ProjectAnswer understand(UUID user, String question, ProjectFilter previous, AskFacts facts) {
         Interpretation read = QuestionRules.interpret(question, previous, facts);
         if (!(read instanceof Interpretation.Unknown unknown)) return answer(read, facts, Ai.NOT_USED);
-        if (!ProjectQuestions.isProjectQuestion(question)) {
-            return simple(Kind.CHAT, facts, null, null, Ai.NOT_USED);
+        ProjectQuestions.Intent intent = ProjectQuestions.intent(question);
+        if (intent == ProjectQuestions.Intent.GREETING) {
+            return simple(Kind.GREETING, facts, null, null, Ai.NOT_USED);
+        }
+        if (intent == ProjectQuestions.Intent.PLAN) {
+            Kind kind = properties.getPlanning().isEnabled() ? Kind.PLAN : Kind.CHAT;
+            return simple(kind, facts, null, null, Ai.NOT_USED);
         }
         try {
             aiLimit.check(user, AiFeature.PROJECT_FILTER.tag());

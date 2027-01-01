@@ -5,8 +5,21 @@ public final class ProjectQuestions {
     private ProjectQuestions() {
     }
 
-    /** False for a greeting or a request to plan work, which the chat answers. */
-    public static boolean isProjectQuestion(String question) {
-        return ChatIntentClassifier.classify(question) == ChatIntentClassifier.ChatIntent.PROJECT_QA;
+    /** What a message asks for. */
+    public enum Intent {
+        /** A standalone greeting. */
+        GREETING,
+        /** A question about the project, or anything no rule reads as a request to plan. */
+        PROJECT_QA,
+        /** A request to plan or break down work. */
+        PLAN
+    }
+
+    public static Intent intent(String question) {
+        return switch (ChatIntentClassifier.classify(question)) {
+            case GREETING -> Intent.GREETING;
+            case PROJECT_QA -> Intent.PROJECT_QA;
+            case TASK_BREAKDOWN -> Intent.PLAN;
+        };
     }
 }
