@@ -1931,7 +1931,13 @@
       "alternatives": [
         "A separate project question button inside the task"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2027-01-01 owner approved the running screens"
+        }
+      ],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1952,10 +1958,9 @@
         "TaskHelpPanel"
       ],
       "knownDeviations": [
-        "No wireframe was approved for this part; it waits for the owner's review.",
         "The Gallery and the Prototype do not show it."
       ],
-      "status": "PROPOSED",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1963,8 +1968,8 @@
           "path": "openspec/changes/ai-task-help/design.md"
         }
       ],
-      "notes": "Extends DEC-028.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "Extends DEC-028. The running demo was approved, outside the Gallery.",
+      "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "NOT_ASSESSED"
     }
   ]

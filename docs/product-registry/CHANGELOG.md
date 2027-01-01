@@ -4,7 +4,7 @@ Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.
 
 ## 2027-01-01: Help in a task
 
-- Added DEC-029, proposed and not yet reviewed by the owner, and updated CAP-AI-003 for the change [ai-task-help](../../openspec/changes/ai-task-help/proposal.md). The Gallery and the Prototype were not changed.
+- Added DEC-029, approved by the owner on the running demo, and updated CAP-AI-003 for the change [ai-task-help](../../openspec/changes/ai-task-help/proposal.md). The Gallery and the Prototype were not changed.
 
 ## 2027-01-01: Ask the project
 
