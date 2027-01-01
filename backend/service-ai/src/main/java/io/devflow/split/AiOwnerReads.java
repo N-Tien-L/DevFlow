@@ -7,6 +7,7 @@ import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
+import io.devflow.ai.internal.risk.RiskData;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ProjectFacts;
@@ -22,6 +23,7 @@ import io.devflow.board.api.TaskSprint;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
+import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
@@ -37,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.context.event.EventListener;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -236,6 +239,17 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
             previous = task.dueDate();
         }
         return List.of(page);
+    }
+
+    /** For the same scan: whose CI fails now, of at most 50 tasks of one workspace. */
+    Set<UUID> failingCi(UUID workspaceId, List<UUID> tasks) {
+        String ids = tasks.stream().map(UUID::toString).collect(Collectors.joining(","));
+        var answer = parse(reads.get("gitci", "task-git/" + workspaceId + "/" + ids, READ_TIMEOUT),
+                TaskGitSummaryBatchResponse.class);
+        if (answer == null || !workspaceId.equals(answer.workspaceId())) {
+            throw new IllegalStateException("Owner read unavailable");
+        }
+        return RiskData.failingOf(answer);
     }
 
     /** Also without a request. Throws unless Auth gave one of its two answers. */

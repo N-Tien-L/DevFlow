@@ -15,6 +15,9 @@ import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
+import io.devflow.board.api.TaskPriority;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Reason;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.ReasonCode;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent.Severity;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -23,10 +26,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -46,6 +51,8 @@ class DeadlineRiskScanJobTest {
     private final BoardApi boardApi = mock(BoardApi.class);
     private final DeadlineRiskFlagger flagger = mock(DeadlineRiskFlagger.class);
     private final TaskCompletionTracker completions = mock(TaskCompletionTracker.class);
+    private final RiskData.Ci ci = mock(RiskData.Ci.class);
+    private ZoneId zone = ZoneOffset.UTC;
     private final MeterRegistry registry = new SimpleMeterRegistry();
     private AiProperties.Risk properties;
 
@@ -271,6 +278,95 @@ class DeadlineRiskScanJobTest {
     }
 
     @Test
+    void aLargeUrgentTaskIsFlaggedThreeDaysAheadInTheZoneOfTheInstallation() {
+        zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        // 00:15 on 31 December and 23:59 on 3 January in Vietnam; in UTC it is still the 30th.
+        Instant morning = Instant.parse("2026-12-30T17:15:00Z");
+        var t017 = new TaskDeadlineCandidate(UUID.randomUUID(), WORKSPACE, UUID.randomUUID(),
+                Instant.parse("2027-01-03T16:59:00Z"), ColumnStatusCategory.IN_PROGRESS, TaskPriority.URGENT, 8, false);
+        when(boardApi.findOpenAssignedTasksDueBetween(any(), any(), anyInt())).thenReturn(List.of(t017));
+        when(completions.completionsSince(any(), any())).thenReturn(20L);
+
+        assertThat(job(Clock.fixed(morning.minusSeconds(3_600), ZoneOffset.UTC)).scan())
+                .isEqualTo(DeadlineRiskScanJob.Outcome.SUCCESS);
+        verify(flagger, never()).flag(any(), any());
+
+        assertThat(job(Clock.fixed(morning, ZoneOffset.UTC)).scan()).isEqualTo(DeadlineRiskScanJob.Outcome.SUCCESS);
+
+        var flag = flaggedAs(t017);
+        assertThat(flag.severity()).isEqualTo(Severity.MEDIUM);
+        assertThat(flag.reasons()).extracting(Reason::code)
+                .containsExactly(ReasonCode.NOT_FINISHED, ReasonCode.LARGE, ReasonCode.URGENT);
+    }
+
+    @Test
+    void aBlockAndAFailedRunRaiseTheSeverityOnceAndAreBothNamed() {
+        List<TaskDeadlineCandidate> slow = new ArrayList<>();
+        slow.add(new TaskDeadlineCandidate(UUID.randomUUID(), WORKSPACE, UUID.randomUUID(),
+                NOW.plus(Duration.ofDays(5)), ColumnStatusCategory.TODO, TaskPriority.MEDIUM, null, true));
+        for (int i = 0; i < 11; i++) {
+            slow.add(todo(Duration.ofDays(5)));
+        }
+        when(boardApi.findOpenAssignedTasksDueBetween(any(), any(), anyInt())).thenReturn(slow);
+        when(completions.completionsSince(any(), any())).thenReturn(4L);
+        when(ci.failing(eq(WORKSPACE), any())).thenReturn(Set.of(slow.getFirst().taskId()));
+
+        assertThat(job(Clock.fixed(NOW, ZoneOffset.UTC)).scan()).isEqualTo(DeadlineRiskScanJob.Outcome.SUCCESS);
+
+        var flag = flaggedAs(slow.getFirst());
+        assertThat(flag.severity()).isEqualTo(Severity.MEDIUM);
+        assertThat(flag.reasons()).containsExactly(new Reason(ReasonCode.SLOW_PACE, 120),
+                new Reason(ReasonCode.BLOCKED, 120), new Reason(ReasonCode.CI_FAILED, 120));
+        assertThat(flaggedAs(slow.getLast()).severity()).isEqualTo(Severity.LOW);
+        verify(ci, times(1)).failing(any(), any());
+    }
+
+    @Test
+    void ciIsReadInBatchesPerWorkspaceAndOnlyForTasksAtRisk() {
+        UUID other = UUID.randomUUID();
+        List<TaskDeadlineCandidate> tasks = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            tasks.add(todo(Duration.ofHours(1)));
+        }
+        TaskDeadlineCandidate foreign = new TaskDeadlineCandidate(UUID.randomUUID(), other, UUID.randomUUID(),
+                NOW.plus(Duration.ofHours(2)), ColumnStatusCategory.TODO);
+        TaskDeadlineCandidate onTime = candidate(ColumnStatusCategory.IN_PROGRESS, Duration.ofDays(5));
+        tasks.add(foreign);
+        tasks.add(onTime);
+        when(boardApi.findOpenAssignedTasksDueBetween(any(), any(), anyInt())).thenReturn(tasks);
+        when(ci.failing(any(), any())).thenReturn(Set.of(onTime.taskId()));
+
+        job(Clock.fixed(NOW, ZoneOffset.UTC)).scan();
+
+        verify(ci).failing(WORKSPACE, tasks.subList(0, 50).stream().map(TaskDeadlineCandidate::taskId).toList());
+        verify(ci).failing(WORKSPACE, tasks.subList(50, 60).stream().map(TaskDeadlineCandidate::taskId).toList());
+        verify(ci).failing(other, List.of(foreign.taskId()));
+        verify(flagger, never()).flag(eq(onTime), any());
+    }
+
+    @Test
+    void unreadableCiLeavesTheOtherInputsAndIsNotAskedAgainInThatRun() {
+        List<TaskDeadlineCandidate> tasks = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            tasks.add(candidate(ColumnStatusCategory.IN_PROGRESS, Duration.ofHours(20)));
+        }
+        when(boardApi.findOpenAssignedTasksDueBetween(any(), any(), anyInt())).thenReturn(tasks);
+        when(ci.failing(any(), any())).thenThrow(new IllegalStateException("git down"));
+
+        assertThat(job(Clock.fixed(NOW, ZoneOffset.UTC)).scan()).isEqualTo(DeadlineRiskScanJob.Outcome.PARTIAL);
+
+        assertThat(counter("devflow.ai.risk_flagged", "severity", "medium")).isEqualTo(60);
+        assertThat(counter("devflow.ai.risk_scan.failures", "stage", "ci")).isEqualTo(1);
+        verify(ci, times(1)).failing(any(), any());
+    }
+
+    private DeadlineRiskRules.Assessment flaggedAs(TaskDeadlineCandidate task) {
+        ArgumentCaptor<DeadlineRiskRules.Assessment> flag = ArgumentCaptor.forClass(DeadlineRiskRules.Assessment.class);
+        verify(flagger).flag(eq(task), flag.capture());
+        return flag.getValue();
+    }
+
+    @Test
     void anOverlappingRunIsSkipped() throws Exception {
         CountDownLatch inFlag = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -325,7 +421,7 @@ class DeadlineRiskScanJobTest {
 
     private DeadlineRiskScanJob job(Clock clock) {
         var beans = new StaticListableBeanFactory(Map.of("meterRegistry", registry));
-        return new DeadlineRiskScanJob(boardApi, new DeadlineRiskRules(properties), flagger, completions, properties,
+        return new DeadlineRiskScanJob(boardApi, new DeadlineRiskRules(properties), flagger, completions, ci, properties, zone,
                 beans.getBeanProvider(MeterRegistry.class), clock);
     }
 

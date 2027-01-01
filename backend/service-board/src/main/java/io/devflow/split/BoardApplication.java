@@ -130,6 +130,10 @@ public final class BoardApplication {
         return "audit-slice".equals(p[4]) ? audit.answer(p) : scopedRead(jdbc, p);
     }
 
+    private static List<String> ids(String joined) {
+        return joined.isEmpty() ? List.of() : List.of(joined.split(","));
+    }
+
     static String scopedRead(JdbcTemplate jdbc, String[] p) {
         if ("due-tasks".equals(p[4])) {
             return AiTaskReads.due(jdbc, Instant.ofEpochMilli(Long.parseLong(p[5])),
@@ -160,6 +164,27 @@ public final class BoardApplication {
                      AND t.id=? AND t.assignee_id IS NOT NULL AND t.due_date IS NOT NULL AND c.status_category <> 'DONE'
                     """, (row, number) -> row.getString(1) + "/" + row.getTimestamp(2).toInstant(), workspace,
                     UUID.fromString(p[6])).stream().findFirst().orElse("");
+            // The tasks of a collected deadline alert that are still open, with what the alert shows and who may get it.
+            case "task-deadlines" -> json(jdbc.query("""
+                    SELECT t.id, b.id AS board_id, t.due_date, t.task_number, t.title,
+                        coalesce((SELECT string_agg(a.user_id::text, ',') FROM task_assignees a WHERE a.task_id=t.id),
+                            t.assignee_id::text, '') AS assignees,
+                        coalesce((SELECT string_agg(w.user_id::text, ',') FROM task_watchers w WHERE w.task_id=t.id),
+                            '') AS watchers
+                    """ + active + """
+                     AND c.status_category <> 'DONE' AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id
+                    """, (row, number) -> {
+                        var task = new java.util.LinkedHashMap<String, Object>();
+                        var due = row.getTimestamp("due_date");
+                        task.put("taskId", row.getString("id"));
+                        task.put("boardId", row.getString("board_id"));
+                        task.put("dueAt", due == null ? null : due.toInstant().toString());
+                        task.put("taskKey", String.format(java.util.Locale.ROOT, "T-%03d", row.getInt("task_number")));
+                        task.put("title", row.getString("title"));
+                        task.put("assigneeIds", ids(row.getString("assignees")));
+                        task.put("watcherIds", ids(row.getString("watchers")));
+                        return task;
+                    }, workspace, p[6]));
             case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
@@ -216,7 +241,7 @@ public final class BoardApplication {
         };
     }
 
-    private static String json(List<String> values) {
+    private static String json(List<?> values) {
         try {
             return JSON.writeValueAsString(values);
         } catch (JsonProcessingException impossible) {

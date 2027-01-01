@@ -123,6 +123,18 @@ class AiTaskGitReadsTest {
     }
 
     @Test
+    void theDeadlineScanAsksAboutUpToFiftyTasksAtOnce() throws Exception {
+        String others = java.util.stream.Stream.generate(() -> "," + UUID.randomUUID()).limit(49)
+                .collect(java.util.stream.Collectors.joining());
+        var summaries = JSON.readTree(read("task-git/" + WORKSPACE + "/" + TASK + others));
+
+        assertEquals(1, summaries.path("items").size());
+        assertEquals(TASK.toString(), summaries.path("items").get(0).path("taskId").asText());
+        assertThrows(IllegalStateException.class,
+                () -> read("task-git/" + WORKSPACE + "/" + TASK + others + "," + UUID.randomUUID()));
+    }
+
+    @Test
     void theProjectReadListsEveryLinkedTaskOfOneWorkspace() throws Exception {
         var facts = JSON.readTree(read("project-git/" + WORKSPACE));
 

@@ -140,8 +140,8 @@ final class ScopedReads {
                         "ai-tasks", "ai-facts" -> "ai".equals(caller);
                 // Spans all workspaces, because the deadline-risk scan is not run for anybody. IDs, dates and states only.
                 case "due-tasks" -> "ai".equals(caller);
-                // The title in a chat message, and whether a deadline alert still fits its task.
-                case "task-title", "task-deadline" -> "notification".equals(caller);
+                // The title in a chat message, and whether deadline alerts still fit their tasks.
+                case "task-title", "task-deadline", "task-deadlines" -> "notification".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -207,7 +207,7 @@ final class ScopedReads {
     private static boolean isUuidList(String read) {
         return switch (read) {
             case "task-contexts", "active-task-contexts", "task-columns", "known-boards", "members", "known-members",
-                    "member-names" -> true;
+                    "member-names", "task-git", "task-deadlines" -> true;
             default -> false;
         };
     }
