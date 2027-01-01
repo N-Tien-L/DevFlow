@@ -123,6 +123,7 @@ public class BoardDraftService {
             throw AiApiException.badRequest("VALIDATION_ERROR", "deadline must not be in the past.");
         }
 
+        int attemptUsed = 0;
         String result = RESULT_ERROR;
         try {
             // D1: Check live workspace membership strictly before rate limit or LLM invocation.
@@ -133,13 +134,15 @@ public class BoardDraftService {
             String userPrompt = BoardDraftPrompts.user(secrets.sanitize(sanitized));
             int attempts = properties.getBoardDraft().getMaxOutputAttempts();
             int maxTokens = properties.getBoardDraft().getMaxOutputTokens();
+            String retry = "";
 
             for (int attempt = 1; attempt <= attempts; attempt++) {
+                attemptUsed = attempt;
                 try {
                     AiStructuredCompletion<BoardDraftLlmOutput> completion = gateway.completeEntityWithSystemSchema(
                             AiFeature.BOARD_DRAFT,
                             systemPrompt,
-                            userPrompt,
+                            userPrompt + retry,
                             BoardDraftLlmOutput.class,
                             maxTokens,
                             BoardDraftValidator::normalize);
@@ -158,6 +161,7 @@ public class BoardDraftService {
                 } catch (AiMalformedOutputException malformed) {
                     log.warn("Board draft answer unusable workspaceId={} attempt={}/{} reason={}",
                             workspaceId, attempt, attempts, malformed.getMessage());
+                    retry = "\n\nYour previous answer was refused: " + malformed.getMessage() + ". Answer again.";
                 }
             }
             throw AiApiException.invalidResponse();
@@ -174,7 +178,8 @@ public class BoardDraftService {
             result = RESULT_PROVIDER_UNAVAILABLE;
             throw unavailable;
         } finally {
-            registry.counter("devflow.ai.board_draft", "result", result).increment();
+            registry.counter("devflow.ai.board_draft", "result", result, "attempt", Integer.toString(attemptUsed))
+                    .increment();
         }
     }
 }

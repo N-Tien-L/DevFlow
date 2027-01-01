@@ -33,9 +33,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -167,6 +169,39 @@ class BoardDraftServiceTest {
                 });
         verify(gateway, times(2)).completeEntityWithSystemSchema(any(), anyString(), anyString(), any(), anyInt(), any());
         assertThat(result("invalid_output")).isEqualTo(1.0);
+        assertThat(result("invalid_output", "2")).isEqualTo(1.0);
+    }
+
+    @Test
+    @DisplayName("the second attempt is told the broken rule and not the refused answer")
+    void retryTellsTheBrokenRuleOnly() {
+        List<String> userPrompts = new ArrayList<>();
+        List<BoardDraftLlmOutput> answers = List.of(
+                new BoardDraftLlmOutput(
+                        Boolean.TRUE, null, "Summary REFUSED-ANSWER-CANARY", "Board",
+                        List.of(new RawColumn("Todo", "TODO"), new RawColumn("todo", "DONE")),
+                        List.of(new RawTask(0, "Task", null))),
+                validDraft());
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            int call = calls.getAndIncrement();
+            userPrompts.add(invocation.getArgument(2));
+            @SuppressWarnings("unchecked")
+            UnaryOperator<BoardDraftLlmOutput> validator = invocation.getArgument(5);
+            return new AiStructuredCompletion<>(validator.apply(answers.get(call)), "gpt-test", 30, 50);
+        }).when(gateway).completeEntityWithSystemSchema(any(), anyString(), anyString(), any(), anyInt(), any());
+
+        BoardDraftProposal proposal =
+                service.propose(USER, new BoardDraftRequest(WORKSPACE, "Build a delivery tracker"));
+
+        assertThat(proposal.boardName()).isEqualTo("Todo App Board");
+        assertThat(userPrompts).hasSize(2);
+        assertThat(userPrompts.get(0)).doesNotContain("previous answer was refused");
+        assertThat(userPrompts.get(1))
+                .contains("Your previous answer was refused: duplicate column name. Answer again.")
+                .doesNotContain("REFUSED-ANSWER-CANARY");
+        assertThat(result("success")).isEqualTo(1.0);
+        assertThat(result("success", "2")).isEqualTo(1.0);
     }
 
     @Test
@@ -310,6 +345,14 @@ class BoardDraftServiceTest {
     }
 
     private double result(String result) {
-        return meterRegistry.counter("devflow.ai.board_draft", "result", result).count();
+        return meterRegistry.find("devflow.ai.board_draft").tag("result", result).counters().stream()
+                .mapToDouble(counter -> counter.count())
+                .sum();
+    }
+
+    private double result(String result, String attempt) {
+        var counter = meterRegistry.find("devflow.ai.board_draft")
+                .tag("result", result).tag("attempt", attempt).counter();
+        return counter == null ? 0.0 : counter.count();
     }
 }
