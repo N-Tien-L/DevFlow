@@ -306,7 +306,8 @@ class InboxRealtimeIntegrationTest {
                         .put("workspaceId", row.getString("workspace_id")).put("type", row.getString("type"))
                         .put("title", row.getString("title")).put("content", row.getString("content"))
                         .put("referenceId", row.getString("reference_id")).put("isRead", false)
-                        .put("createdAt", row.getTimestamp("created_at").toInstant().toString()).putNull("readAt"),
+                        .put("createdAt", row.getTimestamp("created_at").toInstant().toString()).putNull("readAt")
+                        .putNull("details"),
                 recipient);
     }
 
