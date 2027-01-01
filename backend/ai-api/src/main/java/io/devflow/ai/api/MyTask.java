@@ -12,7 +12,10 @@ import java.util.UUID;
  * @param dueDate       due date, or {@code null}
  * @param workspaceId   workspace the task belongs to
  * @param workspaceName that workspace's name
+ * @param key           task key such as {@code T-013}, or {@code null}
+ * @param priority      priority name, or {@code null}
+ * @param blocked       whether the task is blocked
  */
 public record MyTask(UUID taskId, String title, String status, LocalDate dueDate, UUID workspaceId,
-        String workspaceName) {
+        String workspaceName, String key, String priority, boolean blocked) {
 }

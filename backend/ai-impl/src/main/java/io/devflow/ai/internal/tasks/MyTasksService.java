@@ -72,7 +72,8 @@ public class MyTasksService {
             for (TaskSummary task : tasksOf(workspace.id())) {
                 if (task.assigneeIds().contains(userId) && !DONE.equals(task.status())) {
                     open.add(new MyTask(task.taskId(), task.title(), task.status(), dueDate(task), workspace.id(),
-                            workspace.name()));
+                            workspace.name(), task.planning() == null ? null : task.planning().taskKey(),
+                            task.priority() == null ? null : task.priority().name(), task.blocked()));
                 }
             }
         }

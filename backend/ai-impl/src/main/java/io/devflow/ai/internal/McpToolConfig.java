@@ -85,7 +85,8 @@ public class McpToolConfig {
         }
 
         @Tool(description = "List the open tasks assigned to you (\"what am I working on\"): title, status, due "
-                + "date and workspace, earliest due date first, at most " + MyTasksService.MAX_TASKS + " tasks. "
+                + "date, workspace, task key, priority and whether it is blocked, earliest due date first, at most "
+                + MyTasksService.MAX_TASKS + " tasks. "
                 + "Covers every DevFlow workspace you belong to, or only the given one. Errors start with a code: "
                 + "UNAUTHENTICATED, FORBIDDEN, INVALID_INPUT or UNAVAILABLE.",
                 resultConverter = McpToolText.PlainText.class)

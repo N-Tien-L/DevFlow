@@ -13,6 +13,7 @@ import io.devflow.ai.internal.support.TestBoardDirectory;
 import io.devflow.ai.internal.support.TestMembershipDirectory;
 import io.devflow.ai.internal.support.TestUserDirectory;
 import io.devflow.board.api.TaskPlanning;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.TaskSummary;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -95,6 +96,19 @@ class MyTasksIntegrationTest {
         } finally {
             properties.setDefaultTimeZone(before);
         }
+    }
+
+    @Test
+    void givesKeyPriorityAndBlocked() {
+        UUID api = workspace("API");
+        boards.setTasks(api, List.of(new TaskSummary(UUID.randomUUID(), api, "Blocked one", "TODO", me, null, null,
+                TaskPriority.HIGH, true, new TaskPlanning("T-013", null, null, null, null))));
+
+        MyTask task = aiService.getMyTasks(me, api).tasks().get(0);
+
+        assertThat(task.key()).isEqualTo("T-013");
+        assertThat(task.priority()).isEqualTo("HIGH");
+        assertThat(task.blocked()).isTrue();
     }
 
     @Test

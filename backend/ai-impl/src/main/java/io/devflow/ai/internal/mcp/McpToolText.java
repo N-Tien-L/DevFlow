@@ -69,7 +69,10 @@ public final class McpToolText {
                     .append(" | workspace ")
                     .append(task.workspaceName() == null ? "" : oneLine(task.workspaceName()) + " ")
                     .append('(').append(task.workspaceId()).append(')')
-                    .append(" | task ").append(task.taskId()).append('\n');
+                    .append(" | task ").append(task.taskId())
+                    .append(" | key ").append(task.key() == null ? "none" : oneLine(task.key()))
+                    .append(" | priority ").append(task.priority() == null ? "none" : task.priority())
+                    .append(task.blocked() ? " | blocked" : " | not blocked").append('\n');
         }
         if (result.truncated()) {
             text.append(scoped ? "More open tasks exist than are listed here.\n"
