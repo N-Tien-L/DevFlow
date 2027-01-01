@@ -18,6 +18,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-board-draft-quality --strict`; all pass
+- [x] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-board-draft-quality --strict`; all pass
 - [ ] 4.2 With the owner's OK for paid calls, make five drafts before and after; record time, tokens and second attempts
 - [ ] 4.3 Update the affected Product Registry records and open the PR against `develop`
