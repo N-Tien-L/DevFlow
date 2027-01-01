@@ -1980,7 +1980,13 @@
       "alternatives": [
         "One card with checkboxes in the chat, created one by one"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2027-01-01 owner approved the running screens"
+        }
+      ],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -2002,10 +2008,9 @@
         "ChatPanel"
       ],
       "knownDeviations": [
-        "No wireframe was approved for this part; it waits for the owner's review.",
         "The Gallery and the Prototype do not show it."
       ],
-      "status": "PROPOSED",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -2013,8 +2018,8 @@
           "path": "openspec/changes/ai-planning/design.md"
         }
       ],
-      "notes": "The earlier breakdown card stays when planning is off.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "The earlier breakdown card stays when planning is off. The running demo was approved, outside the Gallery.",
+      "approvalScope": "COMPONENT_DESIGN",
       "driftStatus": "NOT_ASSESSED"
     }
   ]

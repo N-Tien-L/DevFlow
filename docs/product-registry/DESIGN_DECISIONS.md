@@ -36,7 +36,7 @@
 | DEC-027 | Task detail layout and CI failure flow | Task data on top, then tabs AI, Comments, Git and CI, Activity | APPROVED | — | SCR-BOARD-007, SCR-BOARD-008, SCR-GITCI-001 | YES |
 | DEC-028 | Project questions in the assistant panel | Ask the project answers with tasks and conditions | APPROVED | — | SCR-AI-001 | YES |
 | DEC-029 | The assistant panel opened from a task | One panel with the scopes task, board and workspace | APPROVED | — | SCR-AI-001 | YES |
-| DEC-030 | Planning work with AI | One table to review a plan before anything is created | PROPOSED | — | SCR-AI-001 | YES |
+| DEC-030 | Planning work with AI | One table to review a plan before anything is created | APPROVED | — | SCR-AI-001 | YES |
 
 ## Decision records
 
@@ -532,15 +532,15 @@
 ### DEC-030 · One table to review a plan before anything is created
 
 - **Scope:** Planning work with AI
-- **Status:** PROPOSED
+- **Status:** APPROVED
 - **Selected design:** Tasks with nearly the same title come first. A vague request is asked back. The proposed tasks are edited in one table (person, due date, sprint, priority, points, checklist) and created together. It opens from the board, a task and the assistant panel.
 - **Alternatives:** One card with checkboxes in the chat, created one by one
-- **Approval evidence:** — (not approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2027-01-01 owner approved the running screens)
 - **Current implementation:**
   - productionFrontend: worktree:frontend/src/components/planning/PlanTasksModal.tsx, worktree:frontend/src/components/planning/PlanReview.tsx
 - **Affected screens:** SCR-AI-001
 - **Affected components:** PlanTasksModal, AiBoardDraftModal, ChatPanel
 - **Drift assessment:** NOT_ASSESSED
-- **Known deviations:** No wireframe was approved for this part; it waits for the owner's review.; The Gallery and the Prototype do not show it.
+- **Known deviations:** The Gallery and the Prototype do not show it.
 - **Evidence:** worktree:openspec/changes/ai-planning/design.md
-- **Notes:** The earlier breakdown card stays when planning is off.
+- **Notes:** The earlier breakdown card stays when planning is off. The running demo was approved, outside the Gallery.

@@ -4,7 +4,7 @@ Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.
 
 ## 2027-01-01: Planning
 
-- Added DEC-030, proposed and not yet reviewed by the owner, and updated CAP-AI-002 for the change [ai-planning](../../openspec/changes/ai-planning/proposal.md). The Gallery and the Prototype were not changed.
+- Added DEC-030, approved by the owner on the running demo, and updated CAP-AI-002 for the change [ai-planning](../../openspec/changes/ai-planning/proposal.md). The Gallery and the Prototype were not changed.
 
 ## 2027-01-01: Help in a task
 
