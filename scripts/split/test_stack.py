@@ -524,7 +524,7 @@ class WebPolicyTests(unittest.TestCase):
     def test_ai_switches_have_their_defaults_and_only_ai_has_them(self):
         for key, default in (('DEVFLOW_AI_OUTCOMES_ENABLED', 'false'), ('DEVFLOW_AI_AUTO_ANALYSIS_ENABLED', 'false'),
                              ('DEVFLOW_AI_PROJECT_ASK_ENABLED', 'true'), ('DEVFLOW_AI_TASK_HELP_ENABLED', 'true'),
-                             ('DEVFLOW_AI_PLANNING_ENABLED', 'true')):
+                             ('DEVFLOW_AI_PLANNING_ENABLED', 'true'), ('DEVFLOW_AI_RISK_LABELS_ENABLED', 'false')):
             self.assertEqual(default, self.config['services']['ai']['environment'][key])
             for service, value in (('ai', 'yes'), ('ai', ''), ('gitci', 'true'), ('gateway', 'false')):
                 with self.subTest(key=key, service=service, value=value):

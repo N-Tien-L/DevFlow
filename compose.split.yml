@@ -272,6 +272,8 @@ services:
       DEVFLOW_AI_TASK_HELP_ENABLED: ${DEVFLOW_AI_TASK_HELP_ENABLED:-true}
       # Planning: similar tasks first, questions for a vague request.
       DEVFLOW_AI_PLANNING_ENABLED: ${DEVFLOW_AI_PLANNING_ENABLED:-true}
+      # Deadline-risk labels on the board and in the project panel, by fixed rules.
+      DEVFLOW_AI_RISK_LABELS_ENABLED: ${DEVFLOW_AI_RISK_LABELS_ENABLED:-false}
     secrets:
       - {source: ai_runtime, target: db_password}
       - broker_password

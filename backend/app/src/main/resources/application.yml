@@ -367,6 +367,9 @@ devflow:
     # Planning: similar tasks first, questions for a vague request, then one table to review.
     planning:
       enabled: ${DEVFLOW_AI_PLANNING_ENABLED:true}
+    # Deadline-risk labels on task cards and in the project panel: fixed rules, no AI. Off until the owner approves the UI.
+    risk-labels:
+      enabled: ${DEVFLOW_AI_RISK_LABELS_ENABLED:false}
     chat:
       model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}
