@@ -1546,13 +1546,13 @@
 - **Description:** Conversational assistant inside app for natural-language project questions with grounded answers and stream cancel.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server; Rules answer a question only when they understand all of it, without AI; AI fills a filter for the others and never sees the board; Every count is computed by code and every task in an answer opens the task; A judgement shows computed figures first; the AI explanation takes one turn and can be stopped; Only recent questions are kept, in the browser of the person; A greeting is answered in the panel without a model or reading project data; A message sent for the board or the workspace does not carry the task that was open before
+- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server; Rules answer a question only when they understand all of it, without AI; AI fills a filter for the others and never sees the board; Every count is computed by code and every task in an answer opens the task; A judgement shows computed figures first; the AI explanation takes one turn and can be stopped; Only recent questions are kept, in the browser of the person; A greeting is answered in the panel without a model or reading project data; A message sent for the board or the workspace does not carry the task that was open before; A question about a task uses its assignees, priority, points, sprint, checklist with ticked state and unfinished blockers; unreadable sources are named and the reader's time zone sets due dates and the current time; A free-question answer names only task keys and pull request numbers found in the data, the question or earlier turns
 - **Screens:** SCR-AI-001
 - **Interactions:** INT-AI-001, INT-AI-005
 - **API contracts:** `POST /api/v1/ai/project-query`, `STOMP /app/chat, /app/chat/cancel, /user/queue/chat`, `GET /api/v1/ai/features`, `GET /api/v1/ai/project-home`, `POST /api/v1/ai/project-questions`, `POST /api/v1/ai/project-questions/explanation`
 - **Event contracts:** —
-- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md; openspec/changes/ai-project-ask/specs/project-assistant/spec.md; openspec/changes/ai-planning-handoff/specs/project-assistant/spec.md
-- **Tests:** frontend/src/components/ChatPanel.test.tsx; frontend/src/components/chat/chatHistory.test.ts; frontend/src/components/ask/AskPanelBody.test.tsx; frontend/src/components/ChatPanel.ask.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/ask/ProjectAskServiceTest.java
+- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md; openspec/changes/ai-project-ask/specs/project-assistant/spec.md; openspec/changes/ai-planning-handoff/specs/project-assistant/spec.md; openspec/changes/ai-task-context/specs/task-assistant/spec.md
+- **Tests:** frontend/src/components/ChatPanel.test.tsx; frontend/src/components/chat/chatHistory.test.ts; frontend/src/components/ask/AskPanelBody.test.tsx; frontend/src/components/ChatPanel.ask.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/ask/ProjectAskServiceTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/assistant/TaskAiContextLoaderTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/assistant/AssistantAnswersTest.java
 - **Known limitations:** Scripted replies; no LLM or SSE.; Who was asked to review a pull request is not known. Projects with more than 2000 active tasks are refused.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
@@ -1598,19 +1598,19 @@
 - **Description:** Generate/read/edit/dismiss task summary from thread and Git context.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** What blocks a task is computed without AI: open blocking tasks, the open pull request, failed CI, overdue, nobody assigned; One saved summary per task and language is shared; it is made only by a click and says when the task changed since
+- **Business rules:** What blocks a task is computed without AI: open blocking tasks, the open pull request, failed CI, overdue, nobody assigned; One saved summary per task and language is shared; it is made only by a click and says when the task changed since; A question about a task gets its status, assignees, priority, points, sprint, due date and current time in the reader's time zone, checklist with ticked state and unfinished blocking tasks by key and title; when a read fails the answer says which data could not be read; A drafted comment or free-question answer names no task key or pull request number that is not in the data, the question or earlier turns; unknown ones are retried once and counted
 - **Screens:** SCR-BOARD-007
 - **Interactions:** INT-AI-003
 - **API contracts:** `POST /api/v1/ai/tasks/{taskId}/summary`, `GET /api/v1/ai/tasks/{taskId}/blockers`, `GET, POST /api/v1/ai/tasks/{taskId}/saved-summary`
 - **Event contracts:** —
-- **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
-- **Tests:** frontend/src/components/board/TaskSummarySection.test.tsx
+- **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md; openspec/changes/ai-task-context/specs/task-assistant/spec.md
+- **Tests:** frontend/src/components/board/TaskSummarySection.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/assistant/TaskAiContextLoaderTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/assistant/AssistantAnswersTest.java; backend/service-ai/src/test/java/io/devflow/split/AiTaskFeaturesSplitIntegrationTest.java; frontend/src/components/ChatPanel.context.test.tsx
 - **Known limitations:** Scripted output.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/taskhelp/TaskHelpController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/taskhelp/TaskHelpController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/assistant/TaskAiContextLoader.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/assistant/AssistantValidator.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskSummarySection.tsx; worktree:frontend/src/components/taskHelp/TaskHelpPanel.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |

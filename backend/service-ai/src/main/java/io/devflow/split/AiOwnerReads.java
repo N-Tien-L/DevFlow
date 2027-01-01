@@ -11,6 +11,7 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
@@ -181,6 +182,11 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     @Override
     public List<String> findTaskChecklist(UUID workspaceId, UUID taskId) {
         return List.of(read("board", "ai-checklist", workspaceId, taskId.toString(), String[].class));
+    }
+
+    @Override
+    public List<TaskChecklistItem> findTaskChecklistItems(UUID workspaceId, UUID taskId) {
+        return List.of(read("board", "ai-checklist-items", workspaceId, taskId.toString(), TaskChecklistItem[].class));
     }
 
     /** Only the names read together with the project's tasks. Nothing else of a user exists here. */
