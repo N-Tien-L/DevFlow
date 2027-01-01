@@ -2,8 +2,8 @@
 
 ## 1. Rules
 
-- [ ] 1.1 Introduce `RiskInput` and reason codes; verify that the existing `DeadlineRiskRulesTest` and scan tests pass without edits to their expectations
-- [ ] 1.2 Add size, priority, block and CI rules with configuration; verify the T-017 case from the first minute of 31 December in Asia/Ho_Chi_Minh, each boundary, one raise for two causes and no risk for a blocked task that is on time
+- [x] 1.1 Introduce `RiskInput` and reason codes; verify that the existing `DeadlineRiskRulesTest` and scan tests pass without edits to their expectations
+- [x] 1.2 Add size, priority, block and CI rules with configuration; verify the T-017 case from the first minute of 31 December in Asia/Ho_Chi_Minh, each boundary, one raise for two causes and no risk for a blocked task that is on time
 
 ## 2. Backend answer
 

@@ -381,6 +381,16 @@ public class AiProperties {
         @NotNull
         private Duration paceWindow = Duration.ofDays(14);
 
+        /** A task in progress or in review with at least this many points is at least MEDIUM when due early. */
+        @Min(1)
+        @Max(1000)
+        private int largePoints = 5;
+
+        /** A large or urgent task due within this many calendar days in the reader's zone is at least MEDIUM. */
+        @Min(0)
+        @Max(365)
+        private int earlyDays = 3;
+
         /** Completion-pace rows older than this are purged. */
         @NotNull
         private Duration paceRetention = Duration.ofDays(30);
@@ -472,6 +482,22 @@ public class AiProperties {
 
         public void setPaceWindow(Duration paceWindow) {
             this.paceWindow = paceWindow;
+        }
+
+        public int getLargePoints() {
+            return largePoints;
+        }
+
+        public void setLargePoints(int largePoints) {
+            this.largePoints = largePoints;
+        }
+
+        public int getEarlyDays() {
+            return earlyDays;
+        }
+
+        public void setEarlyDays(int earlyDays) {
+            this.earlyDays = earlyDays;
         }
 
         public Duration getPaceRetention() {
