@@ -20,6 +20,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-deadline-risk-labels --strict`; all pass
+- [x] 4.1 Run `./gradlew check`, `npm run lint`, `npm test`, `npm run build` and `openspec validate ai-deadline-risk-labels --strict`; all pass
 - [ ] 4.2 On the split stack, show T-017 with its label, finish it and see the label go; record the share of labelled tasks and paired screenshots
 - [ ] 4.3 Turn the flag on by default, update the Product Registry and `docs/PRODUCT_SPEC.md`, and open the PR against `develop`
