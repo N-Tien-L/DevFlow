@@ -35,7 +35,7 @@
 | DEC-026 | Prototype features without a backend | Keep four prototype features hidden and drop two | APPROVED | — | SCR-NOTIF-002 | no |
 | DEC-027 | Task detail layout and CI failure flow | Task data on top, then tabs AI, Comments, Git and CI, Activity | APPROVED | — | SCR-BOARD-007, SCR-BOARD-008, SCR-GITCI-001 | YES |
 | DEC-028 | Project questions in the assistant panel | Ask the project answers with tasks and conditions | APPROVED | — | SCR-AI-001 | YES |
-| DEC-029 | The assistant panel opened from a task | One panel with the scopes task, board and workspace | PROPOSED | — | SCR-AI-001 | YES |
+| DEC-029 | The assistant panel opened from a task | One panel with the scopes task, board and workspace | APPROVED | — | SCR-AI-001 | YES |
 | DEC-030 | Planning work with AI | One table to review a plan before anything is created | PROPOSED | — | SCR-AI-001 | YES |
 
 ## Decision records
@@ -516,18 +516,18 @@
 ### DEC-029 · One panel with the scopes task, board and workspace
 
 - **Scope:** The assistant panel opened from a task
-- **Status:** PROPOSED
+- **Status:** APPROVED
 - **Selected design:** With a task the panel says what blocks it and shows one summary shared by everybody on the task. The scope can be changed to the board or the workspace. An answer says that it is about the task and can be asked again for the project.
 - **Alternatives:** A separate project question button inside the task
-- **Approval evidence:** — (not approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2027-01-01 owner approved the running screens)
 - **Current implementation:**
   - productionFrontend: worktree:frontend/src/components/taskHelp/TaskHelpPanel.tsx, worktree:frontend/src/components/ChatPanel.tsx
 - **Affected screens:** SCR-AI-001
 - **Affected components:** ChatPanel, TaskHelpPanel
 - **Drift assessment:** NOT_ASSESSED
-- **Known deviations:** No wireframe was approved for this part; it waits for the owner's review.; The Gallery and the Prototype do not show it.
+- **Known deviations:** The Gallery and the Prototype do not show it.
 - **Evidence:** worktree:openspec/changes/ai-task-help/design.md
-- **Notes:** Extends DEC-028.
+- **Notes:** Extends DEC-028. The running demo was approved, outside the Gallery.
 
 ### DEC-030 · One table to review a plan before anything is created
 

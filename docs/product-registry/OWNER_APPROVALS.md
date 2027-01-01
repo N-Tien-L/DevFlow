@@ -73,3 +73,7 @@ The owner approved the mockup of four screens (task detail with tabs, assistant 
 ## 2027-01-01: Ask the project (DEC-028)
 
 The owner approved the wireframe of the panel with nine scenes and the design of four AI feature groups. DEC-028 extends DEC-016. The scope is the design direction of [ai-project-ask](../../openspec/changes/ai-project-ask/proposal.md). Release and the update of the Gallery and the Prototype remain separate.
+
+## 2027-01-01: Help in a task (DEC-029)
+
+The owner saw screenshots of the running demo, asked for changes and approved the changed screens. DEC-029 extends DEC-028. The scope is the panel opened from a task of [ai-task-help](../../openspec/changes/ai-task-help/proposal.md). Release and the update of the Gallery and the Prototype remain separate.
