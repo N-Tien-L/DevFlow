@@ -7026,7 +7026,7 @@
         "ADMIN",
         "OWNER"
       ],
-      "sourceState": "idle -> generating -> draft -> confirm creating -> created",
+      "sourceState": "idle -> generating (elapsed seconds, cancel) -> draft (editable priority and checklist) -> confirm creating -> created",
       "expectedResult": "Board/columns/tasks created from confirmed draft",
       "stateTransition": "workspace boards grows",
       "navigationTarget": "New board",
@@ -7087,22 +7087,32 @@
       },
       "connectedDataSource": "API_CONNECTED",
       "implementedStates": [
-        "production modal"
+        "production modal",
+        "review with priority and checklist",
+        "waiting elapsed seconds and cancel"
       ],
       "missingStates": [],
       "errorHandling": "Production ProblemDetail",
       "keyboardSupport": "Production modal",
-      "mobileSupport": "Not verified",
+      "mobileSupport": "375 px build preview checked with a mock draft response",
       "evidence": [
         {
           "ref": "develop",
           "path": "frontend/src/components/board/AiBoardDraftModal.test.tsx"
+        },
+        {
+          "ref": "worktree",
+          "path": "backend/ai-impl/src/test/java/io/devflow/ai/internal/draft/BoardDraftValidatorTest.java"
+        },
+        {
+          "ref": "worktree",
+          "path": "backend/board-impl/src/test/java/io/devflow/board/internal/BoardDraftSaveServiceUnitTest.java"
         }
       ],
       "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-01T15:30:00Z",
+      "sourceRevision": "feature/ai-board-draft-quality",
       "id": "INT-AI-004",
       "verificationEvidence": [
         {

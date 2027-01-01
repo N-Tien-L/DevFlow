@@ -3315,10 +3315,10 @@
           "note": "GAP-044 REUSE"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-01T15:30:00Z",
+      "sourceRevision": "feature/ai-board-draft-quality",
       "confidence": "medium",
-      "notes": "Production implemented; prototype has no equivalent. Don’t create a second wizard when integrating.",
+      "notes": "Production implemented; prototype has no equivalent. Don’t create a second wizard when integrating. Review edits an optional priority and up to five checklist items; waiting shows elapsed seconds, what the member will get and a cancel button.",
       "id": "SCR-BOARD-010",
       "name": "AI board draft dialog",
       "module": "ai",
@@ -3326,7 +3326,9 @@
       "description": "Generate a board draft from AI and confirm creating board/columns/tasks.",
       "sourceFiles": [
         "frontend/src/components/board/AiBoardDraftModal.tsx",
-        "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java"
+        "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftService.java",
+        "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java",
+        "backend/board-impl/src/main/java/io/devflow/board/internal/BoardDraftSaveService.java"
       ],
       "components": [
         "AiBoardDraftModal"
@@ -3342,6 +3344,10 @@
             {
               "ref": "develop",
               "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java"
+            },
+            {
+              "ref": "worktree",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftValidator.java"
             },
             {
               "ref": "develop",

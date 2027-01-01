@@ -559,7 +559,7 @@
       ],
       "variants": [],
       "guard": null,
-      "note": "AI board draft modal overlay; production implemented, no prototype equivalent.",
+      "note": "AI board draft modal overlay; production implemented, no prototype equivalent. Review edits task priority and checklist; waiting shows elapsed seconds and cancel.",
       "source": {
         "ref": "develop",
         "path": "frontend/src/components/board/AiBoardDraftModal.tsx"
