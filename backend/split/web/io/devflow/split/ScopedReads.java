@@ -135,7 +135,8 @@ final class ScopedReads {
                         "active-task-contexts", "known-boards" -> "notification".equals(caller);
                 // Task text and comments. "task-home" answers with identifiers only, so that the caller can be
                 // checked for membership before anything else is read.
-                case "task-titles", "task-home", "ai-task", "ai-thread", "ai-checklist", "ai-tasks", "ai-facts" -> "ai".equals(caller);
+                case "task-titles", "task-home", "ai-task", "ai-thread", "ai-checklist", "ai-checklist-items",
+                        "ai-tasks", "ai-facts" -> "ai".equals(caller);
                 // Spans all workspaces, because the deadline-risk scan is not run for anybody. IDs, dates and states only.
                 case "due-tasks" -> "ai".equals(caller);
                 // The title in a chat message, and whether a deadline alert still fits its task.

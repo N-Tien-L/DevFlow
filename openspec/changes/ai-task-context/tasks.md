@@ -2,8 +2,8 @@
 
 ## 1. Checklist with ticked state
 
-- [ ] 1.1 Add `findTaskChecklistItems` to `BoardApi` and `BoardService`; verify order, ticked state and a foreign workspace in an H2 test
-- [ ] 1.2 Add the internal read in `service-board` and the adapter in `AiOwnerReads`; verify in the split integration tests that a missing read gives "unknown" and not an error
+- [x] 1.1 Add `findTaskChecklistItems` to `BoardApi` and `BoardService`; verify order, ticked state and a foreign workspace in an H2 test
+- [x] 1.2 Add the internal read in `service-board` and the adapter in `AiOwnerReads`; verify in the split integration tests that a missing read gives "unknown" and not an error
 
 ## 2. Fuller task block
 

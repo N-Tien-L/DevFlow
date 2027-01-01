@@ -49,6 +49,7 @@ import org.springframework.test.web.servlet.MvcResult;
 class TaskChecklistApiH2IntegrationTest {
 
     @Autowired private MockMvc mvc;
+    @Autowired private BoardApi boardApi;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JwtTokenProvider tokens;
     @Autowired private ObjectMapper json;
@@ -396,6 +397,20 @@ class TaskChecklistApiH2IntegrationTest {
         // Even-indexed task has 2/3.
         assertThat(items.get(2).get("checklistCompleted").asInt()).isEqualTo(2);
         assertThat(items.get(2).get("checklistTotal").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void boardApiChecklistItemsKeepDisplayOrderAndTickedStateAndHideForeignWorkspaces() {
+        insertChecklistItem(task, "Third done", true, 2, member);
+        insertChecklistItem(task, "Second open", false, 1, member);
+        insertChecklistItem(task, "First done", true, 0, member);
+
+        assertThat(boardApi.findTaskChecklistItems(workspace, task)).containsExactly(
+                new TaskChecklistItem("First done", true),
+                new TaskChecklistItem("Second open", false),
+                new TaskChecklistItem("Third done", true));
+        assertThat(boardApi.findTaskChecklistItems(UUID.randomUUID(), task)).isEmpty();
+        assertThat(boardApi.findTaskChecklistItems(workspace, UUID.randomUUID())).isEmpty();
     }
 
     private UUID createItem(String auth, UUID targetTask, String title) throws Exception {

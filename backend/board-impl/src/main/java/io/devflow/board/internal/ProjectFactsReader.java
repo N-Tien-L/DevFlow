@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.api.ProjectFacts;
+import io.devflow.board.api.TaskChecklistItem;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -97,6 +98,16 @@ public class ProjectFactsReader {
                 JOIN tasks t ON t.id=i.task_id JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
                 WHERE b.workspace_id=? AND t.id=? ORDER BY i.position, i.id LIMIT 100
                 """, String.class, workspaceId, taskId);
+    }
+
+    /** Titles and ticked state in display order, at most 100. */
+    public List<TaskChecklistItem> checklistItems(UUID workspaceId, UUID taskId) {
+        return jdbc.query("""
+                SELECT i.title, i.is_completed FROM task_checklist_items i
+                JOIN tasks t ON t.id=i.task_id JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                WHERE b.workspace_id=? AND t.id=? ORDER BY i.position, i.id LIMIT 100
+                """, (row, index) -> new TaskChecklistItem(row.getString("title"), row.getBoolean("is_completed")),
+                workspaceId, taskId);
     }
 
     /**

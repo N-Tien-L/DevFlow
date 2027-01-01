@@ -7,6 +7,7 @@ import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskSummary;
@@ -29,6 +30,8 @@ import org.springframework.stereotype.Component;
 public class TaskAiContextLoader {
 
     private static final int MAX_COMMENTS = 8;
+    private static final int MAX_CHECKLIST_PREVIEW = 30;
+    private static final int MAX_CHECKLIST_TITLE = 200;
     private static final Logger log = LoggerFactory.getLogger(TaskAiContextLoader.class);
 
     private final BoardApi boardApi;
@@ -72,6 +75,7 @@ public class TaskAiContextLoader {
                 data.append("Marked as blocked\n");
             }
         }
+        checklist(data, workspaceId, taskId);
         thread(data, workspaceId, taskId);
         boolean hasFailure = false;
         boolean ciUnavailable = false;
@@ -114,6 +118,40 @@ public class TaskAiContextLoader {
             text.append("\nCaveat: ").append(caveat);
         }
         return text.toString();
+    }
+
+    private void checklist(StringBuilder data, UUID workspaceId, UUID taskId) {
+        List<TaskChecklistItem> items;
+        try {
+            items = boardApi.findTaskChecklistItems(workspaceId, taskId);
+        } catch (RuntimeException failure) {
+            log.warn("Checklist could not be read for the assistant taskId={} exceptionType={}", taskId,
+                    failure.getClass().getSimpleName());
+            data.append("Checklist: could not be read\n");
+            return;
+        }
+        if (items == null) {
+            data.append("Checklist: could not be read\n");
+            return;
+        }
+        if (items.isEmpty()) {
+            data.append("Checklist: none\n");
+            return;
+        }
+        data.append("Checklist:\n");
+        int shown = Math.min(items.size(), MAX_CHECKLIST_PREVIEW);
+        for (int i = 0; i < shown; i++) {
+            TaskChecklistItem item = items.get(i);
+            String title = item == null ? ""
+                    : PromptDefense.taskText(secrets, item.title(), MAX_CHECKLIST_TITLE).replaceAll("\\s+", " ");
+            if (title.isEmpty()) {
+                title = "(untitled)";
+            }
+            data.append(item != null && item.done() ? "- [x] " : "- [ ] ").append(title).append('\n');
+        }
+        if (items.size() > shown) {
+            data.append(items.size() - shown).append(" more checklist items not shown\n");
+        }
     }
 
     private void thread(StringBuilder data, UUID workspaceId, UUID taskId) {
