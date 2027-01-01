@@ -1,0 +1,316 @@
+package io.devflow.ai.internal.ask;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import io.devflow.ai.api.ProjectAnswer;
+import io.devflow.ai.api.ProjectAnswer.AiState;
+import io.devflow.ai.api.ProjectAnswer.Kind;
+import io.devflow.ai.api.ProjectFilter;
+import io.devflow.ai.api.ProjectQuestionRequest;
+import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.exception.AiApiException;
+import io.devflow.ai.internal.exception.AiProviderUnavailableException;
+import io.devflow.ai.internal.llm.AiChatGateway;
+import io.devflow.ai.internal.llm.AiFeature;
+import io.devflow.ai.internal.llm.AiMalformedOutputException;
+import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.security.AiRateLimiter;
+import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.auth.api.AuthApi;
+import io.devflow.auth.api.UserSummary;
+import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.ProjectFacts;
+import io.devflow.gitci.api.GitCiApi;
+import io.devflow.gitci.api.ProjectGitFacts;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+class ProjectAskServiceTest {
+    private static final Instant NOW = Instant.parse("2027-01-01T03:00:00Z");
+    private static final UUID ME = UUID.randomUUID();
+    private static final UUID LAN = UUID.randomUUID();
+    private static final UUID WORKSPACE = UUID.randomUUID();
+    private static final UUID BOARD = UUID.randomUUID();
+    private static final UUID SPRINT = UUID.randomUUID();
+    /** No rule can read this one in full. */
+    private static final String ODD = "Lan đang giữ mấy task trễ mà quan trọng nhất vậy ta, kiểu cần xử lý trước á";
+
+    private final BoardApi board = mock(BoardApi.class);
+    private final GitCiApi git = mock(GitCiApi.class);
+    private final AuthApi auth = mock(AuthApi.class);
+    private final WorkspaceMembershipChecker membership = mock(WorkspaceMembershipChecker.class);
+    private final AiChatGateway gateway = mock(AiChatGateway.class);
+    private final AiRateLimiter limit = mock(AiRateLimiter.class);
+    private final AiProperties properties = new AiProperties();
+    private ProjectAskService service;
+
+    @BeforeEach
+    void setUp() {
+        properties.getProjectAsk().setEnabled(true);
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(facts(true));
+        when(git.findProjectGitFacts(WORKSPACE)).thenReturn(new ProjectGitFacts(true, List.of()));
+        when(auth.findUsers(any())).thenReturn(Map.of(ME, new UserSummary(ME, "me@example.test", "Tiến Lâm"),
+                LAN, new UserSummary(LAN, "lan@example.test", "Hoàng Lan")));
+        service = new ProjectAskService(board, git, auth, membership, new AskModel(gateway, properties), limit,
+                properties, new SimpleMeterRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void aLookupCallsNoModelAndUsesNoAiTurn() {
+        ProjectAnswer answer = service.answer(ME, ask("việc quá hạn"));
+
+        assertThat(answer.kind()).isEqualTo(Kind.LIST);
+        assertThat(answer.list().tasks()).extracting(ProjectAnswer.Task::key).containsExactly("T-1");
+        assertThat(answer.ai().state()).isEqualTo(AiState.NOT_USED);
+        verifyNoInteractions(gateway, limit);
+    }
+
+    @Test
+    void anOutsiderLearnsNothing() {
+        doThrow(AiApiException.forbidden()).when(membership).requireMember(ME, WORKSPACE);
+
+        assertThatThrownBy(() -> service.answer(ME, ask("việc quá hạn"))).isInstanceOf(AiApiException.class);
+        assertThatThrownBy(() -> service.home(ME, WORKSPACE, null, null)).isInstanceOf(AiApiException.class);
+        assertThatThrownBy(() -> service.explain(ME, ask(null))).isInstanceOf(AiApiException.class);
+        verifyNoInteractions(board, git, auth, gateway);
+    }
+
+    @Test
+    void aBoardOfAnotherWorkspaceIsNotFound() {
+        assertCode("BOARD_NOT_FOUND", () -> service.home(ME, WORKSPACE, UUID.randomUUID(), null));
+    }
+
+    @Test
+    void switchedOffItReadsNothing() {
+        properties.getProjectAsk().setEnabled(false);
+
+        assertCode("AI_FEATURE_DISABLED", () -> service.answer(ME, ask("việc quá hạn")));
+        assertCode("AI_FEATURE_DISABLED", () -> service.home(ME, WORKSPACE, null, null));
+        verifyNoInteractions(membership, board, git, gateway);
+    }
+
+    @Test
+    void theModelFillsTheFilterOfAnOddQuestionAndCodeFindsTheTasks() {
+        modelReads(new AskedFilter("LIST", "Lan", null, null, "OVERDUE", null, null, null, null, null, null));
+
+        ProjectAnswer answer = service.answer(ME, ask(ODD));
+
+        assertThat(answer.kind()).isEqualTo(Kind.LIST);
+        assertThat(answer.list().filter().assignee()).isEqualTo(LAN.toString());
+        assertThat(answer.list().tasks()).extracting(ProjectAnswer.Task::key).containsExactly("T-1");
+        assertThat(answer.ai().state()).isEqualTo(AiState.USED);
+        var prompt = ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntity(eq(AiFeature.PROJECT_FILTER), anyString(), prompt.capture(), any(), any(), any());
+        assertThat(prompt.getValue()).doesNotContain("Payment fails", LAN.toString());
+    }
+
+    @Test
+    void aNameTheModelMadeUpIsMissingAndNotDropped() {
+        modelReads(new AskedFilter("LIST", "Nobody", null, null, "OVERDUE", null, null, null, null, null, null));
+
+        ProjectAnswer answer = service.answer(ME, ask(ODD));
+
+        assertThat(answer.kind()).isEqualTo(Kind.MISSING);
+        assertThat(answer.missing()).isEqualTo(ProjectAnswer.Missing.PERSON);
+    }
+
+    @Test
+    void anUnusableOrAbsentModelStillGivesAnAnswer() {
+        when(gateway.completeEntity(any(), anyString(), anyString(), any(), any(), any()))
+                .thenThrow(new AiMalformedOutputException("bad"))
+                .thenThrow(new AiProviderUnavailableException(5, null));
+
+        ProjectAnswer unusable = service.answer(ME, ask(ODD));
+        ProjectAnswer down = service.answer(ME, ask(ODD));
+
+        assertThat(unusable.kind()).isEqualTo(Kind.UNKNOWN);
+        assertThat(unusable.ai().state()).isEqualTo(AiState.USED);
+        assertThat(down.kind()).isEqualTo(Kind.UNKNOWN);
+        assertThat(down.ai().state()).isEqualTo(AiState.UNAVAILABLE);
+    }
+
+    @Test
+    void withoutTurnsLeftLookupsStillWork() {
+        doThrow(AiApiException.rateLimited(42)).when(limit).check(any(), any());
+
+        ProjectAnswer odd = service.answer(ME, ask(ODD));
+
+        assertThat(odd.kind()).isEqualTo(Kind.UNKNOWN);
+        assertThat(odd.ai()).isEqualTo(new ProjectAnswer.Ai(AiState.LIMITED, 42L));
+        assertThat(service.answer(ME, ask("việc quá hạn")).kind()).isEqualTo(Kind.LIST);
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void aGreetingGoesToTheChat() {
+        assertThat(service.answer(ME, ask("xin chào")).kind()).isEqualTo(Kind.CHAT);
+        verifyNoInteractions(gateway, limit);
+    }
+
+    @Test
+    void withoutGitNothingAboutCiIsClaimed() {
+        when(git.findProjectGitFacts(WORKSPACE)).thenThrow(new IllegalStateException("down"));
+
+        assertCode("GITCI_DATA_UNAVAILABLE", () -> service.answer(ME, ask("việc có CI đỏ")));
+        ProjectAnswer overdue = service.answer(ME, ask("việc quá hạn"));
+        assertThat(overdue.gitKnown()).isFalse();
+        assertThat(overdue.list().total()).isEqualTo(1);
+        assertThat(service.home(ME, WORKSPACE, null, null).gitKnown()).isFalse();
+    }
+
+    @Test
+    void aCutListIsRefusedInsteadOfCountedWrong() {
+        ProjectFacts whole = facts(true);
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(
+                new ProjectFacts(9, whole.boards(), whole.sprints(), whole.tasks(), whole.changes()));
+
+        assertCode("AI_PROJECT_TOO_LARGE", () -> service.home(ME, WORKSPACE, null, null));
+    }
+
+    @Test
+    void anEmptyProjectHasEmptyAnswers() {
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(
+                new ProjectFacts(0, List.of(), List.of(), List.of(), List.of()));
+
+        assertThat(service.home(ME, WORKSPACE, null, null).overdue()).isZero();
+        assertThat(service.answer(ME, ask("việc quá hạn")).list().total()).isZero();
+        assertThat(service.answer(ME, ask("sprint này có kịp không")).missing())
+                .isEqualTo(ProjectAnswer.Missing.SPRINT);
+        assertCode("AI_NO_ACTIVE_SPRINT", () -> service.explain(ME, ask(null)));
+        verify(limit, never()).check(any(), any());
+    }
+
+    @Test
+    void figuresCostNothingAndTheExplanationCostsOneTurn() {
+        when(gateway.completeEntity(eq(AiFeature.PROJECT_EXPLANATION), anyString(), anyString(), any(), any(), any()))
+                .thenReturn(new AiStructuredCompletion<>(new AskModel.Explained("T-1 decides it."), "m", 1, 1));
+
+        ProjectAnswer answer = service.answer(ME, ask("sprint này có kịp không"));
+        assertThat(answer.kind()).isEqualTo(Kind.JUDGEMENT);
+        assertThat(answer.figures().total()).isEqualTo(2);
+        verifyNoInteractions(gateway, limit);
+
+        assertThat(service.explain(ME, ask(null)).text()).isEqualTo("T-1 decides it.");
+        verify(limit).check(ME, AiFeature.PROJECT_EXPLANATION.tag());
+    }
+
+    @Test
+    void anExplanationAboutAnUnknownTaskIsRejected() {
+        var given = java.util.Set.of("T-1");
+
+        assertThat(AskModel.checked(new AskModel.Explained("T-1 is late."), given).text()).isEqualTo("T-1 is late.");
+        assertThatThrownBy(() -> AskModel.checked(new AskModel.Explained("T-99 is late."), given))
+                .isInstanceOf(AiMalformedOutputException.class);
+        assertThatThrownBy(() -> AskModel.checked(new AskModel.Explained(" "), given))
+                .isInstanceOf(AiMalformedOutputException.class);
+        assertThatThrownBy(() -> AskModel.checked(new AskModel.Explained("x".repeat(901)), given))
+                .isInstanceOf(AiMalformedOutputException.class);
+    }
+
+    @Test
+    void aFilterFromTheClientIsAppliedAsItIs() {
+        var filter = new ProjectFilter(LAN.toString(), "OPEN", null, null, null, null, null, null, null, null);
+
+        ProjectAnswer answer = service.answer(ME,
+                new ProjectQuestionRequest(WORKSPACE, BOARD, null, filter, null, null, "en"));
+
+        assertThat(answer.list().filter()).isEqualTo(filter);
+        assertThat(answer.list().total()).isEqualTo(1);
+        assertCode("AI_QUESTION_REQUIRED", () -> service.answer(ME, ask("  ")));
+    }
+
+    private void modelReads(AskedFilter filter) {
+        when(gateway.completeEntity(eq(AiFeature.PROJECT_FILTER), anyString(), anyString(), any(), any(), any()))
+                .thenReturn(new AiStructuredCompletion<>(filter, "m", 1, 1));
+    }
+
+    private static void assertCode(String code, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(AiApiException.class,
+                failure -> assertThat(failure.code()).isEqualTo(code));
+    }
+
+    private static ProjectQuestionRequest ask(String question) {
+        return new ProjectQuestionRequest(WORKSPACE, null, question, null, null, "Asia/Ho_Chi_Minh", "vi");
+    }
+
+    private static ProjectFacts facts(boolean active) {
+        return new ProjectFacts(2, List.of(new ProjectFacts.Board(BOARD, "Shop")),
+                List.of(new ProjectFacts.Sprint(SPRINT, BOARD, "Sprint 4", active ? "ACTIVE" : "PLANNED",
+                        LocalDate.of(2026, 12, 20), LocalDate.of(2027, 1, 3))),
+                List.of(task("T-1", "Payment fails", LAN, NOW.minusSeconds(3 * 86_400)),
+                        task("T-2", "Write the guide", ME, NOW.plusSeconds(9 * 86_400))), List.of());
+    }
+
+    private static ProjectFacts.Task task(String key, String title, UUID assignee, Instant due) {
+        return new ProjectFacts.Task(UUID.randomUUID(), key, title, BOARD, "TODO", List.of(assignee), due, "MEDIUM",
+                null, SPRINT, null, List.of(), List.of());
+    }
+
+    @Test
+    void theModelsSprintNamesAreLookedUp() {
+        var other = new ProjectFacts.Sprint(UUID.randomUUID(), UUID.randomUUID(), "Sprint 4", "ACTIVE", null, null);
+        ProjectFacts one = facts(true);
+        var both = new ProjectFacts(2, List.of(one.boards().getFirst(), new ProjectFacts.Board(other.boardId(), "Ops")),
+                List.of(one.sprints().getFirst(), other), one.tasks(), List.of());
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(both);
+
+        modelReads(new AskedFilter("LIST", null, null, null, null, "Sprint 4", null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).options()).hasSize(2);
+        modelReads(new AskedFilter("LIST", null, null, null, null, "Sprint 99", null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("SPRINT_OUTLOOK", null, null, null, null, "Sprint 99", null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("SPRINT_OUTLOOK", null, null, "URGENT", null, null, null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("CHANGES", "Lan", null, null, null, null, null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+        modelReads(new AskedFilter("CHANGES", "", null, null, "null", null, null, false, false, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.CHANGES);
+        modelReads(new AskedFilter("LIST", null, "DONE", null, "OVERDUE", null, null, null, null, null, null));
+        assertThat(service.answer(ME, ask(ODD)).kind()).isEqualTo(Kind.UNKNOWN);
+    }
+
+    @Test
+    void explainsTheSprintOfTheFigures() {
+        when(gateway.completeEntity(eq(AiFeature.PROJECT_EXPLANATION), anyString(), anyString(), any(), any(), any()))
+                .thenReturn(new AiStructuredCompletion<>(new AskModel.Explained("Fine."), "m", 1, 1));
+        String shown = service.answer(ME, ask("sprint này có kịp không")).figures().sprintId().toString();
+
+        assertThat(service.explain(ME, explain(shown)).text()).isEqualTo("Fine.");
+        assertCode("AI_NO_ACTIVE_SPRINT", () -> service.explain(ME, explain(UUID.randomUUID().toString())));
+    }
+
+    private static ProjectQuestionRequest explain(String sprint) {
+        return new ProjectQuestionRequest(WORKSPACE, null, null,
+                new ProjectFilter(null, null, null, null, sprint, null, null, null, null, null), null, null, "vi");
+    }
+
+    @Test
+    void anAssigneeWithoutANameIsCountedAndNotCalledUnassigned() {
+        when(auth.findUsers(any())).thenReturn(Map.of(ME, new UserSummary(ME, "me@example.test", "Tiến Lâm")));
+
+        assertThat(service.answer(ME, ask("việc quá hạn")).list().tasks()).singleElement().satisfies(task -> {
+            assertThat(task.assignees()).isEmpty();
+            assertThat(task.formerAssignees()).isEqualTo(1);
+        });
+    }
+}

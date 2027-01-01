@@ -111,6 +111,7 @@ import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { retryAfterSeconds } from '../api/problemDetail';
 import { retryDelayMs } from '../api/retryDelay';
 import { invalidateTaskPullRequests, removeBoardPullRequests, removePullRequestsForBoardAccessLoss, removeTaskPullRequests, retainWorkspacePullRequests } from '../stores/taskPullRequestCache';
+import { useAskStore } from '../stores/askStore';
 const TaskDetailModal = lazy(() => import('../components/board/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal })));
 import {
   ApiError,
@@ -387,7 +388,12 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     (taskId, slot) => say(cardPlace(taskId, slot)),
   );
   const returnDraggedCard = cardDrag.release;
+  const askFilter = useAskStore((state) => state.filter);
+  const askResult = askFilter && askFilter.boardId === boardId ? askFilter : null;
+  // Leaving the board drops the filter of a question.
+  useEffect(() => () => useAskStore.getState().clearFilter(), [boardId]);
   const filterState = useMemo(() => ({
+    onlyTaskIds: askResult?.taskIds ?? null,
     text: filterText,
     assigneeId: assigneeFilter,
     priority: priorityFilter as TaskPriority | '',
@@ -395,7 +401,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     due: dueFilter,
     issueType: issueTypeFilter,
     blockedOnly: blockedOnlyFilter,
-  }), [assigneeFilter, blockedOnlyFilter, dueFilter, filterText, issueTypeFilter, labelFilterIds, priorityFilter]);
+  }), [askResult, assigneeFilter, blockedOnlyFilter, dueFilter, filterText, issueTypeFilter, labelFilterIds, priorityFilter]);
   const activeFilterCount = countActiveFilters(filterState);
   const filtersActive = activeFilterCount > 0;
   const allTasksComplete = Boolean(board?.columns.every((column) => column.complete));
@@ -1802,6 +1808,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     setDueFilter('');
     setIssueTypeFilter('');
     setBlockedOnlyFilter(false);
+    useAskStore.getState().clearFilter();
   };
 
   const visibleBoardTaskIds = useMemo(
@@ -2840,6 +2847,18 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   onRetryLoad={() => setPresetsRefreshVersion((version) => version + 1)}
                 />
               </ToolDialog>
+              {askResult && (
+                <div className="mt-2 flex flex-wrap items-center gap-2.5 px-1 text-sm text-[var(--df-ink-muted)]">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{t('ask.board.filtering', { label: askResult.label })}</span>
+                  <button
+                    type="button"
+                    onClick={() => useAskStore.getState().clearFilter()}
+                    className="min-h-9 max-[700px]:min-h-11 rounded-[9px] border border-[var(--df-border)] bg-[var(--df-surface)] px-[13px] text-[13px] font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)]"
+                  >
+                    {t('ask.board.clear')}
+                  </button>
+                </div>
+              )}
               {((filtersActive && viewMode !== 'list') || (viewMode === 'kanban' && !allTasksComplete)) && (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs font-medium">
                   {filtersActive && boardMetrics && (

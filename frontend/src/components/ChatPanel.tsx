@@ -1,10 +1,11 @@
 import { useI18n, type Locale, type MessageKey } from '../i18n/I18nProvider';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
+import { matchPath, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../auth/AuthProvider';
 import { runAssistantAction } from '../api/aiApi';
+import { fetchAiFeatures } from '../api/askApi';
 import { fetchTaskCiStatus } from '../api/gitciApi';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { useAssistantStore, type AssistantContext } from '../stores/assistantStore';
@@ -15,11 +16,12 @@ import { useChatWebSocket } from '../hooks/useChatWebSocket';
 import type { ActionTarget, ChatConnectionStatus, ChatFrame, ChatMessage } from '../types/chat';
 import { translate } from '../i18n/translate';
 import { dateLocale } from '../utils/translate';
+import { AskPanelBody, type AskPanelHandle } from './ask/AskPanelBody';
 import { ChatInput } from './chat/ChatInput';
 import { actionTurn, recentTurns, withHistory } from './chat/chatHistory';
 import { applyFrame, chatErrorMessage, createPendingStream, isRetryable, type PendingStream } from './chat/chatStream';
 import { MessageList } from './chat/MessageList';
-import { RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
+import { HomeIcon, RefreshIcon, SparklesIcon, XIcon } from './common/Icons';
 import { Badge, type BadgeTone } from './common/UiPrimitives';
 
 /** No frame for this long while waiting for an answer: give up and offer a retry (LLM worst case is ~60 s). */
@@ -77,6 +79,11 @@ export default function ChatPanel() {
   const [streaming, setStreaming] = useState(false);
   const [ci, setCi] = useState<{ taskId: string; state: TaskCiState; missing: boolean } | null>(null);
   const [layered, setLayered] = useState(false);
+  const [projectAsk, setProjectAsk] = useState(false);
+  /** A greeting or a request to plan work moved from the project questions to the chat. */
+  const [chatting, setChatting] = useState(false);
+  const [queued, setQueued] = useState<string | null>(null);
+  const askRef = useRef<AskPanelHandle>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'contents' }));
   const actionRef = useRef<{ id: string; controller: AbortController } | null>(null);
@@ -169,6 +176,9 @@ export default function ChatPanel() {
   const connected = status === 'connected';
   const workspaceId = context?.workspaceId ?? board.workspaceId;
   const canSend = connected && !streaming && Boolean(workspaceId);
+  /** The panel shows the project questions instead of the chat. */
+  const asking = projectAsk && !context && !chatting;
+  const onBoard = Boolean(board.boardId) && matchPath('/boards/:boardId/*', location.pathname)?.params.boardId === board.boardId;
 
   const send = (text: string) => {
     const question = text.trim();
@@ -196,6 +206,22 @@ export default function ChatPanel() {
     armTimeout();
   };
 
+  // The connection may still be opening when a question comes from the project panel.
+  useEffect(() => {
+    if (queued === null || !canSend) return;
+    setQueued(null);
+    send(queued);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, canSend]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchAiFeatures(request, controller.signal).then((features) => {
+      if (!controller.signal.aborted) setProjectAsk(features.projectAsk);
+    });
+    return () => controller.abort();
+  }, [request]);
+
   const cancel = () => {
     const action = actionRef.current;
     if (action) {
@@ -209,6 +235,18 @@ export default function ChatPanel() {
     if (!pending) return;
     cancelStream(pending.conversationId);
     finish({ status: 'cancelled' });
+  };
+
+  const goHome = () => {
+    if (asking) {
+      askRef.current?.goHome();
+    } else {
+      cancel();
+      setMessages([]);
+      setQueued(null);
+      setChatting(false);
+    }
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const resetConversation = () => {
@@ -352,7 +390,8 @@ export default function ChatPanel() {
       return;
     }
     if (event.key !== 'Tab' || !panelRef.current) return;
-    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+      .filter((element) => !element.closest('[hidden]'));
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -414,7 +453,7 @@ export default function ChatPanel() {
         onClick={() => (isOpen ? close() : open())}
         aria-expanded={isOpen}
         aria-controls="devflow-ai-chat-panel"
-        aria-label={isOpen ? t('shell.closeAssistant') : t('shell.openAssistant')}
+        aria-label={projectAsk ? undefined : isOpen ? t('shell.closeAssistant') : t('shell.openAssistant')}
         className={clsx(
           'df-chat-trigger df-tool df-tool-primary shadow-md',
           isOpen && 'invisible',
@@ -423,7 +462,7 @@ export default function ChatPanel() {
         {streaming && (
           <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-amber-400 ring-2 ring-slate-900" aria-hidden="true" />
         )}
-        <span>{t('shell.assistant')}</span>
+        <span>{projectAsk ? t('ask.title') : t('shell.assistant')}</span>
       </button>
 
       <div ref={anchorRef} className="contents" />
@@ -444,7 +483,7 @@ export default function ChatPanel() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="devflow-chat-title"
-        aria-describedby="devflow-chat-context"
+        aria-describedby={asking ? undefined : 'devflow-chat-context'}
         inert={!isOpen}
         onKeyDown={handlePanelKeyDown}
         className={clsx(
@@ -452,16 +491,21 @@ export default function ChatPanel() {
           isOpen ? 'translate-x-0 shadow-2xl' : 'invisible translate-x-[calc(100%+1rem)]',
         )}
       >
-        <div className="flex items-start justify-between gap-2 border-b border-[var(--df-border)] px-3 py-3 sm:px-5">
+        <div className={clsx(
+          'flex justify-between gap-2 border-b border-[var(--df-border)]',
+          asking ? 'items-center py-2.5 pl-[18px] pr-3' : 'items-start px-3 py-3 sm:px-5',
+        )}>
           <div className="flex min-w-0 items-start gap-2.5">
-            <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] sm:grid">
-              <SparklesIcon className="size-4" />
-            </span>
+            {!asking && (
+              <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] sm:grid">
+                <SparklesIcon className="size-4" />
+              </span>
+            )}
             <div className="min-w-0">
               <h2 id="devflow-chat-title" className="text-base font-bold text-[var(--df-ink)]">
-                {t('chat.title')}
+                {t(projectAsk ? 'ask.title' : 'chat.title')}
               </h2>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              {!asking && <><div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <Badge tone={badge.tone} className="px-2 py-0.5 text-[11px]">
                   <span className={clsx('size-1.5 rounded-full', badge.dot)} aria-hidden="true" />
                   <span role="status">{t(badge.label)}</span>
@@ -492,11 +536,22 @@ export default function ChatPanel() {
                 ) : (
                   t('chat.intro')
                 )}
-              </p>
+              </p></>}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <button
+            {projectAsk && !context && (
+              <button
+                type="button"
+                onClick={goHome}
+                aria-label={t('ask.home')}
+                title={t('ask.home')}
+                className="grid size-9 place-items-center rounded-xl text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 pointer-coarse:size-11"
+              >
+                <HomeIcon className="size-4" />
+              </button>
+            )}
+            {!asking && <button
               type="button"
               onClick={resetConversation}
               disabled={messages.length === 0}
@@ -505,7 +560,7 @@ export default function ChatPanel() {
               className="grid size-9 place-items-center rounded-xl text-[var(--df-ink-muted)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-ink)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RefreshIcon className="size-4" />
-            </button>
+            </button>}
             <button
               ref={closeButtonRef}
               type="button"
@@ -540,7 +595,25 @@ export default function ChatPanel() {
           </div>
         )}
 
-        <MessageList
+        {projectAsk && (!context || chatting) && (workspaceId ? (
+          // Stays behind the chat, so its answers are there on the way back.
+          <div hidden={!asking} className={asking ? 'contents' : undefined}>
+            <AskPanelBody
+              key={workspaceId}
+              ref={askRef}
+              inputRef={asking ? inputRef : undefined}
+              workspaceId={workspaceId}
+              userId={user?.id ?? ''}
+              board={onBoard && board.boardId && board.boardName ? { id: board.boardId, name: board.boardName } : null}
+              request={request}
+              onChat={(question) => { setChatting(true); setQueued(question); }}
+              onNavigate={close}
+            />
+          </div>
+        ) : asking && (
+          <p role="status" className="flex-1 px-[18px] py-4 text-sm text-[var(--df-ink-muted)]">{disabledReason}</p>
+        ))}
+        {!asking && <><MessageList
           messages={messages}
           columns={board.columns}
           columnsLoading={board.loading}
@@ -566,7 +639,7 @@ export default function ChatPanel() {
           streaming={streaming}
           disabled={!connected || !workspaceId}
           disabledReason={disabledReason}
-        />
+        /></>}
       </section>
       </>, host)}
     </>

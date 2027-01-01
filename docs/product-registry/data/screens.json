@@ -4452,7 +4452,8 @@
       "parentScreenId": null,
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg",
-        "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg"
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg",
+        "docs/wireframes/ai-qa-redesign/index.html"
       ],
       "designReferences": [],
       "verificationStatus": "SOURCE_VERIFIED",
@@ -4480,10 +4481,10 @@
           "symbol": "canSend"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-01T03:00:00Z",
+      "sourceRevision": "feature/ai-project-qa",
       "confidence": "medium",
-      "notes": "Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch. Production opens the panel from the AI tab with the task as context.",
+      "notes": "Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch. Production opens the panel from the AI tab with the task as context. With devflow.ai.project-ask.enabled the panel is called Ask the project and shows lists of tasks (DEC-028).",
       "id": "SCR-AI-001",
       "name": "Project chat assistant panel",
       "module": "ai",
@@ -4492,14 +4493,16 @@
       "sourceFiles": [
         "frontend/src/components/ChatPanel.tsx",
         "frontend/src/components/chat/TaskProposalCard.tsx",
-        "frontend/src/hooks/useChatWebSocket.ts"
+        "frontend/src/hooks/useChatWebSocket.ts",
+        "frontend/src/components/ask/AskPanelBody.tsx"
       ],
       "components": [
         "ChatPanel",
         "ChatInput",
         "MessageList",
         "MarkdownRenderer",
-        "TaskProposalCard"
+        "TaskProposalCard",
+        "AskPanelBody"
       ],
       "entryPoints": [
         "Authenticated App mounts the floating ChatPanel keyed by user and scope.",
@@ -4543,6 +4546,10 @@
             {
               "ref": "develop",
               "path": "frontend/src/hooks/useChatWebSocket.ts"
+            },
+            {
+              "ref": "worktree",
+              "path": "frontend/src/components/ask/AskPanelBody.tsx"
             }
           ]
         },

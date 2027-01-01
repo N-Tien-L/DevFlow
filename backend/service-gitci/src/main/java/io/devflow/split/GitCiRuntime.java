@@ -53,6 +53,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                         Instant.now()).map(value -> json.createObjectNode().put("content", value.content())
                                 .put("expiresAt", value.expiresAt().toString())).orElse(null);
                 case "task-git" -> tasks.findTaskGitSummaries(workspace, List.of(UUID.fromString(params[6])));
+                case "project-git" -> tasks.findProjectGitFacts(workspace);
                 case "task-attempt" ->
                         tasks.findLatestFailedAttemptForTask(workspace, UUID.fromString(params[6])).orElse(null);
                 case "failure-context" ->

@@ -1024,21 +1024,21 @@
 - **Module:** ai · **Type:** overlay · **Parent:** —
 - **Description:** Global/lazy chat panel opened from app shell: streaming Q&A, task breakdown proposals and confirmation to create tasks, cancel stream.
 - **Routes:** —
-- **Sources:** `frontend/src/components/ChatPanel.tsx`, `frontend/src/components/chat/TaskProposalCard.tsx`, `frontend/src/hooks/useChatWebSocket.ts`
-- **Components:** ChatPanel, ChatInput, MessageList, MarkdownRenderer, TaskProposalCard
+- **Sources:** `frontend/src/components/ChatPanel.tsx`, `frontend/src/components/chat/TaskProposalCard.tsx`, `frontend/src/hooks/useChatWebSocket.ts`, `frontend/src/components/ask/AskPanelBody.tsx`
+- **Components:** ChatPanel, ChatInput, MessageList, MarkdownRenderer, TaskProposalCard, AskPanelBody
 - **Entry points:** Authenticated App mounts the floating ChatPanel keyed by user and scope.; Sending requires a resolved workspace and connected socket. Prototype triage is a distinct flow.
-- **Wireframes:** docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg; docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg
+- **Wireframes:** docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg; docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg; docs/wireframes/ai-qa-redesign/index.html
 - **Design references:** —
 - **Capabilities:** CAP-AI-001, CAP-AI-002, CAP-RT-004
 - **Interactions:** INT-AI-001, INT-AI-002, INT-AI-005
-- **Decisions:** DEC-016
+- **Decisions:** DEC-016, DEC-028
 - **Verification:** SOURCE_VERIFIED · **Design:** NEEDS_REVIEW · **Next action:** REUSE · **Confidence:** medium
-- **Notes:** Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch. Production opens the panel from the AI tab with the task as context.
+- **Notes:** Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch. Production opens the panel from the AI tab with the task as context. With devflow.ai.project-ask.enabled the panel is called Ask the project and shows lists of tasks (DEC-028).
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
 | backend | IMPLEMENTED · REALTIME_CONNECTED | develop: backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop: backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop: backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop: openspec/specs/ai-task-summary-and-board-generation/spec.md |
-| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop: frontend/src/components/ChatPanel.tsx; develop: frontend/src/components/chat/TaskProposalCard.tsx; develop: frontend/src/hooks/useChatWebSocket.ts |
+| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop: frontend/src/components/ChatPanel.tsx; develop: frontend/src/components/chat/TaskProposalCard.tsx; develop: frontend/src/hooks/useChatWebSocket.ts; worktree: frontend/src/components/ask/AskPanelBody.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop: frontend/demo/server.mjs (local STOMP fixture streams sample progress reply + task proposal) |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | Gallery #ai showcases AI Elements. It does not mount the project chat panel. |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree: docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree: docs/component-gallery/src/product/index.tsx |

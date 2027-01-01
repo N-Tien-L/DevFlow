@@ -30,6 +30,11 @@ public interface BoardApi {
     /** All tasks of a project — input for conversational project Q&amp;A (PRODUCT_SPEC 5.2b). */
     List<TaskSummary> findTasksByProject(UUID projectId);
 
+    /** The facts that project questions, planning and alerts are answered from. Read-only, scoped to one workspace. */
+    default ProjectFacts findProjectFacts(UUID workspaceId) {
+        throw new UnsupportedOperationException("findProjectFacts is not implemented");
+    }
+
     /** Single task lookup, e.g. to attach a CI failure summary (PRODUCT_SPEC 5.2a). */
     Optional<TaskSummary> findTask(UUID taskId);
 

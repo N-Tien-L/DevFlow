@@ -1,7 +1,7 @@
 <!-- GENERATED FILE — do not edit tables by hand. Source: docs/product-registry/data/decisions. Run: node docs/product-registry/scripts/generate.mjs -->
 # Design Decisions Registry
 
-> 27 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
+> 28 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
 
 ## Decision summary
 
@@ -34,6 +34,7 @@
 | DEC-025 | Batch 3 Gallery review | Integrate Batch 3 in the existing Product Prototype | APPROVED | — | SCR-BOARD-006, SCR-BOARD-002, SCR-BOARD-007, SCR-BOARD-011, SCR-BOARD-012 | YES |
 | DEC-026 | Prototype features without a backend | Keep four prototype features hidden and drop two | APPROVED | — | SCR-NOTIF-002 | no |
 | DEC-027 | Task detail layout and CI failure flow | Task data on top, then tabs AI, Comments, Git and CI, Activity | APPROVED | — | SCR-BOARD-007, SCR-BOARD-008, SCR-GITCI-001 | YES |
+| DEC-028 | Project questions in the assistant panel | Ask the project answers with tasks and conditions | APPROVED | — | SCR-AI-001 | YES |
 
 ## Decision records
 
@@ -493,3 +494,19 @@
 - **Known deviations:** The Gallery and the Prototype still show Task Detail A.; A row on the CI failures page shows repository and branch, the mockup shows the error line.
 - **Evidence:** worktree:openspec/changes/archive/2026-12-31-ci-ai-flow-redesign/design.md
 - **Notes:** Supersedes DEC-006. The mockup was approved outside the Gallery.
+
+### DEC-028 · Ask the project answers with tasks and conditions
+
+- **Scope:** Project questions in the assistant panel
+- **Status:** APPROVED
+- **Selected design:** The panel opens on what needs attention, changes since yesterday and recent questions. An answer is one conclusion, a list of tasks, conditions that can be changed and a button that filters the board. The default scope is the open board.
+- **Alternatives:** Chat bubbles with generated text; Three fixed sample questions
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2027-01-01 owner approved the wireframe with nine scenes)
+- **Current implementation:**
+  - productionFrontend: worktree:frontend/src/components/ask/AskPanelBody.tsx, worktree:frontend/src/components/ChatPanel.tsx
+- **Affected screens:** SCR-AI-001
+- **Affected components:** ChatPanel, AskPanelBody
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** The Gallery and the Prototype still show the project chat.; The board hides cards outside the answer as its other filters do; the wireframe dims them.; Status dots use the colours of the app.
+- **Evidence:** worktree:docs/wireframes/ai-qa-redesign/index.html, worktree:openspec/changes/ai-project-ask/design.md
+- **Notes:** Extends DEC-016. The wireframe was approved outside the Gallery.

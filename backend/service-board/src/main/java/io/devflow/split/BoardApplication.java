@@ -146,6 +146,7 @@ public final class BoardApplication {
             case "ai-task" -> AiTaskReads.task(jdbc, workspace, UUID.fromString(p[6]));
             case "ai-thread" -> AiTaskReads.thread(jdbc, workspace, UUID.fromString(p[6]));
             case "ai-tasks" -> AiTaskReads.tasks(jdbc, workspace);
+            case "ai-facts" -> AiTaskReads.facts(jdbc, workspace);
             // Titles only, in the board's display order, as context for a task breakdown.
             case "task-titles" -> json(jdbc.queryForList("SELECT t.title " + active
                     + " ORDER BY b.created_at, b.id, c.position, c.id, t.position, t.id LIMIT 50",

@@ -41,6 +41,11 @@ public interface GitCiApi {
         return new TaskGitSummaryBatchResponse(workspaceId, List.of());
     }
 
+    /** The same summaries for all tasks of the workspace that Git knows, newest task link first. A failed read throws. */
+    default ProjectGitFacts findProjectGitFacts(UUID workspaceId) {
+        throw new UnsupportedOperationException("findProjectGitFacts");
+    }
+
     /**
      * Facts about one failed run of the workspace, or empty when the workspace has no such run. A failed read throws, so
      * that an outage never looks like a failure without a task or a fix.

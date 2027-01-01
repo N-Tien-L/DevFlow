@@ -186,6 +186,11 @@ Give a task in a "To do" column an assignee and a due date within 24 hours. The 
 alert. A second one follows only for another assignee, another due date or a higher severity.
 `AI_RISK_SCAN_ENABLED=false` turns the scan off.
 
+## Ask the project
+
+Project questions are answered with rules and exact task lists. AI is asked only for a question that the rules do not
+understand. `DEVFLOW_AI_PROJECT_ASK_ENABLED=false` brings back the earlier chat panel.
+
 ## What became of an AI answer
 
 `DEVFLOW_AI_OUTCOMES_ENABLED=true` (off by default) shows three choices below a suggested fix and records what the

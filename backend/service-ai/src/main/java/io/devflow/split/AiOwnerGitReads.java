@@ -3,6 +3,7 @@ package io.devflow.split;
 import io.devflow.gitci.api.CiFailureContext;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
+import io.devflow.gitci.api.ProjectGitFacts;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
 import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,11 @@ final class AiOwnerGitReads implements GitCiApi {
         if (taskIds.size() != 1) throw new UnsupportedOperationException("One task at a time");
         return reads.read("gitci", "task-git", workspaceId, taskIds.getFirst().toString(),
                 TaskGitSummaryBatchResponse.class);
+    }
+
+    @Override
+    public ProjectGitFacts findProjectGitFacts(UUID workspaceId) {
+        return reads.read("gitci", "project-git", workspaceId, "", ProjectGitFacts.class);
     }
 
     @Override

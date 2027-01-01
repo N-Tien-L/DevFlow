@@ -86,6 +86,8 @@ public class AiProperties {
     @Valid
     private final Qa qa = new Qa();
 
+    private final ProjectAsk projectAsk = new ProjectAsk();
+
     @Valid
     private final CiSummary ciSummary = new CiSummary();
 
@@ -209,6 +211,23 @@ public class AiProperties {
         return autoAnalysis;
     }
 
+    public ProjectAsk getProjectAsk() {
+        return projectAsk;
+    }
+
+    /** Project questions answered by rules first. Off keeps the earlier chat answers. */
+    public static class ProjectAsk {
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+    }
+
     /** Analyses of failed CI runs without a request (ci-ai-flow-redesign). */
     public static class AutoAnalysis {
 
@@ -261,7 +280,7 @@ public class AiProperties {
             case CHAT -> chat.getModel();
             case TASK_BREAKDOWN -> breakdown.getModel();
             case CI_SUMMARY -> ciSummary.getModel();
-            case PROJECT_QA -> qa.getModel();
+            case PROJECT_QA, PROJECT_FILTER, PROJECT_EXPLANATION -> qa.getModel();
             case SUGGESTED_FIX -> suggestedFix.getModel();
             case AI_CHECKLIST -> aiChecklist.getModel();
             case TASK_SUMMARY -> taskSummary.getModel();
@@ -275,7 +294,7 @@ public class AiProperties {
             case CHAT -> null;
             case TASK_BREAKDOWN -> breakdown.getTemperature();
             case CI_SUMMARY -> ciSummary.getTemperature();
-            case PROJECT_QA -> qa.getTemperature();
+            case PROJECT_QA, PROJECT_FILTER, PROJECT_EXPLANATION -> qa.getTemperature();
             case SUGGESTED_FIX -> suggestedFix.getTemperature();
             case AI_CHECKLIST -> aiChecklist.getTemperature();
             case TASK_SUMMARY -> taskSummary.getTemperature();
