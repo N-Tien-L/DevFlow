@@ -23,7 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 
 /**
- * T-060 O2/O3: the {@link AiServiceApi#lookupTaskCiFailureSummary} wiring behind the MCP tool, end to end over the
+ * T-060 O2/O3: the {@link AiServiceApi#lookupTaskCiFailure} wiring behind the MCP tool, end to end over the
  * real repository and the synchronous membership contract, in a module slice.
  */
 @SpringBootTest(classes = TestAiApplication.class)
@@ -61,7 +61,7 @@ class TaskCiFailureSummaryLookupIntegrationTest {
         repository.save(new CiSummaryEntity(attemptId.toString(), workspace, "987654321", 2, "org/api",
                 "a".repeat(40), "- Cause\n- Fix", CiSummarySource.LLM));
 
-        CiFailureSummary summary = aiService.lookupTaskCiFailureSummary(member, workspace, task());
+        CiFailureSummary summary = aiService.lookupTaskCiFailure(member, workspace, task()).summary();
 
         assertThat(summary.pipelineId()).isEqualTo(attemptId.toString());
         assertThat(summary.providerRunId()).isEqualTo("987654321");
@@ -77,7 +77,7 @@ class TaskCiFailureSummaryLookupIntegrationTest {
         repository.save(new CiSummaryEntity(attemptId.toString(), workspace, "42", 1, "org/api", "b".repeat(40),
                 "- Expired but summarized", CiSummarySource.LLM));
 
-        assertThat(aiService.lookupTaskCiFailureSummary(member, workspace, task()).summaryMarkdown())
+        assertThat(aiService.lookupTaskCiFailure(member, workspace, task()).summary().summaryMarkdown())
                 .isEqualTo("- Expired but summarized");
     }
 
@@ -89,7 +89,7 @@ class TaskCiFailureSummaryLookupIntegrationTest {
         repository.save(new CiSummaryEntity(attemptId.toString(), otherWorkspace, "42", 1, "org/api",
                 "b".repeat(40), "- Foreign", CiSummarySource.LLM));
 
-        assertThatThrownBy(() -> aiService.lookupTaskCiFailureSummary(member, workspace, task()))
+        assertThatThrownBy(() -> aiService.lookupTaskCiFailure(member, workspace, task()))
                 .isInstanceOfSatisfying(AiApiException.class, api -> {
                     assertThat(api.status()).isEqualTo(HttpStatus.NOT_FOUND);
                     assertThat(api.code()).isEqualTo("CI_SUMMARY_NOT_FOUND");
@@ -99,7 +99,7 @@ class TaskCiFailureSummaryLookupIntegrationTest {
     @Test
     @DisplayName("a non-member is refused before GitCI is read")
     void nonMemberIsRefusedBeforeAnyRead() {
-        assertThatThrownBy(() -> aiService.lookupTaskCiFailureSummary(UUID.randomUUID(), workspace, task()))
+        assertThatThrownBy(() -> aiService.lookupTaskCiFailure(UUID.randomUUID(), workspace, task()))
                 .isInstanceOfSatisfying(AiApiException.class,
                         api -> assertThat(api.status()).isEqualTo(HttpStatus.FORBIDDEN));
         assertThat(gitCiDirectory.reads()).isZero();
@@ -110,7 +110,7 @@ class TaskCiFailureSummaryLookupIntegrationTest {
     void gitCiFailureFailsClosed() {
         gitCiDirectory.failReads(new IllegalStateException("boom"));
 
-        assertThatThrownBy(() -> aiService.lookupTaskCiFailureSummary(member, workspace, task()))
+        assertThatThrownBy(() -> aiService.lookupTaskCiFailure(member, workspace, task()))
                 .isInstanceOfSatisfying(AiApiException.class, api -> {
                     assertThat(api.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
                     assertThat(api.code()).isEqualTo("CI_DATA_UNAVAILABLE");

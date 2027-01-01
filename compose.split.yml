@@ -227,6 +227,8 @@ services:
       GITCI_PUBLIC_BASE_URL: ${GITCI_PUBLIC_BASE_URL:-}
       # Lets members write down how a CI failure was solved. Off unless set to true.
       DEVFLOW_GITCI_RESOLUTIONS_ENABLED: ${DEVFLOW_GITCI_RESOLUTIONS_ENABLED:-false}
+      # Keeps errors, failed tests and their places from the full log of a failed run. Off unless set to true.
+      DEVFLOW_GITCI_EVIDENCE_ENABLED: ${DEVFLOW_GITCI_EVIDENCE_ENABLED:-false}
     secrets:
       - {source: gitci_runtime, target: db_password}
       - broker_password

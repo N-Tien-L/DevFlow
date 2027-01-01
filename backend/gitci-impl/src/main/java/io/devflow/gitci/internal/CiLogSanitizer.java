@@ -34,8 +34,10 @@ final class CiLogSanitizer {
     static final String SECRET_NAME = "[a-z0-9_.-]{0,64}(?:token|password|passwd|secret|api[_-]?key|credential|private[_-]?key)"
             + "[a-z0-9_.-]{0,32}";
     private static final Pattern TOKEN = Pattern.compile("(?i)\\b" + TOKENS);
-    private static final Pattern ASSIGNMENT = Pattern.compile("(?i)\\b" + SECRET_NAME
-            + "[\"']?[^\\S\\n]*+[:=][^\\S\\n]*+(?:\"[^\"\\n]*+\\\"?|'[^'\\n]*+'?|[^\\s,;]+)");
+    private static final Pattern ASSIGNMENT = assignment("");
+    private static final Pattern ASSIGNMENT_NOT_PLACE = assignment(CiEvidenceExtractor.NOT_A_PLACE);
+    private static final Pattern SECRET_PLACE = Pattern.compile("(?i)(?:token|password|passwd|secret|api[_-]?key|credential"
+            + "|private[_-]?key)[a-z0-9_.-]{0,32}\\.[a-z]{1,4}:\\d");
     private static final Pattern URL = Pattern.compile("(?i)\\b[a-z][a-z0-9+.-]{0,15}://[^\\s<>\"']++");
     private static final Pattern EMAIL = Pattern.compile("(?i)\\b[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\\.[a-z]{2,24}\\b");
     private static final Pattern LABELED_PII = Pattern.compile(
@@ -49,7 +51,9 @@ final class CiLogSanitizer {
 
     CiLogSanitizer(GitHubActionsProperties properties) { this.properties = properties; }
 
-    record Excerpt(String text, String summary, int bytes, String digest, boolean truncated) {
+    /** @param evidence null when it is turned off */
+    record Excerpt(String text, String summary, int bytes, String digest, boolean truncated,
+                   CiEvidenceExtractor.Result evidence) {
         @Override public String toString() { return "Excerpt[bytes=" + bytes + ", truncated=" + truncated + "]"; }
     }
 
@@ -60,6 +64,7 @@ final class CiLogSanitizer {
         int expanded = 0;
         int entries = 0;
         int expectedEntries = endOfCentralDirectory(archive.bytes());
+        var evidence = properties.isEvidenceEnabled() ? new CiEvidenceExtractor(deadline) : null;
         List<Pattern> secrets = bindingSecrets.stream().filter(secret -> !secret.isBlank())
                 .distinct().map(CiLogSanitizer::secretPattern).toList();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.bytes()))) {
@@ -83,7 +88,12 @@ final class CiLogSanitizer {
                 }
                 GitHubActionsReadClient.Job job = findJob(path, archive.jobs());
                 if (job != null && !job.failed()) continue;
-                String clean = redact(new String(data, StandardCharsets.UTF_8), secrets);
+                String raw = new String(data, StandardCharsets.UTF_8);
+                String clean = redact(raw, secrets);
+                if (evidence != null) evidence.read(job == null ? null : limitUtf8(redact(job.name(), secrets), 200),
+                        // Few logs name such a file, and redacting a large log twice takes seconds.
+                        () -> !SECRET_PLACE.matcher(raw).find() ? clean
+                                : redact(raw, secrets, List.of(), ASSIGNMENT_NOT_PLACE));
                 List<String> steps = job == null ? List.of() : job.failedSteps();
                 String context = context(clean, steps, deadline);
                 if (context.isEmpty()) continue;
@@ -112,7 +122,8 @@ final class CiLogSanitizer {
         String text = limitUtf8(full, MAX_SNIPPET);
         if (text.isEmpty()) throw unavailable("LOG_CONTEXT_MISSING");
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        return new Excerpt(text, limitUtf8(text, MAX_SUMMARY), bytes.length, digest(bytes), truncated || !text.equals(full));
+        return new Excerpt(text, limitUtf8(text, MAX_SUMMARY), bytes.length, digest(bytes), truncated || !text.equals(full),
+                evidence == null ? null : evidence.result());
     }
 
     private static GitHubActionsReadClient.Job findJob(String path, List<GitHubActionsReadClient.Job> jobs) {
@@ -127,6 +138,11 @@ final class CiLogSanitizer {
         return result;
     }
 
+    private static Pattern assignment(String guard) {
+        return Pattern.compile("(?i)\\b" + SECRET_NAME + "[\"']?[^\\S\\n]*+" + guard
+                + "[:=][^\\S\\n]*+(?:\"[^\"\\n]*+\\\"?|'[^'\\n]*+'?|[^\\s,;]+)");
+    }
+
     private static String redact(String input, List<Pattern> secrets) {
         return redact(input, secrets, List.of());
     }
@@ -138,6 +154,10 @@ final class CiLogSanitizer {
      *     them into halves that nothing recognises
      */
     static String redact(String input, List<Pattern> secrets, List<Pattern> more) {
+        return redact(input, secrets, more, ASSIGNMENT);
+    }
+
+    private static String redact(String input, List<Pattern> secrets, List<Pattern> more, Pattern assignment) {
         String clean = ANSI.matcher(input).replaceAll("");
         clean = CONTROLS.matcher(clean.replace("\r\n", "\n").replace('\r', '\n')).replaceAll("");
         for (Pattern secret : secrets) clean = secret.matcher(clean).replaceAll(REDACTED);
@@ -146,7 +166,7 @@ final class CiLogSanitizer {
         clean = AUTH.matcher(clean).replaceAll(REDACTED);
         clean = TOKEN.matcher(clean).replaceAll(REDACTED);
         for (Pattern rule : more) clean = rule.matcher(clean).replaceAll(REDACTED);
-        clean = ASSIGNMENT.matcher(clean).replaceAll(REDACTED);
+        clean = assignment.matcher(clean).replaceAll(REDACTED);
         clean = LABELED_PII.matcher(clean).replaceAll(REDACTED);
         clean = URL.matcher(clean).replaceAll(result -> {
             String value = result.group();

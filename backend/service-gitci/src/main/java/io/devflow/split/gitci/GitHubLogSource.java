@@ -22,7 +22,7 @@ public final class GitHubLogSource implements GitCiLogFetchAndOutboxWorker.GitCi
     }
 
     @Override
-    public String fetch(GitHubActionsLogs.Run run, List<String> secrets, BooleanSupplier live) throws Exception {
+    public GitHubActionsLogs.Log fetch(GitHubActionsLogs.Run run, List<String> secrets, BooleanSupplier live) throws Exception {
         return github.covers(run.repositoryId(), run.remoteRepoId())
                 ? github.download(run, secrets, live) : localFiles.fetch(run, secrets, live);
     }

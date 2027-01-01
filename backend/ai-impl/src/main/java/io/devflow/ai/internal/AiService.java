@@ -13,6 +13,7 @@ import io.devflow.ai.api.ProjectQueryAnswer;
 import io.devflow.ai.api.SuggestedFix;
 import io.devflow.ai.api.SuggestedFixRequest;
 import io.devflow.ai.api.TaskBreakdownProposal;
+import io.devflow.ai.api.TaskCiFailure;
 import io.devflow.ai.api.TaskSummaryProposal;
 import io.devflow.ai.api.TaskSummaryRequest;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
@@ -103,7 +104,7 @@ public class AiService implements AiServiceApi {
     }
 
     @Override
-    public CiFailureSummary lookupTaskCiFailureSummary(UUID userId, UUID workspaceId, UUID taskId) {
+    public TaskCiFailure lookupTaskCiFailure(UUID userId, UUID workspaceId, UUID taskId) {
         return taskCiSummaryResolver.lookupLatestForMcp(userId, workspaceId, taskId);
     }
 

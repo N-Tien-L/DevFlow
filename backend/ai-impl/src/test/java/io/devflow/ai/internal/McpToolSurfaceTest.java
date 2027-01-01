@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.api.TaskCiFailure;
 import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.security.AiActorProvider;
 import io.devflow.common.security.AuthenticatedActor;
@@ -31,7 +32,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * T-060 O3: the DevFlow MCP surface has exactly four tools, and {@code lookupTaskFailure} is a thin adapter over
- * {@link AiServiceApi#lookupTaskCiFailureSummary} — required {@code workspaceId} and {@code taskId}, no Board probe,
+ * {@link AiServiceApi#lookupTaskCiFailure} — required {@code workspaceId} and {@code taskId}, no Board probe,
  * {@code lookupCiFailure} untouched.
  */
 @DisplayName("MCP tool surface: exactly four DevFlow tools")
@@ -95,15 +96,37 @@ class McpToolSurfaceTest {
     void lookupTaskFailureRendersTheSummary() {
         UUID workspaceId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
-        when(aiService.lookupTaskCiFailureSummary(userId, workspaceId, taskId)).thenReturn(new CiFailureSummary(
+        when(aiService.lookupTaskCiFailure(userId, workspaceId, taskId)).thenReturn(failure(new CiFailureSummary(
                 UUID.randomUUID().toString(), workspaceId, "987654321", 2, "org/api", "a".repeat(40),
-                "- Cause\n- Fix", Instant.parse("2026-12-01T09:00:00Z")));
+                "- Cause\n- Fix", Instant.parse("2026-12-01T09:00:00Z")), null));
 
         String text = tools.lookupTaskFailure(workspaceId.toString(), taskId.toString());
 
-        verify(aiService).lookupTaskCiFailureSummary(userId, workspaceId, taskId);
+        verify(aiService).lookupTaskCiFailure(userId, workspaceId, taskId);
         assertThat(text).startsWith("CI failure summary for run 987654321 (attempt 2) in org/api")
                 .contains("- Cause\n- Fix");
+    }
+
+    @Test
+    @DisplayName("lookupTaskFailure adds the evidence, or returns it alone when there is no summary")
+    void lookupTaskFailureRendersTheEvidence() {
+        UUID workspaceId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        when(aiService.lookupTaskCiFailure(userId, workspaceId, taskId))
+                .thenReturn(failure(new CiFailureSummary(UUID.randomUUID().toString(), workspaceId, "987654321", 2,
+                        "org/api", null, "- Cause", null), "- E1 [javac] src/A.java:3: broken"))
+                .thenReturn(failure(null, "- E1 [javac] src/A.java:3: broken"));
+
+        assertThat(tools.lookupTaskFailure(workspaceId.toString(), taskId.toString()))
+                .isEqualTo("CI failure summary for run 987654321 (attempt 2) in org/api:\n- Cause\n\n"
+                        + "- E1 [javac] src/A.java:3: broken");
+        assertThat(tools.lookupTaskFailure(workspaceId.toString(), taskId.toString()))
+                .isEqualTo("CI failure of run 987654321 (attempt 2) in org/api at commit " + "a".repeat(40)
+                        + ". No summary is stored for it yet.\n\n- E1 [javac] src/A.java:3: broken");
+    }
+
+    private static TaskCiFailure failure(CiFailureSummary summary, String evidence) {
+        return new TaskCiFailure("987654321", 2, "org/api", "a".repeat(40), summary, evidence);
     }
 
     @Test
@@ -127,7 +150,7 @@ class McpToolSurfaceTest {
     void lookupTaskFailureFailsClosed() {
         UUID workspaceId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
-        when(aiService.lookupTaskCiFailureSummary(any(), any(), any()))
+        when(aiService.lookupTaskCiFailure(any(), any(), any()))
                 .thenThrow(new IllegalStateException("connection refused to 10.0.0.7:5432"));
 
         assertThat(catchMessage(() -> tools.lookupTaskFailure(workspaceId.toString(), taskId.toString())))
@@ -140,13 +163,13 @@ class McpToolSurfaceTest {
     void lookupTaskFailureNeverTouchesBoard() {
         UUID workspaceId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
-        when(aiService.lookupTaskCiFailureSummary(userId, workspaceId, taskId)).thenThrow(
+        when(aiService.lookupTaskCiFailure(userId, workspaceId, taskId)).thenThrow(
                 io.devflow.ai.internal.exception.AiApiException.notFound("CI_SUMMARY_NOT_FOUND",
                         "No linked CI failure is recorded for this task in this workspace."));
 
         assertThat(catchMessage(() -> tools.lookupTaskFailure(workspaceId.toString(), taskId.toString())))
                 .isEqualTo("NOT_FOUND: No linked CI failure is recorded for this task in this workspace.");
-        verify(aiService).lookupTaskCiFailureSummary(userId, workspaceId, taskId);
+        verify(aiService).lookupTaskCiFailure(userId, workspaceId, taskId);
     }
 
     private String toolSchema(String name) {
