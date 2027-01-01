@@ -64,6 +64,7 @@ interface Row {
   /** One item per line. */
   checklist: string;
   open: boolean;
+  edited: boolean;
 }
 
 // One card per task; from 1024 px on the same fields line up as a table.
@@ -169,7 +170,7 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
   const { t } = useI18n();
   const [rows, setRows] = useState<Row[]>(() => proposed.map((task) => ({
     selected: true, title: task.title, assigneeId: '', due: '', sprintId: '', priority: task.priority ?? '',
-    points: '', description: task.description, checklist: task.checklist.join('\n'), open: false,
+    points: '', description: task.description, checklist: task.checklist.join('\n'), open: false, edited: false,
   })));
   const [touched, setTouched] = useState(false);
   const [chosenBoard, setChosenBoard] = useState('');
@@ -236,7 +237,9 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
   const frozen = busy || locked;
 
   const edit = (at: number, patch: Partial<Row>) => {
-    setRows((all) => all.map((row, index) => (index === at ? { ...row, ...patch } : row)));
+    setRows((all) => all.map((row, index) => (index === at
+      ? { ...row, ...patch, edited: row.edited || patch.selected === undefined }
+      : row)));
     setTouched(true);
     setError(null);
   };
@@ -263,7 +266,8 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
       if (tasks.length === 0) return;
       const content = JSON.stringify([boardId, column.id, tasks]);
       const planId = sent.current?.content === content ? sent.current.body.planId : newId();
-      attempt = { boardId, content, body: { planId, columnId: column.id, tasks } };
+      const edited = rows.filter((row) => row.selected && row.edited).length;
+      attempt = { boardId, content, body: { planId, columnId: column.id, tasks, proposed: proposed.length, edited } };
       sent.current = attempt;
     }
     creating.current = true;

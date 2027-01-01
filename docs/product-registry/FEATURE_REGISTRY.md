@@ -1546,20 +1546,20 @@
 - **Description:** Conversational assistant inside app for natural-language project questions with grounded answers and stream cancel.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server; Rules answer a question only when they understand all of it, without AI; AI fills a filter for the others and never sees the board; Every count is computed by code and every task in an answer opens the task; A judgement shows computed figures first; the AI explanation takes one turn and can be stopped; Only recent questions are kept, in the browser of the person
+- **Business rules:** Dates, overdue and 'today' follow the time zone of the browser; clients that send none get the configured default; Answers use task keys, sprints, story points and completion dates of the workspace; Up to three finished previous turns go with a question; they are never evidence and are not stored on the server; Rules answer a question only when they understand all of it, without AI; AI fills a filter for the others and never sees the board; Every count is computed by code and every task in an answer opens the task; A judgement shows computed figures first; the AI explanation takes one turn and can be stopped; Only recent questions are kept, in the browser of the person; A greeting is answered in the panel without a model or reading project data; A message sent for the board or the workspace does not carry the task that was open before
 - **Screens:** SCR-AI-001
 - **Interactions:** INT-AI-001, INT-AI-005
 - **API contracts:** `POST /api/v1/ai/project-query`, `STOMP /app/chat, /app/chat/cancel, /user/queue/chat`, `GET /api/v1/ai/features`, `GET /api/v1/ai/project-home`, `POST /api/v1/ai/project-questions`, `POST /api/v1/ai/project-questions/explanation`
 - **Event contracts:** —
-- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md; openspec/changes/ai-project-ask/specs/project-assistant/spec.md
+- **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md; openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md; openspec/changes/ai-project-ask/specs/project-assistant/spec.md; openspec/changes/ai-planning-handoff/specs/project-assistant/spec.md
 - **Tests:** frontend/src/components/ChatPanel.test.tsx; frontend/src/components/chat/chatHistory.test.ts; frontend/src/components/ask/AskPanelBody.test.tsx; frontend/src/components/ChatPanel.ask.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/ask/ProjectAskServiceTest.java
 - **Known limitations:** Scripted replies; no LLM or SSE.; Who was asked to review a pull request is not known. Projects with more than 2000 active tasks are refused.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/ask/ProjectAskController.java |
-| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts; worktree:frontend/src/components/chat/chatHistory.ts; worktree:frontend/src/components/ask/AskPanelBody.tsx |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/ask/ProjectAskController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/ask/ProjectAskService.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/ProjectQuestions.java |
+| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts; worktree:frontend/src/components/chat/chatHistory.ts; worktree:frontend/src/components/ask/AskPanelBody.tsx; worktree:frontend/src/components/ask/AskAnswer.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/AiSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |
@@ -1572,20 +1572,20 @@
 - **Description:** Break down requirement/error into editable subtasks and create them after explicit confirmation.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** Similar tasks are found without AI before anything is planned; A request that is too vague gets one to three questions, once; Reviewed tasks are created together or not at all, and a retry creates nothing twice; AI never proposes story points
+- **Business rules:** Similar tasks are found without AI before anything is planned; A request that is too vague gets one to three questions, once; Reviewed tasks are created together or not at all, and a retry creates nothing twice; AI never proposes story points; A planning request typed in the project panel opens the planning table with that text and uses no AI turn until it is submitted; Splitting a task sends its title, description and checklist, and leaves the task out of similar and existing tasks; Only near existing tasks (similarity floor 0.25) are given to the model, with their status; a partial search of a large workspace is stated; Reviewed plans count created, edited and dropped tasks once per plan
 - **Screens:** SCR-AI-001
 - **Interactions:** INT-AI-002
 - **API contracts:** `POST /api/v1/ai/task-breakdown`, `POST /api/v1/ai/plans`, `POST /api/v1/boards/{boardId}/planned-tasks`
 - **Event contracts:** —
-- **Specs:** openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md
-- **Tests:** frontend/src/components/chat/TaskProposalCard.test.tsx
+- **Specs:** openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md; openspec/changes/ai-planning-handoff/specs/work-planning/spec.md
+- **Tests:** frontend/src/components/chat/TaskProposalCard.test.tsx; frontend/src/components/planning/PlanTasksModal.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/plan/PlanServiceTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/plan/SimilarTitlesTest.java; backend/app/src/test/java/io/devflow/board/api/PlannedTasksApiH2IntegrationTest.java
 - **Known limitations:** Scripted proposals.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/plan/PlanController.java; worktree:backend/board-impl/src/main/java/io/devflow/board/internal/PlannedTasksController.java |
-| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx; worktree:frontend/src/components/planning/PlanTasksModal.tsx |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/plan/PlanController.java; worktree:backend/board-impl/src/main/java/io/devflow/board/internal/PlannedTasksController.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/plan/PlanService.java; worktree:backend/ai-impl/src/main/java/io/devflow/ai/internal/plan/SimilarTitles.java; worktree:backend/board-impl/src/main/java/io/devflow/board/internal/PlannedTasksService.java |
+| productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx; worktree:frontend/src/components/planning/PlanTasksModal.tsx; worktree:frontend/src/components/planning/PlanReview.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/ai-review/AiChatPanel.tsx; worktree:docs/component-gallery/src/product/index.tsx |

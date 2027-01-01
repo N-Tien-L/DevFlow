@@ -66,9 +66,10 @@ export async function planWork(request: ApiRequest, body: TaskPlanRequest, signa
     method: 'POST', body: JSON.stringify(body), timeoutMs: AI_REQUEST_TIMEOUT_MS, signal,
   }));
   if (!isObject(raw)) throw malformed();
-  if (raw.kind === 'SIMILAR') return { kind: 'SIMILAR', similar: entries(raw.similar, similarTask) };
-  if (raw.kind === 'QUESTIONS') return { kind: 'QUESTIONS', questions: entries(raw.questions, question) };
-  if (raw.kind === 'TASKS') return { kind: 'TASKS', tasks: entries(raw.tasks, proposedTask) };
+  const partialSearch = raw.partialSearch === true;
+  if (raw.kind === 'SIMILAR') return { kind: 'SIMILAR', similar: entries(raw.similar, similarTask), partialSearch };
+  if (raw.kind === 'QUESTIONS') return { kind: 'QUESTIONS', questions: entries(raw.questions, question), partialSearch };
+  if (raw.kind === 'TASKS') return { kind: 'TASKS', tasks: entries(raw.tasks, proposedTask), partialSearch };
   throw malformed();
 }
 

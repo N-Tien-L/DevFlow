@@ -51,6 +51,32 @@ class SimilarTitlesTest {
     }
 
     @Test
+    void theClosestFloorKeepsOnlyNearTitles() {
+        assertThat(SimilarTitles.CLOSEST_FLOOR).isEqualTo(0.25);
+        assertThat(new SimilarTitles("Thanh toán VNPay", List.of(task("Trang giỏ hàng", "TODO"))).closest(5))
+                .isEmpty();
+        assertThat(new SimilarTitles("Thanh toán VNPay", List.of(task("Thanh toán VNPay", "TODO"))).closest(5))
+                .hasSize(1);
+    }
+
+    @Test
+    void theClosestFloorStatesHowManyLabelledPairsItKeeps() throws IOException {
+        List<Pair> pairs = pairs();
+        List<Pair> kept = pairs.stream()
+                .filter(pair -> !new SimilarTitles(pair.request(), List.of(task(pair.title(), "TODO")))
+                        .closest(5).isEmpty())
+                .toList();
+        List<Pair> keptSame = kept.stream().filter(Pair::same).toList();
+        List<Pair> keptOther = kept.stream().filter(pair -> !pair.same()).toList();
+        System.out.printf("Similar titles: closest floor %.2f keeps %d of %d labelled pairs (%d same, %d other)%n",
+                SimilarTitles.CLOSEST_FLOOR, kept.size(), pairs.size(), keptSame.size(), keptOther.size());
+
+        assertThat(kept).hasSize(96);
+        assertThat(keptSame).hasSize(54);
+        assertThat(keptOther).hasSize(42);
+    }
+
+    @Test
     void openTasksComeFirstAndTheListIsShort() {
         var tasks = IntStream.range(0, 9).mapToObj(i -> task("Thanh toán VNPay", i < 6 ? "DONE" : "TODO")).toList();
 

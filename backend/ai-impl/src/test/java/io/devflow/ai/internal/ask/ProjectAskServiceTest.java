@@ -161,8 +161,38 @@ class ProjectAskServiceTest {
     }
 
     @Test
-    void aGreetingGoesToTheChat() {
-        assertThat(service.answer(ME, ask("xin chào")).kind()).isEqualTo(Kind.CHAT);
+    void aGreetingIsAnsweredWithoutReadingTheProject() {
+        ProjectAnswer answer = service.answer(ME, ask("xin chào"));
+
+        assertThat(answer.kind()).isEqualTo(Kind.GREETING);
+        assertThat(answer.ai()).isEqualTo(ProjectAnswer.Ai.NOT_USED);
+        verifyNoInteractions(board, git, auth, gateway, limit);
+    }
+
+    @Test
+    void anOutsiderIsRefusedEvenForAGreeting() {
+        doThrow(AiApiException.forbidden()).when(membership).requireMember(ME, WORKSPACE);
+
+        assertCode("WORKSPACE_ACCESS_DENIED", () -> service.answer(ME, ask("xin chào")));
+        verifyNoInteractions(board, git, auth, gateway, limit);
+    }
+
+    @Test
+    void aPlanningRequestIsPlanningWhileItIsOn() {
+        properties.getPlanning().setEnabled(true);
+
+        ProjectAnswer answer = service.answer(ME, ask("Chia task cho tính năng thanh toán"));
+
+        assertThat(answer.kind()).isEqualTo(Kind.PLAN);
+        assertThat(answer.ai()).isEqualTo(ProjectAnswer.Ai.NOT_USED);
+        verifyNoInteractions(gateway, limit);
+    }
+
+    @Test
+    void aPlanningRequestStaysWithTheOldChatWhenPlanningIsOff() {
+        properties.getPlanning().setEnabled(false);
+
+        assertThat(service.answer(ME, ask("Chia task cho tính năng thanh toán")).kind()).isEqualTo(Kind.CHAT);
         verifyNoInteractions(gateway, limit);
     }
 
