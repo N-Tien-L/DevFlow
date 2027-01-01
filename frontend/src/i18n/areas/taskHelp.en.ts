@@ -33,6 +33,7 @@ export const taskHelpEn: Record<keyof typeof taskHelpVi, string> = {
   'taskHelp.summary.limit': 'No AI turns left. Try again in',
   'taskHelp.summary.noInput': 'There is nothing to summarize yet. Add a description or a comment.',
 
+  'taskHelp.placeholder': 'Ask about this task…',
   'taskHelp.scope.answered': 'Answered for task {key}.',
   'taskHelp.scope.askProject': 'Ask the whole project',
   'taskHelp.checklistComplete': 'The checklist already has these steps. There is nothing to add.',

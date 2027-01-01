@@ -37,3 +37,7 @@ export function GitUnknown({ known }: { known: boolean }) {
   const { t } = useI18n();
   return known ? null : <p className={MUTED_CLASS}>{t('ask.gitUnknown')}</p>;
 }
+
+/** The question box, the same in the project and in a task. */
+export const ASK_FIELD_CLASS = 'max-h-[110px] min-h-11 min-w-0 flex-1 resize-none rounded-[10px] border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-2.5 leading-[1.45] placeholder:text-[var(--df-ink-muted)] text-sm';
+export const ASK_SEND_CLASS = 'min-h-11 rounded-[10px] bg-[var(--df-brand)] px-[17px] font-bold text-[var(--df-on-brand)] hover:bg-[var(--df-brand-hover)] shrink-0 text-sm disabled:cursor-not-allowed disabled:opacity-60';

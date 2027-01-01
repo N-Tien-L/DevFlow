@@ -189,6 +189,8 @@ export default function ChatPanel() {
   /** The panel shows the project questions instead of the chat. */
   const asking = projectAsk && !chatting && (!context || beyondTask);
   const canWiden = projectAsk && taskHelp && Boolean(context);
+  // With a scope row the place is there already.
+  const showPlace = !asking && !canWiden;
   const onBoard = Boolean(board.boardId) && matchPath('/boards/:boardId/*', location.pathname)?.params.boardId === board.boardId;
   const boardHere = onBoard ? board.boardId ?? undefined : undefined;
 
@@ -550,7 +552,7 @@ export default function ChatPanel() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="devflow-chat-title"
-        aria-describedby={asking ? undefined : 'devflow-chat-context'}
+        aria-describedby={showPlace ? 'devflow-chat-context' : undefined}
         inert={!isOpen}
         onKeyDown={handlePanelKeyDown}
         className={clsx(
@@ -560,10 +562,10 @@ export default function ChatPanel() {
       >
         <div className={clsx(
           'flex justify-between gap-2 border-b border-[var(--df-border)]',
-          asking ? 'items-center py-2.5 pl-[18px] pr-3' : 'items-start px-3 py-3 sm:px-5',
+          projectAsk ? 'items-center py-2.5 pl-[18px] pr-3' : 'items-start px-3 py-3 sm:px-5',
         )}>
           <div className="flex min-w-0 items-start gap-2.5">
-            {!asking && (
+            {!projectAsk && (
               <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] sm:grid">
                 <SparklesIcon className="size-4" />
               </span>
@@ -572,7 +574,7 @@ export default function ChatPanel() {
               <h2 id="devflow-chat-title" className="text-base font-bold text-[var(--df-ink)]">
                 {t(projectAsk ? 'ask.title' : 'chat.title')}
               </h2>
-              {!asking && <><div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              {!asking && (!projectAsk || !connected) && <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <Badge tone={badge.tone} className="px-2 py-0.5 text-[11px]">
                   <span className={clsx('size-1.5 rounded-full', badge.dot)} aria-hidden="true" />
                   <span role="status">{t(badge.label)}</span>
@@ -587,8 +589,8 @@ export default function ChatPanel() {
                     <span>{t('chat.reconnect')}</span>
                   </button>
                 )}
-              </div>
-              <p id="devflow-chat-context" className="mt-1 text-xs leading-5 text-[var(--df-ink-muted)] [overflow-wrap:anywhere]">
+              </div>}
+              {showPlace && <p id="devflow-chat-context" className="mt-1 text-xs leading-5 text-[var(--df-ink-muted)] [overflow-wrap:anywhere]">
                 {board.workspaceName ? (
                   <>
                     <span>{board.workspaceName}</span>
@@ -603,7 +605,7 @@ export default function ChatPanel() {
                 ) : (
                   t('chat.intro')
                 )}
-              </p></>}
+              </p>}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -618,7 +620,7 @@ export default function ChatPanel() {
                 <HomeIcon className="size-4" />
               </button>
             )}
-            {!asking && <button
+            {!asking && (!projectAsk || messages.length > 0) && <button
               type="button"
               onClick={resetConversation}
               disabled={messages.length === 0}
@@ -721,6 +723,7 @@ export default function ChatPanel() {
           streaming={streaming}
           disabled={!connected || !workspaceId}
           disabledReason={disabledReason}
+          askPlaceholder={projectAsk ? t(context ? 'taskHelp.placeholder' : 'ask.placeholder') : undefined}
         /></>}
       </section>
       </>, host)}

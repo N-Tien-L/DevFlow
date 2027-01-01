@@ -31,6 +31,7 @@ export const taskHelpVi = {
   'taskHelp.summary.limit': 'Đã hết lượt AI. Thử lại sau',
   'taskHelp.summary.noInput': 'Thẻ chưa có gì để tóm tắt. Hãy thêm mô tả hoặc bình luận.',
 
+  'taskHelp.placeholder': 'Hỏi về thẻ này…',
   'taskHelp.scope.answered': 'Trả lời theo thẻ {key}.',
   'taskHelp.scope.askProject': 'Hỏi cả dự án',
   'taskHelp.checklistComplete': 'Checklist đã có đủ các bước, không có gì để thêm.',
