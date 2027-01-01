@@ -792,8 +792,14 @@ describe('AiBoardDraftModal', () => {
     });
     await settle();
 
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     expect(JSON.parse(calls[0].init!.body as string)).toEqual({
-      workspaceId: 'ws-1', description: 'Ứng dụng theo dõi đơn hàng', teamSize: 3, deadline, language: 'vi',
+      workspaceId: 'ws-1',
+      description: 'Ứng dụng theo dõi đơn hàng',
+      teamSize: 3,
+      deadline,
+      language: 'vi',
+      ...(timeZone && timeZone !== 'Etc/Unknown' ? { timeZone } : {}),
     });
     const comparison = container!.querySelector('[data-testid="ai-board-draft-comparison"]')!.textContent;
     expect(comparison).toContain('2 việc, 3 người, 10 ngày (tính cả hôm nay)');

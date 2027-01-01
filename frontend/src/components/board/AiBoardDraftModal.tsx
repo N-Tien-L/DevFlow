@@ -85,6 +85,11 @@ function isAbort(reason: unknown): boolean {
   );
 }
 
+function browserTimeZone(): string | undefined {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone && zone !== 'Etc/Unknown' ? zone : undefined;
+}
+
 function validateEditableDraft(draft: EditableBoardDraft, t: Translate): string | null {
   const name = draft.boardName.trim();
   if (!name) return t('boardValidation.enterABoardName');
@@ -395,7 +400,7 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     try {
       const proposal = await proposeBoardDraft(request, workspaceId, trimmed, {
         signal: controller.signal,
-        planning: planning ? { teamSize: teamSize ? people : undefined, deadline: deadline || undefined, language: locale } : undefined,
+        planning: planning ? { teamSize: teamSize ? people : undefined, deadline: deadline || undefined, language: locale, timeZone: browserTimeZone() } : undefined,
       });
       if (controller.signal.aborted || seq !== generateSeqRef.current) return;
       setDraft(toEditableDraft(proposal));
