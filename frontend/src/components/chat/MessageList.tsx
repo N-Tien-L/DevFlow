@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import clsx from 'clsx';
+import { Link } from 'react-router-dom';
 import type { ApiRequest } from '../../api/boardApi';
 import type { ColumnResponse } from '../../types/board';
 import type { ChatMessage, ProposedTask } from '../../types/chat';
@@ -26,6 +27,9 @@ interface MessageListProps {
   onReview?: (proposals: ProposedTask[]) => void;
   onRetryAction: (action: AssistantAction) => void;
   onDiscard: (messageId: string) => void;
+  /** Goes on with a checklist for a task that holds only its title. */
+  onUseTitle: (messageId: string) => void;
+  onAddDescription: () => void;
   onRevise: (messageId: string, instruction: string, draft: string) => void;
 }
 
@@ -46,6 +50,8 @@ function AssistantMessage({
   onReview,
   onRetryAction,
   onDiscard,
+  onUseTitle,
+  onAddDescription,
   onRevise,
 }: {
   message: ChatMessage;
@@ -58,6 +64,9 @@ function AssistantMessage({
   onReview?: (proposals: ProposedTask[]) => void;
   onRetryAction: (action: AssistantAction) => void;
   onDiscard: (messageId: string) => void;
+  /** Goes on with a checklist for a task that holds only its title. */
+  onUseTitle: (messageId: string) => void;
+  onAddDescription: () => void;
   onRevise: (messageId: string, instruction: string, draft: string) => void;
 }) {
   const { t } = useI18n();
@@ -116,6 +125,19 @@ function AssistantMessage({
             />
           )}
 
+          {message.needsDetail && message.target && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Link to={`/boards/${message.target.projectId}?task=${message.target.taskId}`} onClick={onAddDescription}
+                className="df-tool df-tool-primary !min-h-9 !px-3.5 !text-sm font-semibold">
+                {t('assistant.addDescription')}
+              </Link>
+              <button type="button" onClick={() => onUseTitle(message.id)} disabled={!canRetry}
+                className="df-tool !min-h-9 !px-3.5 !text-sm font-semibold disabled:opacity-50">
+                {t('assistant.useTitle')}
+              </button>
+            </div>
+          )}
+
           {failed && message.retryAction && (
             <button
               type="button"
@@ -146,6 +168,7 @@ function AssistantMessage({
             target={message.target}
             request={request}
             busy={!canRetry}
+            revised={message.revised}
             onDiscard={() => onDiscard(message.id)}
             onRevise={(instruction, draft) => onRevise(message.id, instruction, draft)}
           />
@@ -185,6 +208,8 @@ export function MessageList({
   footer,
   onRetryAction,
   onDiscard,
+  onUseTitle,
+  onAddDescription,
   onRevise,
 }: MessageListProps) {
   const { t } = useI18n();
@@ -247,6 +272,8 @@ export function MessageList({
                   onReview={onReview}
                   onRetryAction={onRetryAction}
                   onDiscard={onDiscard}
+                  onUseTitle={onUseTitle}
+                  onAddDescription={onAddDescription}
                   onRevise={onRevise}
                 />
               ),

@@ -273,7 +273,7 @@ export default function ChatPanel() {
     inputRef.current?.focus();
   };
 
-  const runAction = (action: AssistantAction, target: ActionTarget, earlier: ChatMessage[], revision?: { instruction: string; draft: string }) => {
+  const runAction = (action: AssistantAction, target: ActionTarget, earlier: ChatMessage[], revision?: { instruction: string; draft: string }, titleOnly = false) => {
     if (actionRef.current || pendingRef.current) return;
     inputRef.current?.focus();
     const answerId = newId();
@@ -301,11 +301,17 @@ export default function ChatPanel() {
     const timeZone = zone === 'Etc/Unknown' ? undefined : zone;
     runAssistantAction(request, taskId, { action, language: locale, ...(timeZone ? { timeZone } : {}),
       ...(history.length ? { history } : {}),
-      ...(revision ? { revision: actionTurn(revision.instruction, revision.draft) } : {}) }, controller.signal)
-      .then((card) => settle({ status: 'done', content: t(`assistant.intro.${card.kind}`), card }))
+      // A change of a draft is about more than a title.
+      ...(revision ? { revision: actionTurn(revision.instruction, revision.draft) } : {}),
+      ...(titleOnly || revision ? { titleOnly: true } : {}) }, controller.signal)
+      .then((card) => settle({ status: 'done', content: t(`assistant.intro.${card.kind}`), card, ...(revision ? { revised: true } : {}) }))
       .catch((reason: unknown) => {
         if (problemCode(reason) === 'AI_CHECKLIST_COMPLETE') {
           settle({ status: 'done', content: t('taskHelp.checklistComplete') });
+          return;
+        }
+        if (problemCode(reason) === 'AI_CHECKLIST_NEEDS_DETAIL') {
+          settle({ status: 'done', content: t('assistant.needsDetail'), needsDetail: true });
           return;
         }
         const seconds = retryAfterSeconds(reason);
@@ -713,6 +719,13 @@ export default function ChatPanel() {
           footer={footer || undefined}
           onReview={planning ? review : undefined}
           onRetryAction={(action) => { if (context) runAction(action, context, messages); }}
+          onUseTitle={(id) => {
+            const target = messages.find((message) => message.id === id)?.target;
+            if (!target) return;
+            patchMessage(id, { needsDetail: false });
+            runAction('CREATE_CHECKLIST', target, messages, undefined, true);
+          }}
+          onAddDescription={close}
           onDiscard={(id) => patchMessage(id, { card: undefined, content: t('assistant.discarded') })}
           onRevise={(id, instruction, draft) => {
             const target = messages.find((message) => message.id === id)?.target;

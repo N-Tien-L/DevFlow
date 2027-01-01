@@ -106,7 +106,7 @@ export async function saveCiAnalysisSettings(
 export async function runAssistantAction(
   request: ApiRequest,
   taskId: string,
-  input: { action: AssistantAction; language?: Locale; history?: ChatTurn[]; revision?: ChatTurn; timeZone?: string },
+  input: { action: AssistantAction; language?: Locale; history?: ChatTurn[]; revision?: ChatTurn; timeZone?: string; titleOnly?: boolean },
   signal?: AbortSignal,
 ): Promise<AssistantActionResult> {
   const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/assistant-actions`, {
@@ -115,4 +115,14 @@ export async function runAssistantAction(
   const result = parseAssistantActionResult(raw, input.action);
   if (!result) throw malformed(t('apiAi.badAction'));
   return result;
+}
+
+export type AnswerOutcome = 'ACCEPTED' | 'CHANGED' | 'REJECTED';
+
+/** What a person did with an answer. It calls no model. */
+export async function reportAnswerOutcome(
+  request: ApiRequest, workspaceId: string, answerId: string, outcome: AnswerOutcome,
+): Promise<void> {
+  await request<void>(`${aiWorkspacePath(workspaceId)}/answers/${encodeURIComponent(answerId)}/outcome`,
+    { method: 'PUT', body: JSON.stringify({ outcome }) });
 }

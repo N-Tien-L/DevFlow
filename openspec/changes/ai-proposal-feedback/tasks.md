@@ -2,14 +2,14 @@
 
 ## 1. Reports
 
-- [ ] 1.1 Return `answerId` from the assistant; verify with the flag on, and that the field is absent with it off
-- [ ] 1.2 Report saved, changed and discarded checklists from the web; verify with vitest each case, a failed report and no report without an ID
+- [x] 1.1 Return `answerId` from the assistant; verify with the flag on, and that the field is absent with it off
+- [x] 1.2 Report saved, changed and discarded checklists from the web; verify with vitest each case, a failed report and no report without an ID
 
 ## 2. Checklist
 
 - [x] 2.1 Check task, membership and archive before the AI limit, behind the lookup limit; verify in `AiChecklistServiceTest` that refused requests leave the allowance unchanged
 - [x] 2.2 Answer `AI_CHECKLIST_NEEDS_DETAIL` for a title-only task and accept `titleOnly`; verify the three spec scenarios
-- [ ] 2.3 Show the two choices in the panel, in Vietnamese and English; verify with vitest
+- [x] 2.3 Show the two choices in the panel, in Vietnamese and English; verify with vitest
 
 ## 3. Summary
 
