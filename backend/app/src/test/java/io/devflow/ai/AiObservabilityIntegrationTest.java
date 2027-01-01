@@ -48,6 +48,8 @@ class AiObservabilityIntegrationTest {
         assertThat(scrape)
                 .containsPattern("devflow_ai_requests_total\\{feature=\"qa\",result=\"success\"} [1-9]")
                 .containsPattern("devflow_ai_request_latency_seconds_count\\{feature=\"qa\",result=\"success\"} [1-9]")
+                .containsPattern(
+                        "devflow_ai_request_latency_seconds_bucket\\{feature=\"qa\",result=\"success\",le=\"8.0\"} [1-9]")
                 .containsPattern("devflow_ai_tokens_total\\{feature=\"qa\",type=\"prompt\"} [1-9]")
                 .containsPattern("devflow_ai_tokens_total\\{feature=\"qa\",type=\"completion\"} [1-9]");
     }
