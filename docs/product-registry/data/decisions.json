@@ -1996,6 +1996,10 @@
           {
             "ref": "worktree",
             "path": "frontend/src/components/planning/PlanReview.tsx"
+          },
+          {
+            "ref": "worktree",
+            "path": "frontend/src/components/ask/AskPanelBody.tsx"
           }
         ]
       },
@@ -2016,6 +2020,10 @@
         {
           "ref": "worktree",
           "path": "openspec/changes/ai-planning/design.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "openspec/changes/ai-planning-handoff/design.md"
         }
       ],
       "notes": "The earlier breakdown card stays when planning is off. The running demo was approved, outside the Gallery.",

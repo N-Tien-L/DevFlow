@@ -3,17 +3,18 @@ package io.devflow.split.contract.route;
 import java.util.List;
 
 /**
- * Frozen canonical catalog of all 210 controller mappings from T-085 design.md Appendix D v1
- * (204 Required, 0 Optional, 6 Closed across ai/auth/board/gitci/notification).
+ * Frozen canonical catalog of all 220 controller mappings from T-085 design.md Appendix D
+ * (214 Required, 0 Optional, 6 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
-    public static final int EXPECTED_TOTAL = 219;
-    public static final int EXPECTED_REQUIRED = 213;
+    public static final int EXPECTED_TOTAL = 220;
+    public static final int EXPECTED_REQUIRED = 214;
     public static final int EXPECTED_OPTIONAL = 0;
     public static final int EXPECTED_CLOSED = 6;
 
     public static final List<RouteEntry> ENTRIES = List.of(
+            new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/deadline-risks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/features", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/plans", RouteDisposition.REQUIRED),

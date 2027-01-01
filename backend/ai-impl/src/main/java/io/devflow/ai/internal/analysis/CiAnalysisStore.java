@@ -99,6 +99,9 @@ public class CiAnalysisStore {
     /** Marks a READY row whose text was made after the team's fix had failed. Never shown to a client. */
     private static final String AFTER_FIX = "AFTER_FIX";
 
+    /** In {@code model}: no model was asked. Other runs of the group do not use such a text. */
+    static final String RULES = "rules";
+
     private static final String INSERT_WAITING = """
             INSERT INTO ai_ci_analyses (pipeline_id, workspace_id, failure_id, state, due_at, created_at, updated_at)
             SELECT ?, ?, ?, 'WAITING', ?, ?, ?
@@ -281,6 +284,7 @@ public class CiAnalysisStore {
         return jdbc().query("""
                 SELECT pipeline_id FROM ai_ci_analyses
                 WHERE workspace_id = ? AND group_id = ? AND pipeline_id <> ? AND state = 'READY' AND content IS NOT NULL
+                    AND model IS DISTINCT FROM 'rules'
                     AND (? = FALSE OR reason = 'AFTER_FIX')
                 ORDER BY updated_at DESC LIMIT 1
                 """, (rows, n) -> rows.getObject(1, UUID.class), workspaceId, groupId, except, afterFixOnly).stream().findFirst();

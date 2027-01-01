@@ -537,10 +537,10 @@
 - **Alternatives:** One card with checkboxes in the chat, created one by one
 - **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2027-01-01 owner approved the running screens)
 - **Current implementation:**
-  - productionFrontend: worktree:frontend/src/components/planning/PlanTasksModal.tsx, worktree:frontend/src/components/planning/PlanReview.tsx
+  - productionFrontend: worktree:frontend/src/components/planning/PlanTasksModal.tsx, worktree:frontend/src/components/planning/PlanReview.tsx, worktree:frontend/src/components/ask/AskPanelBody.tsx
 - **Affected screens:** SCR-AI-001
 - **Affected components:** PlanTasksModal, AiBoardDraftModal, ChatPanel
 - **Drift assessment:** NOT_ASSESSED
 - **Known deviations:** The Gallery and the Prototype do not show it.
-- **Evidence:** worktree:openspec/changes/ai-planning/design.md
+- **Evidence:** worktree:openspec/changes/ai-planning/design.md, worktree:openspec/changes/ai-planning-handoff/design.md
 - **Notes:** The earlier breakdown card stays when planning is off. The running demo was approved, outside the Gallery.

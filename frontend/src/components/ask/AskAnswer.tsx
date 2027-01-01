@@ -186,7 +186,10 @@ function Kind(props: Props) {
         </>
       );
     }
+    case 'GREETING':
+      return <p className={CONCLUSION_CLASS}>{t('ask.greeting')}</p>;
     case 'UNKNOWN':
+    case 'PLAN':
       return (
         <>
           <p className={CONCLUSION_CLASS}>{t('ask.unknown.title')}</p>

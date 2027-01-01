@@ -158,6 +158,7 @@ export const askVi = {
   'ask.missing.person': 'Không có ai tên như vậy đang có việc ở đây.',
   'ask.missing.personDetail': 'Hãy kiểm tra lại tên, hoặc xem việc chưa giao cho ai.',
 
+  'ask.greeting': 'Chào bạn! Hỏi mình bất cứ điều gì về dự án.',
   'ask.unknown.title': 'Chưa hiểu hết câu này.',
   'ask.unknown.rest': 'Phần chưa rõ: “{rest}”.',
   'ask.unknown.unavailable': 'AI hiện không trả lời. Tra cứu việc vẫn dùng được.',
@@ -171,4 +172,22 @@ export const askVi = {
 
   'ask.board.filtering': 'Đang lọc theo câu hỏi: {label}',
   'ask.board.clear': 'Bỏ lọc',
+  'ask.home.risk': 'Nguy cơ trễ hạn',
+  'ask.home.atRisk': '{count} việc có nguy cơ trễ hạn',
+  'ask.home.atRiskOne': '{count} việc có nguy cơ trễ hạn',
+
+  'risk.severity.HIGH': 'Nguy cơ cao',
+  'risk.severity.MEDIUM': 'Nguy cơ vừa',
+  'risk.severity.LOW': 'Nguy cơ thấp',
+  'risk.hours.lt1': 'dưới 1 giờ',
+  'risk.hours.one': '1 giờ',
+  'risk.hours.many': '{hours} giờ',
+  'risk.reason.OVERDUE': 'quá hạn {amount}',
+  'risk.reason.NOT_STARTED': 'còn {amount} và chưa bắt đầu',
+  'risk.reason.NOT_FINISHED': 'còn {amount} và chưa xong',
+  'risk.reason.SLOW_PACE': 'còn {amount} và nhịp làm chưa theo kịp',
+  'risk.reason.LARGE': 'việc lớn',
+  'risk.reason.URGENT': 'ưu tiên khẩn cấp',
+  'risk.reason.BLOCKED': 'đang bị chặn',
+  'risk.reason.CI_FAILED': 'CI đang lỗi',
 };

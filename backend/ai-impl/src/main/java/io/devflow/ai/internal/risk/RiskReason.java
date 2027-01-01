@@ -16,7 +16,15 @@ public enum RiskReason {
     /** In progress or in review close to its due date. */
     NOT_FINISHED("Due in %s and not finished"),
     /** Not started, and the workspace's recent pace is below its open work for the period. */
-    SLOW_PACE("Due in %s and the workspace's recent pace is behind");
+    SLOW_PACE("Due in %s and the workspace's recent pace is behind"),
+    /** In progress or in review, due soon and worth enough points to be large. */
+    LARGE("Due in %s and large"),
+    /** In progress or in review, due soon and urgent. */
+    URGENT("Due in %s and urgent"),
+    /** An unfinished task blocks it. */
+    BLOCKED("Due in %s and blocked by an unfinished task"),
+    /** The latest CI run of the task failed. */
+    CI_FAILED("Due in %s and CI is failing");
 
     private final String template;
 

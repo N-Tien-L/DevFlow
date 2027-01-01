@@ -78,7 +78,7 @@ describe('PlanTasksModal', () => {
     container.remove();
   });
 
-  const render = async (props: { boardId?: string; initialRequest?: string } = { boardId: 'b1', initialRequest: 'Thanh toán VNPay' }) => {
+  const render = async (props: { boardId?: string; initialRequest?: string; taskId?: string } = { boardId: 'b1', initialRequest: 'Thanh toán VNPay' }) => {
     await act(async () => {
       root.render(
         <I18nProvider initialLocale="vi">
@@ -122,6 +122,42 @@ describe('PlanTasksModal', () => {
     expect(posts(PLANS)[0].body).toEqual({
       workspaceId: 'ws', boardId: 'b1', request: 'Thanh toán VNPay', answers: [], ignoreSimilar: false, language: 'vi',
     });
+  });
+
+  it('says when only part of a large workspace was searched', async () => {
+    plans = [{ ...tasksPlan, partialSearch: true }];
+    await render();
+    await click('Lập kế hoạch');
+    expect(text()).toContain('Workspace có nhiều thẻ nên chỉ tìm thẻ giống trong một phần danh sách.');
+
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    plans = [tasksPlan];
+    await render();
+    await click('Lập kế hoạch');
+    expect(text()).not.toContain('Workspace có nhiều thẻ nên chỉ tìm thẻ giống trong một phần danh sách.');
+  });
+
+  it('sends the task that is being split', async () => {
+    await render({ boardId: 'b1', initialRequest: 'Chia thẻ T-002 thành các thẻ nhỏ hơn', taskId: 't1' });
+    await click('Lập kế hoạch');
+    expect(posts(PLANS)[0].body).toMatchObject({ taskId: 't1' });
+  });
+
+  it('names the missing, archived or unreadable task and keeps the text', async () => {
+    plans = [problem(404, 'TASK_NOT_FOUND')];
+    await render({ boardId: 'b1', initialRequest: 'Chia thẻ T-002 thành các thẻ nhỏ hơn', taskId: 't1' });
+    await click('Lập kế hoạch');
+    expect(text()).toContain('Không tìm thấy thẻ này.');
+
+    plans = [problem(409, 'TASK_ARCHIVED')];
+    await click('Lập kế hoạch');
+    expect(text()).toContain('Thẻ này đã được lưu trữ.');
+
+    plans = [problem(503, 'PROJECT_DATA_UNAVAILABLE')];
+    await click('Lập kế hoạch');
+    expect(text()).toContain('Chưa đọc được nội dung của thẻ.');
+    expect(container.querySelector('textarea')!.value).toBe('Chia thẻ T-002 thành các thẻ nhỏ hơn');
   });
 
   it('shows similar tasks, closes when one is followed, and plans anyway on demand', async () => {
@@ -169,6 +205,8 @@ describe('PlanTasksModal', () => {
     expect(createCalls()[0].body).toEqual({
       planId: expect.stringMatching(/^[0-9a-f-]{36}$/),
       columnId: 'b1-todo',
+      proposed: 2,
+      edited: 1,
       tasks: [{
         title: 'Tích hợp VNPay', description: 'Gọi API', priority: 'HIGH', assigneeId: 'u1',
         dueDate: new Date('2027-02-03T23:59').toISOString(), sprintId: 's1', storyPoints: null, checklist: ['Một', 'Hai'],

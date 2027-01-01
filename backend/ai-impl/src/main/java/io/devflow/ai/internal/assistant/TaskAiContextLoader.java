@@ -419,6 +419,19 @@ public class TaskAiContextLoader {
         if (analysis.diff() != null) {
             text.append('\n').append(analysis.diff());
         }
+        if (analysis.places() != null) {
+            for (var place : analysis.places()) {
+                text.append("\nPlace: ").append(place.path());
+                if (place.line() != null) {
+                    text.append(':').append(place.line());
+                }
+            }
+        }
+        if (analysis.hypotheses() != null) {
+            for (var guess : analysis.hypotheses()) {
+                text.append("\nNot proven: ").append(guess.text()).append(" Check: ").append(guess.check());
+            }
+        }
         for (String caveat : analysis.caveats()) {
             text.append("\nCaveat: ").append(caveat);
         }

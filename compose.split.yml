@@ -266,12 +266,16 @@ services:
       DEVFLOW_AI_OUTCOMES_ENABLED: ${DEVFLOW_AI_OUTCOMES_ENABLED:-false}
       # Analyses a failed run by itself. Each workspace can turn it off and has a daily limit.
       DEVFLOW_AI_AUTO_ANALYSIS_ENABLED: ${DEVFLOW_AI_AUTO_ANALYSIS_ENABLED:-false}
+      # Makes the analysis from the evidence of the log and sets its level by code. Needs the evidence of GitCI.
+      DEVFLOW_AI_CI_LEVELS_ENABLED: ${DEVFLOW_AI_CI_LEVELS_ENABLED:-false}
       # "Ask the project": rules first, AI only for what they miss.
       DEVFLOW_AI_PROJECT_ASK_ENABLED: ${DEVFLOW_AI_PROJECT_ASK_ENABLED:-true}
       # What blocks a task, a shared summary and a checklist without repeats.
       DEVFLOW_AI_TASK_HELP_ENABLED: ${DEVFLOW_AI_TASK_HELP_ENABLED:-true}
       # Planning: similar tasks first, questions for a vague request.
       DEVFLOW_AI_PLANNING_ENABLED: ${DEVFLOW_AI_PLANNING_ENABLED:-true}
+      # Deadline-risk labels on the board and in the project panel, by fixed rules.
+      DEVFLOW_AI_RISK_LABELS_ENABLED: ${DEVFLOW_AI_RISK_LABELS_ENABLED:-false}
     secrets:
       - {source: ai_runtime, target: db_password}
       - broker_password

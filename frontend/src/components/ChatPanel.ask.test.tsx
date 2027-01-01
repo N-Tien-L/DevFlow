@@ -110,6 +110,40 @@ describe('ChatPanel with project questions', () => {
     expect(text()).toContain('việc quá hạn');
   });
 
+  it('opens the planning table with the typed text and keeps it there', async () => {
+    planning = true;
+    const original = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (path: string, init?: { body?: string }) => {
+      if (path.endsWith('/project-questions') && init?.body) {
+        const body = JSON.parse(init.body) as { question?: string };
+        if (body.question === 'Chia task cho tính năng thanh toán') {
+          return { kind: 'PLAN', gitKnown: true, ai: { state: 'NOT_USED' } };
+        }
+      }
+      return original(path, init);
+    });
+    await render();
+    await click('Hỏi dự án');
+    await ask('Chia task cho tính năng thanh toán');
+    expect(useAssistantStore.getState().planner).toEqual({
+      workspaceId: 'w1', boardId: 'b1', request: 'Chia task cho tính năng thanh toán',
+    });
+    await act(async () => { useAssistantStore.getState().closePlanner(); });
+    expect(Array.from(container.querySelectorAll('textarea')).some((item) => item.value === 'Chia task cho tính năng thanh toán')).toBe(true);
+  });
+
+  it('does not attach the old task to a chat message after widening the scope', async () => {
+    taskHelp = true;
+    await render();
+    await act(async () => { useAssistantStore.getState().openWithContext(context); });
+    await click('FreshCart');
+    await ask('chia việc nhỏ');
+    await render();
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.sendMessage.mock.calls[0][0]).toMatchObject({ workspaceId: 'w1', message: 'chia việc nhỏ' });
+    expect(mocks.sendMessage.mock.calls[0][0]).not.toHaveProperty('contextTaskId');
+  });
+
   it('keeps the answers while a greeting is in the chat', async () => {
     const original = mocks.request.getMockImplementation()!;
     let first = true;
@@ -186,6 +220,7 @@ describe('ChatPanel with project questions', () => {
     await act(async () => { useAssistantStore.getState().openWithContext(context); });
     await click('Chia thành nhiều thẻ');
     expect(useAssistantStore.getState().planner?.request).toContain(context.title);
+    expect(useAssistantStore.getState().planner?.taskId).toBe(context.taskId);
     expect(mocks.request.mock.calls.some(([path]) => String(path).endsWith('/ai/plans'))).toBe(false);
   });
 

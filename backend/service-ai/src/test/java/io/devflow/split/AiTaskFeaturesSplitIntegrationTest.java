@@ -100,6 +100,8 @@ class AiTaskFeaturesSplitIntegrationTest {
     private static HttpServer provider;
     private static HttpServer boardReads;
     private static HttpServer gitReads;
+    private static final java.util.concurrent.atomic.AtomicInteger EVIDENCE_READS =
+            new java.util.concurrent.atomic.AtomicInteger();
     private static DataSource data;
 
     private final List<ServletWebServerApplicationContext> contexts = new ArrayList<>();
@@ -144,6 +146,7 @@ class AiTaskFeaturesSplitIntegrationTest {
     @BeforeEach
     void reset() {
         REMOVED.clear();
+        EVIDENCE_READS.set(0);
         AUTH_UP.set(true);
         NAMES_UP.set(true);
         BOARD_UP.set(true);
@@ -910,6 +913,25 @@ class AiTaskFeaturesSplitIntegrationTest {
         assertThat(payload.path("taskIds").get(0).asText()).isEqualTo(TASK.toString());
         assertThat(payload.path("workspaceId").asText()).isEqualTo(WORKSPACE.toString());
         assertThat(payload.path("repeated").asBoolean()).isFalse();
+        assertThat(EVIDENCE_READS).as("the levels are off by default").hasValue(0);
+    }
+
+    @Test
+    void withLevelsTheWorkerReadsTheEvidenceOfGitCi() throws Exception {
+        var stack = stack(temp.resolve("absent.key"), "--devflow.ai.auto-analysis.enabled=true",
+                "--devflow.ai.auto-analysis.levels-enabled=true", "--devflow.ai.auto-analysis.poll-interval=100ms");
+        var jdbc = new JdbcTemplate(data);
+        jdbc.update("""
+                INSERT INTO ai_ci_analyses (pipeline_id, workspace_id, failure_id, state, due_at)
+                VALUES (?, ?, ?, 'WAITING', now())
+                """, PIPELINE, WORKSPACE, UUID.randomUUID());
+        await(() -> "READY".equals(jdbc.queryForObject("SELECT state FROM ai_ci_analyses WHERE pipeline_id = ?",
+                String.class, PIPELINE)));
+
+        var read = JSON.readTree(send(stack, "GET", task(TASK, "ci-analysis"), UUID.randomUUID(), null).body());
+        assertThat(read.at("/analysis/level").asText()).isEqualTo("HANDOFF");
+        assertThat(read.at("/analysis/places/0/path").asText()).isEqualTo("src/Order.java");
+        assertThat(read.at("/analysis/places/0/line").asInt()).isEqualTo(42);
     }
 
     private static void await(BooleanSupplier condition) throws InterruptedException {
@@ -1049,6 +1071,13 @@ class AiTaskFeaturesSplitIntegrationTest {
 
     private static String gitRead(String[] path) {
         if (!GITCI_UP.get()) throw new IllegalStateException("GitCI is down");
+        if ("failure-evidence".equals(path[4])) {
+            EVIDENCE_READS.incrementAndGet();
+            return WORKSPACE.toString().equals(path[5]) && PIPELINE.toString().equals(path[6]) ? """
+                    {"version":1,"errors":[{"id":"E1","tool":"javac","code":null,"message":"cannot find symbol",
+                    "file":"src/Order.java","line":42,"job":"build"}],"totalErrors":1,"tests":[],"totalTests":0,
+                    "partial":false,"excerpt":"cannot find symbol"}""" : "null";
+        }
         if ("failure-context".equals(path[4])) {
             if (!WORKSPACE.toString().equals(path[5]) || !PIPELINE.toString().equals(path[6])) return "null";
             var context = new LinkedHashMap<String, Object>();

@@ -2,6 +2,7 @@ package io.devflow.ai.internal.support;
 
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
+import io.devflow.gitci.api.ProjectGitFacts;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
 import io.devflow.gitci.api.TaskGitSummary;
 import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
@@ -24,8 +25,10 @@ public class TestGitCiDirectory implements GitCiApi {
     private final Map<String, TaskFailedCiAttempt> latest = new ConcurrentHashMap<>();
     private final Map<String, TaskFailedCiAttempt> linked = new ConcurrentHashMap<>();
     private final Map<String, TaskGitSummary> gitSummaries = new ConcurrentHashMap<>();
+    private final Map<UUID, ProjectGitFacts> projectGitFacts = new ConcurrentHashMap<>();
     private final AtomicInteger reads = new AtomicInteger();
     private final AtomicInteger summaryReads = new AtomicInteger();
+    private final AtomicInteger projectGitReads = new AtomicInteger();
     private volatile RuntimeException failure;
 
     public void setLatestFailedAttempt(UUID workspaceId, UUID taskId, TaskFailedCiAttempt attempt) {
@@ -41,13 +44,19 @@ public class TestGitCiDirectory implements GitCiApi {
         gitSummaries.put(key(workspaceId, summary.taskId()), summary);
     }
 
+    public void setProjectGitFacts(UUID workspaceId, ProjectGitFacts facts) {
+        projectGitFacts.put(workspaceId, facts);
+    }
+
     public void clear() {
         latest.clear();
         linked.clear();
         gitSummaries.clear();
+        projectGitFacts.clear();
         failure = null;
         reads.set(0);
         summaryReads.set(0);
+        projectGitReads.set(0);
     }
 
     /** Every attempt or summary read throws, so tests can prove a dependency failure behaves safely. */
@@ -61,6 +70,21 @@ public class TestGitCiDirectory implements GitCiApi {
 
     public int summaryReads() {
         return summaryReads.get();
+    }
+
+    public int projectGitReads() {
+        return projectGitReads.get();
+    }
+
+    @Override
+    public ProjectGitFacts findProjectGitFacts(UUID workspaceId) {
+        projectGitReads.incrementAndGet();
+        RuntimeException broken = failure;
+        if (broken != null) {
+            throw broken;
+        }
+        ProjectGitFacts facts = projectGitFacts.get(workspaceId);
+        return facts != null ? facts : new ProjectGitFacts(true, List.of());
     }
 
     @Override

@@ -211,7 +211,7 @@ export default function ChatPanel() {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     // A browser that does not know its zone says so with this name, which the server would refuse.
     const timeZone = zone === 'Etc/Unknown' ? undefined : zone;
-    const contextTaskId = context?.taskId;
+    const contextTaskId = context && !beyondTask ? context.taskId : undefined;
     const frame = { conversationId, workspaceId, message: question, timeZone, ...(contextTaskId ? { contextTaskId } : {}) };
     if (!sendMessage(withHistory(frame, recentTurns(messages, workspaceId)))) {
       fail(t('chat.notConnected'));
@@ -497,6 +497,7 @@ export default function ChatPanel() {
             onClick={() => openPlanner({
               workspaceId: context.workspaceId, boardId: context.projectId,
               request: t('planning.fromTask', { key: context.taskKey, title: context.title }),
+              taskId: context.taskId,
             })}
             className="df-tool !min-h-9 !px-3.5 !text-sm font-semibold"
           >
@@ -691,7 +692,7 @@ export default function ChatPanel() {
               task={canWiden && context ? { key: context.taskKey, onSelect: () => setBeyondTask(false) } : undefined}
               start={askStart}
               onStarted={() => setAskStart(undefined)}
-              onPlan={planning ? () => openPlanner({ workspaceId, boardId: boardHere }) : undefined}
+              onPlan={planning ? (request) => openPlanner({ workspaceId, boardId: boardHere, ...(request ? { request } : {}) }) : undefined}
               onChat={(question) => { setChatting(true); setQueued(question); }}
               onNavigate={close}
             />
@@ -737,6 +738,7 @@ export default function ChatPanel() {
           boardId={planner.boardId}
           initialRequest={planner.request}
           initialTasks={planner.tasks}
+          taskId={planner.taskId}
           onClose={closePlanner}
         />
       )}

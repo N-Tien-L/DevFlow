@@ -34,6 +34,7 @@ import { orderAround } from '../board/taskOrder';
 import { readWorkspacePreference, writeWorkspacePreference } from '../board/workspacePreference';
 import { pickEntryBoard } from '../board/workspaceDefaultBoard';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
+import { useBoardRiskLabels } from '../hooks/useBoardRiskLabels';
 import { useBoardShortcuts } from '../hooks/useBoardShortcuts';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useStableT } from '../utils/useStableT';
@@ -1755,6 +1756,22 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const initialColumnsStillLoading = Boolean(board?.columns.some((column) => column.loading && column.tasks.length === 0));
   const lastGitFullFetchKeyRef = useRef('');
 
+  const riskRevision = useMemo(() => {
+    const tasks = (board?.columns ?? []).flatMap((column) => column.tasks.map((task) =>
+      `${task.id}:${task.statusCategory}:${task.priority}:${task.dueDate ?? ''}:${task.storyPoints ?? ''}:${task.blocked ? 1 : 0}:${task.blockedByCount ?? 0}:${task.updatedAt}`));
+    const git = [...gitSummaries.summariesByTaskId.values()].map((summary) =>
+      `${summary.taskId}:${summary.ci?.status ?? ''}:${summary.ci?.staleForLatestCommit ? 1 : 0}`);
+    return `${tasks.join('|')}#${git.join('|')}`;
+  }, [board?.columns, gitSummaries.summariesByTaskId]);
+  const riskLabelsByTaskId = useBoardRiskLabels({
+    request,
+    workspaceId,
+    boardId,
+    sessionGeneration,
+    enabled: authReady && Boolean(user) && loadedBoardId === boardId && !initialColumnsStillLoading,
+    revision: riskRevision,
+  });
+
   useEffect(() => {
     if (!authReady || !user || !workspaceId || !boardId || loadedBoardId !== boardId) return;
     if (initialColumnsStillLoading) return;
@@ -3103,6 +3120,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       availableColumns={board.columns}
                       membersById={membersById}
                       gitSummariesByTaskId={gitSummaries.summariesByTaskId}
+                      riskLabelsByTaskId={riskLabelsByTaskId}
                       currentUserId={user?.id}
                       index={columnIndex}
                       landing={cardDrag.drag && cardDrag.slot?.columnId === column.id

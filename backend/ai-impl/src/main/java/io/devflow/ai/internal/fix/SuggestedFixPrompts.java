@@ -92,7 +92,7 @@ final class SuggestedFixPrompts {
                 + "END CI FAILURE " + id;
     }
 
-    private static String boundaryId() {
+    static String boundaryId() {
         byte[] bytes = new byte[12];
         RANDOM.nextBytes(bytes);
         return HexFormat.of().formatHex(bytes);
