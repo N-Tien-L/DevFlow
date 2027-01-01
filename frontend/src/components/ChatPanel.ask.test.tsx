@@ -47,7 +47,7 @@ describe('ChatPanel with project questions', () => {
     });
     // The chat input has no form.
     if (input.form) await act(async () => { input.form!.requestSubmit(); });
-    else await click('Gửi tin nhắn');
+    else await click('Hỏi');
   };
 
   beforeEach(() => {
@@ -196,5 +196,25 @@ describe('ChatPanel with project questions', () => {
     await act(async () => { useAssistantStore.getState().close(); });
     await act(async () => { useAssistantStore.setState({ open: true }); });
     expect(count('/blockers')).toBe(before + 2);
+  });
+
+  it('keeps one frame when the scope changes between the task and the project', async () => {
+    taskHelp = true;
+    await render();
+    await act(async () => { useAssistantStore.getState().openWithContext(context); });
+    expect(text()).not.toContain('Sẵn sàng');
+    expect(container.querySelector('#devflow-chat-context')).toBeNull();
+    const look = () => [container.querySelector('textarea')!.className, Array.from(container.querySelectorAll('button')).find((item) => item.textContent === 'Hỏi')!.className];
+    const inTask = look();
+    await click('FreshCart');
+    expect(look()).toEqual(inTask);
+  });
+
+  it('says so when the task assistant has no connection', async () => {
+    taskHelp = true;
+    mocks.status = 'offline';
+    await render();
+    await act(async () => { useAssistantStore.getState().openWithContext(context); });
+    expect(text()).toContain('Kết nối lại');
   });
 });

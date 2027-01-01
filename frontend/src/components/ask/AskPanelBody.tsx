@@ -11,7 +11,7 @@ import { ApiError } from '../../types/board';
 import { AskAnswer } from './AskAnswer';
 import { filterSummary } from './askFormat';
 import { AskHome } from './AskHome';
-import { BUTTON_CLASS, Countdown, SCOPE_CLASS } from './askShared';
+import { ASK_FIELD_CLASS, ASK_SEND_CLASS, BUTTON_CLASS, Countdown, SCOPE_CLASS } from './askShared';
 import type { AskError, Explanation, Turn } from './askTurn';
 import { rememberQuestion } from './recentQuestions';
 
@@ -326,9 +326,9 @@ export function AskPanelBody({ workspaceId, userId, board, request, task, start,
             placeholder={t('ask.placeholder')}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={onKeyDown}
-            className="max-h-[110px] min-h-11 min-w-0 flex-1 resize-none rounded-[10px] border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-2.5 leading-[1.45] placeholder:text-[var(--df-ink-muted)]"
+            className={ASK_FIELD_CLASS}
           />
-          <button type="submit" className="min-h-11 rounded-[10px] bg-[var(--df-brand)] px-[17px] font-bold text-[var(--df-on-brand)] hover:bg-[var(--df-brand-hover)]">
+          <button type="submit" className={ASK_SEND_CLASS}>
             {t('ask.send')}
           </button>
         </div>
