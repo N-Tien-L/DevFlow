@@ -3,7 +3,7 @@
 ## 1. Measure first
 
 - [x] 1.1 Add the labelled question set and the CI test of the rules; verify that the test reports answered, open and wrong, with wrong at 0
-- [ ] 1.2 Add the opt-in model run; verify that it refuses to start without the property and is not part of `check`
+- [x] 1.2 Add the opt-in model run; verify that it refuses to start without the property and is not part of `check`
 - [x] 1.3 Tag the reason of unknown answers; verify each reason in `ProjectAskServiceTest`
 
 ## 2. Follow-ups and turns

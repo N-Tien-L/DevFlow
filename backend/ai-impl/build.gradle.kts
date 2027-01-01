@@ -41,3 +41,25 @@ dependencies {
     // Resilience4j's Boot auto-config references actuator auto-config once spring-boot-actuator is present.
     testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 }
+
+// The labelled project questions against the real model. It costs money, so it is not part of test or check.
+tasks.named<Test>("test") {
+    useJUnitPlatform { excludeTags("ai-eval") }
+}
+
+tasks.register<Test>("askModelEval") {
+    description = "Measures the model on ask-questions.jsonl. Needs -PaskEval and a provider API key."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("ai-eval") }
+    outputs.upToDateWhen { false }
+    systemProperty("devflow.askEval.report",
+        layout.buildDirectory.file("ai-eval/ask-accuracy.json").get().asFile.absolutePath)
+    val allowed = providers.gradleProperty("askEval")
+    doFirst {
+        require(allowed.isPresent) {
+            "askModelEval makes paid AI calls. Run it with -PaskEval, AI_PROVIDER and that provider's API key."
+        }
+    }
+}
