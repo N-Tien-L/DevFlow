@@ -179,6 +179,14 @@ describe('PlanTasksModal', () => {
     expect(text()).not.toContain('Cũ');
   });
 
+  it('shows the request above the review and keeps a pasted title on one line', async () => {
+    await review({ initialRequest: 'Thanh toán bằng ví' });
+    expect(text()).toContain('Yêu cầu của bạnThanh toán bằng ví');
+    const title = byLabel<HTMLTextAreaElement>('Tên việc của việc 1');
+    await type(title, 'Tích hợp\nví');
+    expect(title.value).toBe('Tích hợp ví');
+  });
+
   it('cannot create with nothing ticked', async () => {
     await review();
     await click(byLabel('Tạo việc 1'));

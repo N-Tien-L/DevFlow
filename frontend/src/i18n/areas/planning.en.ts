@@ -75,6 +75,7 @@ export const planningEn: Record<keyof typeof planningVi, string> = {
   'planning.draft.days': 'days, today included: {count}',
   'planning.draft.comparison': 'This only compares numbers. The tasks have no points, so it cannot be said whether the deadline is reachable.',
   'planning.draft.invalid': 'Some input is not valid. Check the description, the number of people and the deadline.',
+  'planning.yourRequest': 'Your request',
   'planning.review': 'Review {count} proposed tasks',
   'planning.split': 'Split into tasks',
   'planning.fromTask': 'Split task {key} ({title}) into smaller tasks',

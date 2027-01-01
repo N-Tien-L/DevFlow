@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type MutableRefObject } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { listBoards, listBoardSprints, listColumns, listWorkspaceMembers, type ApiRequest } from '../../api/boardApi';
@@ -70,6 +70,34 @@ interface Row {
 const GRID_CLASS = 'grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,2.4fr)_repeat(5,minmax(0,1fr))_auto] lg:items-center';
 const LABEL_CLASS = 'mb-1 block text-xs font-semibold text-[var(--df-ink-muted)] lg:sr-only';
 const MEMBER_PAGES = 5;
+
+/** A title is one line of text, but a long one wraps so that all of it can be read. */
+function TitleField({ label, value, onChange }: { label: string; value: string; onChange(title: string): void }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const element = field.current;
+      if (!element) return;
+      element.style.height = 'auto';
+      if (element.scrollHeight) element.style.height = `${element.scrollHeight + 2}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [value]);
+  return (
+    <textarea
+      ref={field}
+      rows={1}
+      value={value}
+      maxLength={PLANNED_MAX_TITLE_LENGTH}
+      aria-label={label}
+      onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }}
+      onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, ' '))}
+      className={clsx(FIELD_CLASS, 'resize-none overflow-hidden py-2')}
+    />
+  );
+}
 
 async function allMembers(request: ApiRequest, workspaceId: string, signal: AbortSignal) {
   const members: WorkspaceMember[] = [];
@@ -317,13 +345,7 @@ export function PlanReview({ request, workspaceId, boardId: fixedBoardId, propos
                       onChange={(event) => edit(at, { selected: event.target.checked })}
                       className="size-5 shrink-0"
                     />
-                    <input
-                      value={row.title}
-                      maxLength={PLANNED_MAX_TITLE_LENGTH}
-                      aria-label={named(t('planning.task.title'))}
-                      onChange={(event) => edit(at, { title: event.target.value })}
-                      className={FIELD_CLASS}
-                    />
+                    <TitleField label={named(t('planning.task.title'))} value={row.title} onChange={(title) => edit(at, { title })} />
                   </div>
                   <label className="min-w-0">
                     <span className={LABEL_CLASS}>{t('planning.task.assignee')}</span>

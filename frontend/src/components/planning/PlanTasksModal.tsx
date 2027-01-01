@@ -197,6 +197,13 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
           <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('common.close')}</button>
         </section>
       ) : plan?.kind === 'TASKS' ? (
+        <>
+        {text.trim() && (
+          <section className="rounded-xl bg-[var(--df-surface-subtle)] px-3 py-2 text-sm">
+            <h3 className="text-xs font-semibold text-[var(--df-ink-muted)]">{t('planning.yourRequest')}</h3>
+            <p className="max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{text.trim()}</p>
+          </section>
+        )}
         <PlanReview
           request={request}
           workspaceId={workspaceId}
@@ -210,6 +217,7 @@ export function PlanTasksModal({ request, workspaceId, boardId, initialRequest =
             onCreated?.(tasks);
           }}
         />
+        </>
       ) : (
         <>
           <form
