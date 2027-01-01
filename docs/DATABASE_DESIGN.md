@@ -735,6 +735,7 @@ Detailed breakdown of failed test stages and jobs for AI root-cause analysis.
 | `log_bytes` | `INTEGER` | NULL | Exact UTF-8 byte length of `raw_log_snippet` when `READY` *(V19)* |
 | `log_digest` | `VARCHAR(64)` | NULL | SHA-256 hex digest of the redacted snippet when `READY` *(V19)* |
 | `log_event_id` | `UUID` | UK, NULL | Stable event UUID tying the `READY` log excerpt to `ci.failure_detected` provenance *(V19)* |
+| `evidence` | `TEXT` | NULL | JSON, at most 16,384 bytes: errors, failed tests and their places from the full redacted log. Written only with `DEVFLOW_GITCI_EVIDENCE_ENABLED=true`, cleared when the log expires *(V95)* |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Ingestion timestamp |
 
 - **Constraints & Indexes:**
@@ -1138,6 +1139,7 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
 | `V91` | `V91__ai_task_summaries.sql` (service-ai: `V92`) | AI | `ai_task_summaries` |
 | `V93` | `V93__board_plan_receipts.sql` (service-board: `V94`) | Board | `board_plan_receipts` |
+| `V95` | `V95__gitci_failure_evidence.sql` (service-gitci: `V96`) | GitCI | `ci_failures.evidence` |
 
 ---
 
@@ -1147,7 +1149,7 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45`, `V65` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens`, `oauth_mobile_completions` | 12 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27`, `V93` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts`, `board_plan_receipts` | 12 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V66`, `V79`, `V83`, `V95` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
 | **AI** | `V14`, `V20`, `V23`, `V81`, `V85`, `V91` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days`, `ai_task_summaries` | 8 |
 | **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
-| **Total** | **V1–V27, V45, V79, V81, V83, V85, V89, V91 and V93** | **Tables listed above** | **47** |
+| **Total** | **V1–V27, V45, V79, V81, V83, V85, V89, V91, V93 and V95** | **Tables listed above** | **47** |

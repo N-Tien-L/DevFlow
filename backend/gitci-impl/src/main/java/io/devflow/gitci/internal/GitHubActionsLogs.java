@@ -69,8 +69,9 @@ public final class GitHubActionsLogs implements AutoCloseable {
     }
 
     /** Reads one {@code <repository ID> <GitHub repository ID> <token>} per line. */
-    public static GitHubActionsLogs load(Path credentials) throws IOException {
+    public static GitHubActionsLogs load(Path credentials, boolean evidence) throws IOException {
         var properties = properties(credentials);
+        properties.setEvidenceEnabled(evidence);
         return new GitHubActionsLogs(properties, new GitHubActionsReadClient(properties));
     }
 
@@ -108,15 +109,21 @@ public final class GitHubActionsLogs implements AutoCloseable {
         return properties.token(repositoryId, remoteRepoId) != null;
     }
 
+    /** @param evidence null when nobody has looked for it, because it is turned off or the text is a whole log */
+    public record Log(String text, CiEvidenceExtractor.Result evidence) {
+        @Override public String toString() { return "Log[evidence=" + evidence + "]"; }
+    }
+
     /** Returns the redacted lines around the errors. Asks {@code live} before each request. */
-    public String download(Run run, List<String> secrets, BooleanSupplier live) throws Unavailable {
+    public Log download(Run run, List<String> secrets, BooleanSupplier live) throws Unavailable {
         long deadline = System.nanoTime() + properties.budget().toNanos();
         try {
             var archive = client.fetch(new GitHubActionsReadClient.Target(run.repositoryId(), run.remoteRepoId(),
                     run.repositoryUrl(), run.runId(), run.attempt(), run.commitSha()), deadline, live);
             var hidden = Stream.concat(secrets.stream(),
                     Stream.of(properties.token(run.repositoryId(), run.remoteRepoId()))).toList();
-            return sanitizer.extract(archive, hidden, deadline).text();
+            var excerpt = sanitizer.extract(archive, hidden, deadline);
+            return new Log(excerpt.text(), excerpt.evidence());
         } catch (GitHubActionsReadClient.FetchFailure failure) {
             throw new Unavailable(failure);
         }

@@ -266,6 +266,8 @@ devflow:
       fetch-enabled: ${CI_LOG_FETCH_ENABLED:false}
       publish-enabled: ${CI_FAILURE_PUBLISH_ENABLED:false}
       retention-enabled: ${CI_LOG_RETENTION_ENABLED:false}
+      # Keeps errors, failed tests and their places from the full log.
+      evidence-enabled: ${DEVFLOW_GITCI_EVIDENCE_ENABLED:false}
     outbox:
       # Pause delivery without stopping durable enqueue from authenticated webhooks.
       worker-enabled: ${GIT_OUTBOX_WORKER_ENABLED:true}

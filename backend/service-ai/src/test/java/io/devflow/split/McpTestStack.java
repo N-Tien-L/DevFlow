@@ -68,6 +68,8 @@ final class McpTestStack implements AutoCloseable {
     /** What Board says the number of tasks is, when it is more than the list holds. */
     final Map<UUID, Integer> totals = new ConcurrentHashMap<>();
     final Map<UUID, Map<String, Object>> attempts = new ConcurrentHashMap<>();
+    /** By pipeline. */
+    final Map<UUID, String> evidence = new ConcurrentHashMap<>();
     final Map<UUID, String> names = new ConcurrentHashMap<>();
     final List<String> authCalls = new CopyOnWriteArrayList<>();
     final List<String> reads = new CopyOnWriteArrayList<>();
@@ -427,6 +429,7 @@ final class McpTestStack implements AutoCloseable {
     private String gitRead(String[] path) {
         if (!gitciUp) throw new IllegalStateException("GitCI is down");
         reads.add("gitci/" + String.join("/", Arrays.copyOfRange(path, 4, path.length)));
+        if ("failure-evidence".equals(path[4])) return evidence.getOrDefault(UUID.fromString(path[6]), "null");
         if (!"task-attempt".equals(path[4])) throw new IllegalArgumentException(path[4]);
         var attempt = attempts.get(UUID.fromString(path[6]));
         if (attempt == null || !path[5].equals(attempt.get("workspace").toString())) return "null";

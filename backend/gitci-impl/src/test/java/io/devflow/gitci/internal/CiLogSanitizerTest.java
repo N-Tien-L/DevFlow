@@ -227,6 +227,31 @@ class CiLogSanitizerTest {
                 .hasMessage("CLAIM_TIMEOUT");
     }
 
+    @Test
+    void takesEvidenceFromTheWholeRedactedLogOnlyWhenTurnedOn() throws Exception {
+        String log = "2026-12-06T02:14:19.9632345Z src/A.java:7: error: token=ghp_0123456789abcdefghij is wrong\n"
+                + "ordinary output\n".repeat(200) + "Error: last\n";
+        var jobs = List.of(new GitHubActionsReadClient.Job(1, "build", true, List.of()),
+                new GitHubActionsReadClient.Job(3, "lint", false, List.of()));
+        byte[] zip = zipBytes(List.of(new File("0_build.txt", log), new File("1_lint.txt", "src/B.java:1: error: other")));
+        var properties = new GitHubActionsProperties();
+        var off = new CiLogSanitizer(properties).extract(new GitHubActionsReadClient.Archive(zip, jobs, false),
+                List.of(), System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+        properties.setEvidenceEnabled(true);
+        var on = new CiLogSanitizer(properties).extract(new GitHubActionsReadClient.Archive(zip, jobs, false),
+                List.of(), System.nanoTime() + TimeUnit.SECONDS.toNanos(5));
+
+        assertThat(off.evidence()).isNull();
+        assertThat(on.text()).isEqualTo(off.text());
+        assertThat(on.evidence().facts().errors()).singleElement().satisfies(error -> {
+            assertThat(error.file()).isEqualTo("src/A.java");
+            assertThat(error.job()).isEqualTo("build");
+            assertThat(error.message()).doesNotContain("ghp_");
+        });
+        assertThat(CiEvidenceExtractor.toJson(on.evidence().facts())).doesNotContain("ghp_");
+        assertThat(on.toString()).doesNotContain("A.java");
+    }
+
     private record File(String name, String text) { }
 
     private static byte[] zipBytes(List<File> files) throws Exception {

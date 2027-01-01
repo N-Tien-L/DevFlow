@@ -155,7 +155,7 @@ final class CiFailureEventOutbox {
                 writeFence.requireAll(workspaces);
                 CiLogFetchWorker.timeouts(jdbc);
                 int expired = jdbc.update("""
-                        UPDATE ci_failures SET log_status='EXPIRED',raw_log_snippet=NULL,error_summary=NULL,
+                        UPDATE ci_failures SET log_status='EXPIRED',raw_log_snippet=NULL,error_summary=NULL,evidence=NULL,
                             log_bytes=NULL,log_digest=NULL,updated_at=CURRENT_TIMESTAMP
                         WHERE id IN (SELECT f.id FROM ci_failures f WHERE f.log_status='READY'
                             AND f.log_expires_at<=CURRENT_TIMESTAMP AND NOT EXISTS (

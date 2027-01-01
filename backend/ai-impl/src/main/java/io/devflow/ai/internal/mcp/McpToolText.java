@@ -3,6 +3,7 @@ package io.devflow.ai.internal.mcp;
 import io.devflow.ai.api.CiFailureSummary;
 import io.devflow.ai.api.MyTask;
 import io.devflow.ai.api.MyTasks;
+import io.devflow.ai.api.TaskCiFailure;
 import java.lang.reflect.Type;
 import java.util.regex.Pattern;
 import org.springframework.ai.tool.execution.ToolCallResultConverter;
@@ -36,6 +37,17 @@ public final class McpToolText {
             text.append(" (recorded ").append(summary.recordedAt()).append(')');
         }
         return text.append(":\n").append(summary.summaryMarkdown()).toString();
+    }
+
+    /** The summary, the evidence or both. Without a summary the first line says so. */
+    public static String taskFailure(TaskCiFailure failure) {
+        if (failure.evidence() == null) return ciFailure(failure.summary());
+        if (failure.summary() != null) return ciFailure(failure.summary()) + "\n\n" + failure.evidence();
+        var text = new StringBuilder("CI failure of run ").append(failure.providerRunId()).append(" (attempt ")
+                .append(failure.runAttempt()).append(')');
+        if (failure.repo() != null) text.append(" in ").append(oneLine(failure.repo()));
+        if (failure.commitSha() != null) text.append(" at commit ").append(failure.commitSha());
+        return text.append(". No summary is stored for it yet.\n\n").append(failure.evidence()).toString();
     }
 
     /**
