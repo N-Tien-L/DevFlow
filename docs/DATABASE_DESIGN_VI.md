@@ -686,6 +686,7 @@ Chi tiết các lỗi gãy build của pipeline cần AI phân tích và khắc 
 | `log_bytes` | `INTEGER` | NULL | Số byte UTF-8 chính xác của `raw_log_snippet` khi `READY` *(V19)* |
 | `log_digest` | `VARCHAR(64)` | NULL | SHA-256 hex của đoạn log đã lọc khi `READY` *(V19)* |
 | `log_event_id` | `UUID` | UK, NULL | UUID sự kiện ổn định gắn đoạn log `READY` với provenance của `ci.failure_detected` *(V19)* |
+| `evidence` | `TEXT` | NULL | JSON, tối đa 16.384 byte: lỗi, test hỏng và vị trí của chúng, lấy từ toàn bộ log đã che bí mật. Chỉ ghi khi `DEVFLOW_GITCI_EVIDENCE_ENABLED=true`, bị xóa khi log hết hạn *(V95)* |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm ghi nhận |
 
 - **Ràng buộc & Chỉ mục:**
@@ -1089,6 +1090,7 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | `V89` | `V89__notification_ci_held_alerts.sql` (service-notification: `V90`) | Notification | `ci_held_alerts`, `ci_analysis_results` |
 | `V91` | `V91__ai_task_summaries.sql` (service-ai: `V92`) | AI | `ai_task_summaries` |
 | `V93` | `V93__board_plan_receipts.sql` (service-board: `V94`) | Board | `board_plan_receipts` |
+| `V95` | `V95__gitci_failure_evidence.sql` (service-gitci: `V96`) | GitCI | `ci_failures.evidence` |
 
 ---
 
@@ -1098,7 +1100,7 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V93` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts`, `board_plan_receipts` | 11 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79`, `V83` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79`, `V83`, `V95` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
 | **AI** | `V14`, `V20`, `V23`, `V81`, `V85`, `V91` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days`, `ai_task_summaries` | 8 |
 | **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
-| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`, `V91`, `V93`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **45** |
+| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`, `V91`, `V93`, `V95`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **45** |

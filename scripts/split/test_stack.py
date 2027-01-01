@@ -117,30 +117,32 @@ class DeployPolicyTests(unittest.TestCase):
 
     def test_compose_passes_each_deploy_setting_to_one_service(self):
         settings = {'DEVFLOW_SPLIT_TRUSTED_PROXIES': r'172\.20\.0\.5', 'GITCI_PUBLIC_BASE_URL': 'https://app.example.com',
-                    'MCP_APPROVED_USERS': '*', 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED': 'true'}
+                    'MCP_APPROVED_USERS': '*', 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED': 'true',
+                    'DEVFLOW_GITCI_EVIDENCE_ENABLED': 'true'}
         rendered = subprocess.run(
             ['docker', 'compose', '-f', 'compose.split.yml', 'config', '--format', 'json'], cwd=ROOT,
             env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **settings},
             text=True, capture_output=True, check=True)
         services = json.loads(rendered.stdout)['services']
         for key, service in (('DEVFLOW_SPLIT_TRUSTED_PROXIES', 'gateway'), ('GITCI_PUBLIC_BASE_URL', 'gitci'),
-                             ('MCP_APPROVED_USERS', 'auth'), ('DEVFLOW_GITCI_RESOLUTIONS_ENABLED', 'gitci')):
+                             ('MCP_APPROVED_USERS', 'auth'), ('DEVFLOW_GITCI_RESOLUTIONS_ENABLED', 'gitci'),
+                             ('DEVFLOW_GITCI_EVIDENCE_ENABLED', 'gitci')):
             self.assertEqual({name: s['environment'][key] for name, s in services.items()
                               if key in (s.get('environment') or {})}, {service: settings[key]})
 
-    def test_the_memory_of_solved_failures_is_off_and_belongs_to_gitci(self):
-        key = 'DEVFLOW_GITCI_RESOLUTIONS_ENABLED'
-        self.assertEqual({'gitci': 'false'}, {name: s['environment'][key] for name, s in self.config['services'].items()
-                                              if key in (s.get('environment') or {})})
-        for service, value, reviewed in (('gitci', 'true', True), ('gitci', '', False), ('gitci', 'yes', False),
-                                         ('gitci', 'TRUE', False), ('ai', 'true', False), ('gateway', 'false', False)):
-            with self.subTest(service=service, value=value):
-                config = copy.deepcopy(self.config)
-                config['services'][service].setdefault('environment', {})[key] = value
-                run = verify(config)
-                self.assertEqual(reviewed, run.returncode == 0, run.stderr)
-                if not reviewed:
-                    self.assertIn(f'Unreviewed setting: {service} {key}', run.stderr)
+    def test_the_memory_and_the_evidence_of_failures_are_off_and_belong_to_gitci(self):
+        for key in ('DEVFLOW_GITCI_RESOLUTIONS_ENABLED', 'DEVFLOW_GITCI_EVIDENCE_ENABLED'):
+            self.assertEqual({'gitci': 'false'}, {name: s['environment'][key] for name, s in self.config['services'].items()
+                                                  if key in (s.get('environment') or {})})
+            for service, value, reviewed in (('gitci', 'true', True), ('gitci', '', False), ('gitci', 'yes', False),
+                                             ('gitci', 'TRUE', False), ('ai', 'true', False), ('gateway', 'false', False)):
+                with self.subTest(service=service, value=value):
+                    config = copy.deepcopy(self.config)
+                    config['services'][service].setdefault('environment', {})[key] = value
+                    run = verify(config)
+                    self.assertEqual(reviewed, run.returncode == 0, run.stderr)
+                    if not reviewed:
+                        self.assertIn(f'Unreviewed setting: {service} {key}', run.stderr)
 
     def test_the_log_overlay_mounts_one_folder_read_only(self):
         rendered = subprocess.run(

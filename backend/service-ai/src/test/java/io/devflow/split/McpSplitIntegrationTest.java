@@ -625,6 +625,11 @@ class McpSplitIntegrationTest {
                     + "The CI failure log is ready and is currently being summarized. Please retry shortly.");
             assertThat(client.call("lookupTaskFailure", taskFailure(project, denied)))
                     .startsWith("ERROR NOT_FOUND: ").contains("PERMISSION_DENIED", "will not appear");
+            stack.evidence.put((UUID) stack.attempts.get(ready).get("pipelineId"), """
+                    {"version":1,"errors":[{"id":"E1","tool":"javac","message":"broken","file":"src/A.java","line":3}],
+                     "totalErrors":1,"tests":[],"totalTests":0,"partial":false}""");
+            assertThat(client.call("lookupTaskFailure", taskFailure(project, ready)))
+                    .startsWith("CI failure of run 9502 (attempt 1)").contains("- E1 [javac] src/A.java:3: broken");
         }
         assertThat(stack.providerCalls).hasValue(0);
     }

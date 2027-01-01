@@ -23,13 +23,14 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
 /** Workers, private reads and signed webhook ingestion. Calls GitHub only with a mounted file of log tokens. */
 final class GitCiRuntime implements GitCiScopedReadGateway {
+    private static final boolean EVIDENCE = Boolean.parseBoolean(System.getenv("DEVFLOW_GITCI_EVIDENCE_ENABLED"));
     private final ScopedReads reads = new ScopedReads("gitci");
 
     /** Without a token file only the local files are read, and there is no client for GitHub. */
     static GitCiLogFetchAndOutboxWorker.GitCiLogFetcher logSource(String tokens,
             GitCiLogFetchAndOutboxWorker.GitCiLogFetcher localFiles, SingletonBeanRegistry beans) throws IOException {
         if (tokens == null || tokens.isBlank()) return localFiles;
-        var github = GitHubActionsLogs.load(Path.of(tokens));
+        var github = GitHubActionsLogs.load(Path.of(tokens), EVIDENCE);
         beans.registerSingleton("gitHubActionsLogs", github);
         return new GitHubLogSource(github, localFiles);
     }
@@ -42,9 +43,13 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
 
     /** The private reads of this service. All of them are open to AI alone and name one workspace. */
     static Function<String[], String> privateReads(DataSource data) {
+        return privateReads(data, EVIDENCE);
+    }
+
+    static Function<String[], String> privateReads(DataSource data, boolean evidence) {
         var excerpts = new GitCiScopedExcerptReader(data);
         var tasks = GitCiService.taskReads(data,
-                Boolean.parseBoolean(System.getenv("DEVFLOW_GITCI_RESOLUTIONS_ENABLED")));
+                Boolean.parseBoolean(System.getenv("DEVFLOW_GITCI_RESOLUTIONS_ENABLED")), evidence);
         var json = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         return params -> {
             UUID workspace = UUID.fromString(params[5]);
@@ -58,6 +63,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                         tasks.findLatestFailedAttemptForTask(workspace, UUID.fromString(params[6])).orElse(null);
                 case "failure-context" ->
                         tasks.findFailureContext(workspace, UUID.fromString(params[6])).orElse(null);
+                case "failure-evidence" ->
+                        tasks.findFailureEvidence(workspace, UUID.fromString(params[6])).orElse(null);
                 case "linked-attempt" -> tasks.findLinkedFailedAttemptForTask(workspace, UUID.fromString(params[6]),
                         new String(Base64.getUrlDecoder().decode(params[7]), StandardCharsets.UTF_8)).orElse(null);
                 default -> throw new IllegalArgumentException();
@@ -124,7 +131,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                 }
             };
             source = logSource(System.getenv("SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE"), source, beans);
-            var logs = new GitCiLogFetchAndOutboxWorker(data, source, key);
+            var logs = new GitCiLogFetchAndOutboxWorker(data, source, key, !EVIDENCE ? null : outcome ->
+                    meters.counter("devflow.gitci.ci.evidence", "outcome", outcome).increment());
             var clusters = new SplitCiFailureClusterRecoveryService(data);
             var localJobErrors = meters.counter("devflow.split.gitci.jobs.errors");
             var worker = Thread.ofPlatform().daemon(true).name("gitci-local-jobs").start(() -> {

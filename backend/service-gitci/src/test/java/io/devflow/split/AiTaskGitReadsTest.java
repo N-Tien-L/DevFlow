@@ -32,6 +32,8 @@ class AiTaskGitReadsTest {
     private static final UUID FAILURE = UUID.randomUUID();
     private static HttpServer server;
     private static String origin;
+    private static java.util.function.Function<String[], String> withoutEvidence;
+    private static JdbcTemplate database;
 
     @BeforeAll
     static void start() throws Exception {
@@ -73,7 +75,9 @@ class AiTaskGitReadsTest {
                 commit, TASK);
 
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
-        ScopedReads.registerHandler(server, "gitci", KEY, GitCiRuntime.privateReads(data));
+        ScopedReads.registerHandler(server, "gitci", KEY, GitCiRuntime.privateReads(data, true));
+        withoutEvidence = GitCiRuntime.privateReads(data, false);
+        database = jdbc;
         server.start();
         origin = "http://127.0.0.1:" + server.getAddress().getPort();
     }
@@ -167,6 +171,35 @@ class AiTaskGitReadsTest {
         var other = new ScopedReads("notification", KEY, owner -> origin);
         assertThrows(IllegalStateException.class, () -> other.get("gitci", "failure-context/" + WORKSPACE + "/" + NEWER));
         assertThrows(IllegalStateException.class, () -> read("failure-context/" + WORKSPACE + "/not-a-run"));
+    }
+
+    @Test
+    void evidenceIsReadableForItsWorkspaceWhileTheLogLives() throws Exception {
+        String stored = "{\"version\":1,\"errors\":[{\"id\":\"E1\",\"tool\":\"javac\",\"message\":\"broken\","
+                + "\"file\":\"src/A.java\",\"line\":3}],\"totalErrors\":1,\"tests\":[],\"totalTests\":0,\"partial\":false}";
+        String read = "failure-evidence/" + WORKSPACE + "/" + OLDER;
+        UUID failure = UUID.randomUUID();
+        database.update("""
+                INSERT INTO ci_failures (id, pipeline_id, failure_key, stage_name, job_name, log_status, raw_log_snippet,
+                        raw_log_reference, error_summary, log_ready_at, log_expires_at, log_truncated, log_bytes, log_digest,
+                        log_event_id, evidence)
+                VALUES (?, ?, 'workflow-run', 'build', 'test', 'READY', 'error', ?, 'error', now(),
+                        now() + interval '1 hour', false, 5, ?, gen_random_uuid(), ?)
+                """, failure, OLDER, "ci-log:" + failure, "a".repeat(64), stored);
+
+        assertEquals("src/A.java", JSON.readTree(read(read)).path("errors").path(0).path("file").asText());
+        assertEquals("null", read("failure-evidence/" + FOREIGN_WORKSPACE + "/" + OLDER));
+        assertEquals("null", read("failure-evidence/" + WORKSPACE + "/" + NEWER));
+        assertEquals("null", withoutEvidence.apply(
+                new String[] {"", "", "", "", "failure-evidence", WORKSPACE.toString(), OLDER.toString()}));
+        var other = new ScopedReads("notification", KEY, owner -> origin);
+        assertThrows(IllegalStateException.class, () -> other.get("gitci", read));
+        database.update("UPDATE ci_failures SET evidence = '{broken' WHERE id = ?", failure);
+        assertEquals("null", read(read));
+        database.update("UPDATE ci_failures SET evidence = ?, log_ready_at = now() - interval '2 hours',"
+                + " log_expires_at = now() - interval '1 hour' WHERE id = ?", stored, failure);
+        assertEquals("null", read(read));
+        database.update("DELETE FROM ci_failures WHERE id = ?", failure);
     }
 
     @Test

@@ -60,7 +60,7 @@ class GitHubActionsLogsTest {
     @Test
     void sendsTheTokenToTheApiOnlyAndHidesItInTheLog() throws Exception {
         try (var logs = github.logs(credentials)) {
-            assertThat(logs.download(RUN, List.of("compiling"), () -> true)).contains("error: build broke with")
+            assertThat(logs.download(RUN, List.of("compiling"), () -> true).text()).contains("error: build broke with")
                     .doesNotContain(TOKEN, "compiling");
         }
         assertThat(github.requests).hasSize(4);
@@ -123,6 +123,21 @@ class GitHubActionsLogsTest {
     }
 
     @Test
+    void bringsEvidenceWithTheLogOnlyWhenTurnedOn() throws Exception {
+        github.failedRun("acme/app", 42, "77", StubGitHub.log("src/A.java:3: error: broke with " + TOKEN + "\n"));
+        for (boolean on : new boolean[] {false, true}) {
+            var properties = GitHubActionsLogs.properties(credentials);
+            properties.setEvidenceEnabled(on);
+            try (var logs = github.logs(properties, address -> true)) {
+                var log = logs.download(RUN, List.of(), () -> true);
+                assertThat(log.toString()).doesNotContain("A.java");
+                if (!on) assertThat(log.evidence()).isNull();
+                else assertThat(CiEvidenceExtractor.toJson(log.evidence().facts())).contains("src/A.java").doesNotContain(TOKEN);
+            }
+        }
+    }
+
+    @Test
     void refusesAnArchiveThatGrowsTooMuch() throws Exception {
         byte[] repeated = new byte[1_500_000];
         Arrays.fill(repeated, (byte) 'x');
@@ -131,7 +146,7 @@ class GitHubActionsLogsTest {
         // A short repetitive log is normal.
         github.failedRun("acme/app", 42, "77", Map.of("build/1_Test.txt", Arrays.copyOf(repeated, 900_000)));
         try (var logs = github.logs(credentials)) {
-            assertThat(logs.download(RUN, List.of(), () -> true)).contains("error xxx");
+            assertThat(logs.download(RUN, List.of(), () -> true).text()).contains("error xxx");
         }
     }
 
@@ -173,7 +188,7 @@ class GitHubActionsLogsTest {
         for (String content : List.of("", TOKEN, REPO + " " + TOKEN, REPO + " 42 short", "no-id 42 " + TOKEN,
                 REPO + " x " + TOKEN, (REPO + " 42 " + TOKEN + "\n").repeat(2), REPO + " 42 " + TOKEN + " more")) {
             Path file = Files.writeString(temp.resolve("bad"), content);
-            assertThatThrownBy(() -> GitHubActionsLogs.load(file)).isInstanceOf(IllegalStateException.class).hasNoCause()
+            assertThatThrownBy(() -> GitHubActionsLogs.load(file, false)).isInstanceOf(IllegalStateException.class).hasNoCause()
                     .hasMessage("The GitHub log credentials file is not valid");
         }
     }

@@ -73,6 +73,53 @@ class GitCiBindingLogRedactionIntegrationTest {
     }
 
     @Test
+    void takesCleanEvidenceFromAWholeLocalFileOnlyWhenTurnedOn() throws Exception {
+        String log = "src/auth/TokenService.java:42: error: bad " + CURRENT_SECRET + "\n" + "working\n".repeat(4_000)
+                + "src/Late.java:7: error: password=hunter2hunter2\n";
+        UUID off = seedLogJob("51", ENCRYPTION_KEY);
+        assertTrue(new GitCiLogFetchAndOutboxWorker(dataSource, (repo, remote, run, attempt, sha) -> log, ENCRYPTION_KEY)
+                .runOne(NOW));
+        UUID on = seedLogJob("52", ENCRYPTION_KEY);
+        var outcomes = new java.util.ArrayList<String>();
+        assertTrue(new GitCiLogFetchAndOutboxWorker(dataSource, (repo, remote, run, attempt, sha) -> log, ENCRYPTION_KEY,
+                outcomes::add).runOne(NOW));
+
+        String select = "SELECT evidence FROM ci_failures WHERE id = ?";
+        assertNull(jdbc.queryForObject(select, String.class, off));
+        String evidence = jdbc.queryForObject(select, String.class, on);
+        assertTrue(evidence.contains("\"file\":\"src/auth/TokenService.java\",\"line\":42"), evidence);
+        assertTrue(evidence.contains("src/Late.java"), "read beyond the stored excerpt");
+        assertFalse(evidence.contains(CURRENT_SECRET) || evidence.contains("hunter2"));
+        assertEquals(java.util.List.of("stored"), outcomes);
+    }
+
+    @Test
+    void cleansTheEvidenceThatComesWithAGitHubLogAgain() throws Exception {
+        UUID failure = seedLogJob("53", ENCRYPTION_KEY);
+        var extractor = new io.devflow.gitci.internal.CiEvidenceExtractor(System.nanoTime() + 5_000_000_000L);
+        extractor.read("build", "ATest > a() FAILED\n    X " + CURRENT_SECRET + " at PasswordService.java:12\n");
+        var source = new GitCiLogFetchAndOutboxWorker.GitCiLogFetcher() {
+            @Override
+            public String fetchRawLog(UUID repo, String remote, String run, int attempt, String sha) {
+                throw new AssertionError();
+            }
+
+            @Override
+            public io.devflow.gitci.internal.GitHubActionsLogs.Log fetch(
+                    io.devflow.gitci.internal.GitHubActionsLogs.Run run, java.util.List<String> secrets,
+                    java.util.function.BooleanSupplier live) {
+                return new io.devflow.gitci.internal.GitHubActionsLogs.Log("Error: cut", extractor.result());
+            }
+        };
+
+        assertTrue(new GitCiLogFetchAndOutboxWorker(dataSource, source, ENCRYPTION_KEY, outcome -> { }).runOne(NOW));
+
+        String evidence = jdbc.queryForObject("SELECT evidence FROM ci_failures WHERE id = ?", String.class, failure);
+        assertTrue(evidence.contains("PasswordService.java:12"), evidence);
+        assertFalse(evidence.contains(CURRENT_SECRET));
+    }
+
+    @Test
     void keepsExcerptAndOutboxEmptyWhenBindingSecretCannotBeDecrypted() throws Exception {
         byte[] mismatchedKey = ENCRYPTION_KEY.clone();
         mismatchedKey[0] = 1;
