@@ -57,6 +57,7 @@ public class ProjectAskService {
     private final AuthApi auth;
     private final WorkspaceMembershipChecker membership;
     private final AskModel model;
+    private final RiskLabels riskLabels;
     private final AiRateLimiter aiLimit;
     private final AiRateLimiter lookupLimit;
     private final AiProperties properties;
@@ -65,18 +66,20 @@ public class ProjectAskService {
 
     @Autowired
     ProjectAskService(BoardApi board, GitCiApi git, AuthApi auth, WorkspaceMembershipChecker membership, AskModel model,
-            AiRateLimiter aiLimit, AiProperties properties, ObjectProvider<MeterRegistry> meters) {
-        this(board, git, auth, membership, model, aiLimit, properties, meters.getIfAvailable(SimpleMeterRegistry::new),
-                Clock.systemUTC());
+            RiskLabels riskLabels, AiRateLimiter aiLimit, AiProperties properties,
+            ObjectProvider<MeterRegistry> meters) {
+        this(board, git, auth, membership, model, riskLabels, aiLimit, properties,
+                meters.getIfAvailable(SimpleMeterRegistry::new), Clock.systemUTC());
     }
 
     ProjectAskService(BoardApi board, GitCiApi git, AuthApi auth, WorkspaceMembershipChecker membership, AskModel model,
-            AiRateLimiter aiLimit, AiProperties properties, MeterRegistry meters, Clock clock) {
+            RiskLabels riskLabels, AiRateLimiter aiLimit, AiProperties properties, MeterRegistry meters, Clock clock) {
         this.board = board;
         this.git = git;
         this.auth = auth;
         this.membership = membership;
         this.model = model;
+        this.riskLabels = riskLabels;
         this.aiLimit = aiLimit;
         this.lookupLimit = new AiRateLimiter(LOOKUPS_PER_MINUTE, Duration.ofMinutes(1), meters);
         this.properties = properties;
@@ -85,7 +88,13 @@ public class ProjectAskService {
     }
 
     public ProjectHome home(UUID user, UUID workspace, UUID boardId, String timeZone) {
-        return ProjectDigest.home(facts(user, workspace, boardId, timeZone));
+        AskFacts facts = facts(user, workspace, boardId, timeZone);
+        return ProjectDigest.home(facts, risks(facts));
+    }
+
+    /** Labels only when the risk-labels flag is on: off, the panel looks as it did before the change. */
+    private List<RiskLabels.Labelled> risks(AskFacts facts) {
+        return properties.getRiskLabels().isEnabled() ? riskLabels.labels(facts) : List.of();
     }
 
     public ProjectAnswer answer(UUID user, ProjectQuestionRequest request) {
@@ -121,7 +130,7 @@ public class ProjectAskService {
         List<UUID> sprint = request.filter() == null || request.filter().sprint() == null
                 || FilterEngine.NOBODY.equals(request.filter().sprint())
                         ? List.of() : List.of(UUID.fromString(request.filter().sprint()));
-        ProjectAnswer.Figures figures = ProjectDigest.figures(facts, sprint).orElseThrow(() ->
+        ProjectAnswer.Figures figures = ProjectDigest.figures(facts, sprint, risks(facts)).orElseThrow(() ->
                 AiApiException.notFound("AI_NO_ACTIVE_SPRINT", "There is no active sprint to explain."));
         aiLimit.check(user, AiFeature.PROJECT_EXPLANATION.tag());
         try {
@@ -167,7 +176,7 @@ public class ProjectAskService {
             case Interpretation.Filtered found -> list(found.filter(), found.changed(), facts, ai);
             case Interpretation.Changes ignored -> new ProjectAnswer(Kind.CHANGES, facts.git() != null, null,
                     ProjectDigest.changes(facts), null, null, null, null, ai);
-            case Interpretation.Judgement judgement -> ProjectDigest.figures(facts, judgement.sprints())
+            case Interpretation.Judgement judgement -> ProjectDigest.figures(facts, judgement.sprints(), risks(facts))
                     .map(figures -> new ProjectAnswer(Kind.JUDGEMENT, facts.git() != null, null, null, figures, null,
                             null, null, ai))
                     .orElseGet(() -> simple(Kind.MISSING, facts, null, ProjectAnswer.Missing.SPRINT, ai));
@@ -219,7 +228,8 @@ public class ProjectAskService {
         var people = new HashSet<UUID>();
         people.add(user);
         project.tasks().forEach(task -> people.addAll(task.assigneeIds()));
-        return new AskFacts(project, gitFacts(workspace), names(people), user, boardId, clock.instant(), zone);
+        return new AskFacts(project, gitFacts(workspace), names(people), user, boardId, workspace, clock.instant(),
+                zone);
     }
 
     private void requireEnabled() {

@@ -172,4 +172,22 @@ export const askVi = {
 
   'ask.board.filtering': 'Đang lọc theo câu hỏi: {label}',
   'ask.board.clear': 'Bỏ lọc',
+  'ask.home.risk': 'Nguy cơ trễ hạn',
+  'ask.home.atRisk': '{count} việc có nguy cơ trễ hạn',
+  'ask.home.atRiskOne': '{count} việc có nguy cơ trễ hạn',
+
+  'risk.severity.HIGH': 'Nguy cơ cao',
+  'risk.severity.MEDIUM': 'Nguy cơ vừa',
+  'risk.severity.LOW': 'Nguy cơ thấp',
+  'risk.hours.lt1': 'dưới 1 giờ',
+  'risk.hours.one': '1 giờ',
+  'risk.hours.many': '{hours} giờ',
+  'risk.reason.OVERDUE': 'quá hạn {amount}',
+  'risk.reason.NOT_STARTED': 'còn {amount} và chưa bắt đầu',
+  'risk.reason.NOT_FINISHED': 'còn {amount} và chưa xong',
+  'risk.reason.SLOW_PACE': 'còn {amount} và nhịp làm chưa theo kịp',
+  'risk.reason.LARGE': 'việc lớn',
+  'risk.reason.URGENT': 'ưu tiên khẩn cấp',
+  'risk.reason.BLOCKED': 'đang bị chặn',
+  'risk.reason.CI_FAILED': 'CI đang lỗi',
 };

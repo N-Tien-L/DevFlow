@@ -114,6 +114,9 @@ public class AiProperties {
     @Valid
     private final Risk risk = new Risk();
 
+    @Valid
+    private final RiskLabels riskLabels = new RiskLabels();
+
     private final AutoAnalysis autoAnalysis = new AutoAnalysis();
 
     public Provider getProvider() {
@@ -207,6 +210,25 @@ public class AiProperties {
 
     public Risk getRisk() {
         return risk;
+    }
+
+    public RiskLabels getRiskLabels() {
+        return riskLabels;
+    }
+
+    /** Deadline-risk labels on task cards and in the project panel (ai-deadline-risk-labels). */
+    public static class RiskLabels {
+
+        /** {@code DEVFLOW_AI_RISK_LABELS_ENABLED}: off, the route answers 404 and neither the board nor the panel shows risks. */
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
     }
 
     public AutoAnalysis getAutoAnalysis() {
@@ -392,6 +414,16 @@ public class AiProperties {
         @NotNull
         private Duration paceWindow = Duration.ofDays(14);
 
+        /** A task in progress or in review with at least this many points is at least MEDIUM when due early. */
+        @Min(1)
+        @Max(1000)
+        private int largePoints = 5;
+
+        /** A large or urgent task due within this many calendar days in the reader's zone is at least MEDIUM. */
+        @Min(0)
+        @Max(365)
+        private int earlyDays = 3;
+
         /** Completion-pace rows older than this are purged. */
         @NotNull
         private Duration paceRetention = Duration.ofDays(30);
@@ -483,6 +515,22 @@ public class AiProperties {
 
         public void setPaceWindow(Duration paceWindow) {
             this.paceWindow = paceWindow;
+        }
+
+        public int getLargePoints() {
+            return largePoints;
+        }
+
+        public void setLargePoints(int largePoints) {
+            this.largePoints = largePoints;
+        }
+
+        public int getEarlyDays() {
+            return earlyDays;
+        }
+
+        public void setEarlyDays(int earlyDays) {
+            this.earlyDays = earlyDays;
         }
 
         public Duration getPaceRetention() {

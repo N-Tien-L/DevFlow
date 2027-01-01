@@ -196,6 +196,11 @@ understand. `DEVFLOW_AI_PROJECT_ASK_ENABLED=false` brings back the earlier chat 
 `DEVFLOW_AI_PLANNING_ENABLED=true` (on by default) looks for similar tasks before it asks AI, asks back when a request is
 vague and creates the reviewed tasks at once. Off is the earlier breakdown.
 
+## Deadline-risk labels
+
+`DEVFLOW_AI_RISK_LABELS_ENABLED=true` (off by default) shows the deadline risk of a task and its reasons on the board and
+in the project panel. Fixed rules compute it on each read. No AI is called.
+
 ## Help in a task
 
 `DEVFLOW_AI_TASK_HELP_ENABLED` (on by default) says what blocks a task without AI, keeps one summary of a task for
