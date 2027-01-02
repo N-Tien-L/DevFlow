@@ -3,6 +3,7 @@ package io.devflow.ai.internal.outcome;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import io.devflow.ai.api.AiChecklistProposal;
+import io.devflow.ai.api.AssistantActionResponse;
 import io.devflow.ai.api.SuggestedFix;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ public class AnswerIdJson extends SimpleModule {
         super("devflow-answer-id");
         setMixInAnnotation(SuggestedFix.class, WithoutNull.class);
         setMixInAnnotation(AiChecklistProposal.class, WithoutNull.class);
+        setMixInAnnotation(AssistantActionResponse.class, WithoutNull.class);
     }
 
     private interface WithoutNull {

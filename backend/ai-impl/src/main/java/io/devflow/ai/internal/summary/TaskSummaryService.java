@@ -3,6 +3,7 @@ package io.devflow.ai.internal.summary;
 import io.devflow.ai.api.TaskSummaryGitContext;
 import io.devflow.ai.api.TaskSummaryProposal;
 import io.devflow.ai.api.TaskSummaryRequest;
+import io.devflow.ai.internal.ask.Folding;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
@@ -16,6 +17,8 @@ import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.summary.TaskSummaryPromptBudgeter.BudgetedPrompt;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.ProjectFacts;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.gitci.api.GitCiApi;
@@ -26,9 +29,15 @@ import io.devflow.gitci.api.TaskGitSummary;
 import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -70,6 +79,7 @@ public class TaskSummaryService {
     private static final String RESULT_INVALID_OUTPUT = "invalid_output";
     private static final String RESULT_PROVIDER_UNAVAILABLE = "provider_unavailable";
     private static final String RESULT_ERROR = "error";
+    private static final int MAX_BLOCKERS = 10;
 
     private final AiChatGateway gateway;
     private final AiRateLimiter rateLimiter;
@@ -183,7 +193,25 @@ public class TaskSummaryService {
      * @param git      null without activity, and when Git could not be read
      * @param gitKnown whether Git could be read
      */
-    public record Input(TaskCommentThread thread, TaskSummaryGitContext git, boolean gitKnown) {
+    public record Input(TaskCommentThread thread, TaskSummaryGitContext git, boolean gitKnown, Facts facts) {
+
+        /** A task without checklist, due date and blockers. */
+        public Input(TaskCommentThread thread, TaskSummaryGitContext git, boolean gitKnown) {
+            this(thread, git, gitKnown, Facts.NONE);
+        }
+    }
+
+    /**
+     * What is done and what is in the way.
+     *
+     * @param checklist every item of the task, with its ticked state
+     * @param blockers  at most {@value #MAX_BLOCKERS} unfinished tasks that block this one, by key
+     */
+    public record Facts(List<TaskChecklistItem> checklist, Instant dueAt, List<Blocking> blockers) {
+        public static final Facts NONE = new Facts(List.of(), null, List.of());
+    }
+
+    public record Blocking(String key, String title) {
     }
 
     /** Reads the input for a caller who was already found to be a member of the workspace. */
@@ -197,7 +225,7 @@ public class TaskSummaryService {
                     "This task is archived, so it cannot be summarized.");
         }
         GitLookupResult git = loadOptionalGitContext(workspaceId, taskId);
-        return new Input(thread, git.gitContext(), !git.failed());
+        return new Input(thread, git.gitContext(), !git.failed(), loadFacts(workspaceId, taskId));
     }
 
     /** Refuses a task that has nothing to summarize. */
@@ -224,7 +252,7 @@ public class TaskSummaryService {
     private TaskSummaryProposal generate(UUID workspaceId, UUID taskId, Input input, String systemPrompt,
             String conversation) {
         BudgetedPrompt budgeted = TaskSummaryPromptBudgeter.assemble(systemPrompt, input.thread(), input.git(),
-                properties.getChat().getMaxPromptChars() - PreviousTurns.block(conversation).length()
+                input.facts(), properties.getChat().getMaxPromptChars() - PreviousTurns.block(conversation).length()
                         - (conversation.isEmpty() ? 0 : PreviousTurns.CHANGE_RULE.length()));
         boolean gitContextIncluded = budgeted.gitContextIncluded();
         TaskSummaryGitContext gitContext = gitContextIncluded ? input.git() : null;
@@ -254,7 +282,7 @@ public class TaskSummaryService {
                         draft.overview(),
                         draft.decisions(),
                         draft.openQuestions(),
-                        draft.nextActions(),
+                        withoutTicked(draft.nextActions(), input.facts()),
                         budgeted.includedCommentCount(),
                         budgeted.totalCommentCount(),
                         budgeted.truncated(),
@@ -267,6 +295,45 @@ public class TaskSummaryService {
             }
         }
         throw AiApiException.invalidResponse();
+    }
+
+    /** Null when the checklist or the blockers cannot be read. */
+    private Facts loadFacts(UUID workspaceId, UUID taskId) {
+        try {
+            List<TaskChecklistItem> checklist = boardApi.findTaskChecklistItems(workspaceId, taskId);
+            ProjectFacts project = boardApi.findProjectFacts(workspaceId);
+            Map<UUID, ProjectFacts.Task> tasks = project.tasks().stream()
+                    .collect(Collectors.toMap(ProjectFacts.Task::id, Function.identity()));
+            // A task that a cut list leaves out has no facts to show.
+            ProjectFacts.Task task = tasks.get(taskId);
+            if (task == null) {
+                return new Facts(List.copyOf(checklist), null, List.of());
+            }
+            List<Blocking> blockers = task.blockers().stream()
+                    .map(blocker -> new Blocking(blocker.key(), Optional.ofNullable(tasks.get(blocker.id()))
+                            .map(ProjectFacts.Task::title).orElse(null)))
+                    .sorted(Comparator.comparing(Blocking::key, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .limit(MAX_BLOCKERS)
+                    .toList();
+            return new Facts(List.copyOf(checklist), task.dueAt(), blockers);
+        } catch (RuntimeException failure) {
+            log.warn("Checklist or blockers could not be read workspaceId={} taskId={} exceptionType={}",
+                    workspaceId, taskId, failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** The prompt asks for it, and this holds when the model does not listen. */
+    private static List<String> withoutTicked(List<String> nextActions, Facts facts) {
+        if (facts == null) {
+            return nextActions;
+        }
+        Set<String> ticked = facts.checklist().stream()
+                .filter(TaskChecklistItem::done)
+                .map(item -> Folding.fold(item.title()))
+                .filter(folded -> !folded.isEmpty())
+                .collect(Collectors.toSet());
+        return nextActions.stream().filter(action -> !ticked.contains(Folding.fold(action))).toList();
     }
 
     private TaskContext loadTaskContext(UUID taskId) {

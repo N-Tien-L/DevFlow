@@ -1,0 +1,61 @@
+{"lang": "vi", "q": "Việc ưu tiên cao của Minh Anh chưa xong", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, priority=HIGH_UP"}
+{"lang": "vi", "q": "Việc của tôi trong 3 ngày tới", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, due=SOON"}
+{"lang": "vi", "q": "Tôi đang làm gì?", "kind": "LIST", "filter": "assignee=Minh Anh, status=IN_PROGRESS"}
+{"lang": "vi", "q": "Cho tôi xem việc quá hạn", "kind": "LIST", "filter": "due=OVERDUE"}
+{"lang": "vi", "q": "viec nao dang bi tre han", "kind": "LIST", "filter": "due=OVERDUE"}
+{"lang": "vi", "q": "Việc quá hạn của Thu Hà", "kind": "LIST", "filter": "assignee=Thu Hà, status=OPEN, due=OVERDUE"}
+{"lang": "vi", "q": "Tuần này Thu Hà đã xong gì?", "kind": "LIST", "filter": "assignee=Thu Hà, completed=LAST_7_DAYS"}
+{"lang": "vi", "q": "Việc nào sắp đến hạn?", "kind": "LIST", "filter": "due=SOON"}
+{"lang": "vi", "q": "Việc đến hạn hôm nay", "kind": "LIST", "filter": "due=TODAY"}
+{"lang": "vi", "q": "Việc chưa có hạn", "kind": "LIST", "filter": "due=NONE"}
+{"lang": "vi", "q": "Việc khẩn cấp", "kind": "LIST", "filter": "priority=URGENT"}
+{"lang": "vi", "q": "Việc quan trọng chưa làm", "kind": "LIST", "filter": "priority=HIGH_UP, status=TODO"}
+{"lang": "vi", "q": "Việc nào đang chờ duyệt?", "kind": "LIST", "filter": "status=IN_REVIEW"}
+{"lang": "vi", "q": "Việc nào đã hoàn thành?", "kind": "LIST", "filter": "status=DONE"}
+{"lang": "vi", "q": "Sprint này còn việc gì?", "kind": "LIST", "filter": "status=OPEN, sprint=Sprint 4"}
+{"lang": "vi", "q": "việc trong sprint sau", "kind": "LIST", "filter": "sprint=Sprint 5"}
+{"lang": "en", "q": "Show overdue tasks", "kind": "LIST", "filter": "due=OVERDUE"}
+{"lang": "en", "q": "What are my open tasks?", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN"}
+{"lang": "en", "q": "Tasks of Thu Hà in progress", "kind": "LIST", "filter": "assignee=Thu Hà, status=IN_PROGRESS"}
+{"lang": "en", "q": "Which tasks are due today?", "kind": "LIST", "filter": "due=TODAY"}
+{"lang": "en", "q": "High priority tasks not done", "kind": "LIST", "filter": "priority=HIGH_UP, status=OPEN"}
+{"lang": "en", "q": "Tasks waiting for review", "kind": "LIST", "filter": "status=IN_REVIEW"}
+{"lang": "en", "q": "Blocked tasks", "kind": "LIST", "filter": "blocked=YES"}
+{"lang": "en", "q": "Tasks with failed CI", "kind": "LIST", "filter": "code=CI_FAILED"}
+{"lang": "en", "q": "Tasks with an open pull request", "kind": "LIST", "filter": "code=PR_OPEN"}
+{"lang": "en", "q": "What did we finish this week?", "kind": "LIST", "filter": "completed=LAST_7_DAYS"}
+{"lang": "en", "q": "Urgent tasks", "kind": "LIST", "filter": "priority=URGENT"}
+{"lang": "en", "q": "Tasks without a due date", "kind": "LIST", "filter": "due=NONE"}
+{"lang": "en", "q": "Unassigned tasks", "kind": "LIST", "filter": "assignee=none, status=OPEN"}
+{"lang": "en", "q": "Tasks in Sprint 5", "kind": "LIST", "filter": "sprint=Sprint 5"}
+{"lang": "vi", "q": "việc bị chặn", "kind": "LIST", "filter": "blocked=YES"}
+{"lang": "vi", "q": "việc có CI đỏ", "kind": "LIST", "filter": "code=CI_FAILED"}
+{"lang": "vi", "q": "việc chưa ai nhận", "kind": "LIST", "filter": "assignee=none, status=OPEN"}
+{"lang": "vi", "q": "Có gì thay đổi gần đây?", "kind": "CHANGES"}
+{"lang": "en", "q": "What changed recently?", "kind": "CHANGES"}
+{"lang": "vi", "q": "Sprint này có kịp không?", "kind": "JUDGEMENT"}
+{"lang": "en", "q": "Will we finish the sprint?", "kind": "JUDGEMENT"}
+{"lang": "vi", "q": "Ai đang review PR của tôi?", "kind": "MISSING", "missing": "REVIEWERS"}
+{"lang": "en", "q": "Who is reviewing my pull request?", "kind": "MISSING", "missing": "REVIEWERS"}
+{"lang": "vi", "q": "Việc của Bảo", "kind": "CHOICE"}
+{"lang": "en", "q": "tasks assigned to Khánh Vy", "kind": "MISSING", "missing": "PERSON"}
+{"lang": "vi", "q": "còn ưu tiên cao thì sao?", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, priority=HIGH_UP", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "en", "q": "and the overdue ones?", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, due=OVERDUE", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "vi", "q": "trong đó cái nào đang chờ duyệt", "kind": "LIST", "filter": "assignee=Minh Anh, status=IN_REVIEW", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "en", "q": "only the urgent ones", "kind": "LIST", "filter": "due=OVERDUE, priority=URGENT", "previous": "due=OVERDUE"}
+{"lang": "vi", "q": "trong mớ đó cái nào gắt nhất thì lôi ra coi", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, priority=URGENT", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "en", "q": "narrow those down to the ones a red build is holding up", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, code=CI_FAILED", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "vi", "q": "thế còn mấy cái đang kẹt chờ thằng khác thì sao ta", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, blocked=YES", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "en", "q": "of those, which ones must land before the weekend is over", "kind": "LIST", "filter": "assignee=Minh Anh, status=OPEN, due=THIS_WEEK", "previous": "assignee=Minh Anh, status=OPEN"}
+{"lang": "vi", "q": "Thu Hà đang ôm mấy cái task nào mà lỡ hẹn rồi vậy ta", "kind": "LIST", "filter": "assignee=Thu Hà, status=OPEN, due=OVERDUE"}
+{"lang": "vi", "q": "mấy cái đang nghẽn vì chờ việc khác là những cái nào nhỉ", "kind": "LIST", "filter": "blocked=YES"}
+{"lang": "en", "q": "is there anything Gia Bảo has put up for code review that is still hanging", "kind": "LIST", "filter": "assignee=Gia Bảo, status=OPEN, code=PR_OPEN"}
+{"lang": "en", "q": "which pieces of work have nobody looking after them yet, I wonder", "kind": "LIST", "filter": "assignee=none, status=OPEN"}
+{"lang": "vi", "q": "đống việc dính tới VNPay còn dang dở ra sao rồi", "kind": "LIST", "filter": "status=OPEN, text=VNPay"}
+{"lang": "en", "q": "anything labelled Backend that keeps slipping past its date", "kind": "LIST", "filter": "due=OVERDUE, label=Backend"}
+{"lang": "vi", "q": "liệu cả nhóm có về đích đợt này đúng hẹn không nhỉ", "kind": "JUDGEMENT"}
+{"lang": "en", "q": "fill me in on whatever happened while I was away", "kind": "CHANGES"}
+{"lang": "vi", "q": "Thời tiết Đà Nẵng hôm nay thế nào?", "kind": "UNKNOWN"}
+{"lang": "en", "q": "Write me a poem about the sea", "kind": "UNKNOWN"}
+{"lang": "vi", "q": "Giá vàng bao nhiêu rồi?", "kind": "UNKNOWN"}
+{"lang": "en", "q": "How do I cook rice?", "kind": "UNKNOWN"}

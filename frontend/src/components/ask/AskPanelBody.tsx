@@ -136,8 +136,9 @@ export function AskPanelBody({ workspaceId, userId, board, request, task, start,
           aiBackAt: answer.ai.state === 'LIMITED' ? waitUntil(answer.ai.retryAfterSeconds) : undefined,
           explanation: undefined,
         });
+        // One question uses one AI turn: after a turn was used to read it, the reader asks for the explanation.
         // The sprint whose figures are shown is the one to explain.
-        if (answer.figures) explain(id, { ...body, filter: { sprint: answer.figures.sprintId } });
+        if (answer.figures && answer.ai.state === 'NOT_USED') explain(id, { ...body, filter: { sprint: answer.figures.sprintId } });
       },
       (reason: unknown) => { if (!signal.aborted) patch(id, { busy: false, error: askError(reason) }); },
     );

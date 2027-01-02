@@ -7475,10 +7475,13 @@
         "Every count is computed by code and every task in an answer opens the task",
         "A judgement shows computed figures first; the AI explanation takes one turn and can be stopped",
         "Only recent questions are kept, in the browser of the person",
+        "A question about a task uses its assignees, priority, points, sprint, checklist with ticked state and unfinished blockers; unreadable sources are named and the reader's time zone sets due dates and the current time",
+        "A free-question answer names only task keys and pull request numbers found in the data, the question or earlier turns",
         "A greeting is answered in the panel without a model or reading project data",
         "A message sent for the board or the workspace does not carry the task that was open before",
-        "A question about a task uses its assignees, priority, points, sprint, checklist with ticked state and unfinished blockers; unreadable sources are named and the reader's time zone sets due dates and the current time",
-        "A free-question answer names only task keys and pull request numbers found in the data, the question or earlier turns"
+        "A follow-up that only the model understands keeps the conditions of the previous answer; the model is told which conditions exist, never a name, label or text",
+        "After an AI turn was used to read a question, the explanation waits for the Explain button",
+        "An explanation with a number or task key outside the given figures is not shown"
       ],
       "screenIds": [
         "SCR-AI-001"
@@ -7594,8 +7597,9 @@
         "openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md",
         "openspec/changes/chat-sprint-and-follow-up-answers/specs/project-qa/spec.md",
         "openspec/changes/ai-project-ask/specs/project-assistant/spec.md",
+        "openspec/changes/ai-task-context/specs/task-assistant/spec.md",
         "openspec/changes/ai-planning-handoff/specs/project-assistant/spec.md",
-        "openspec/changes/ai-task-context/specs/task-assistant/spec.md"
+        "openspec/changes/ai-project-ask-follow-ups/specs/project-assistant/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/ChatPanel.test.tsx",
@@ -7619,8 +7623,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2027-01-01T15:40:00Z",
-      "sourceRevision": "feature/ai-task-context",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-project-ask-follow-ups",
       "id": "CAP-AI-001",
       "name": "AI chat and project Q&A",
       "module": "ai",
@@ -7935,7 +7939,8 @@
       "eventContracts": [],
       "specReferences": [
         "openspec/specs/ai-task-summary-and-board-generation/spec.md",
-        "openspec/changes/ai-task-context/specs/task-assistant/spec.md"
+        "openspec/changes/ai-task-context/specs/task-assistant/spec.md",
+        "openspec/changes/ai-proposal-feedback/specs/task-assistant/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/board/TaskSummarySection.test.tsx",
@@ -7956,8 +7961,8 @@
       ],
       "nextAction": "REUSE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2027-01-01T15:40:00Z",
-      "sourceRevision": "feature/ai-task-context",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-proposal-feedback",
       "id": "CAP-AI-003",
       "name": "AI task summary",
       "module": "ai",
@@ -8167,7 +8172,11 @@
         "OWNER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "A checklist for a task with only a title starts after the member adds a description or chooses to use the title",
+        "A checklist request that is refused for the task, membership or archive uses no AI turn",
+        "The web reports a proposed checklist as accepted, changed or rejected when answers are recorded"
+      ],
       "screenIds": [
         "SCR-BOARD-007",
         "SCR-GITCI-001",
@@ -8232,7 +8241,8 @@
       "eventContracts": [],
       "specReferences": [
         "openspec/specs/ai-suggested-fix-and-checklist/spec.md",
-        "openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md"
+        "openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md",
+        "openspec/changes/ai-proposal-feedback/specs/task-assistant/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/board/TaskAiFixSection.test.tsx",
@@ -8254,8 +8264,8 @@
       ],
       "nextAction": "EXTEND",
       "verificationStatus": "SOURCE_VERIFIED",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-proposal-feedback",
       "id": "CAP-AI-005",
       "name": "AI suggested fix and checklist proposal",
       "module": "ai",

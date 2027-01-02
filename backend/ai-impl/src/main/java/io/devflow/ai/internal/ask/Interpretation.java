@@ -29,7 +29,16 @@ sealed interface Interpretation {
     record Missing(ProjectAnswer.Missing what) implements Interpretation {
     }
 
-    /** @param rest the words no rule could use, may be empty */
-    record Unknown(String rest) implements Interpretation {
+    /**
+     * @param rest the words no rule could use, may be empty
+     * @param why  what was wrong with the model's reading, {@code NONE} for the rules
+     */
+    record Unknown(String rest, Why why) implements Interpretation {
+        Unknown(String rest) {
+            this(rest, Why.NONE);
+        }
     }
+
+    /** Why the model's reading of a question could not be used. A small fixed set, so it is safe as a metric tag. */
+    enum Why { NONE, OFF_TOPIC, UNKNOWN_VALUE, CONTRADICTORY, MALFORMED }
 }

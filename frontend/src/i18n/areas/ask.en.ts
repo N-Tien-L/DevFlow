@@ -135,6 +135,7 @@ export const askEn: Record<keyof typeof askVi, string> = {
   'ask.judgement.waiting': 'AI is reading the {count} tasks most at risk…',
   'ask.judgement.waitingOne': 'AI is reading the task most at risk…',
   'ask.judgement.waitingNone': 'AI is reading the figures…',
+  'ask.judgement.explain': 'Explain',
   'ask.judgement.stop': 'Stop',
   'ask.judgement.stopped': 'The explanation was stopped. The figures above are complete.',
   'ask.judgement.limitedNote': 'The figures and the list are still right. Looking up tasks uses no AI turn, so it still works.',

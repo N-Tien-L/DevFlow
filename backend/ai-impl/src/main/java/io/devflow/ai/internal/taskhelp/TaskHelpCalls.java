@@ -73,6 +73,11 @@ public class TaskHelpCalls {
         }
     }
 
+    /** The same lookup limit for another route that tells whether a task exists before it uses the AI limit. */
+    public void lookup(UUID user) {
+        lookupLimit.check(user, "task_lookup");
+    }
+
     /** An unknown task and a task of another workspace give the same answer. */
     private UUID workspaceOf(UUID user, UUID taskId) {
         if (!properties.getTaskHelp().isEnabled()) {

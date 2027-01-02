@@ -133,6 +133,7 @@ export const askVi = {
   'ask.judgement.waiting': 'AI đang đọc {count} việc rủi ro nhất…',
   'ask.judgement.waitingOne': 'AI đang đọc việc rủi ro nhất…',
   'ask.judgement.waitingNone': 'AI đang đọc số liệu…',
+  'ask.judgement.explain': 'Giải thích',
   'ask.judgement.stop': 'Dừng',
   'ask.judgement.stopped': 'Đã dừng phần diễn giải. Số liệu ở trên vẫn đầy đủ.',
   'ask.judgement.limitedNote': 'Số liệu và danh sách vẫn đúng. Tra cứu việc không tốn lượt AI nên vẫn dùng được.',

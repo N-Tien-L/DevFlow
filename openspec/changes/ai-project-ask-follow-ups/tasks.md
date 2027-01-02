@@ -2,18 +2,18 @@
 
 ## 1. Measure first
 
-- [ ] 1.1 Add the labelled question set and the CI test of the rules; verify that the test reports answered, open and wrong, with wrong at 0
-- [ ] 1.2 Add the opt-in model run; verify that it refuses to start without the property and is not part of `check`
-- [ ] 1.3 Tag the reason of unknown answers; verify each reason in `ProjectAskServiceTest`
+- [x] 1.1 Add the labelled question set and the CI test of the rules; verify that the test reports answered, open and wrong, with wrong at 0
+- [x] 1.2 Add the opt-in model run; verify that it refuses to start without the property and is not part of `check`
+- [x] 1.3 Tag the reason of unknown answers; verify each reason in `ProjectAskServiceTest`
 
 ## 2. Follow-ups and turns
 
-- [ ] 2.1 Give the model the shape of the previous filter and merge a follow-up in code; verify in a prompt test that no name, label, text or ID is present, and both spec scenarios
-- [ ] 2.2 Start the explanation by itself only when no turn was used; verify with vitest for both states
+- [x] 2.1 Give the model the shape of the previous filter and merge a follow-up in code; verify in a prompt test that no name, label, text or ID is present, and both spec scenarios
+- [x] 2.2 Start the explanation by itself only when no turn was used; verify with vitest for both states
 
 ## 3. Explanation
 
-- [ ] 3.1 Add remaining work and percentage to the data and refuse other numbers; verify a given number, an invented one, a date and a number inside a task title
+- [x] 3.1 Add remaining work and percentage to the data and refuse other numbers; verify a given number, an invented one, a date and a number inside a task title
 
 ## 4. Dashboard
 

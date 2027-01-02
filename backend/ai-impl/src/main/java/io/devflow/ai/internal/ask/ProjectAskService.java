@@ -32,8 +32,10 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -103,16 +105,17 @@ public class ProjectAskService {
             throw AiApiException.badRequest("AI_QUESTION_REQUIRED", "Question is required.");
         }
         ProjectAnswer answer;
+        var why = new AtomicReference<>(Interpretation.Why.NONE);
         if (request.filter() == null && ProjectQuestions.intent(question) == ProjectQuestions.Intent.GREETING) {
             answer = greeting(user, request.workspaceId());
         } else {
             AskFacts facts = facts(user, request.workspaceId(), request.boardId(), request.timeZone());
             answer = request.filter() != null
                     ? list(request.filter(), List.of(), facts, Ai.NOT_USED)
-                    : understand(user, question, request.previous(), facts);
+                    : understand(user, question, request.previous(), facts, why);
         }
-        meters.counter("devflow.ai.project_ask", "kind", answer.kind().name(), "ai", answer.ai().state().name())
-                .increment();
+        meters.counter("devflow.ai.project_ask", "kind", answer.kind().name(), "ai", answer.ai().state().name(),
+                "reason", why.get().name().toLowerCase(Locale.ROOT)).increment();
         return answer;
     }
 
@@ -141,7 +144,8 @@ public class ProjectAskService {
         }
     }
 
-    private ProjectAnswer understand(UUID user, String question, ProjectFilter previous, AskFacts facts) {
+    private ProjectAnswer understand(UUID user, String question, ProjectFilter previous, AskFacts facts,
+            AtomicReference<Interpretation.Why> why) {
         Interpretation read = QuestionRules.interpret(question, previous, facts);
         if (!(read instanceof Interpretation.Unknown unknown)) return answer(read, facts, Ai.NOT_USED);
         ProjectQuestions.Intent intent = ProjectQuestions.intent(question);
@@ -158,11 +162,14 @@ public class ProjectAskService {
             return unknown(facts, unknown.rest(), new Ai(AiState.LIMITED, limited.retryAfterSeconds()));
         }
         try {
-            Interpretation asked = model.read(question, facts);
-            return asked instanceof Interpretation.Unknown
-                    ? unknown(facts, unknown.rest(), new Ai(AiState.USED, null))
-                    : answer(asked, facts, new Ai(AiState.USED, null));
+            Interpretation asked = model.read(question, previous, facts);
+            if (asked instanceof Interpretation.Unknown unread) {
+                why.set(unread.why());
+                return unknown(facts, unknown.rest(), new Ai(AiState.USED, null));
+            }
+            return answer(asked, facts, new Ai(AiState.USED, null));
         } catch (AiMalformedOutputException unusable) {
+            why.set(Interpretation.Why.MALFORMED);
             log.warn("Question filter unusable reason={}", unusable.getMessage());
             return unknown(facts, unknown.rest(), new Ai(AiState.USED, null));
         } catch (AiProviderUnavailableException | AiPromptRejectedException unavailable) {
