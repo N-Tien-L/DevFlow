@@ -1707,7 +1707,7 @@
 - **Interactions:** INT-SHELL-002, INT-NOTIF-001, INT-NOTIF-002, INT-NOTIF-003, INT-NOTIF-005
 - **API contracts:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `DELETE /api/v1/notifications/{id}`
 - **Event contracts:** —
-- **Specs:** openspec/specs/task-comment-notifications/spec.md; openspec/changes/ai-deadline-risk-alerts/specs/deadline-risk-detection/spec.md
+- **Specs:** openspec/specs/task-comment-notifications/spec.md; openspec/specs/deadline-risk-detection/spec.md
 - **Tests:** frontend/src/components/notification/NotificationBell.test.tsx; frontend/src/components/notification/notificationText.test.ts
 - **Known limitations:** No server mark-unread or search/filter API; prototype claim/handoff notices and checklist notices are not backend events
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED

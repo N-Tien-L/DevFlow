@@ -8524,7 +8524,7 @@
       "eventContracts": [],
       "specReferences": [
         "openspec/specs/task-comment-notifications/spec.md",
-        "openspec/changes/ai-deadline-risk-alerts/specs/deadline-risk-detection/spec.md"
+        "openspec/specs/deadline-risk-detection/spec.md"
       ],
       "testReferences": [
         "frontend/src/components/notification/NotificationBell.test.tsx",
