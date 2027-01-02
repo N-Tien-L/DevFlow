@@ -346,8 +346,8 @@ final class AiOwnerReads implements BoardApi, AuthApi, WorkspaceReads {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record BoardTasks(int total, List<BoardTask> tasks) {}
 
-    private record BoardThread(UUID boardId, String title, String description, String status, boolean active,
+    record BoardThread(UUID boardId, String title, String description, String status, boolean active,
             int total, List<BoardComment> comments) {}
 
-    private record BoardComment(UUID id, UUID authorId, String content, Instant createdAt) {}
+    record BoardComment(UUID id, UUID authorId, String content, Instant createdAt) {}
 }

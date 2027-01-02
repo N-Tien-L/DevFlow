@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.AiMcpServerConfiguration;
 import io.devflow.ai.internal.AiService;
 import io.devflow.ai.internal.McpToolConfig.DevflowMcpTools;
+import io.devflow.ai.internal.ask.ProjectAskService;
+import io.devflow.ai.internal.ask.RiskLabels;
 import io.devflow.ai.internal.ci.CiSummaryLookupService;
 import io.devflow.ai.internal.ci.StoredCiSummaries;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
@@ -16,6 +18,7 @@ import io.devflow.ai.internal.security.AiActorProvider;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.tasks.MyTasksService;
+import io.devflow.ai.internal.tasks.TaskDetailsService;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.split.contract.route.McpRoutes;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -59,16 +62,19 @@ class AiMcpConfiguration {
     @Bean
     DevflowMcpTools mcpTools(Environment env, ObjectProvider<DataSource> data, StoredCiSummaries attempts,
             AiChatGateway gateway, AiRateLimiter limiter, AiProperties properties, AiMetrics metrics,
-            LogSanitizer sanitizer, AiActorProvider actors, ObjectProvider<Clock> clock,
+            LogSanitizer sanitizer, RiskLabels riskLabels, AiActorProvider actors, ObjectProvider<Clock> clock,
             ObjectProvider<MeterRegistry> meters) {
         var reads = new AiMcpReads(AiOwnerConfiguration.privateReads(env));
         var membership = new WorkspaceMembershipChecker(reads::decide);
+        var git = new AiOwnerGitReads(reads);
         var tools = new AiService(null, null,
                 new ProjectQueryService(gateway, limiter, membership, reads, reads, properties, metrics, sanitizer, clock),
                 new CiSummaryLookupService(attempts, AiOwnerConfiguration.storedCiSummaries(data, "provider_run_id=?"),
                         membership),
                 new MyTasksService(membership, reads, reads, properties),
-                new TaskCiSummaryResolver(new AiOwnerGitReads(reads), attempts, membership), null, null, null, null);
+                new TaskCiSummaryResolver(git, attempts, membership), null, null, null, null,
+                ProjectAskService.rulesOnly(reads, git, reads, membership, riskLabels, properties, meters),
+                new TaskDetailsService(membership, reads, git, reads, properties, sanitizer));
         return new DevflowMcpTools(tools, actors, new AiMcpCalls(meters, reads, properties));
     }
 

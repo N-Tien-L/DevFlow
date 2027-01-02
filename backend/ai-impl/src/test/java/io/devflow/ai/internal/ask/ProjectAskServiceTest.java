@@ -95,6 +95,58 @@ class ProjectAskServiceTest {
         verifyNoInteractions(gateway, limit);
     }
 
+    // --- Rules only, for coding agents ---
+
+    @Test
+    void rulesAnswerAnAgentWithoutTheModel() {
+        String text = service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", "UTC").orElseThrow();
+
+        assertThat(text).startsWith("1 task matches, 1 overdue.").contains("T-1 Payment fails", "Conditions: ");
+        verifyNoInteractions(gateway, limit);
+        assertThat(meters.counter("devflow.ai.mcp_query", "path", "rules").count()).isEqualTo(1);
+    }
+
+    @Test
+    void anOpenQuestionIsLeftToTheCaller() {
+        assertThat(service.answerByRules(ME, WORKSPACE, ODD, null)).isEmpty();
+        assertThat(service.answerByRules(ME, WORKSPACE, "hello", null)).isEmpty();
+        verifyNoInteractions(gateway, limit);
+        assertThat(meters.counter("devflow.ai.mcp_query", "path", "model").count()).isEqualTo(2);
+    }
+
+    @Test
+    void switchedOffOrTooLargeTheRulesLeaveEveryQuestion() {
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(new ProjectFacts(2001, List.of(), List.of(), List.of(), List.of()));
+        assertThat(service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", null)).isEmpty();
+
+        properties.getProjectAsk().setEnabled(false);
+        org.mockito.Mockito.clearInvocations(board);
+        assertThat(service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", null)).isEmpty();
+        verifyNoInteractions(board, gateway);
+    }
+
+    @Test
+    void whatTheRulesCannotReadOrMayNotAnswerNowIsLeftToTheCaller() {
+        for (int i = 0; i < 60; i++) service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", null);
+        assertThat(service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", null)).as("limit").isEmpty();
+
+        when(auth.findUsers(any())).thenThrow(new IllegalStateException("down"));
+        assertThat(service.answerByRules(LAN, WORKSPACE, "Which tasks are overdue?", null)).as("names").isEmpty();
+        when(board.findProjectFacts(WORKSPACE)).thenThrow(new IllegalStateException("down"));
+        assertThat(service.answerByRules(LAN, WORKSPACE, ODD, null)).as("facts").isEmpty();
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void rulesRefuseAnOutsiderAndBadInputBeforeAnyRead() {
+        assertCode("AI_QUESTION_REQUIRED", () -> service.answerByRules(ME, WORKSPACE, " ", null));
+        assertCode("AI_QUESTION_TOO_LONG", () -> service.answerByRules(ME, WORKSPACE, "x".repeat(1001), null));
+        assertCode("INVALID_TIME_ZONE", () -> service.answerByRules(ME, WORKSPACE, "overdue tasks", "Mars/One"));
+        doThrow(AiApiException.forbidden()).when(membership).requireMember(ME, WORKSPACE);
+        assertCode("WORKSPACE_ACCESS_DENIED", () -> service.answerByRules(ME, WORKSPACE, "overdue tasks", null));
+        verifyNoInteractions(board, git, auth, gateway);
+    }
+
     @Test
     void anOutsiderLearnsNothing() {
         doThrow(AiApiException.forbidden()).when(membership).requireMember(ME, WORKSPACE);

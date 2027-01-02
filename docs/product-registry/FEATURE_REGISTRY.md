@@ -1673,7 +1673,7 @@
 ### CAP-MCP-001 · MCP server and PAT tools
 
 - **Module:** mcp
-- **Description:** Authenticated MCP tools over SSE/stream: project Q&A, task lookup, My Tasks, CI failure lookup, plus suggested fix MCP handoff command copy.
+- **Description:** Authenticated MCP tools over SSE/stream: project Q&A (rules before the model), one task with description and checklist, My Tasks with key and priority, CI failure lookup, plus suggested fix MCP handoff command copy.
 - **Roles:** USER
 - **Permission rules:** Personal access token scoped to caller; no PAT embedding in UI
 - **Business rules:** —
@@ -1682,7 +1682,7 @@
 - **API contracts:** `GET /sse`, `POST /mcp/message`, `POST/DELETE /api/v1/auth/tokens`
 - **Event contracts:** —
 - **Specs:** openspec/specs/mcp-server/spec.md
-- **Tests:** backend/app/src/test/java/io/devflow/auth/api/PersonalAccessTokenApiIntegrationTest.java
+- **Tests:** backend/app/src/test/java/io/devflow/auth/api/PersonalAccessTokenApiIntegrationTest.java; backend/app/src/test/java/io/devflow/ai/McpServerIntegrationTest.java; backend/service-ai/src/test/java/io/devflow/split/McpSplitIntegrationTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/tasks/TaskDetailsServiceTest.java
 - **Known limitations:** T-085 restricted demo keeps MCP closed by default
 - **Next action:** PRESERVE · **Verification:** TEST_EXISTS
 

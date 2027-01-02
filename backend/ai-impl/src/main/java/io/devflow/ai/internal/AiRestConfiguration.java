@@ -98,6 +98,6 @@ public class AiRestConfiguration {
             SuggestedFixService suggestedFix, AiChecklistService checklist, TaskSummaryService summary,
             BoardDraftService boardDraft) {
         return new AiService(null, breakdown, projectQuery, null, null, null, suggestedFix, checklist, summary,
-                boardDraft);
+                boardDraft, null, null);
     }
 }
