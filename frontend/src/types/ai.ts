@@ -239,6 +239,8 @@ export interface AssistantActionResult {
   text?: string;
   items?: string[];
   fix?: AssistantFixDraft;
+  /** Names a checklist answer in a report of what became of it. Absent while answers are not recorded. */
+  answerId?: string;
 }
 
 const optionalString = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
@@ -299,7 +301,9 @@ export function parseAssistantActionResult(raw: unknown, action: AssistantAction
   if (!isRecord(raw) || raw.action !== action || !ASSISTANT_RESULT_KINDS.includes(raw.kind as AssistantResultKind)) return null;
   const kind = raw.kind as AssistantResultKind;
   if (kind === 'CHECKLIST') {
-    return isStringArray(raw.items) && raw.items.length > 0 ? { action, kind, items: raw.items } : null;
+    const answerId = optionalString(raw.answerId);
+    return isStringArray(raw.items) && raw.items.length > 0
+      ? { action, kind, items: raw.items, ...(answerId ? { answerId } : {}) } : null;
   }
   if (kind === 'FIX') {
     const fix = raw.fix;

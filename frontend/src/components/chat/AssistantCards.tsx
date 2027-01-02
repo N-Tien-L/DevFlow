@@ -1,5 +1,6 @@
 import { InlineCode } from '../common/InlineCode';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { reportAnswerOutcome, type AnswerOutcome } from '../../api/aiApi';
 import { createTaskChecklistItem, createTaskComment, getBoard, getTaskDetail, type ApiRequest } from '../../api/boardApi';
 import { fetchCiTeamFix, fetchTaskCiStatus, saveCiTeamFix } from '../../api/gitciApi';
 import { problemCode } from '../../api/problemDetail';
@@ -25,6 +26,8 @@ export interface CardProps {
   target: ActionTarget;
   request: ApiRequest;
   busy: boolean;
+  /** The card answers a change that the person asked for, so saving it counts as changed. */
+  revised?: boolean;
   onDiscard(): void;
   onRevise(instruction: string, draft: string): void;
 }
@@ -91,7 +94,7 @@ function Frame({ title, readOnly, copy, onDiscard, children, actions }: {
   );
 }
 
-function ChecklistCard({ card, target, request, busy, onDiscard, onRevise, readOnly }: CardProps & { readOnly: boolean | null }) {
+function ChecklistCard({ card, target, request, busy, revised, onDiscard, onRevise, readOnly }: CardProps & { readOnly: boolean | null }) {
   const { t } = useI18n();
   const [items, setItems] = useState(() => (card.items ?? []).map((text) => ({ text, checked: true, saved: false })));
   const [saving, setSaving] = useState(false);
@@ -104,6 +107,11 @@ function ChecklistCard({ card, target, request, busy, onDiscard, onRevise, readO
   const change = (index: number, patch: Partial<{ text: string; checked: boolean; saved: boolean }>) =>
     setItems((previous) => previous.map((item, at) => (at === index ? { ...item, ...patch } : item)));
 
+  // A report is only a figure for the team, so its failure is nobody's concern.
+  const report = (outcome: AnswerOutcome) => {
+    if (card.answerId) void reportAnswerOutcome(request, target.workspaceId, card.answerId, outcome).catch(() => {});
+  };
+
   const save = async () => {
     if (saving || readOnly !== false) return;
     setSaving(true);
@@ -115,6 +123,8 @@ function ChecklistCard({ card, target, request, busy, onDiscard, onRevise, readO
         await createTaskChecklistItem(request, target.taskId, item.text);
         change(index, { saved: true });
       }
+      const asProposed = !revised && items.every((item, index) => item.checked && item.text === card.items?.[index]);
+      report(asProposed ? 'ACCEPTED' : 'CHANGED');
     } catch {
       setFailed(true);
     } finally {
@@ -124,7 +134,8 @@ function ChecklistCard({ card, target, request, busy, onDiscard, onRevise, readO
 
   const draft = items.filter((item) => item.checked).map((item) => item.text).join('\n');
   return (
-    <Frame title={t('assistant.checklistTitle')} readOnly={readOnly} copy={draft} onDiscard={saved.length ? undefined : onDiscard}
+    <Frame title={t('assistant.checklistTitle')} readOnly={readOnly} copy={draft}
+      onDiscard={saved.length ? undefined : () => { report('REJECTED'); onDiscard(); }}
       actions={(
         <>
           {(pending.length > 0 || saved.length === 0) && (
@@ -157,7 +168,12 @@ function ChecklistCard({ card, target, request, busy, onDiscard, onRevise, readO
             <input type="text" value={instruction} maxLength={300} onChange={(event) => setInstruction(event.target.value)} className={`${field} mt-1`} />
           </label>
           <button type="button" className={primary} disabled={busy || !instruction.trim()}
-            onClick={() => { setRevising(false); onRevise(instruction.trim(), draft); }}>
+            onClick={() => {
+              setRevising(false);
+              // The new answer replaces this one, unless this one was already used.
+              if (!saved.length) report('CHANGED');
+              onRevise(instruction.trim(), draft);
+            }}>
             {t('assistant.reviseSend')}
           </button>
         </div>

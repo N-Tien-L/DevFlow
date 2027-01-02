@@ -42,17 +42,21 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 }
 
-// The labelled project questions against the real model. It costs money, so it is not part of test or check.
-tasks.named<Test>("test") {
-    useJUnitPlatform { excludeTags("ai-eval") }
+// The labelled project questions against the real model. It costs money, so it is not part of test or check, and it has
+// its own source set because CI requires every test under src/test to run.
+val askEval: SourceSet = sourceSets.create("askEval") {
+    compileClasspath += sourceSets.main.get().output + sourceSets.test.get().output
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output
 }
+configurations[askEval.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
+configurations[askEval.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
 
 tasks.register<Test>("askModelEval") {
     description = "Measures the model on ask-questions.jsonl. Needs -PaskEval and a provider API key."
     group = "verification"
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform { includeTags("ai-eval") }
+    testClassesDirs = askEval.output.classesDirs
+    classpath = askEval.runtimeClasspath
+    useJUnitPlatform()
     outputs.upToDateWhen { false }
     systemProperty("devflow.askEval.report",
         layout.buildDirectory.file("ai-eval/ask-accuracy.json").get().asFile.absolutePath)

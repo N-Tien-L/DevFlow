@@ -156,6 +156,85 @@ describe('ChatPanel with a task', () => {
     expect(text()).toContain('Đã thêm 2 mục vào T-002.');
   });
 
+  const ANSWER = '55555555-5555-4555-8555-555555555555';
+  const NEXT = '66666666-6666-4666-8666-666666666666';
+  const reports = () => calls.filter((call) => call.path.includes('/answers/'))
+    .map((call) => [call.method, call.path, call.body?.outcome]);
+  const reportOf = (answer: string, outcome: string) => ['PUT', `/api/v1/ai/workspaces/${WS}/answers/${answer}/outcome`, outcome];
+  const proposeWithId = async (answerId: string | undefined = ANSWER) => {
+    routes['POST /assistant-actions'] = { ...checklist('CREATE_CHECKLIST'), ...(answerId ? { answerId } : {}) };
+    routes['POST /checklist-items'] = {};
+    routes['PUT /outcome'] = null;
+    await open({ initialAction: 'CREATE_CHECKLIST' });
+  };
+  const click = async (selector: string) => { await act(async () => { container.querySelector<HTMLElement>(selector)!.click(); }); };
+
+  it('reports a checklist saved as proposed', async () => {
+    await proposeWithId();
+    await press('Lưu 3 mục vào T-002');
+    expect(reports()).toEqual([reportOf(ANSWER, 'ACCEPTED')]);
+    expect(writes().at(-1)!.path).toContain('/answers/');
+  });
+
+  it('reports a checklist saved with an unticked or edited item as changed', async () => {
+    await proposeWithId();
+    await click('[aria-label="Chọn mục 2"]');
+    await press('Lưu 2 mục vào T-002');
+    expect(reports()).toEqual([reportOf(ANSWER, 'CHANGED')]);
+
+    await act(async () => { useAssistantStore.getState().openWithContext({ ...context, taskId: OTHER, initialAction: 'CREATE_CHECKLIST' }); });
+    await type(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Mục 1"]')!, 'Khác');
+    await press('Lưu 3 mục vào T-002');
+    expect(reports()[1]).toEqual(reportOf(ANSWER, 'CHANGED'));
+  });
+
+  it('reports a discarded checklist as rejected', async () => {
+    await proposeWithId();
+    await press('Bỏ');
+    expect(reports()).toEqual([reportOf(ANSWER, 'REJECTED')]);
+  });
+
+  it('reports the earlier answer and a saved revision as changed', async () => {
+    await proposeWithId();
+    await press('Nhờ AI sửa');
+    await type(container.querySelector<HTMLInputElement>('input[type="text"]')!, 'Tách bước hai');
+    routes['POST /assistant-actions'] = { ...checklist('CREATE_CHECKLIST'), answerId: NEXT };
+    await press('Gửi yêu cầu');
+    expect(reports()).toEqual([reportOf(ANSWER, 'CHANGED')]);
+    expect(writes().filter((call) => call.path.endsWith('/assistant-actions'))[1].body).toMatchObject({ titleOnly: true });
+    const save = Array.from(container.querySelectorAll('button')).filter((item) => item.textContent === 'Lưu 3 mục vào T-002').at(-1)!;
+    await act(async () => { save.click(); });
+    expect(reports()[1]).toEqual(reportOf(NEXT, 'CHANGED'));
+  });
+
+  it('keeps the saved items and shows no error when the report fails', async () => {
+    await proposeWithId();
+    routes['PUT /outcome'] = new ApiError('down', 503);
+    await press('Lưu 3 mục vào T-002');
+    expect(reports()).toHaveLength(1);
+    expect(text()).toContain('Đã thêm 3 mục vào T-002.');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('sends no report for an answer without an ID', async () => {
+    await proposeWithId('');
+    await press('Lưu 3 mục vào T-002');
+    expect(reports()).toEqual([]);
+  });
+
+  it('asks for a description or the title when the task holds only a title', async () => {
+    routes['POST /assistant-actions'] = (body: { titleOnly?: boolean }) => (body.titleOnly
+      ? checklist('CREATE_CHECKLIST')
+      : new ApiError('detail', 409, { status: 409, code: 'AI_CHECKLIST_NEEDS_DETAIL' }));
+    await open({ initialAction: 'CREATE_CHECKLIST' });
+    expect(text()).toContain('Task này mới có tiêu đề.');
+    expect(container.querySelector('a[href="/boards/board-1?task=' + TASK + '"]')?.textContent).toBe('Thêm mô tả');
+    await press('Dùng tiêu đề');
+    expect(writes()[1].body).toMatchObject({ action: 'CREATE_CHECKLIST', titleOnly: true });
+    expect(text()).toContain('Lưu 3 mục vào T-002');
+    expect(text()).not.toContain('Dùng tiêu đề');
+  });
+
   it('sends a requested change with the draft it is about', async () => {
     routes[`POST /ai/tasks/${TASK}/assistant-actions`] = checklist('CREATE_CHECKLIST');
     await open({ initialAction: 'CREATE_CHECKLIST' });

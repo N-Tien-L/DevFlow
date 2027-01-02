@@ -27,6 +27,7 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.outcome.AnswerOutcomes;
+import io.devflow.ai.internal.taskhelp.TaskHelpCalls;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.util.LogSanitizer;
@@ -60,6 +61,7 @@ class AiChecklistServiceTest {
 
     private AiChatGateway gateway;
     private AiRateLimiter rateLimiter;
+    private TaskHelpCalls lookups;
     private WorkspaceMembershipChecker membership;
     private BoardApi boardApi;
     private GitCiApi gitCiApi;
@@ -73,6 +75,7 @@ class AiChecklistServiceTest {
     void setUp() {
         gateway = mock(AiChatGateway.class);
         rateLimiter = mock(AiRateLimiter.class);
+        lookups = mock(TaskHelpCalls.class);
         membership = mock(WorkspaceMembershipChecker.class);
         boardApi = mock(BoardApi.class);
         gitCiApi = mock(GitCiApi.class);
@@ -83,7 +86,7 @@ class AiChecklistServiceTest {
         properties.getAiChecklist().setMaxOutputAttempts(2);
         service = new AiChecklistService(gateway, rateLimiter, membership, boardApi,
                 new TaskCiSummaryResolver(gitCiApi, summaries, membership), properties, outcomes,
-                new LogSanitizer(properties), meterRegistry);
+                new LogSanitizer(properties), lookups, meterRegistry);
 
         when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, UUID.randomUUID(),
                 USER, true)));
@@ -207,8 +210,8 @@ class AiChecklistServiceTest {
     }
 
     @Test
-    @DisplayName("an exhausted budget is a 429 AI_RATE_LIMITED before any board read")
-    void rateLimitedBeforeAnyRead() {
+    @DisplayName("an exhausted budget is a 429 AI_RATE_LIMITED after the task checks and before any model work")
+    void rateLimitedAfterTheTaskChecks() {
         doThrow(AiApiException.rateLimited(17)).when(rateLimiter).check(USER, AiFeature.AI_CHECKLIST.tag());
 
         assertThatThrownBy(() -> service.propose(USER, TASK, null))
@@ -217,7 +220,92 @@ class AiChecklistServiceTest {
                     assertThat(api.code()).isEqualTo("AI_RATE_LIMITED");
                     assertThat(api.retryAfterSeconds()).isEqualTo(17L);
                 });
-        verifyNoInteractions(boardApi, membership, gateway);
+        verifyNoInteractions(gitCiApi, gateway);
+    }
+
+    @Test
+    @DisplayName("the lookup limit comes before the task is read")
+    void theLookupLimitComesFirst() {
+        doThrow(AiApiException.rateLimited(9)).when(lookups).lookup(USER);
+
+        assertApiFailure(429, "AI_RATE_LIMITED");
+        verifyNoInteractions(boardApi, membership, rateLimiter, gateway);
+    }
+
+    @Test
+    @DisplayName("a refused request leaves the AI allowance unchanged")
+    void refusedRequestsCostNothing() {
+        when(boardApi.findTaskContext(TASK)).thenReturn(Optional.empty());
+        assertApiFailure(404, "TASK_NOT_FOUND");
+
+        when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, UUID.randomUUID(),
+                USER, false)));
+        assertApiFailure(409, "TASK_ARCHIVED");
+
+        doThrow(AiApiException.forbidden()).when(membership).requireMember(USER, WORKSPACE);
+        assertApiFailure(403, "WORKSPACE_ACCESS_DENIED");
+
+        verifyNoInteractions(rateLimiter, gateway);
+    }
+
+    // ------------------------------------------------------------------ a task with nothing but a title
+
+    @Test
+    @DisplayName("a title-only task is asked about without an AI turn, and goes on when the member says so")
+    void titleOnlyAsksForDetail() {
+        givenThread("  ", 0);
+        when(boardApi.findTaskChecklist(WORKSPACE, TASK)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.propose(USER, TASK, null, "", true))
+                .isInstanceOfSatisfying(AiApiException.class, api -> {
+                    assertThat(api.status().value()).isEqualTo(409);
+                    assertThat(api.code()).isEqualTo("AI_CHECKLIST_NEEDS_DETAIL");
+                });
+        verifyNoInteractions(rateLimiter, gateway);
+        assertThat(result("needs_detail")).isEqualTo(1.0);
+
+        assertThat(service.propose(USER, TASK, null, "", false).items()).isNotEmpty();
+        verify(rateLimiter).check(USER, AiFeature.AI_CHECKLIST.tag());
+    }
+
+    @Test
+    @DisplayName("a description, a comment, a checklist item or a failed run is enough")
+    void anyContentIsEnough() {
+        givenThread("Steps to reproduce", 0);
+        assertThat(service.propose(USER, TASK, null, "", true).items()).isNotEmpty();
+
+        givenThread("", 1);
+        assertThat(service.propose(USER, TASK, null, "", true).items()).isNotEmpty();
+
+        givenThread("", 0);
+        when(boardApi.findTaskChecklist(WORKSPACE, TASK)).thenReturn(List.of("Open the cart"));
+        assertThat(service.propose(USER, TASK, null, "", true).items()).isNotEmpty();
+
+        when(boardApi.findTaskChecklist(WORKSPACE, TASK)).thenReturn(List.of());
+        when(gitCiApi.findLatestFailedAttemptForTask(WORKSPACE, TASK))
+                .thenReturn(Optional.of(attempt(UUID.randomUUID())));
+        assertThat(service.propose(USER, TASK, null, "", true).items()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("comments or a checklist that cannot be read do not make the task empty")
+    void unreadableContentIsNotEmpty() {
+        when(boardApi.findTaskCommentThread(eq(WORKSPACE), eq(TASK), anyInt()))
+                .thenThrow(new IllegalStateException("board down"));
+        assertThat(service.propose(USER, TASK, null, "", true).items()).isNotEmpty();
+
+        org.mockito.Mockito.reset(boardApi);
+        when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, UUID.randomUUID(),
+                USER, true)));
+        givenThread("", 0);
+        when(boardApi.findTaskChecklist(WORKSPACE, TASK)).thenThrow(new IllegalStateException("board down"));
+        assertThat(service.propose(USER, TASK, null, "", true).items()).isNotEmpty();
+    }
+
+    private void givenThread(String description, int comments) {
+        org.mockito.Mockito.doReturn(Optional.of(new TaskCommentThread(TASK, WORKSPACE, UUID.randomUUID(),
+                "Checkout fails", description, "TODO", true, comments, false, List.of())))
+                .when(boardApi).findTaskCommentThread(eq(WORKSPACE), eq(TASK), anyInt());
     }
 
     @Test
@@ -239,7 +327,7 @@ class AiChecklistServiceTest {
                     assertThat(api.status().value()).isEqualTo(400);
                     assertThat(api.code()).isEqualTo("TASK_REQUIRED");
                 });
-        verifyNoInteractions(rateLimiter, boardApi, gateway);
+        verifyNoInteractions(lookups, rateLimiter, boardApi, gateway);
     }
 
     // ------------------------------------------------------------------ read-only guarantee
@@ -259,6 +347,8 @@ class AiChecklistServiceTest {
                             || type.equals(WorkspaceMembershipChecker.class) || type.equals(BoardApi.class)
                             || type.equals(TaskCiSummaryResolver.class) || type.equals(AiProperties.class)
                             || type.equals(LogSanitizer.class)
+                            // The lookup limit in front of the task read; it writes nothing.
+                            || type.equals(TaskHelpCalls.class)
                             // Writes only the record of AI answers, a table of this module.
                             || type.equals(AnswerOutcomes.class)
                             || type.equals(MeterRegistry.class)
