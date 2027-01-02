@@ -104,11 +104,14 @@ public final class DeadlineDigest {
             }
             ZoneId zone = person.zone() == null ? defaultZone : person.zone();
             LocalTime time = person.time() == null ? DEFAULT_TIME : person.time();
-            if (DigestSchedule.nextAfter(person.oldest(), time, zone).isAfter(now)) {
+            LocalDate today = LocalDate.ofInstant(now, zone);
+            // What missed its day waits for the time of today, so that nobody is woken up just after midnight.
+            if (DigestSchedule.nextAfter(person.oldest(), time, zone).isAfter(now)
+                    || DigestSchedule.sendAt(today, time, zone).isAfter(now)) {
                 continue;
             }
             try {
-                send(person.recipient(), LocalDate.ofInstant(now, zone), now);
+                send(person.recipient(), today, now);
             } catch (RuntimeException failure) {
                 count("error", 1);
                 log.warn("Deadline digest failed recipientId={} exceptionType={}", person.recipient(),

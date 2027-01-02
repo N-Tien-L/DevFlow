@@ -270,6 +270,23 @@ class DeadlineDigestIntegrationTest {
     }
 
     @Test
+    void anAlertThatMissedItsDayWaitsForTheTimeOfTheNextAndNotForMidnight() throws Exception {
+        flag(task("T-001"), "MEDIUM");
+        fault = "board";
+        digest().run(MORNING);
+        fault = "";
+
+        // 00:05 in Vietnam.
+        digest().run(Instant.parse("2026-12-29T17:05:00Z"));
+        assertThat(types()).isEmpty();
+        flag(task("T-002"), "MEDIUM");
+        digest().run(MORNING.plus(Duration.ofDays(1)));
+
+        assertThat(announced).singleElement().satisfies(alert ->
+                assertThat(alert.content()).isEqualTo("2 of your tasks have a deadline risk: T-001, T-002."));
+    }
+
+    @Test
     void twoWorkersSendOneAlert() throws Exception {
         for (int i = 0; i < 20; i++) {
             UUID somebody = UUID.randomUUID();
