@@ -550,4 +550,24 @@ class LogSanitizerTest {
     private static String alphaTag(int index) {
         return "" + (char) ('a' + (index / 26) % 26) + (char) ('a' + (index % 26));
     }
+
+    @Test
+    void redactsDevFlowAccessTokensHoweverTheyEnd() {
+        for (String end : java.util.List.of("x", "-", "_")) {
+            assertThat(new LogSanitizer(new AiProperties()).sanitize("use dfp_0a1b2c3d4e5f_Abc-123456789" + end + " here"))
+                    .isEqualTo("use [REDACTED] here");
+        }
+    }
+
+    @Test
+    void redactsPrefixedAndQuotedNamesOfSecrets() {
+        var sanitizer = new LogSanitizer(new AiProperties());
+        for (String name : java.util.List.of("DB_PASSWORD=", "JWT_SECRET=", "AWS_SECRET_ACCESS_KEY=", "SECRET_KEY: ",
+                "MY_API_KEY=", "\"password\": ", "'client_secret': ", "password=")) {
+            assertThat(sanitizer.sanitize("x " + name + "hunter2 y")).as(name).isEqualTo("x " + name + "[REDACTED] y");
+            assertThat(sanitizer.sanitize("x " + name + "\"hunter2 z\" y")).as(name)
+                    .isEqualTo("x " + name + "[REDACTED] y");
+        }
+        assertThat(sanitizer.sanitize("The secretary said: hello, password policy")).contains("hello", "policy");
+    }
 }

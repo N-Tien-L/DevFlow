@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2027-01-02: Task tools for coding agents
+
+- Updated CAP-MCP-001 for the change [ai-mcp-task-tools](../../openspec/changes/ai-mcp-task-tools/proposal.md): `getMyTasks` gives key, priority and blocked, the new `getTask` reads one task, and `queryProject` asks the rules before the model. There is no screen for it, so the Gallery and the Prototype were not changed. The baseline was not refreshed
+
 ## 2027-01-02: Follow-ups and explanations in Ask the project
 
 - Updated CAP-AI-001 for the change [ai-project-ask-follow-ups](../../openspec/changes/ai-project-ask-follow-ups/proposal.md): an unusual follow-up keeps the previous conditions, one question uses one AI turn, explanations with unknown numbers are refused and unanswered questions are counted by reason. The Gallery and the Prototype were not changed. The baseline was not refreshed

@@ -14,8 +14,10 @@ import io.devflow.ai.api.SuggestedFix;
 import io.devflow.ai.api.SuggestedFixRequest;
 import io.devflow.ai.api.TaskBreakdownProposal;
 import io.devflow.ai.api.TaskCiFailure;
+import io.devflow.ai.api.TaskDetails;
 import io.devflow.ai.api.TaskSummaryProposal;
 import io.devflow.ai.api.TaskSummaryRequest;
+import io.devflow.ai.internal.ask.ProjectAskService;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService;
 import io.devflow.ai.internal.ci.CiSummaryLookupService;
@@ -26,6 +28,7 @@ import io.devflow.ai.internal.fix.SuggestedFixService;
 import io.devflow.ai.internal.qa.ProjectQueryService;
 import io.devflow.ai.internal.summary.TaskSummaryService;
 import io.devflow.ai.internal.tasks.MyTasksService;
+import io.devflow.ai.internal.tasks.TaskDetailsService;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +55,8 @@ public class AiService implements AiServiceApi {
     private final AiChecklistService aiChecklistService;
     private final TaskSummaryService taskSummaryService;
     private final BoardDraftService boardDraftService;
+    private final ProjectAskService projectAskService;
+    private final TaskDetailsService taskDetailsService;
 
     private final CiEmbeddingClient embeddings;
 
@@ -70,7 +75,9 @@ public class AiService implements AiServiceApi {
             SuggestedFixService suggestedFixService,
             AiChecklistService aiChecklistService,
             TaskSummaryService taskSummaryService,
-            BoardDraftService boardDraftService) {
+            BoardDraftService boardDraftService,
+            ProjectAskService projectAskService,
+            TaskDetailsService taskDetailsService) {
         this.taskBreakdownService = taskBreakdownService;
         this.projectQueryService = projectQueryService;
         this.ciSummaryLookupService = ciSummaryLookupService;
@@ -81,11 +88,24 @@ public class AiService implements AiServiceApi {
         this.taskSummaryService = taskSummaryService;
         this.boardDraftService = boardDraftService;
         this.embeddings = embeddings;
+        this.projectAskService = projectAskService;
+        this.taskDetailsService = taskDetailsService;
     }
 
     @Override
     public ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question, String timeZone) {
         return projectQueryService.answer(userId, projectId, question, timeZone);
+    }
+
+    @Override
+    public String answerAgentQuestion(UUID userId, UUID projectId, String question, String timeZone) {
+        return projectAskService.answerByRules(userId, projectId, question, timeZone)
+                .orElseGet(() -> projectQueryService.answer(userId, projectId, question, timeZone).answer());
+    }
+
+    @Override
+    public TaskDetails getTask(UUID userId, UUID workspaceId, String task) {
+        return taskDetailsService.get(userId, workspaceId, task);
     }
 
     @Override

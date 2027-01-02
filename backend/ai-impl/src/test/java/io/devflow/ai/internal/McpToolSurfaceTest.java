@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import io.devflow.ai.api.AiServiceApi;
 import io.devflow.ai.api.CiFailureSummary;
 import io.devflow.ai.api.TaskCiFailure;
+import io.devflow.ai.api.TaskDetails;
 import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.security.AiActorProvider;
 import io.devflow.common.security.AuthenticatedActor;
@@ -31,11 +32,11 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * T-060 O3: the DevFlow MCP surface has exactly four tools, and {@code lookupTaskFailure} is a thin adapter over
+ * T-060 O3: the DevFlow MCP surface has exactly five tools, and {@code lookupTaskFailure} is a thin adapter over
  * {@link AiServiceApi#lookupTaskCiFailure} — required {@code workspaceId} and {@code taskId}, no Board probe,
  * {@code lookupCiFailure} untouched.
  */
-@DisplayName("MCP tool surface: exactly four DevFlow tools")
+@DisplayName("MCP tool surface: exactly five DevFlow tools")
 class McpToolSurfaceTest {
 
     private final AiServiceApi aiService = mock(AiServiceApi.class);
@@ -57,27 +58,27 @@ class McpToolSurfaceTest {
     }
 
     @Test
-    @DisplayName("DevflowMcpTools declares exactly four @Tool methods")
-    void devflowToolsDeclareExactlyFourTools() {
+    @DisplayName("DevflowMcpTools declares exactly five @Tool methods")
+    void devflowToolsDeclareExactlyFiveTools() {
         List<String> declared = Arrays.stream(McpToolConfig.DevflowMcpTools.class.getDeclaredMethods())
                 .filter(method -> method.isAnnotationPresent(Tool.class))
                 .map(Method::getName)
                 .sorted()
                 .toList();
 
-        assertThat(declared).containsExactly("getMyTasks", "lookupCiFailure", "lookupTaskFailure", "queryProject");
+        assertThat(declared).containsExactly("getMyTasks", "getTask", "lookupCiFailure", "lookupTaskFailure", "queryProject");
     }
 
     @Test
-    @DisplayName("the published tool definitions are exactly the four DevFlow tools")
-    void publishedToolDefinitionsAreTheFourTools() {
+    @DisplayName("the published tool definitions are exactly the five DevFlow tools")
+    void publishedToolDefinitionsAreTheFiveTools() {
         List<String> names = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(tools).build()
                         .getToolCallbacks())
                 .map(callback -> callback.getToolDefinition().name())
                 .sorted()
                 .toList();
 
-        assertThat(names).containsExactly("getMyTasks", "lookupCiFailure", "lookupTaskFailure", "queryProject");
+        assertThat(names).containsExactly("getMyTasks", "getTask", "lookupCiFailure", "lookupTaskFailure", "queryProject");
     }
 
     @Test
@@ -170,6 +171,33 @@ class McpToolSurfaceTest {
         assertThat(catchMessage(() -> tools.lookupTaskFailure(workspaceId.toString(), taskId.toString())))
                 .isEqualTo("NOT_FOUND: No linked CI failure is recorded for this task in this workspace.");
         verify(aiService).lookupTaskCiFailure(userId, workspaceId, taskId);
+    }
+
+    @Test
+    @DisplayName("getTask passes the key on and keeps every failure coded")
+    void getTaskDelegatesAsTheCaller() {
+        UUID workspaceId = UUID.randomUUID();
+        when(aiService.getTask(userId, workspaceId, "T-013")).thenReturn(new TaskDetails(UUID.randomUUID(), "T-013",
+                "Title", "TODO", null, null, null, List.of(), "", false, List.of(), 0, List.of(), true, null));
+        when(aiService.getTask(userId, workspaceId, "T-999")).thenThrow(
+                io.devflow.ai.internal.exception.AiApiException.notFound("TASK_NOT_FOUND", "Fixed text."));
+
+        assertThat(tools.getTask(workspaceId.toString(), "T-013")).startsWith("Task T-013 (");
+        assertThat(catchMessage(() -> tools.getTask(workspaceId.toString(), "T-999")))
+                .isEqualTo("NOT_FOUND: Fixed text.");
+        assertThat(catchMessage(() -> tools.getTask("x", "T-013")))
+                .isEqualTo("INVALID_INPUT: workspaceId must be a UUID.");
+    }
+
+    @Test
+    @DisplayName("queryProject takes an optional time zone")
+    void queryProjectPassesTheTimeZone() {
+        UUID project = UUID.randomUUID();
+        when(aiService.answerAgentQuestion(userId, project, "Due today?", "Asia/Ho_Chi_Minh")).thenReturn("None.");
+
+        assertThat(tools.queryProject(project.toString(), "Due today?", "Asia/Ho_Chi_Minh")).isEqualTo("None.");
+        assertThat(toolSchema("queryProject")).contains("\"timeZone\"")
+                .containsPattern("\"required\"\\s*:\\s*\\[\\s*\"projectId\",\\s*\"question\"\\s*\\]");
     }
 
     private String toolSchema(String name) {

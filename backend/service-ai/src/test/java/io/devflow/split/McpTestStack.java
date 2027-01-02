@@ -86,6 +86,7 @@ final class McpTestStack implements AutoCloseable {
     /** How many of the next provider calls end with an error that may be tried again. */
     final AtomicInteger providerFailures = new AtomicInteger();
     volatile Runnable duringCall = () -> {};
+    volatile Runnable duringTaskGit = () -> {};
 
     private final Path temp;
     private final HttpServer auth = server();
@@ -421,14 +422,58 @@ final class McpTestStack implements AutoCloseable {
     private String boardRead(String[] path) {
         if (!boardUp) throw new IllegalStateException("Board is down");
         reads.add("board/" + String.join("/", Arrays.copyOfRange(path, 4, path.length)));
-        if (!"ai-tasks".equals(path[4])) throw new IllegalArgumentException(path[4]);
         var list = tasks.getOrDefault(UUID.fromString(path[5]), List.of());
+        var one = path.length < 7 ? null : list.stream()
+                .filter(task -> path[6].equals(task.get("id").toString())).findFirst().orElse(null);
+        switch (path[4]) {
+            case "ai-facts" -> {
+                return facts(UUID.fromString(path[5]), list);
+            }
+            case "ai-task" -> {
+                return json(one);
+            }
+            case "ai-thread" -> {
+                return one == null ? "null" : json(Map.of("boardId", UUID.randomUUID(), "title", one.get("title"),
+                        "description", one.getOrDefault("description", ""), "status", one.get("status"),
+                        "active", true, "total", 1, "comments", List.of(Map.of("id", UUID.randomUUID(), "authorId",
+                                UUID.randomUUID(), "content", "CANARY-COMMENT", "createdAt", "2026-12-01T09:00:00Z"))));
+            }
+            case "ai-checklist-items" -> {
+                return one == null ? "[]" : json(one.getOrDefault("checklist", List.of()));
+            }
+            case "ai-tasks" -> { }
+            default -> throw new IllegalArgumentException(path[4]);
+        }
         return json(Map.of("total", totals.getOrDefault(UUID.fromString(path[5]), list.size()), "tasks", list));
+    }
+
+    /** The same tasks as Board gives them to the project panel. */
+    private String facts(UUID workspace, List<Map<String, Object>> list) {
+        UUID board = UUID.randomUUID();
+        var facts = list.stream().map(task -> {
+            var fact = new LinkedHashMap<String, Object>();
+            for (String field : List.of("id", "key", "title", "status", "assigneeIds", "dueAt", "priority")) {
+                fact.put(field, task.get(field));
+            }
+            fact.put("boardId", board);
+            fact.put("labels", List.of());
+            fact.put("blockers", List.of());
+            return fact;
+        }).toList();
+        return json(Map.of("totalTasks", totals.getOrDefault(workspace, list.size()), "boards",
+                List.of(Map.of("id", board, "name", "Board")), "sprints", List.of(), "tasks", facts, "changes", List.of()));
     }
 
     private String gitRead(String[] path) {
         if (!gitciUp) throw new IllegalStateException("GitCI is down");
         reads.add("gitci/" + String.join("/", Arrays.copyOfRange(path, 4, path.length)));
+        if ("project-git".equals(path[4])) return json(Map.of("complete", true, "tasks", List.of()));
+        if ("task-git".equals(path[4])) {
+            duringTaskGit.run();
+            return json(Map.of("workspaceId", path[5], "items", List.of(Map.of("taskId", path[6], "commitCount", 1,
+                    "prCount", 1, "openPrCount", 1, "primaryPr", Map.of("prNumber", 12, "title", "Mail", "status",
+                            "OPEN", "sourceBranch", "feature/mail", "repositoryName", "org/api")))));
+        }
         if ("failure-evidence".equals(path[4])) return evidence.getOrDefault(UUID.fromString(path[6]), "null");
         if (!"task-attempt".equals(path[4])) throw new IllegalArgumentException(path[4]);
         var attempt = attempts.get(UUID.fromString(path[6]));

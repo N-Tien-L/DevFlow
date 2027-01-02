@@ -69,6 +69,10 @@
 - **WHEN** the key does not exist, or the ID belongs to another workspace
 - **THEN** the tool returns `NOT_FOUND` with the same text in both cases
 
+#### Scenario: Key in a very large workspace
+- **WHEN** a workspace has more tasks than one search covers and the key is not among those searched
+- **THEN** the tool returns `NOT_FOUND` and says that the task ID can be used instead
+
 #### Scenario: Git unavailable
 - **WHEN** pull requests cannot be read
 - **THEN** the task is returned and its pull request is given as unknown
