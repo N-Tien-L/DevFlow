@@ -193,7 +193,7 @@ final class QuestionRules {
                 FilterEngine.sprintName(sprint, facts), false)).toList();
     }
 
-    private static ProjectFilter complete(Map<String, String> fields, ProjectFilter previous) {
+    static ProjectFilter complete(Map<String, String> fields, ProjectFilter previous) {
         if (previous == null || FilterEngine.NOBODY.equals(fields.get("assignee"))) {
             if (fields.containsKey("assignee") && !fields.containsKey("completed")) {
                 fields.putIfAbsent("status", "OPEN");
@@ -225,7 +225,7 @@ final class QuestionRules {
         return due != null && !"NONE".equals(due);
     }
 
-    private static List<String> changed(ProjectFilter previous, ProjectFilter filter) {
+    static List<String> changed(ProjectFilter previous, ProjectFilter filter) {
         Map<String, String> before = FilterFields.of(previous);
         Map<String, String> after = FilterFields.of(filter);
         var fields = new TreeSet<>(before.keySet());

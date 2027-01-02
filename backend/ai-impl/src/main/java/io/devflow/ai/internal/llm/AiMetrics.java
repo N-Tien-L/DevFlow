@@ -3,6 +3,8 @@ package io.devflow.ai.internal.llm;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -13,6 +15,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class AiMetrics {
+
+    /** Buckets for a latency percentile, up to the read timeout of a provider. A short list keeps the series few. */
+    private static final Duration[] LATENCY_BUCKETS = Arrays.stream(new int[] {500, 1_000, 2_000, 4_000, 8_000,
+            15_000, 30_000, 60_000}).mapToObj(Duration::ofMillis).toArray(Duration[]::new);
 
     private final MeterRegistry registry;
 
@@ -30,6 +36,7 @@ public class AiMetrics {
         sample.stop(Timer.builder("devflow.ai.request.latency")
                 .description("End-to-end LLM call latency, including retries")
                 .tags("feature", feature.tag(), "result", result)
+                .serviceLevelObjectives(LATENCY_BUCKETS)
                 .register(registry));
     }
 

@@ -44,10 +44,15 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class ProjectAskServiceTest {
     private static final Instant NOW = Instant.parse("2027-01-01T03:00:00Z");
     private static final UUID ME = UUID.randomUUID();
@@ -65,6 +70,7 @@ class ProjectAskServiceTest {
     private final AiChatGateway gateway = mock(AiChatGateway.class);
     private final AiRateLimiter limit = mock(AiRateLimiter.class);
     private final AiProperties properties = new AiProperties();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private ProjectAskService service;
 
     @BeforeEach
@@ -76,7 +82,7 @@ class ProjectAskServiceTest {
                 LAN, new UserSummary(LAN, "lan@example.test", "Hoàng Lan")));
         service = new ProjectAskService(board, git, auth, membership, new AskModel(gateway, properties),
                 new RiskLabels(new DeadlineRiskRules(properties), (RiskData.Pace) null, properties), limit,
-                properties, new SimpleMeterRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
+                properties, meters, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -271,6 +277,161 @@ class ProjectAskServiceTest {
         assertThat(answer.list().filter()).isEqualTo(filter);
         assertThat(answer.list().total()).isEqualTo(1);
         assertCode("AI_QUESTION_REQUIRED", () -> service.answer(ME, ask("  ")));
+    }
+
+    @Test
+    void countsWhyTheModelCouldNotReadAQuestion(CapturedOutput logs) {
+        modelReads(new AskedFilter("OTHER", null, null, null, null, null, null, null, null, null, null));
+        service.answer(ME, ask(ODD));
+        assertThat(counted("off_topic")).isEqualTo(1);
+        modelReads(new AskedFilter("LIST", null, null, "HUGE", null, null, null, null, null, null, null));
+        service.answer(ME, ask(ODD));
+        modelReads(new AskedFilter("LIST", null, null, null, null, "Sprint 99", null, null, null, null, null));
+        service.answer(ME, ask(ODD));
+        assertThat(counted("unknown_value")).isEqualTo(2);
+        modelReads(new AskedFilter("LIST", null, "DONE", null, "OVERDUE", null, null, null, null, null, null));
+        service.answer(ME, ask(ODD));
+        modelReads(new AskedFilter("CHANGES", "Lan", null, null, null, null, null, null, null, null, null));
+        service.answer(ME, ask(ODD));
+        assertThat(counted("contradictory")).isEqualTo(2);
+        when(gateway.completeEntity(any(), anyString(), anyString(), any(), any(), any()))
+                .thenThrow(new AiMalformedOutputException("bad"));
+        service.answer(ME, ask(ODD));
+        assertThat(counted("malformed")).isEqualTo(1);
+        service.answer(ME, ask("việc quá hạn"));
+        assertThat(counted("none")).isEqualTo(1);
+
+        assertThat(meters.getMeters()).flatExtracting(meter -> meter.getId().getTags())
+                .extracting(tag -> tag.getValue()).doesNotContain(ODD);
+        assertThat(logs.getAll()).doesNotContain(ODD);
+    }
+
+    private double counted(String reason) {
+        return meters.find("devflow.ai.project_ask").tag("reason", reason).counters().stream()
+                .mapToDouble(counter -> counter.count()).sum();
+    }
+
+    /** No rule can read this follow-up. */
+    private static final String ODD_FOLLOW_UP = "trong mớ đó cái nào gắt nhất thì lôi ra coi";
+
+    private static ProjectQuestionRequest followUp(ProjectFilter previous) {
+        return new ProjectQuestionRequest(WORKSPACE, null, ODD_FOLLOW_UP, null, previous, "Asia/Ho_Chi_Minh", "vi");
+    }
+
+    private static AskedFilter urgent(Boolean followUp) {
+        return new AskedFilter("LIST", null, null, "URGENT", null, null, null, null, null, null, null, followUp);
+    }
+
+    @Test
+    void theModelSeesOnlyTheShapeOfThePreviousConditions() {
+        modelReads(urgent(true));
+
+        service.answer(ME, followUp(new ProjectFilter(LAN.toString(), "OPEN", "HIGH_UP", "OVERDUE", SPRINT.toString(),
+                "CI_FAILED", "YES", null, "Backend", "Payment fails")));
+
+        var system = ArgumentCaptor.forClass(String.class);
+        var user = ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntity(eq(AiFeature.PROJECT_FILTER), system.capture(), user.capture(), any(), any(),
+                any());
+        assertThat(user.getValue()).contains(
+                "person=SET, status=OPEN, priority=HIGH_UP, due=OVERDUE, sprint=SET, code=CI_FAILED, blocked=true, "
+                        + "label=SET, text=SET");
+        assertThat(system.getValue() + user.getValue()).doesNotContain(LAN.toString(), SPRINT.toString(), "Hoàng Lan",
+                "Backend", "Payment fails");
+    }
+
+    @Test
+    void anUnusualFollowUpKeepsTheConditionsItDoesNotMention() {
+        modelReads(urgent(true));
+
+        ProjectAnswer answer = service.answer(ME, followUp(
+                new ProjectFilter(LAN.toString(), "OPEN", null, null, null, null, null, null, null, null)));
+
+        assertThat(answer.list().filter()).isEqualTo(
+                new ProjectFilter(LAN.toString(), "OPEN", "URGENT", null, null, null, null, null, null, null));
+        assertThat(answer.list().changed()).containsExactly("priority");
+    }
+
+    @Test
+    void aNewQuestionKeepsNothingOfThePreviousAnswer() {
+        modelReads(urgent(false));
+
+        ProjectAnswer answer = service.answer(ME, followUp(
+                new ProjectFilter(LAN.toString(), "OPEN", null, null, null, null, null, null, null, null)));
+
+        assertThat(answer.list().filter()).isEqualTo(
+                new ProjectFilter(null, null, "URGENT", null, null, null, null, null, null, null));
+        assertThat(answer.list().changed()).isEmpty();
+    }
+
+    @Test
+    void aFollowUpThatNamesSomeoneElseReplacesThePersonAndKeepsTheStatus() {
+        modelReads(new AskedFilter("LIST", "Tiến", null, null, null, "SET", null, null, null, "SET", "SET", true));
+
+        ProjectAnswer answer = service.answer(ME, followUp(
+                new ProjectFilter(LAN.toString(), "IN_PROGRESS", null, null, null, null, null, null, null, null)));
+
+        assertThat(answer.list().filter()).isEqualTo(
+                new ProjectFilter(ME.toString(), "IN_PROGRESS", null, null, null, null, null, null, null, null));
+        assertThat(answer.list().changed()).containsExactly("assignee");
+    }
+
+    @Test
+    void anUnreachableModelLeavesAFollowUpUnanswered() {
+        when(gateway.completeEntity(any(), anyString(), anyString(), any(), any(), any()))
+                .thenThrow(new AiProviderUnavailableException(5, null));
+
+        ProjectAnswer answer = service.answer(ME, followUp(
+                new ProjectFilter(LAN.toString(), "OPEN", null, null, null, null, null, null, null, null)));
+
+        assertThat(answer.kind()).isEqualTo(Kind.UNKNOWN);
+        assertThat(answer.ai().state()).isEqualTo(AiState.UNAVAILABLE);
+    }
+
+    /** The mock runs the caller's check, as the gateway does. */
+    private void modelExplains(String text) {
+        when(gateway.completeEntity(eq(AiFeature.PROJECT_EXPLANATION), anyString(), anyString(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    UnaryOperator<AskModel.Explained> check = call.getArgument(5);
+                    return new AiStructuredCompletion<>(check.apply(new AskModel.Explained(text)), "m", 1, 1);
+                });
+    }
+
+    private void assertShown(String text) {
+        modelExplains(text);
+        assertThat(service.explain(ME, ask(null)).text()).isEqualTo(text);
+    }
+
+    private void assertRefused(String text) {
+        modelExplains(text);
+        assertCode("AI_OUTPUT_INVALID", () -> service.explain(ME, ask(null)));
+    }
+
+    @Test
+    void anExplanationHoldsOnlyGivenNumbers() {
+        assertShown("2 tasks are left and 0% is done, with 2 days to go.");
+        assertRefused("12 tasks are left.");
+        assertShown("T-1 was due on 2026-12-29, so move it first.");
+        assertShown("T-1 trễ từ ngày 29/12.");
+        assertRefused("T-1 was due on 28/12.");
+        assertShown("T-1 has been late since December 29th.");
+        assertShown("T-1 trễ từ ngày 29 tháng 12.");
+        // The month of a due date is not a figure, and neither is the number of a task key.
+        assertRefused("29 tasks are left.");
+    }
+
+    @Test
+    void numbersOfGivenTitlesAndTheShareDoneMayBeRepeated() {
+        ProjectFacts whole = facts(true);
+        var finished = new ProjectFacts.Task(UUID.randomUUID(), "T-57", "Old", BOARD, "DONE", List.of(ME), null,
+                "LOW", null, SPRINT, NOW, List.of(), List.of());
+        when(board.findProjectFacts(WORKSPACE)).thenReturn(new ProjectFacts(3, whole.boards(), whole.sprints(),
+                List.of(task("T-1", "Import 350 customers", LAN, NOW.minusSeconds(3 * 86_400)), whole.tasks().get(1),
+                        finished), List.of()));
+
+        assertShown("33% is done. T-1 still has to import 350 customers.");
+        assertRefused("40% is done.");
+        assertRefused("57 tasks are left.");
     }
 
     private void modelReads(AskedFilter filter) {
