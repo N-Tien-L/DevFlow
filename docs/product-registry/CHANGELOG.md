@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2027-01-02: Deadline alerts with reasons
+
+- Updated CAP-NOTIF-001 for the change [ai-deadline-risk-alerts](../../openspec/changes/ai-deadline-risk-alerts/proposal.md): a deadline alert gives its reasons in the reader's language, HIGH is sent at once and the rest once a day in one alert with links to the tasks. The Gallery and the Prototype were not changed. The baseline was not refreshed
+
 ## 2027-01-02: Follow-ups and explanations in Ask the project
 
 - Updated CAP-AI-001 for the change [ai-project-ask-follow-ups](../../openspec/changes/ai-project-ask-follow-ups/proposal.md): an unusual follow-up keeps the previous conditions, one question uses one AI turn, explanations with unknown numbers are refused and unanswered questions are counted by reason. The Gallery and the Prototype were not changed. The baseline was not refreshed
