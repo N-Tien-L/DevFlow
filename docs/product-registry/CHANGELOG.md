@@ -2,6 +2,10 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## 2027-01-02: Follow-ups and explanations in Ask the project
+
+- Updated CAP-AI-001 for the change [ai-project-ask-follow-ups](../../openspec/changes/ai-project-ask-follow-ups/proposal.md): an unusual follow-up keeps the previous conditions, one question uses one AI turn, explanations with unknown numbers are refused and unanswered questions are counted by reason. The Gallery and the Prototype were not changed. The baseline was not refreshed
+
 ## 2027-01-02: Checklist reports and what a summary knows
 
 - Updated CAP-AI-005, CAP-AI-003 for the change [ai-proposal-feedback](../../openspec/changes/ai-proposal-feedback/proposal.md): the web reports what became of a proposed checklist, a task with only a title is asked about first, a refused checklist costs no AI turn and the shared summary knows ticked items, the due date and blockers. The Gallery and the Prototype were not changed. The baseline was not refreshed

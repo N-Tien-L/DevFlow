@@ -397,6 +397,37 @@ describe('AskPanelBody', () => {
     expect(text()).toContain('Người không rõ tên');
   });
 
+  it('starts the explanation by itself only when reading the question used no AI turn', async () => {
+    let calls = 0;
+    explain = () => { calls++; return Promise.resolve({ text: 'Explained.', taskKeys: [] }); };
+    answers = [judgement, answer({ ...judgement, ai: { state: 'USED' } })];
+    await render();
+    await ask('Sprint này có kịp không?');
+    expect(calls).toBe(1);
+    await ask('liệu có về đích không');
+    expect(calls).toBe(1);
+    expect(text()).toContain('10/40');
+    await click(button('Giải thích'));
+    expect(calls).toBe(2);
+  });
+
+  it('offers the explanation in English too', async () => {
+    answers = [answer({ ...judgement, ai: { state: 'USED' } })];
+    await render({ locale: 'en' });
+    await ask('will we make it');
+    expect(button('Explain')).toBeDefined();
+  });
+
+  it('keeps the earlier list and says so when the model cannot read a follow-up', async () => {
+    answers = [listAnswer(), answer({ kind: 'UNKNOWN', notUnderstood: '', ai: { state: 'UNAVAILABLE' } })];
+    await render();
+    await ask('việc của tôi');
+    await ask('cái nào gắt nhất thì lôi ra');
+    expect(all('article')).toHaveLength(2);
+    expect(all('article')[0]!.textContent).toContain('T-013');
+    expect(bodies.at(-1)?.previous).toEqual({ assignee: 'u1', status: 'OPEN' });
+  });
+
   it('stops the explanation and keeps the figures', async () => {
     let signal: AbortSignal | null | undefined;
     explain = (init) => { signal = init.signal; return new Promise(() => {}); };

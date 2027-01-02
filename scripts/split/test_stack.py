@@ -403,7 +403,15 @@ class MetricsOverlayTests(unittest.TestCase):
         gitci = 'gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiRetentionJobs.java'
         relay = 'split/web/io/devflow/split/RealtimeRelay.java'
         broker = 'split/transport/io/devflow/split/BrokerLoop.java'
+        metrics = 'ai-impl/src/main/java/io/devflow/ai/internal/llm/AiMetrics.java'
         writers = {
+            'devflow_ai_project_ask_total':
+                ('devflow.ai.project_ask', 'ai-impl/src/main/java/io/devflow/ai/internal/ask/ProjectAskService.java'),
+            'devflow_ai_requests_total': ('devflow.ai.requests', metrics),
+            'devflow_ai_tokens_total': ('devflow.ai.tokens', metrics),
+            'devflow_ai_request_latency_seconds_bucket': ('devflow.ai.request.latency', metrics),
+            'devflow_ai_request_latency_seconds_sum': ('devflow.ai.request.latency', metrics),
+            'devflow_ai_request_latency_seconds_count': ('devflow.ai.request.latency', metrics),
             'devflow_board_attachment_cleanup_pending':
                 ('devflow.board.attachment_cleanup.pending',
                  'board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentMetrics.java'),

@@ -122,6 +122,9 @@ export function AskJudgement({ figures, gitKnown, explanation, showBoard, onStop
         ))}
       </div>
       <GitUnknown known={gitKnown} />
+      {!explanation && (
+        <button type="button" className={clsx(BUTTON_CLASS, 'mb-3')} onClick={onExplain}>{t('ask.judgement.explain')}</button>
+      )}
       {explanation && (
         <div className="mb-3 rounded-[10px] bg-[var(--df-surface-subtle)] px-[13px] py-[11px]">
           <ExplanationBox explanation={explanation} tasks={figures.atRisk} onStop={onStop} onExplain={onExplain} onNavigate={onNavigate} />
