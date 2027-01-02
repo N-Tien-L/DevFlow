@@ -3,6 +3,7 @@ package io.devflow.ai.internal.assistant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,6 +39,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import io.devflow.ai.api.AiChecklistProposal;
+import io.devflow.ai.internal.outcome.AnswerIdJson;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -174,6 +177,33 @@ class AssistantAnswersTest {
                     .extracting("code").isEqualTo("AI_ACTION_INVALID");
         }
         verifyNoInteractions(gateway, limiter, board, checklists, summaries);
+    }
+
+    @Test
+    void aChecklistKeepsItsAnswerIdAndAsksForDetailUnlessTheMemberGoesOn() throws Exception {
+        var checklists = mock(AiChecklistService.class);
+        var user = UUID.randomUUID();
+        var task = UUID.randomUUID();
+        var workspace = UUID.randomUUID();
+        var answer = UUID.randomUUID();
+        when(checklists.propose(eq(user), eq(task), any(), anyString(), anyBoolean()))
+                .thenReturn(new AiChecklistProposal(workspace, task, List.of("Step"), answer))
+                .thenReturn(new AiChecklistProposal(workspace, task, List.of("Step")));
+        var service = new AssistantService(mock(AiChatGateway.class), mock(AiRateLimiter.class),
+                mock(WorkspaceMembershipChecker.class), mock(BoardApi.class), mock(TaskAiContextLoader.class),
+                mock(CiAnalysisService.class), checklists, mock(TaskSummaryService.class), new AiProperties(),
+                meters());
+        var json = new ObjectMapper().registerModule(new AnswerIdJson());
+
+        var recorded = service.act(user, task, new AssistantActionRequest("CREATE_CHECKLIST", "vi", List.of(), null));
+        var unrecorded = service.act(user, task,
+                new AssistantActionRequest("CREATE_CHECKLIST", "vi", List.of(), null, null, true));
+
+        assertThat(recorded.answerId()).isEqualTo(answer);
+        assertThat(json.writeValueAsString(recorded)).contains(answer.toString());
+        assertThat(json.writeValueAsString(unrecorded)).doesNotContain("answerId");
+        verify(checklists).propose(eq(user), eq(task), any(), anyString(), eq(true));
+        verify(checklists).propose(eq(user), eq(task), any(), anyString(), eq(false));
     }
 
     @SuppressWarnings("unchecked")

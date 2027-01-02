@@ -11,15 +11,22 @@ import java.util.List;
  * @param revision a change that the person asked for, with the draft it is about; untrusted. It counts even when the
  *                 chat history is turned off
  * @param timeZone IANA zone of the reader, or {@code null} for the configured default
+ * @param titleOnly propose a checklist although the task holds nothing but its title
  */
 public record AssistantActionRequest(
         String action,
         @Pattern(regexp = "en|vi", message = "language must be en or vi") String language,
         List<ChatTurn> history,
         ChatTurn revision,
-        String timeZone) {
+        String timeZone,
+        boolean titleOnly) {
 
     public AssistantActionRequest(String action, String language, List<ChatTurn> history, ChatTurn revision) {
         this(action, language, history, revision, null);
+    }
+
+    public AssistantActionRequest(String action, String language, List<ChatTurn> history, ChatTurn revision,
+            String timeZone) {
+        this(action, language, history, revision, timeZone, false);
     }
 }

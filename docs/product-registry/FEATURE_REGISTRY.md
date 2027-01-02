@@ -1603,7 +1603,7 @@
 - **Interactions:** INT-AI-003
 - **API contracts:** `POST /api/v1/ai/tasks/{taskId}/summary`, `GET /api/v1/ai/tasks/{taskId}/blockers`, `GET, POST /api/v1/ai/tasks/{taskId}/saved-summary`
 - **Event contracts:** —
-- **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md; openspec/changes/ai-task-context/specs/task-assistant/spec.md
+- **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md; openspec/changes/ai-task-context/specs/task-assistant/spec.md; openspec/changes/ai-proposal-feedback/specs/task-assistant/spec.md
 - **Tests:** frontend/src/components/board/TaskSummarySection.test.tsx; backend/ai-impl/src/test/java/io/devflow/ai/internal/assistant/TaskAiContextLoaderTest.java; backend/ai-impl/src/test/java/io/devflow/ai/internal/assistant/AssistantAnswersTest.java; backend/service-ai/src/test/java/io/devflow/split/AiTaskFeaturesSplitIntegrationTest.java; frontend/src/components/ChatPanel.context.test.tsx
 - **Known limitations:** Scripted output.
 - **Next action:** REUSE · **Verification:** TEST_EXISTS
@@ -1650,12 +1650,12 @@
 - **Description:** Request fix for failed CI attempt, show summary/diff/confidence, select checklist suggestions and confirm per-item writes; copy Markdown/MCP handoff.
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
-- **Business rules:** —
+- **Business rules:** A checklist for a task with only a title starts after the member adds a description or chooses to use the title; A checklist request that is refused for the task, membership or archive uses no AI turn; The web reports a proposed checklist as accepted, changed or rejected when answers are recorded
 - **Screens:** SCR-BOARD-007, SCR-GITCI-001, SCR-GITCI-002
 - **Interactions:** INT-GITCI-004, INT-GITCI-005
 - **API contracts:** `POST /api/v1/ai/tasks/{taskId}/suggested-fix`, `POST /api/v1/ai/tasks/{taskId}/checklist`
 - **Event contracts:** —
-- **Specs:** openspec/specs/ai-suggested-fix-and-checklist/spec.md; openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md
+- **Specs:** openspec/specs/ai-suggested-fix-and-checklist/spec.md; openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md; openspec/changes/ai-proposal-feedback/specs/task-assistant/spec.md
 - **Tests:** frontend/src/components/board/TaskAiFixSection.test.tsx; frontend/src/components/board/aiFixCommand.test.ts
 - **Known limitations:** Scripted AI response.
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED

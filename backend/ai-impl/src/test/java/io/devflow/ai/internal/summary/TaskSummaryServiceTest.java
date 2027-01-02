@@ -29,6 +29,8 @@ import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.ProjectFacts;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
@@ -83,6 +85,8 @@ class TaskSummaryServiceTest {
                 meterRegistry);
 
         when(boardApi.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, BOARD, USER, true)));
+        when(boardApi.findProjectFacts(WORKSPACE))
+                .thenReturn(new ProjectFacts(0, List.of(), List.of(), List.of(), List.of()));
         when(boardApi.findTaskCommentThread(WORKSPACE, TASK, TaskCommentThread.MAX_COMMENTS))
                 .thenReturn(Optional.of(threadWithComments(2)));
         when(gitCiApi.findTaskGitSummaries(WORKSPACE, List.of(TASK)))
@@ -338,6 +342,50 @@ class TaskSummaryServiceTest {
         assertThat(user.getValue()).contains("Description: Retry failed charges");
         assertThat(TaskSummaryPrompts.SYSTEM).contains("write in the primary language of the discussion.\n");
         verifyNoInteractions(rateLimiter);
+    }
+
+    @Test
+    @DisplayName("the checklist, the due date and the blockers reach the model, and a ticked item is no next action")
+    void aTickedItemIsNotANextAction() {
+        Instant due = Instant.parse("2027-01-09T09:00:00Z");
+        UUID blocker = UUID.randomUUID();
+        when(boardApi.findTaskChecklistItems(WORKSPACE, TASK)).thenReturn(List.of(
+                new TaskChecklistItem("Viết test", true), new TaskChecklistItem("Deploy staging", false)));
+        when(boardApi.findProjectFacts(WORKSPACE)).thenReturn(new ProjectFacts(2, List.of(), List.of(), List.of(
+                fact(TASK, "T-1", "Payment retry", due, List.of(new ProjectFacts.Blocker(blocker, "T-2"))),
+                fact(blocker, "T-2", "Payment gateway", null, List.of())), List.of()));
+        givenModelAnswer(new TaskSummaryLlmDraft("Overview.", List.of(), List.of(),
+                List.of("VIET TEST", "viết  test.", "Deploy staging", "Viết test cho giỏ hàng")));
+
+        TaskSummaryProposal proposal = service.summarize(USER, TASK, null);
+
+        assertThat(proposal.nextActions()).containsExactly("Deploy staging", "Viết test cho giỏ hàng");
+        var user = org.mockito.ArgumentCaptor.forClass(String.class);
+        var system = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(gateway).completeEntityWithSystemSchema(any(), system.capture(), user.capture(), any(), anyInt(), any());
+        assertThat(user.getValue()).contains("- [x] Viết test", "- [ ] Deploy staging", due.toString(),
+                "- T-2: Payment gateway");
+        assertThat(system.getValue()).contains("never list a ticked item");
+    }
+
+    @Test
+    @DisplayName("the shared input holds at most 10 blockers, and an unreadable checklist makes the facts unknown")
+    void factsAreBoundedOrUnknown() {
+        List<ProjectFacts.Blocker> blockers = java.util.stream.IntStream.range(0, 12)
+                .mapToObj(i -> new ProjectFacts.Blocker(UUID.randomUUID(), "T-" + (100 + i))).toList();
+        when(boardApi.findProjectFacts(WORKSPACE)).thenReturn(new ProjectFacts(20, List.of(), List.of(),
+                List.of(fact(TASK, "T-1", "Payment retry", null, blockers)), List.of()));
+        assertThat(service.load(WORKSPACE, TASK).facts().blockers()).hasSize(10);
+
+        when(boardApi.findTaskChecklistItems(WORKSPACE, TASK)).thenThrow(new IllegalStateException("down"));
+        assertThat(service.load(WORKSPACE, TASK).facts()).isNull();
+        assertThat(service.summarize(USER, TASK, null).overview()).isNotBlank();
+    }
+
+    private static ProjectFacts.Task fact(UUID id, String key, String title, Instant due,
+            List<ProjectFacts.Blocker> blockers) {
+        return new ProjectFacts.Task(id, key, title, BOARD, "TODO", List.of(), due, null, null, null, null,
+                List.of(), blockers);
     }
 
     private void givenModelAnswer(TaskSummaryLlmDraft draft) {

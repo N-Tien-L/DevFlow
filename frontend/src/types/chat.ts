@@ -73,6 +73,10 @@ export interface ChatMessage {
   target?: ActionTarget;
   /** A failed action that can be run again. */
   retryAction?: AssistantAction;
+  /** The card answers a change that the person asked for. */
+  revised?: boolean;
+  /** The task holds only a title: the person adds a description or goes on with the title. */
+  needsDetail?: boolean;
 }
 
 export type ChatConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'error';

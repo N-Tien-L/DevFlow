@@ -26,6 +26,7 @@ import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.summary.TaskSummaryService;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
@@ -207,6 +208,46 @@ class SavedTaskSummaryServiceTest {
         assertThatThrownBy(() -> service.read(outsider, TASK, "vi")).isInstanceOf(AiApiException.class);
         assertThatThrownBy(() -> service.make(outsider, TASK, "vi")).isInstanceOf(AiApiException.class);
         verifyNoInteractions(store, summaries);
+    }
+
+    @Test
+    void aTickOrANewDateMakesTheTextOldWithoutAnAiTurn() {
+        givenFacts(facts(false));
+        service.make(ME, TASK, "vi");
+        assertThat(service.read(ME, TASK, "vi").stale()).isFalse();
+
+        givenFacts(facts(true));
+        assertThat(service.read(ME, TASK, "vi").stale()).isTrue();
+        verify(limit).check(any(), any());
+
+        givenFacts(new TaskSummaryService.Facts(facts(false).checklist(), MADE, List.of()));
+        assertThat(service.read(ME, TASK, "vi").stale()).isTrue();
+        givenFacts(new TaskSummaryService.Facts(facts(false).checklist(), null,
+                List.of(new TaskSummaryService.Blocking("T-7", "Payment gateway"))));
+        assertThat(service.read(ME, TASK, "vi").stale()).isTrue();
+    }
+
+    @Test
+    void anUnreadableChecklistStopsANewTextButNotTheOldOne() {
+        givenFacts(facts(false));
+        service.make(ME, TASK, "vi");
+        givenFacts(null);
+
+        assertThat(service.read(ME, TASK, "vi").state()).isEqualTo(State.READY);
+        assertThat(service.read(ME, TASK, "vi").stale()).isFalse();
+        assertMakeFails("PROJECT_DATA_UNAVAILABLE");
+        verify(limit).check(any(), any());
+        verify(summaries).generate(any(), any(), any(), any());
+    }
+
+    private static TaskSummaryService.Facts facts(boolean ticked) {
+        return new TaskSummaryService.Facts(List.of(new TaskChecklistItem("Viết test", ticked)), null, List.of());
+    }
+
+    private void givenFacts(TaskSummaryService.Facts facts) {
+        TaskSummaryService.Input input = summaries.load(WORKSPACE, TASK);
+        when(summaries.load(WORKSPACE, TASK)).thenReturn(
+                new TaskSummaryService.Input(input.thread(), input.git(), input.gitKnown(), facts));
     }
 
     private void assertMakeFails(String code) {

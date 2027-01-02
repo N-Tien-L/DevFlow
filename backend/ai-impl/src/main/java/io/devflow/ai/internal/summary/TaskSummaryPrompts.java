@@ -48,6 +48,8 @@ final class TaskSummaryPrompts {
             + "or blockers, each at most " + MAX_ITEM_LENGTH + " characters;\n"
             + "- nextActions: 0 to " + MAX_ITEMS_PER_SECTION + " concrete plain-text next actions, "
             + "each at most " + MAX_ITEM_LENGTH + " characters.\n"
+            + "A checklist line that starts with \"- [x]\" is ticked and done: never list a ticked item as a next "
+            + "action.\n"
             + "Ground every statement strictly in the provided data block. If Git/CI is \"(none)\", do not invent "
             + "commits, pull requests, or CI runs. Use plain text only (no HTML or executable markup) and write in "
             + language + ".\n"
