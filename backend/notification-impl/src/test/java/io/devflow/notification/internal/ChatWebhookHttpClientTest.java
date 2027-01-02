@@ -406,6 +406,10 @@ class ChatWebhookHttpClientTest {
 
     @Test
     void oneDeadlineCoversAnAnswerThatNeverEnds() {
+        // Establish TLS before the short deadline so it tests the streaming body after HTTP 500.
+        startClient();
+        assertThat(post().status()).isEqualTo(200);
+
         answer(500, output -> {
             for (int i = 0; i < 200; i++) {
                 output.write('.');
@@ -413,7 +417,6 @@ class ChatWebhookHttpClientTest {
                 pause(50);
             }
         });
-        startClient();
 
         assertThat(timed(Duration.ofMillis(800), "WEBHOOK_UPSTREAM")).isLessThan(Duration.ofSeconds(3));
     }
