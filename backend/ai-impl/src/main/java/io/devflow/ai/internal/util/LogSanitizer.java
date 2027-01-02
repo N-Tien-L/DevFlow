@@ -56,9 +56,9 @@ public class LogSanitizer {
     private static final Pattern KEY_VALUE_SECRET_PATTERN = Pattern.compile(
             "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\\b(\\s*+[:=]\\s*+)(?:\"[^\"\\r\\n]*+\"|'[^'\\r\\n]*+'|[^\\s,;'\"\\r\\n]++)");
 
-    // 6. Well-known API key formats (including fine-grained github_pat_ tokens)
+    // 6. Well-known API key formats (including DevFlow access tokens and fine-grained github_pat_ tokens)
     private static final Pattern API_KEYS_PATTERN = Pattern.compile(
-            "\\b(?:github_pat_[A-Za-z0-9_]{20,}+|gh[pousr]_[A-Za-z0-9_]{20,}+|glpat-[A-Za-z0-9_-]{20,}+|xox[baprs]-[A-Za-z0-9-]{10,}+|sk-[A-Za-z0-9_-]{20,}+|AKIA[0-9A-Z]{16})\\b");
+            "\\bdfp_[A-Za-z0-9_-]{20,}+|\\b(?:github_pat_[A-Za-z0-9_]{20,}+|gh[pousr]_[A-Za-z0-9_]{20,}+|glpat-[A-Za-z0-9_-]{20,}+|xox[baprs]-[A-Za-z0-9-]{10,}+|sk-[A-Za-z0-9_-]{20,}+|AKIA[0-9A-Z]{16})\\b");
 
     private final List<Pattern> configuredPatterns;
 

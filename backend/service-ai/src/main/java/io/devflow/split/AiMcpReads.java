@@ -7,6 +7,8 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
+import io.devflow.board.api.ProjectFacts;
+import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
@@ -16,6 +18,7 @@ import io.devflow.split.contract.auth.SplitAuthHeaders;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +36,7 @@ final class AiMcpReads implements BoardApi, AuthApi, WorkspaceReads {
     private static final Duration READ = Duration.ofMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
     /** An answer may leave with a membership check that is at most this old. */
     private static final Duration FRESH = Duration.ofMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
-    /** The only tool that needs to know who a task belongs to. */
+    /** The only tool that reads names together with the plain task list. */
     private static final String NAMING_TOOL = "queryProject";
 
     private final ScopedReads reads;
@@ -157,6 +160,49 @@ final class AiMcpReads implements BoardApi, AuthApi, WorkspaceReads {
         return Optional.ofNullable(call().names.get(userId)).map(name -> new UserSummary(userId, null, name));
     }
 
+    /** Names of members of the one workspace that this call reads. Somebody who left it has none. */
+    @Override
+    public Map<UUID, UserSummary> findUsers(Collection<UUID> userIds) {
+        var call = call();
+        readNames(call, workspace(call), userIds.stream().filter(Objects::nonNull).distinct()
+                .filter(user -> !call.names.containsKey(user)).toList());
+        var found = new HashMap<UUID, UserSummary>();
+        userIds.forEach(id -> findUser(id).ifPresent(user -> found.put(id, user)));
+        return found;
+    }
+
+    /** A read that names no workspace belongs to the only one that this call was authorized for. */
+    private static UUID workspace(Call call) {
+        if (call.authorized.size() != 1) throw new IllegalStateException("Workspace not authorized");
+        return call.authorized.keySet().iterator().next();
+    }
+
+    @Override
+    public ProjectFacts findProjectFacts(UUID workspaceId) {
+        return read("board", "ai-facts", workspaceId, "", ProjectFacts.class);
+    }
+
+    @Override
+    public List<TaskChecklistItem> findTaskChecklistItems(UUID workspaceId, UUID taskId) {
+        return List.of(read("board", "ai-checklist-items", workspaceId, taskId.toString(), TaskChecklistItem[].class));
+    }
+
+    @Override
+    public Optional<TaskSummary> findTask(UUID taskId) {
+        UUID workspaceId = workspace(call());
+        return Optional.ofNullable(read("board", "ai-task", workspaceId, taskId.toString(), AiOwnerReads.BoardTask.class))
+                .map(task -> task.summary(workspaceId));
+    }
+
+    /** Without the comments: no tool gives them, and naming their authors would cost another read. */
+    @Override
+    public Optional<TaskCommentThread> findTaskCommentThread(UUID workspaceId, UUID taskId, int maxComments) {
+        var thread = read("board", "ai-thread", workspaceId, taskId.toString(), AiOwnerReads.BoardThread.class);
+        return Optional.ofNullable(thread).map(found -> new TaskCommentThread(taskId, workspaceId, found.boardId(),
+                found.title(), found.description(), found.status(), found.active(), found.total(), found.total() > 0,
+                List.of()));
+    }
+
     /** Auth answers only while the access token of this call is live. */
     @Override
     public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) {
@@ -174,14 +220,7 @@ final class AiMcpReads implements BoardApi, AuthApi, WorkspaceReads {
 
     // No tool needs the rest.
 
-    @Override public Optional<TaskSummary> findTask(UUID taskId) { throw new UnsupportedOperationException(); }
-
     @Override public Optional<TaskContext> findTaskContext(UUID taskId) { throw new UnsupportedOperationException(); }
-
-    @Override
-    public Optional<TaskCommentThread> findTaskCommentThread(UUID workspaceId, UUID taskId, int maxComments) {
-        throw new UnsupportedOperationException();
-    }
 
     @Override public Optional<BoardSummary> findBoard(UUID boardId) { throw new UnsupportedOperationException(); }
 

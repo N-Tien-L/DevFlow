@@ -37,6 +37,23 @@ public interface AiServiceApi {
     ProjectQueryAnswer answerProjectQuery(UUID userId, UUID projectId, String question, String timeZone);
 
     /**
+     * The same question from a coding agent: the rules of the project panel answer what they understand completely,
+     * without a model and without the AI budget. Any other question goes to {@link #answerProjectQuery}, so it costs
+     * one AI turn at most.
+     */
+    String answerAgentQuestion(UUID userId, UUID projectId, String question, String timeZone);
+
+    /**
+     * What one active task is about, for a coding agent. No model call.
+     *
+     * @param userId      the authenticated caller; must be a member of {@code workspaceId}, checked before any read
+     * @param task        its key, such as {@code T-013}, or its ID
+     * @throws RuntimeException forbidden for a foreign workspace; not found, with the same text, for an unknown key, a
+     *                          deleted task and a task of another workspace; unavailable when Board cannot be read
+     */
+    TaskDetails getTask(UUID userId, UUID workspaceId, String task);
+
+    /**
      * Turns a requirement or error log into an editable proposal of 3-5 subtasks
      * (PRODUCT_SPEC Section 5.2b — task creation &amp; breakdown from description). Never creates tasks.
      *

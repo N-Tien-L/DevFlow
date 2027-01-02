@@ -7,6 +7,7 @@ import io.devflow.ai.api.ProjectAnswer.Kind;
 import io.devflow.ai.api.ProjectExplanation;
 import io.devflow.ai.api.ProjectFilter;
 import io.devflow.ai.api.ProjectHome;
+import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.api.ProjectQuestionRequest;
 import io.devflow.ai.internal.ProjectQuestions;
 import io.devflow.ai.internal.config.AiProperties;
@@ -19,6 +20,7 @@ import io.devflow.ai.internal.qa.ReaderTime;
 import io.devflow.ai.internal.security.AiRateLimiter;
 import io.devflow.ai.internal.security.AiTextSanitizer;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.ProjectFacts;
@@ -34,6 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -53,6 +56,7 @@ public class ProjectAskService {
     private static final Logger log = LoggerFactory.getLogger(ProjectAskService.class);
     /** Lookups call no model, so they have their own, wider limit. */
     private static final int LOOKUPS_PER_MINUTE = 60;
+    private static final String TOO_LARGE = "AI_PROJECT_TOO_LARGE";
 
     private final BoardApi board;
     private final GitCiApi git;
@@ -65,6 +69,7 @@ public class ProjectAskService {
     private final AiProperties properties;
     private final MeterRegistry meters;
     private final Clock clock;
+    private final LogSanitizer secrets;
 
     @Autowired
     ProjectAskService(BoardApi board, GitCiApi git, AuthApi auth, WorkspaceMembershipChecker membership, AskModel model,
@@ -87,6 +92,51 @@ public class ProjectAskService {
         this.properties = properties;
         this.meters = meters;
         this.clock = clock;
+        this.secrets = new LogSanitizer(properties);
+    }
+
+    /** For a caller that wants the rules only: {@link #answerByRules} needs neither the model nor the AI budget. */
+    public static ProjectAskService rulesOnly(BoardApi board, GitCiApi git, AuthApi auth,
+            WorkspaceMembershipChecker membership, RiskLabels riskLabels, AiProperties properties,
+            ObjectProvider<MeterRegistry> meters) {
+        return new ProjectAskService(board, git, auth, membership, null, riskLabels, null, properties, meters);
+    }
+
+    /**
+     * The answer of the rules as English text, for a coding agent. Empty when they do not understand all of the question,
+     * when the panel is switched off or when the workspace is too large for them: then the caller asks the model.
+     */
+    public Optional<String> answerByRules(UUID user, UUID workspace, String rawQuestion, String timeZone) {
+        if (user == null) {
+            throw AiApiException.authenticationRequired();
+        }
+        String question = AiTextSanitizer.sanitize(rawQuestion == null ? "" : rawQuestion);
+        if (question.isEmpty()) {
+            throw AiApiException.badRequest("AI_QUESTION_REQUIRED", "Question is required.");
+        }
+        if (rawQuestion.strip().length() > ProjectQueryRequest.MAX_QUESTION_LENGTH) {
+            throw AiApiException.badRequest("AI_QUESTION_TOO_LONG", "Question must not exceed "
+                    + ProjectQueryRequest.MAX_QUESTION_LENGTH + " characters.");
+        }
+        Optional<String> answer = properties.getProjectAsk().isEnabled()
+                ? rulesText(user, workspace, question, timeZone) : Optional.empty();
+        meters.counter("devflow.ai.mcp_query", "path", answer.isPresent() ? "rules" : "model").increment();
+        return answer;
+    }
+
+    private Optional<String> rulesText(UUID user, UUID workspace, String question, String timeZone) {
+        AskFacts facts;
+        try {
+            facts = facts(user, workspace, null, timeZone);
+        } catch (AiApiException refused) {
+            if (TOO_LARGE.equals(refused.code())) {
+                return Optional.empty();
+            }
+            throw refused;
+        }
+        Interpretation read = QuestionRules.interpret(question, null, facts);
+        return read instanceof Interpretation.Unknown ? Optional.empty()
+                : ProjectAnswerText.of(answer(read, facts, Ai.NOT_USED), facts.zone(), secrets);
     }
 
     public ProjectHome home(UUID user, UUID workspace, UUID boardId, String timeZone) {
@@ -227,7 +277,7 @@ public class ProjectAskService {
         }
         if (project.totalTasks() > project.tasks().size()) {
             // Every number would be wrong.
-            throw AiApiException.conflict("AI_PROJECT_TOO_LARGE", "This workspace has too many tasks to search here.");
+            throw AiApiException.conflict(TOO_LARGE, "This workspace has too many tasks to search here.");
         }
         if (boardId != null && project.boards().stream().noneMatch(found -> found.id().equals(boardId))) {
             throw AiApiException.notFound("BOARD_NOT_FOUND", "The board was not found.");

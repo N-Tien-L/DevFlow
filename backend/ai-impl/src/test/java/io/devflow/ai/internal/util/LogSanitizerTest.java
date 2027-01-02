@@ -550,4 +550,12 @@ class LogSanitizerTest {
     private static String alphaTag(int index) {
         return "" + (char) ('a' + (index / 26) % 26) + (char) ('a' + (index % 26));
     }
+
+    @Test
+    void redactsDevFlowAccessTokensHoweverTheyEnd() {
+        for (String end : java.util.List.of("x", "-", "_")) {
+            assertThat(new LogSanitizer(new AiProperties()).sanitize("use dfp_0a1b2c3d4e5f_Abc-123456789" + end + " here"))
+                    .isEqualTo("use [REDACTED] here");
+        }
+    }
 }

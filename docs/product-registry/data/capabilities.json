@@ -8377,7 +8377,10 @@
         "openspec/specs/mcp-server/spec.md"
       ],
       "testReferences": [
-        "backend/app/src/test/java/io/devflow/auth/api/PersonalAccessTokenApiIntegrationTest.java"
+        "backend/app/src/test/java/io/devflow/auth/api/PersonalAccessTokenApiIntegrationTest.java",
+        "backend/app/src/test/java/io/devflow/ai/McpServerIntegrationTest.java",
+        "backend/service-ai/src/test/java/io/devflow/split/McpSplitIntegrationTest.java",
+        "backend/ai-impl/src/test/java/io/devflow/ai/internal/tasks/TaskDetailsServiceTest.java"
       ],
       "evidence": [
         {
@@ -8391,12 +8394,12 @@
       ],
       "nextAction": "PRESERVE",
       "verificationStatus": "TEST_EXISTS",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2027-01-02T00:00:00Z",
+      "sourceRevision": "feature/ai-mcp-task-tools",
       "id": "CAP-MCP-001",
       "name": "MCP server and PAT tools",
       "module": "mcp",
-      "description": "Authenticated MCP tools over SSE/stream: project Q&A, task lookup, My Tasks, CI failure lookup, plus suggested fix MCP handoff command copy.",
+      "description": "Authenticated MCP tools over SSE/stream: project Q&A (rules before the model), one task with description and checklist, My Tasks with key and priority, CI failure lookup, plus suggested fix MCP handoff command copy.",
       "verificationEvidence": [
         {
           "ref": "develop",
