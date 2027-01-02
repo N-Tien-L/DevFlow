@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * a secret, and secrets go before the cut, so that no half of one is left.
  */
 public final class MemberText {
-    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}&&[^\\n\\t]]");
+    private static final Pattern INVISIBLE = Pattern.compile("[\\p{Cc}\\p{Cf}\\x{E0000}-\\x{E007F}&&[^\\n\\t]]");
     private static final Pattern LINE_BREAK = Pattern.compile("\\r\\n?|[\\u0085\\u2028\\u2029]");
     private static final Pattern SPACES = Pattern.compile("\\s+");
 

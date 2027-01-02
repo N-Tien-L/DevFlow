@@ -52,9 +52,9 @@ public class LogSanitizer {
     private static final Pattern URI_SCHEME_PATTERN = Pattern.compile(
             "(?i)(?:jdbc:[a-z0-9]++|postgresql|postgres|mysql|mongodb|redis|https?|amqps?|s?ftp)://");
 
-    // 5. Key-value secrets: password=..., secret="...", api_key: '...', client_secret=...
+    // 5. Key-value secrets: password=..., DB_PASSWORD=..., "password": "...", secret="...", api_key: '...', client_secret=...
     private static final Pattern KEY_VALUE_SECRET_PATTERN = Pattern.compile(
-            "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\\b(\\s*+[:=]\\s*+)(?:\"[^\"\\r\\n]*+\"|'[^'\\r\\n]*+'|[^\\s,;'\"\\r\\n]++)");
+            "(?i)(?:\\b|(?<=_))((?:password|passwd|pwd|secret(?:[_-]?access[_-]?key|[_-]?key)?|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\\b[\"']?)(\\s*+[:=]\\s*+)(?:\"[^\"\\r\\n]*+\"|'[^'\\r\\n]*+'|[^\\s,;'\"\\r\\n]++)");
 
     // 6. Well-known API key formats (including DevFlow access tokens and fine-grained github_pat_ tokens)
     private static final Pattern API_KEYS_PATTERN = Pattern.compile(

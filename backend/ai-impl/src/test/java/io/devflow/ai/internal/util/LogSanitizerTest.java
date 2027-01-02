@@ -558,4 +558,16 @@ class LogSanitizerTest {
                     .isEqualTo("use [REDACTED] here");
         }
     }
+
+    @Test
+    void redactsPrefixedAndQuotedNamesOfSecrets() {
+        var sanitizer = new LogSanitizer(new AiProperties());
+        for (String name : java.util.List.of("DB_PASSWORD=", "JWT_SECRET=", "AWS_SECRET_ACCESS_KEY=", "SECRET_KEY: ",
+                "MY_API_KEY=", "\"password\": ", "'client_secret': ", "password=")) {
+            assertThat(sanitizer.sanitize("x " + name + "hunter2 y")).as(name).isEqualTo("x " + name + "[REDACTED] y");
+            assertThat(sanitizer.sanitize("x " + name + "\"hunter2 z\" y")).as(name)
+                    .isEqualTo("x " + name + "[REDACTED] y");
+        }
+        assertThat(sanitizer.sanitize("The secretary said: hello, password policy")).contains("hello", "policy");
+    }
 }

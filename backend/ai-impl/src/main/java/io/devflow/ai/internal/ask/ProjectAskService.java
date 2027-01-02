@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -57,6 +58,8 @@ public class ProjectAskService {
     /** Lookups call no model, so they have their own, wider limit. */
     private static final int LOOKUPS_PER_MINUTE = 60;
     private static final String TOO_LARGE = "AI_PROJECT_TOO_LARGE";
+    private static final Set<String> RULES_CANNOT_ANSWER =
+            Set.of(TOO_LARGE, "PROJECT_DATA_UNAVAILABLE", "AI_RATE_LIMITED");
 
     private final BoardApi board;
     private final GitCiApi git;
@@ -104,7 +107,7 @@ public class ProjectAskService {
 
     /**
      * The answer of the rules as English text, for a coding agent. Empty when they do not understand all of the question,
-     * when the panel is switched off or when the workspace is too large for them: then the caller asks the model.
+     * when the panel is switched off, or when they cannot read the whole workspace: then the caller asks the model.
      */
     public Optional<String> answerByRules(UUID user, UUID workspace, String rawQuestion, String timeZone) {
         if (user == null) {
@@ -129,7 +132,8 @@ public class ProjectAskService {
         try {
             facts = facts(user, workspace, null, timeZone);
         } catch (AiApiException refused) {
-            if (TOO_LARGE.equals(refused.code())) {
+            // The earlier project Q&A reads the board in another way and has the limit of the AI budget.
+            if (RULES_CANNOT_ANSWER.contains(refused.code())) {
                 return Optional.empty();
             }
             throw refused;

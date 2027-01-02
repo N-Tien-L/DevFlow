@@ -126,6 +126,18 @@ class ProjectAskServiceTest {
     }
 
     @Test
+    void whatTheRulesCannotReadOrMayNotAnswerNowIsLeftToTheCaller() {
+        for (int i = 0; i < 60; i++) service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", null);
+        assertThat(service.answerByRules(ME, WORKSPACE, "Which tasks are overdue?", null)).as("limit").isEmpty();
+
+        when(auth.findUsers(any())).thenThrow(new IllegalStateException("down"));
+        assertThat(service.answerByRules(LAN, WORKSPACE, "Which tasks are overdue?", null)).as("names").isEmpty();
+        when(board.findProjectFacts(WORKSPACE)).thenThrow(new IllegalStateException("down"));
+        assertThat(service.answerByRules(LAN, WORKSPACE, ODD, null)).as("facts").isEmpty();
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
     void rulesRefuseAnOutsiderAndBadInputBeforeAnyRead() {
         assertCode("AI_QUESTION_REQUIRED", () -> service.answerByRules(ME, WORKSPACE, " ", null));
         assertCode("AI_QUESTION_TOO_LONG", () -> service.answerByRules(ME, WORKSPACE, "x".repeat(1001), null));

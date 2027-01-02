@@ -147,7 +147,7 @@ terminal empty states.
 
 - **Per token:** 300 MCP requests per minute (`devflow.rate-limit.policies.pat-use`). Every `/sse` and `/mcp/message` request counts.
 - **Per client IP:** 20 failed token checks per minute (`pat-auth-failure`).
-- **Per user:** `queryProject` shares the AI budget with in-app AI features: 10 requests per 10 minutes by default (`devflow.ai.rate-limit`).
+- **Per user:** `queryProject` shares the AI budget with in-app AI features: 10 requests per 10 minutes by default (`devflow.ai.rate-limit`). Questions that fixed rules answer do not count, up to 60 a minute. After that they go to the AI model as well.
 - **Sessions:** each SSE session is bound to the user who opened it. Messages posted to it with another user's token get the same 404 as an unknown session.
 - **Split stack:** a session also belongs to the token that opened it. It ends within seconds after the token is revoked, after 2 hours without a message and after 12 hours in any case. A message may have at most 64 KiB, and one user may have 8 messages running at once. Reconnect when the stream ends.
 
