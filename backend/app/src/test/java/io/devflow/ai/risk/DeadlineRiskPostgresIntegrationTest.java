@@ -12,6 +12,8 @@ import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Reason;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.ReasonCode;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent.Severity;
 import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.Timestamp;
@@ -247,7 +249,10 @@ class DeadlineRiskPostgresIntegrationTest extends SharedPostgresDatabase {
                     .containsEntry("title", "Deadline at risk").containsEntry("workspace_id", workspace);
         });
         assertThat(delivered.received).singleElement()
-                .satisfies(event -> assertThat(event.severity()).isEqualTo(Severity.HIGH));
+                .satisfies(event -> {
+                    assertThat(event.severity()).isEqualTo(Severity.HIGH);
+                    assertThat(event.reasons()).containsExactly(new Reason(ReasonCode.NOT_STARTED, 19));
+                });
         assertThat(delivered.receivedInsideTransaction).containsExactly(false);
 
         jdbc.update("UPDATE tasks SET assignee_id = ? WHERE id = ?", teammate, task);

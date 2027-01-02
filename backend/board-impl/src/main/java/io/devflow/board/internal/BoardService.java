@@ -7,6 +7,7 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ProjectFacts;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.OpenTaskDeadline;
 import io.devflow.board.api.TaskChecklistItem;
 import io.devflow.board.api.TaskCommentExcerpt;
 import io.devflow.board.api.TaskCommentThread;
@@ -265,7 +266,10 @@ public class BoardService implements BoardApi {
         }
         return taskRepository.findOpenAssignedDueBetween(from, to, PageRequest.of(0, limit)).stream()
                 .map(row -> new TaskDeadlineCandidate(row.taskId(), row.workspaceId(), row.assigneeId(),
-                        row.dueDate(), ColumnStatusCategory.valueOf(row.statusCategory().name())))
+                        row.dueDate(), ColumnStatusCategory.valueOf(row.statusCategory().name()),
+                        row.priority() == null ? null
+                                : io.devflow.board.api.TaskPriority.valueOf(row.priority().name()),
+                        row.storyPoints(), row.blocked()))
                 .toList();
     }
 
@@ -276,6 +280,20 @@ public class BoardService implements BoardApi {
             return List.of();
         }
         return watcherRepository.findWatcherUserIdsByTaskId(taskId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OpenTaskDeadline> findOpenTaskDeadlines(UUID workspaceId, Set<UUID> taskIds) {
+        if (taskIds.size() > 100) throw new IllegalArgumentException("At most 100 task IDs are supported");
+        if (taskIds.isEmpty()) return List.of();
+        return taskRepository.findByIdIn(taskIds).stream()
+                .filter(task -> taskContext(task, List.of()).active()
+                        && task.getColumn().getStatusCategory() != io.devflow.board.internal.entity.StatusCategory.DONE
+                        && task.getColumn().getBoard().getWorkspaceId().equals(workspaceId))
+                .map(task -> new OpenTaskDeadline(task.getId(), task.getColumn().getBoard().getId(), task.getDueDate(),
+                        task.getTaskKey(), task.getTitle(), loadAssigneeIds(task), findTaskWatcherIds(task.getId())))
+                .toList();
     }
 
     @Override

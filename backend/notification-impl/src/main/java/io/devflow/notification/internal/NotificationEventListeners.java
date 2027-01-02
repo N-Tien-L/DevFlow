@@ -22,6 +22,7 @@ import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.notification.api.NotificationPreferences.Category;
+import io.devflow.notification.internal.NotificationService.DeadlineRisk;
 import io.devflow.notification.internal.NotificationService.DeliveryRoute;
 import io.devflow.notification.internal.NotificationService.TaskAlert;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -50,15 +51,18 @@ public class NotificationEventListeners {
     private final MeterRegistry metrics;
 
     private final CiAlertPolicy ciAlerts;
+    private final DeadlineAlertCollector deadlines;
 
     public NotificationEventListeners(BoardApi board, AuthApi auth, NotificationService service,
             ObjectMapper mapper, MeterRegistry metrics) {
-        this(board, auth, service, mapper, metrics, null);
+        this(board, auth, service, mapper, metrics, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     NotificationEventListeners(BoardApi board, AuthApi auth, NotificationService service,
-            ObjectMapper mapper, MeterRegistry metrics, CiAlertPolicy ciAlerts) {
+            ObjectMapper mapper, MeterRegistry metrics, CiAlertPolicy ciAlerts,
+            DeadlineAlertCollector deadlines) {
+        this.deadlines = deadlines;
         this.ciAlerts = ciAlerts;
         this.board = board;
         this.auth = auth;
@@ -127,7 +131,7 @@ public class NotificationEventListeners {
     public void on(RiskDeadlineFlaggedEvent event) {
         routeTask(event, event.taskId(), null, null, null, currentActor(), null, List.of(), Category.DEADLINE_RISK,
                 "Deadline at risk", "Your task has a deadline risk. Open the task to review it.", CONFIGURED_CHANNELS,
-                event.severity());
+                new DeadlineRisk(event.severity(), event.reasons(), deadlines));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -174,7 +178,7 @@ public class NotificationEventListeners {
 
     private String routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
             UUID actor, UUID expectedAssignee, List<UUID> mentions, Category category,
-            String title, String content, DeliveryRoute route, RiskDeadlineFlaggedEvent.Severity severity) {
+            String title, String content, DeliveryRoute route, DeadlineRisk risk) {
         String outcome = "skipped";
         try {
             if (task == null) {
@@ -221,7 +225,7 @@ public class NotificationEventListeners {
                             mention ? "Comment mention" : title,
                             mention && event instanceof TaskCommentedEvent comment
                                     ? "You were mentioned in a comment on " + comment.taskKey() + ": " + comment.excerpt()
-                                    : content, severity), route);
+                                    : content, risk), route);
                     outcome = "success";
                 } catch (RuntimeException exception) {
                     failed = true;

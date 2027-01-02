@@ -63,12 +63,15 @@ class AiDeadlineRiskIntegrationTest {
     private static final List<String> AUTH_READS = java.util.Collections.synchronizedList(new ArrayList<>());
     private static volatile Supplier<String> board = () -> "[]";
     private static volatile Supplier<String> auth = () -> "true";
+    private static final List<String> GIT_READS = java.util.Collections.synchronizedList(new ArrayList<>());
+    private static volatile Supplier<String> failingCi = () -> "";
 
     @TempDir static Path temp;
     private static DataSource data;
     private static JdbcTemplate jdbc;
     private static HttpServer boards;
     private static HttpServer auths;
+    private static HttpServer gits;
     private static HttpServer provider;
 
     private final List<ConfigurableApplicationContext> contexts = new ArrayList<>();
@@ -86,6 +89,7 @@ class AiDeadlineRiskIntegrationTest {
         Files.writeString(temp.resolve("provider.key"), "provider-key\n");
         boards = server();
         auths = server();
+        gits = server();
         ScopedReads.registerHandler(boards, "board", KEY, parts -> {
             noteTransactions();
             BOARD_READS.add(String.join("/", Arrays.asList(parts).subList(4, parts.length)));
@@ -96,6 +100,17 @@ class AiDeadlineRiskIntegrationTest {
             AUTH_READS.add(parts[4] + "/" + parts[5]);
             return "workspace".equals(parts[4]) && WORKSPACE.toString().equals(parts[5]) ? auth.get() : "false";
         });
+        ScopedReads.registerHandler(gits, "gitci", KEY, parts -> {
+            noteTransactions();
+            GIT_READS.add(String.join("/", Arrays.asList(parts).subList(4, parts.length)));
+            String failed = failingCi.get();
+            var answer = JSON.createObjectNode().put("workspaceId", parts[5]);
+            var items = answer.putArray("items");
+            if (!failed.isEmpty()) {
+                items.addObject().put("taskId", failed).putObject("ci").put("status", "FAILED");
+            }
+            return answer.toString();
+        });
         provider = server();
         provider.createContext("/", exchange -> {
             PROVIDER_CALLS.incrementAndGet();
@@ -104,6 +119,7 @@ class AiDeadlineRiskIntegrationTest {
         });
         boards.start();
         auths.start();
+        gits.start();
         provider.start();
     }
 
@@ -111,6 +127,7 @@ class AiDeadlineRiskIntegrationTest {
     static void stop() {
         boards.stop(0);
         auths.stop(0);
+        gits.stop(0);
         provider.stop(0);
         PG.stop();
     }
@@ -121,6 +138,8 @@ class AiDeadlineRiskIntegrationTest {
                 + " split_transport_sequences CASCADE");
         BOARD_READS.clear();
         AUTH_READS.clear();
+        GIT_READS.clear();
+        failingCi = () -> "";
         PROVIDER_CALLS.set(0);
         OPEN_TRANSACTIONS.set(0);
         board = () -> "[]";
@@ -150,7 +169,8 @@ class AiDeadlineRiskIntegrationTest {
         JsonNode payload = JSON.readTree(event.get("payload_json").toString());
         assertThat(payload).isEqualTo(JSON.createObjectNode().put("taskId", task.id().toString())
                 .put("assigneeId", ASSIGNEE.toString()).put("dueDate", task.dueDate().toString())
-                .put("severity", "HIGH").put("reason", "Due in 20 hours and not started"));
+                .put("severity", "HIGH").put("reason", "Due in 20 hours and not started")
+                .set("reasons", JSON.readTree("[{\"code\":\"NOT_STARTED\",\"hours\":20}]")));
         assertThat(jdbc.queryForList("SELECT destination FROM split_transport_deliveries", String.class))
                 .containsExactly("notification");
 
@@ -165,6 +185,45 @@ class AiDeadlineRiskIntegrationTest {
         String[] window = BOARD_READS.getFirst().split("/");
         assertThat(Duration.ofMillis(Long.parseLong(window[2]) - Long.parseLong(window[1]))).isEqualTo(Duration.ofDays(10));
         assertThat(output.getAll()).contains("Deadline risk flagged task=" + task.id()).doesNotContain("provider-key");
+    }
+
+    @Test
+    void priorityPointsBlocksAndCiExplainTheAlert() throws Exception {
+        var task = due(Duration.ofHours(20).plusMinutes(30), "IN_PROGRESS");
+        var later = due(Duration.ofHours(21), "IN_PROGRESS");
+        String page = json(List.of(task, later)).replaceFirst("\"statusCategory\"",
+                "\"priority\":\"URGENT\",\"storyPoints\":8,\"blocked\":true,\"statusCategory\"");
+        board = () -> page;
+        failingCi = () -> task.id().toString();
+
+        assertThat(scan(ai())).isEqualTo(Outcome.SUCCESS);
+
+        var payload = JSON.readTree(jdbc.queryForObject(
+                "SELECT payload_json FROM split_transport_outbox WHERE aggregate_id = ?", String.class, task.id()));
+        assertThat(payload.path("severity").asText()).isEqualTo("HIGH");
+        assertThat(payload.path("reasons").findValuesAsText("code"))
+                .containsExactly("NOT_FINISHED", "LARGE", "URGENT", "BLOCKED", "CI_FAILED");
+        assertThat(payload.path("reasons").findValuesAsText("hours")).containsOnly("20");
+        // Board of an older release sends none of the new fields, and the task is judged by the others.
+        assertThat(jdbc.queryForObject("SELECT payload_json->>'severity' FROM split_transport_outbox WHERE aggregate_id=?",
+                String.class, later.id())).isEqualTo("MEDIUM");
+        assertThat(GIT_READS).containsExactly("task-git/" + WORKSPACE + "/" + task.id() + "," + later.id());
+        assertThat(OPEN_TRANSACTIONS).hasValue(0);
+    }
+
+    @Test
+    void withoutCiTheScanGoesOnAndTheNextRunRaisesTheLevel() {
+        var ai = ai();
+        var task = due(Duration.ofHours(20), "IN_PROGRESS");
+        failingCi = () -> {
+            throw new IllegalStateException("GitCI is down");
+        };
+        assertThat(scan(ai, task)).isEqualTo(Outcome.PARTIAL);
+        assertThat(severities()).containsExactly("MEDIUM");
+
+        failingCi = () -> task.id().toString();
+        assertThat(scan(ai)).isEqualTo(Outcome.SUCCESS);
+        assertThat(severities()).containsExactly("MEDIUM", "HIGH");
     }
 
     @Test
@@ -493,7 +552,8 @@ class AiDeadlineRiskIntegrationTest {
         var args = new ArrayList<>(List.of("--devflow.split.internal-secret-file=" + temp.resolve("split.key"),
                 "--devflow.split.ai-provider-key-file=" + temp.resolve("provider.key"),
                 "--devflow.ai.gemini.base-url=" + url(provider),
-                "--devflow.split.board-reads-url=" + url(boards), "--devflow.split.auth-reads-url=" + url(auths)));
+                "--devflow.split.board-reads-url=" + url(boards), "--devflow.split.auth-reads-url=" + url(auths),
+                "--devflow.split.gitci-reads-url=" + url(gits)));
         args.addAll(Arrays.asList(options));
         var context = app.run(args.toArray(String[]::new));
         contexts.add(context);

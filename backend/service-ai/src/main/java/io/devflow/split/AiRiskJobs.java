@@ -2,6 +2,7 @@ package io.devflow.split;
 
 import io.devflow.ai.internal.risk.DeadlineRiskRules;
 import io.devflow.ai.internal.risk.DeadlineRiskScanJob;
+import io.devflow.ai.internal.risk.RiskData;
 import io.devflow.ai.internal.risk.RiskDataPurgeJob;
 import io.devflow.split.ai.AiRiskStore;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -24,6 +25,11 @@ class AiRiskJobs {
         scheduler.setPoolSize(1);
         scheduler.setThreadNamePrefix("ai-job-");
         return scheduler;
+    }
+
+    @Bean
+    RiskData.Ci riskCiStates(AiOwnerReads reads) {
+        return reads::failingCi;
     }
 
     @Bean

@@ -65,6 +65,31 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const digest = (changes: Partial<NotificationResponse> = {}) => item('d', {
+  type: 'risk.deadline_digest', referenceId: null, workspaceId: null, isRead: true, ...changes,
+  details: {
+    total: 12,
+    tasks: [
+      { id: '88888888-8888-4888-8888-888888888888', workspaceId: 'ws-1', key: 'T-012', title: 'Ship it', reasons: [{ code: 'NOT_STARTED', hours: 40 }] },
+      { id: TASK, workspaceId: 'ws-2', key: 'T-014', title: 'Test it', reasons: [{ code: 'NOT_FINISHED', hours: 20 }, { code: 'BLOCKED', hours: 20 }] },
+    ],
+  },
+});
+
+it('lists the tasks of a collected deadline alert and opens the chosen one', async () => {
+  serve({
+    'GET /api/v1/notifications': list(digest()),
+    [`GET /api/v1/tasks/${TASK}`]: () => ({ id: TASK, boardId: 'board-1' }),
+  });
+  await mount(true);
+  expect(host.querySelector('h3')?.textContent).toBe('12 công việc có nguy cơ trễ hạn');
+  expect(host.textContent).toContain('T-012, T-014 và 10 việc khác');
+  expect(button('T-014 Test it').textContent).toContain('còn 20 giờ và chưa xong, đang bị chặn');
+
+  await click('T-014 Test it');
+  expect(host.querySelector('output')?.textContent).toBe(`/boards/board-1?task=${TASK}`);
+});
+
 it('opens an item below its row on a narrow screen and keeps it there once read', async () => {
   serve({
     'GET /api/v1/notifications': list(item('a'), item('b', { isRead: true })),

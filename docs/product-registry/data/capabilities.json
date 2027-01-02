@@ -8445,7 +8445,10 @@
         "USER"
       ],
       "permissionRules": [],
-      "businessRules": [],
+      "businessRules": [
+        "A deadline alert gives its reasons in the reader's language",
+        "A HIGH deadline alert is sent at once; MEDIUM and LOW are collected into one alert a day at the person's digest time"
+      ],
       "screenIds": [
         "SCR-NOTIF-001",
         "SCR-NOTIF-002"
@@ -8520,10 +8523,12 @@
       ],
       "eventContracts": [],
       "specReferences": [
-        "openspec/specs/task-comment-notifications/spec.md"
+        "openspec/specs/task-comment-notifications/spec.md",
+        "openspec/changes/ai-deadline-risk-alerts/specs/deadline-risk-detection/spec.md"
       ],
       "testReferences": [
-        "frontend/src/components/notification/NotificationBell.test.tsx"
+        "frontend/src/components/notification/NotificationBell.test.tsx",
+        "frontend/src/components/notification/notificationText.test.ts"
       ],
       "evidence": [
         {

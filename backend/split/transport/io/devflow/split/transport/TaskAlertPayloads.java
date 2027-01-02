@@ -3,6 +3,8 @@ package io.devflow.split.transport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Reason;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.ReasonCode;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -89,11 +91,15 @@ public final class TaskAlertPayloads {
 
     /**
      * {@code risk.deadline_flagged}. The assignee and the due date say what was judged, so that Notification can drop
-     * an alert that no longer fits the task. The reason is one of the monolith's fixed sentences.
+     * an alert that no longer fits the task. The reason is one of the monolith's fixed sentences. The list of codes is
+     * absent in the events of an older sender.
      */
-    public record DeadlineFlagged(UUID taskId, UUID assigneeId, Instant dueDate, String severity, String reason) {
+    public record DeadlineFlagged(UUID taskId, UUID assigneeId, Instant dueDate, String severity, String reason,
+            List<Reason> reasons) {
 
         private static final Set<String> FIELDS = Set.of("taskId", "assigneeId", "dueDate", "severity", "reason");
+        private static final Set<String> WITH_REASONS =
+                Set.of("taskId", "assigneeId", "dueDate", "severity", "reason", "reasons");
         private static final Set<String> SEVERITIES = Set.of("LOW", "MEDIUM", "HIGH");
         private static final Pattern REASON = Pattern.compile("[A-Za-z][A-Za-z0-9 ']{0,159}");
 
@@ -102,24 +108,53 @@ public final class TaskAlertPayloads {
                     || !SEVERITIES.contains(severity) || !REASON.matcher(reason).matches()) {
                 throw new IllegalArgumentException("Invalid risk.deadline_flagged payload");
             }
+            reasons = Reason.checked(reasons);
+        }
+
+        public DeadlineFlagged(UUID taskId, UUID assigneeId, Instant dueDate, String severity, String reason) {
+            this(taskId, assigneeId, dueDate, severity, reason, List.of());
         }
 
         public static DeadlineFlagged parse(JsonNode payload) {
-            requireFields(payload, FIELDS);
+            requireFields(payload, payload.has("reasons") ? WITH_REASONS : FIELDS);
             String due = payload.get("dueDate").textValue();
             try {
                 return new DeadlineFlagged(id(payload.get("taskId")), id(payload.get("assigneeId")),
                         due == null ? null : Instant.parse(due), payload.get("severity").textValue(),
-                        payload.get("reason").textValue());
+                        payload.get("reason").textValue(), reasons(payload.get("reasons")));
             } catch (DateTimeParseException invalid) {
                 throw new IllegalArgumentException("Expected a due date");
             }
         }
 
         public String toJson() {
-            return JsonNodeFactory.instance.objectNode().put("taskId", taskId.toString())
+            var payload = JsonNodeFactory.instance.objectNode().put("taskId", taskId.toString())
                     .put("assigneeId", assigneeId.toString()).put("dueDate", dueDate.toString())
-                    .put("severity", severity).put("reason", reason).toString();
+                    .put("severity", severity).put("reason", reason);
+            if (!reasons.isEmpty()) {
+                var list = payload.putArray("reasons");
+                reasons.forEach(item -> list.addObject().put("code", item.code().name()).put("hours", item.hours()));
+            }
+            return payload.toString();
+        }
+
+        private static List<Reason> reasons(JsonNode list) {
+            if (list == null) {
+                return List.of();
+            }
+            if (!list.isArray() || list.isEmpty()) {
+                throw new IllegalArgumentException("Expected reasons");
+            }
+            var reasons = new ArrayList<Reason>();
+            for (JsonNode item : list) {
+                requireFields(item, Set.of("code", "hours"));
+                String code = item.get("code").textValue();
+                if (code == null || !item.get("hours").isIntegralNumber() || !item.get("hours").canConvertToLong()) {
+                    throw new IllegalArgumentException("Invalid reason");
+                }
+                reasons.add(new Reason(ReasonCode.valueOf(code), item.get("hours").longValue()));
+            }
+            return reasons;
         }
     }
 

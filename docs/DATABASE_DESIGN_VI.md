@@ -969,6 +969,9 @@ Mỗi lần chạy CI lỗi có một bản phân tích dùng chung cho workspac
 
 Hàng đợi thông báo và lịch sử cảnh báo gửi tới người dùng.
 
+#### Bảng `deadline_risk_pending` *(V97, V98 ở `service-notification`)*
+Cảnh báo deadline mức LOW và MEDIUM chờ ở đây tới giờ nhận bản gộp của từng người. Khóa chính `(recipient_id, task_id, due_date)`, kèm `workspace_id`, `severity`, `assigned` (người được giao hay người theo dõi) và `reasons` (mã và số giờ, không có văn bản). Cảnh báo HIGH xóa dòng của task đó. Dòng bị xóa cùng task, workspace và người dùng, và chậm nhất sau ba ngày. Ở bản tách service, dòng của task đã xóa mất ở lần gửi bản gộp kế tiếp.
+
 #### Bảng `ci_held_alerts` và `ci_analysis_results` *(V89, V90 ở `service-notification`)*
 Thông báo lỗi CI chờ ở đây tới khi có bản phân tích, để mỗi lỗi chỉ báo một lần. `ci_held_alerts` giữ một dòng cho mỗi sự kiện với `payload` và `due_at`. `ci_analysis_results` giữ kết quả đến trước thông báo và bị xoá sau một ngày.
 
@@ -989,6 +992,7 @@ Thông báo in-app gửi tới thành viên kỹ thuật (lưu bền vững và 
 | `reference_id` | `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` hoặc `ci_pipelines.id` |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm phát sinh thông báo |
 | `read_at` | `TIMESTAMPTZ` | NULL | Thời điểm đánh dấu đã đọc (`NULL` = chưa đọc) |
+| `details` | `JSONB` | NULL | Mã lý do kèm số giờ của cảnh báo deadline, hoặc tối đa 10 task (ID, workspace, mã, tiêu đề, lý do) và tổng số của bản gộp *(V97)* |
 
 - **Ràng buộc:** `uq_notifications_event_recipient UNIQUE (event_id, recipient_id)`.
 - **Chỉ mục:**
@@ -1091,6 +1095,7 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | `V91` | `V91__ai_task_summaries.sql` (service-ai: `V92`) | AI | `ai_task_summaries` |
 | `V93` | `V93__board_plan_receipts.sql` (service-board: `V94`) | Board | `board_plan_receipts` |
 | `V95` | `V95__gitci_failure_evidence.sql` (service-gitci: `V96`) | GitCI | `ci_failures.evidence` |
+| `V97` | `V97__notification_deadline_digest.sql` (service-notification: `V98`) | Notification | `deadline_risk_pending`, `notifications.details` |
 
 ---
 
@@ -1102,5 +1107,5 @@ Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migra
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V93` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts`, `board_plan_receipts` | 11 |
 | **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V79`, `V83`, `V95` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, `ci_failure_resolutions`, `ci_fix_prompt_dismissals` | 13 |
 | **AI** | `V14`, `V20`, `V23`, `V81`, `V85`, `V91` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags`, `ai_answer_outcomes`, `ai_ci_analyses`, `ai_ci_analysis_settings`, `ai_ci_analysis_days`, `ai_task_summaries` | 8 |
-| **Notification** | `V11`, `V89` | `notifications`, `ci_held_alerts`, `ci_analysis_results` | 3 |
-| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`, `V91`, `V93`, `V95`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **45** |
+| **Notification** | `V11`, `V89`, `V97` | `notifications`, `ci_held_alerts`, `ci_analysis_results`, `deadline_risk_pending` | 4 |
+| **Tổng cộng** | **`V1`–`V24`, `V79`, `V81`, `V83`, `V85`, `V89`, `V91`, `V93`, `V95`, `V97`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **46** |

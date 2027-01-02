@@ -7,16 +7,20 @@ import static org.assertj.core.groups.Tuple.tuple;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.entity.TaskEntity;
+import io.devflow.board.internal.entity.TaskLinkEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,6 +76,7 @@ class BoardDeadlineCandidatesIntegrationTest {
     @Autowired private BoardRepository boards;
     @Autowired private ColumnRepository columns;
     @Autowired private TaskRepository tasks;
+    @Autowired private TaskLinkRepository links;
 
     private ColumnEntity todo;
     private ColumnEntity review;
@@ -113,8 +118,50 @@ class BoardDeadlineCandidatesIntegrationTest {
         assertThat(result).extracting(TaskDeadlineCandidate::taskId)
                 .containsExactly(overdue.getId(), inRange.getId());
         assertThat(result.get(0)).isEqualTo(new TaskDeadlineCandidate(overdue.getId(), WORKSPACE_ONE, ASSIGNEE,
-                overdue.getDueDate(), ColumnStatusCategory.IN_REVIEW));
+                overdue.getDueDate(), ColumnStatusCategory.IN_REVIEW, TaskPriority.MEDIUM, null, false));
         assertThat(result.get(1).statusCategory()).isEqualTo(ColumnStatusCategory.TODO);
+    }
+
+    @Test
+    void carriesPriorityPointsAndWhetherAnUnfinishedTaskBlocks() {
+        TaskEntity blocked = task(review, ASSIGNEE, NOW.plus(Duration.ofHours(1)));
+        blocked.setPriority(io.devflow.board.internal.entity.TaskPriority.URGENT);
+        blocked.setStoryPoints(8);
+        TaskEntity free = task(review, ASSIGNEE, NOW.plus(Duration.ofHours(2)));
+        TaskEntity archived = task(todo, null, null);
+        archived.archive(NOW, null);
+        tasks.saveAllAndFlush(List.of(blocked, archived));
+        block(task(todo, null, null), blocked);
+        block(task(todo, null, null), blocked);
+        block(task(done, null, null), free);
+        block(archived, free);
+
+        assertThat(boardApi.findOpenAssignedTasksDueBetween(FROM, TO, 10)).containsExactly(
+                new TaskDeadlineCandidate(blocked.getId(), WORKSPACE_ONE, ASSIGNEE, blocked.getDueDate(),
+                        ColumnStatusCategory.IN_REVIEW, TaskPriority.URGENT, 8, true),
+                new TaskDeadlineCandidate(free.getId(), WORKSPACE_ONE, ASSIGNEE, free.getDueDate(),
+                        ColumnStatusCategory.IN_REVIEW, TaskPriority.MEDIUM, null, false));
+    }
+
+    @Test
+    void findsOnlyTheOpenTasksOfTheWorkspaceForADigest() {
+        TaskEntity open = task(review, ASSIGNEE, NOW);
+        TaskEntity finished = task(done, ASSIGNEE, NOW);
+        TaskEntity onArchivedBoard = task(archivedTodo, ASSIGNEE, NOW);
+        Set<UUID> ids = Set.of(open.getId(), finished.getId(), onArchivedBoard.getId());
+
+        assertThat(boardApi.findOpenTaskDeadlines(WORKSPACE_ONE, ids)).singleElement().satisfies(task -> {
+            assertThat(task.taskId()).isEqualTo(open.getId());
+            assertThat(task.dueAt()).isEqualTo(NOW);
+            assertThat(task.assigneeIds()).containsExactly(ASSIGNEE);
+            assertThat(task.watcherIds()).isEmpty();
+        });
+        assertThat(boardApi.findOpenTaskDeadlines(UUID.randomUUID(), ids)).isEmpty();
+    }
+
+    private void block(TaskEntity blocker, TaskEntity blocked) {
+        links.saveAndFlush(new TaskLinkEntity(
+                blocked.getColumn().getBoard().getId(), blocker.getId(), blocked.getId(), null, NOW));
     }
 
     @Test

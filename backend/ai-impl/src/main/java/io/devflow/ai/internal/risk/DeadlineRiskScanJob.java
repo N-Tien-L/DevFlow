@@ -11,6 +11,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,6 +23,8 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -47,7 +50,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>The workspace's completion pace is read only when the LOW rule could still apply (a TODO task that no stronger
  * rule matched), at most once per workspace and run. A failed pace read skips LOW for that workspace and makes the
- * run {@code partial}; HIGH and MEDIUM never depend on it.
+ * run {@code partial}; HIGH and MEDIUM never depend on it. CI works the same way: after a failed read the rest of the
+ * run goes without it and the run is {@code partial}.
  *
  * <p>The workspace's open work for the LOW rule is counted from the candidates read in this run (assigned tasks
  * only, within the cap), so it can only undercount, which makes LOW less likely, never more.
@@ -75,7 +79,9 @@ public class DeadlineRiskScanJob {
     private final DeadlineRiskRules rules;
     private final RiskData.Flags flagger;
     private final RiskData.Pace completions;
+    private final RiskData.Ci ci;
     private final AiProperties.Risk properties;
+    private final ZoneId zone;
     private final ObjectProvider<MeterRegistry> meterRegistry;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
@@ -84,19 +90,22 @@ public class DeadlineRiskScanJob {
 
     @Autowired
     public DeadlineRiskScanJob(BoardApi boardApi, DeadlineRiskRules rules, RiskData.Flags flagger,
-            RiskData.Pace completions, AiProperties aiProperties, ObjectProvider<MeterRegistry> meterRegistry,
-            ObjectProvider<Clock> clock) {
-        this(boardApi, rules, flagger, completions, aiProperties.getRisk(), meterRegistry,
+            RiskData.Pace completions, RiskData.Ci ci, AiProperties aiProperties,
+            ObjectProvider<MeterRegistry> meterRegistry, ObjectProvider<Clock> clock) {
+        this(boardApi, rules, flagger, completions, ci, aiProperties.getRisk(), aiProperties.getDefaultTimeZone(),
+                meterRegistry,
                 clock.getIfAvailable(Clock::systemUTC));
     }
 
     DeadlineRiskScanJob(BoardApi boardApi, DeadlineRiskRules rules, RiskData.Flags flagger,
-            RiskData.Pace completions, AiProperties.Risk properties,
+            RiskData.Pace completions, RiskData.Ci ci, AiProperties.Risk properties, ZoneId zone,
             ObjectProvider<MeterRegistry> meterRegistry, Clock clock) {
         this.boardApi = boardApi;
         this.rules = rules;
         this.flagger = flagger;
         this.completions = completions;
+        this.ci = ci;
+        this.zone = zone;
         this.properties = properties;
         this.meterRegistry = meterRegistry;
         this.clock = clock;
@@ -208,9 +217,11 @@ public class DeadlineRiskScanJob {
         int flagged = 0;
         int failed = 0;
         int paceFailed = 0;
+        var ciStates = new CiStates();
         boolean outOfTime = false;
         boolean stopped = false;
-        for (TaskDeadlineCandidate candidate : candidates) {
+        for (int index = 0; index < candidates.size(); index++) {
+            TaskDeadlineCandidate candidate = candidates.get(index);
             if (stopping || Thread.currentThread().isInterrupted()) {
                 stopped = true;
                 break;
@@ -222,10 +233,9 @@ public class DeadlineRiskScanJob {
             evaluated++;
             try {
                 long open = openDueInWindow.getOrDefault(candidate.workspaceId(), 0L);
-                // The scan knows only the due date and the status; the label-only fields stay empty.
                 RiskInput input = RiskInput.of(candidate);
                 // Without pace the rules give every result except LOW; pace is read only if LOW could still apply.
-                Optional<DeadlineRiskRules.Assessment> assessment = rules.assess(input, now, 0, open);
+                Optional<DeadlineRiskRules.Assessment> assessment = rules.assess(input, now, zone, 0, open);
                 UUID workspace = candidate.workspaceId();
                 if (assessment.isEmpty() && open > 0 && candidate.statusCategory() == ColumnStatusCategory.TODO
                         && !paceUnavailable.contains(workspace)) {
@@ -243,7 +253,14 @@ public class DeadlineRiskScanJob {
                         }
                     }
                     if (pace != null) {
-                        assessment = rules.assess(input, now, pace, open);
+                        assessment = rules.assess(input, now, zone, pace, open);
+                    }
+                }
+                if (assessment.isPresent()) {
+                    long pace = paceByWorkspace.getOrDefault(workspace, 0L);
+                    if (ciStates.failing(candidates.subList(index, candidates.size()),
+                            next -> rules.evaluate(RiskInput.of(next), now, zone, pace, open).isPresent())) {
+                        assessment = rules.assess(input.withCiFailed(true), now, zone, pace, open);
                     }
                 }
                 if (assessment.isPresent() && flagger.flag(candidate, assessment.get())) {
@@ -259,12 +276,44 @@ public class DeadlineRiskScanJob {
                         exception.getClass().getSimpleName());
             }
         }
-        Outcome outcome = capped || outOfTime || stopped || failed > 0 || paceFailed > 0
+        Outcome outcome = capped || outOfTime || stopped || failed > 0 || paceFailed > 0 || ciStates.unavailable
                 ? Outcome.PARTIAL : Outcome.SUCCESS;
         log.info("Deadline risk scan outcome={} candidates={} evaluated={} flagged={} failed={} paceFailed={} "
-                        + "capped={} outOfTime={} stopped={}", outcome.tag(), candidates.size(), evaluated, flagged,
-                failed, paceFailed, capped, outOfTime, stopped);
+                        + "ciUnavailable={} capped={} outOfTime={} stopped={}", outcome.tag(), candidates.size(), evaluated, flagged,
+                failed, paceFailed, ciStates.unavailable, capped, outOfTime, stopped);
         return outcome;
+    }
+
+    /**
+     * The CI states of one run. They are read in batches per workspace, and only for tasks that are at risk without
+     * them, because CI alone is no risk. After a failed read the run goes on without CI.
+     */
+    private final class CiStates {
+        private final Set<UUID> asked = new HashSet<>();
+        private final Set<UUID> failing = new HashSet<>();
+        private boolean unavailable;
+
+        /** Whether CI fails for the first of {@code rest}. The batch is filled with later tasks at risk. */
+        boolean failing(List<TaskDeadlineCandidate> rest, Predicate<TaskDeadlineCandidate> atRisk) {
+            TaskDeadlineCandidate first = rest.getFirst();
+            if (!unavailable && !asked.contains(first.taskId())) {
+                UUID workspace = first.workspaceId();
+                List<UUID> batch = Stream.concat(Stream.of(first), rest.stream().skip(1)
+                                .filter(task -> workspace.equals(task.workspaceId()) && !asked.contains(task.taskId())
+                                        && atRisk.test(task)))
+                        .map(TaskDeadlineCandidate::taskId).limit(RiskData.Ci.BATCH).toList();
+                try {
+                    failing.addAll(ci.failing(workspace, batch));
+                    asked.addAll(batch);
+                } catch (RuntimeException exception) {
+                    unavailable = true;
+                    recordFailure("ci");
+                    log.warn("Deadline risk CI read failed workspace={} exceptionType={}", workspace,
+                            exception.getClass().getSimpleName());
+                }
+            }
+            return failing.contains(first.taskId());
+        }
     }
 
     /** Open candidates per workspace due between now and the look-ahead (overdue ones are not "due in" it). */

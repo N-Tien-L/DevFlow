@@ -2,6 +2,7 @@ package io.devflow.notification.internal;
 
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.notification.api.NotificationApi;
+import io.devflow.notification.api.NotificationDetails;
 import io.devflow.notification.api.NotificationPage;
 import io.devflow.notification.api.NotificationResponse;
 import io.devflow.notification.api.NotificationPreferences.Category;
@@ -10,6 +11,7 @@ import io.devflow.notification.internal.NotificationEmailStore.Intent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -36,12 +38,20 @@ public class NotificationService implements NotificationApi, NotificationInbox {
     private final Clock clock;
 
     record TaskAlert(UUID recipient, UUID event, UUID workspace, UUID task, Category category,
-            UUID correlation, Instant occurredAt, String type, String title, String content,
-            RiskDeadlineFlaggedEvent.Severity severity) {
+            UUID correlation, Instant occurredAt, String type, String title, String content, DeadlineRisk risk) {
         TaskAlert(UUID recipient, UUID event, UUID workspace, UUID task, Category category,
                 UUID correlation, Instant occurredAt, String type, String title, String content) {
             this(recipient, event, workspace, task, category, correlation, occurredAt, type, title, content, null);
         }
+
+        RiskDeadlineFlaggedEvent.Severity severity() {
+            return risk == null ? null : risk.severity();
+        }
+    }
+
+    /** What belongs to a deadline alert only. Without a {@code collector} every alert is sent at once. */
+    record DeadlineRisk(RiskDeadlineFlaggedEvent.Severity severity, List<RiskDeadlineFlaggedEvent.Reason> reasons,
+            DeadlineAlertCollector collector) {
     }
 
     private record Delivered(NotificationResponse notification, UUID board) {
@@ -121,8 +131,12 @@ public class NotificationService implements NotificationApi, NotificationInbox {
             if (!channel.inApp()) {
                 return null;
             }
+            if (alert.risk() != null && alert.risk().collector() != null && alert.risk().collector().collect(alert, now)) {
+                return null;
+            }
             var notification = new NotificationResponse(UUID.randomUUID(), alert.event(), alert.workspace(), alert.type(),
-                    plainText(alert.title(), 255), plainText(alert.content(), 4000), alert.task(), false, now, null);
+                    plainText(alert.title(), 255), plainText(alert.content(), 4000), alert.task(), false, now, null,
+                    alert.risk() == null ? null : NotificationDetails.of(alert.risk().reasons()));
             return repository.insert(alert.recipient(), notification) ? new Delivered(notification, board) : null;
         });
         if (delivered != null) {
@@ -150,6 +164,12 @@ public class NotificationService implements NotificationApi, NotificationInbox {
         }
         push(recipientId, notification);
         pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(recipientId, notification, null, null));
+    }
+
+    /** A collected deadline alert is stored by {@link DeadlineDigest}. It is never critical in quiet hours. */
+    void announceDigest(UUID recipientId, NotificationResponse digest) {
+        push(recipientId, digest);
+        pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(recipientId, digest, Category.DEADLINE_RISK, null));
     }
 
     private void push(UUID recipientId, NotificationResponse notification) {

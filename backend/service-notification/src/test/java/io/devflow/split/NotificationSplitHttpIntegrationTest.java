@@ -471,6 +471,22 @@ class NotificationSplitHttpIntegrationTest {
     }
 
     @Test
+    void aCollectedAlertIsHiddenWithAnyOfTheWorkspacesThatItNames() throws Exception {
+        UUID digest = insertInboxItem(null);
+        jdbc.update("UPDATE notifications SET type = 'risk.deadline_digest', details = ?::jsonb WHERE id = ?",
+                "{\"tasks\":[{\"id\":\"" + TASK + "\",\"workspaceId\":\"" + WORKSPACE
+                        + "\",\"key\":\"T-001\",\"title\":\"Private\"}],\"total\":1}", digest);
+        JsonNode page = call("GET", API, USER_JWT, null, 200).path("content");
+        assertThat(page.get(0).path("details").path("tasks").get(0).path("key").asText()).isEqualTo("T-001");
+
+        USER_MEMBER.set(false);
+        assertThat(call("GET", API, USER_JWT, null, 200).path("content").size()).isZero();
+        assertThat(call("GET", API + "/unread-count", USER_JWT, null, 200).path("count").asLong()).isZero();
+        call("PATCH", API + "/" + digest + "/read", USER_JWT, null, 404);
+        call("DELETE", API + "/" + digest, USER_JWT, null, 404);
+    }
+
+    @Test
     void everyInboxResponseForbidsCaching() throws Exception {
         for (String path : List.of("", "/unread-count", "/preferences", "/devices")) {
             for (var server : List.of(owner, gateway)) {

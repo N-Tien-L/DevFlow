@@ -81,7 +81,8 @@ public class DeadlineRiskFlagger implements RiskData.Flags {
             return false;
         }
         events.publishEvent(new RiskDeadlineFlaggedEvent(
-                candidate.taskId(), null, assessment.text(), assessment.severity(), now));
+                candidate.taskId(), null, assessment.text(), assessment.severity(), now,
+                assessment.reasons()));
         return true;
     }
 

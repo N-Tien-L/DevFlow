@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Reason;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.ReasonCode;
+import io.devflow.notification.api.NotificationDetails;
 import io.devflow.notification.api.NotificationResponse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.*;
@@ -45,7 +49,8 @@ class NotificationPersistenceIntegrationTest {
                 POSTGRES.getUsername(), POSTGRES.getPassword());
         jdbc = new JdbcTemplate(source);
         jdbc.execute("CREATE TABLE users (id UUID PRIMARY KEY)");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V11__notification_schema.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V11__notification_schema.sql"),
+                new ClassPathResource("db/migration/V97__notification_deadline_digest.sql")).execute(source);
         user = UUID.randomUUID();
         jdbc.update("INSERT INTO users VALUES (?)", user);
         manager = new DataSourceTransactionManager(source);
@@ -74,6 +79,21 @@ class NotificationPersistenceIntegrationTest {
         assertThat(repository.unreadCount(user)).isEqualTo(1);
         verify(messaging, times(1)).convertAndSendToUser(eq(user.toString()), eq("/queue/notifications"), any(Object.class));
         assertThat(metrics.get("devflow.notification.delivered").tag("type", "task.created").counter().count()).isEqualTo(1);
+    }
+
+    @Test void detailsAreStoredWithTheAlertAndAnOldRowHasNone() {
+        var details = new NotificationDetails(List.of(new Reason(ReasonCode.BLOCKED, 20)),
+                List.of(new NotificationDetails.Task(UUID.randomUUID(), UUID.randomUUID(), "T-012", "Ship \"it\"",
+                        List.of(new Reason(ReasonCode.NOT_FINISHED, 20)))), 1);
+        UUID id = UUID.randomUUID();
+        repository.insert(user, new NotificationResponse(id, UUID.randomUUID(), null, "risk.deadline_flagged", "Title",
+                "Content", null, false, Instant.now(), null, details));
+        assertThat(repository.find(user, id).orElseThrow().details()).isEqualTo(details);
+
+        UUID old = UUID.randomUUID();
+        jdbc.update("INSERT INTO notifications(id,event_id,recipient_id,type,title,content)"
+                + " VALUES (?,?,?,'risk.deadline_flagged','Title','Content')", old, UUID.randomUUID(), user);
+        assertThat(repository.find(user, old).orElseThrow().details()).isNull();
     }
 
     @Test void concurrentReplaysAreAtomicAndTheSameEventMayHaveDifferentRecipients() throws Exception {

@@ -37,14 +37,16 @@ final class AiTaskReads {
     private static final String TASK = """
             FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
             """;
+    /** By a task that is neither done nor archived. */
+    private static final String BLOCKED = """
+            EXISTS (SELECT 1 FROM task_links l JOIN tasks bt ON bt.id=l.blocker_task_id
+                    JOIN columns bc ON bc.id=bt.column_id
+                    WHERE l.blocked_task_id=t.id AND NOT bt.is_archived AND bc.status_category <> 'DONE') AS blocked""";
     private static final String FIELDS = """
             t.id, t.title, c.status_category, to_char(t.due_date AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS due_date,
             coalesce((SELECT string_agg(a.user_id::text, ',' ORDER BY a.position, a.user_id)
                       FROM task_assignees a WHERE a.task_id=t.id), t.assignee_id::text) AS assignees, t.priority,
-            EXISTS (SELECT 1 FROM task_links l JOIN tasks bt ON bt.id=l.blocker_task_id
-                    JOIN columns bc ON bc.id=bt.column_id
-                    WHERE l.blocked_task_id=t.id AND NOT bt.is_archived AND bc.status_category <> 'DONE') AS blocked
-            """;
+            """ + BLOCKED + "\n";
 
     /** The planning facts of the project list only. A completion date belongs to a task that is done now. */
     private static final String PLANNING = """
@@ -64,8 +66,8 @@ final class AiTaskReads {
         var bounded = new JdbcTemplate(jdbc.getDataSource());
         bounded.setQueryTimeout(DUE_TIMEOUT_SECONDS);
         return json(bounded.query("""
-                SELECT t.id, b.workspace_id, t.assignee_id, t.due_date, c.status_category
-                """ + TASK + """
+                SELECT t.id, b.workspace_id, t.assignee_id, t.due_date, c.status_category, t.priority, t.story_points,
+                """ + BLOCKED + "\n" + TASK + """
                  WHERE t.due_date >= ? AND t.due_date <= ? AND t.assignee_id IS NOT NULL
                    AND c.status_category <> 'DONE' AND NOT b.is_archived AND NOT t.is_archived
                  ORDER BY t.due_date, t.id LIMIT ?
@@ -76,6 +78,9 @@ final class AiTaskReads {
                     task.put("assigneeId", row.getString("assignee_id"));
                     task.put("dueDate", row.getTimestamp("due_date").toInstant().toString());
                     task.put("statusCategory", row.getString("status_category"));
+                    task.put("priority", row.getString("priority"));
+                    task.put("storyPoints", row.getObject("story_points"));
+                    task.put("blocked", row.getBoolean("blocked"));
                     return task;
                 }, Timestamp.from(from), Timestamp.from(to), limit));
     }

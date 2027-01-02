@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatMessage, type Locale, type MessageKey, type MessageParams } from '../../i18n/I18nProvider';
+import type { NotificationDetails } from '../../types/notification';
 import { notificationText } from './notificationText';
 
 const translator = (locale: Locale) => (key: MessageKey, params?: MessageParams) => formatMessage(locale, key, params);
@@ -54,6 +55,39 @@ describe('notificationText', () => {
     expect(text('CI pipeline failed').title).toBe('CI thất bại');
     expect(text('CI failure: team fix available', 'Your team has a fix for a CI failure linked to your task. Open the task to review it.').content)
       .toContain('đã có cách sửa của team');
+  });
+
+  const risk = (details: NotificationDetails | null) =>
+    ({ type: 'risk.deadline_flagged', title: 'Deadline at risk', content: 'Your task has a deadline risk. Open the task to review it.', details });
+
+  it('names the reasons of a deadline alert in the language of the reader', () => {
+    const alert = risk({ reasons: [{ code: 'NOT_FINISHED', hours: 20 }, { code: 'BLOCKED', hours: 20 }] });
+    expect(notificationText(alert, vi)).toEqual({
+      title: 'Nguy cơ trễ hạn', content: 'Còn 20 giờ và chưa xong, đang bị chặn. Mở công việc để xem chi tiết.',
+    });
+    expect(notificationText(alert, en).content)
+      .toBe('Due in 20 hours and not finished, blocked by another task. Open the task to review it.');
+  });
+
+  it('keeps the general sentence of a deadline alert without reasons that it knows', () => {
+    const general = notificationText(risk(null), vi).content;
+    expect(general).toBe('Công việc của bạn có nguy cơ trễ hạn. Mở công việc để xem chi tiết.');
+    expect(notificationText(risk({ reasons: [] }), vi).content).toBe(general);
+    expect(notificationText(risk({ reasons: [{ code: 'SOMEDAY' as never, hours: 1 }] }), vi).content).toBe(general);
+  });
+
+  it('counts and names the tasks of a collected deadline alert', () => {
+    const task = (key: string) => ({ id: key, workspaceId: 'w', key, title: 'Private', reasons: [] });
+    const alert = (total: number, ...keys: string[]) => ({
+      type: 'risk.deadline_digest', title: 'Deadlines at risk', content: '3 of your tasks have a deadline risk.',
+      details: { tasks: keys.map(task), total },
+    });
+    expect(notificationText(alert(1, 'T-012'), vi)).toEqual({ title: '1 công việc có nguy cơ trễ hạn', content: 'T-012' });
+    expect(notificationText(alert(5, 'T-012', 'T-014'), vi))
+      .toEqual({ title: '5 công việc có nguy cơ trễ hạn', content: 'T-012, T-014 và 3 việc khác' });
+    expect(notificationText(alert(2, 'T-012', 'T-014'), en))
+      .toEqual({ title: '2 tasks may miss their deadlines', content: 'T-012, T-014' });
+    expect(notificationText({ ...alert(3), details: null }, en).content).toBe('3 of your tasks have a deadline risk.');
   });
 
   it('falls back to the server text for an unknown type', () => {

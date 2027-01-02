@@ -3,6 +3,7 @@ package io.devflow.ai.internal.risk;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.Reason;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent.Severity;
 import java.math.BigInteger;
 import java.time.Duration;
@@ -28,9 +29,10 @@ import org.springframework.stereotype.Component;
  *   <li>LOW: TODO, due within {@code look-ahead}, the workspace completed at least one task in {@code pace-window},
  *       and its open tasks due in the look-ahead exceed the expected completions
  *       {@code completions x look-ahead / pace-window}.</li>
- *   <li>Labels: a task in progress or in review with at least {@code large-points} points or priority URGENT that
- *       is due within {@code early-days} calendar days in the reader's zone is at least MEDIUM.</li>
- *   <li>Labels: an unfinished blocker or a failed CI run raises an existing severity by one level, once, up to
+ *   <li>A task in progress or in review with at least {@code large-points} points or priority URGENT that
+ *       is due within {@code early-days} calendar days in the reader's zone is at least MEDIUM. The scan has no
+ *       reader and counts in the zone of the installation.</li>
+ *   <li>An unfinished blocker or a failed CI run raises an existing severity by one level, once, up to
  *       HIGH; neither creates a risk for a task that is otherwise on time.</li>
  * </ul>
  *
@@ -56,8 +58,13 @@ public class DeadlineRiskRules {
      * @param severity the highest matching severity
      * @param reason   the template that produced {@code text}; logged instead of the text
      * @param text     the rendered reason carried by the event
+     * @param reasons  every reason in reading order, as the event carries them
      */
-    public record Assessment(Severity severity, RiskReason reason, String text) {
+    public record Assessment(Severity severity, RiskReason reason, String text, List<Reason> reasons) {
+
+        public Assessment(Severity severity, RiskReason reason, String text) {
+            this(severity, reason, text, List.of());
+        }
     }
 
     /** One reason of a label: its code and the whole hours until (or past) the due date. */
@@ -168,16 +175,17 @@ public class DeadlineRiskRules {
         if (remaining.isNegative() && remaining.abs().compareTo(properties.getOverdueLookback()) > 0) {
             return Optional.empty();
         }
-        return assess(RiskInput.of(candidate), now, workspaceCompletions, openDueInWindow);
+        return assess(RiskInput.of(candidate), now, ZoneOffset.UTC, workspaceCompletions, openDueInWindow);
     }
 
     /**
-     * The scan's view of the rules. The input's label-only fields are empty, so severity and reason match the
-     * earlier scan rules exactly.
+     * The scan's view of the rules: the label of the task and the reasons as the event carries them.
+     *
+     * @param zone zone whose calendar the early rule counts; the scan has no reader
      */
-    public Optional<Assessment> assess(RiskInput input, Instant now, long workspaceCompletions,
+    public Optional<Assessment> assess(RiskInput input, Instant now, ZoneId zone, long workspaceCompletions,
             long openDueInWindow) {
-        return evaluate(input, now, ZoneOffset.UTC, workspaceCompletions, openDueInWindow)
+        return evaluate(input, now, zone, workspaceCompletions, openDueInWindow)
                 .map(label -> assessment(label, Duration.between(now, input.due())));
     }
 
@@ -188,7 +196,9 @@ public class DeadlineRiskRules {
 
     private static Assessment assessment(Label label, Duration distance) {
         ReasonAmount first = label.reasons().getFirst();
-        return new Assessment(label.severity(), first.reason(), first.reason().render(distance));
+        return new Assessment(label.severity(), first.reason(), first.reason().render(distance),
+                label.reasons().stream().map(item -> new Reason(item.reason().code(),
+                        Math.min(item.hours(), Reason.MAX_HOURS))).toList());
     }
 
     private boolean withinEarlyDays(Instant now, Instant due, ZoneId zone) {

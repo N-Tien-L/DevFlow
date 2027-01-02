@@ -1702,13 +1702,13 @@
 - **Description:** Notification bell/unread badge, paginated list, mark one/all read, mute task, realtime sync and reconnect resync.
 - **Roles:** USER
 - **Permission rules:** —
-- **Business rules:** —
+- **Business rules:** A deadline alert gives its reasons in the reader's language; A HIGH deadline alert is sent at once; MEDIUM and LOW are collected into one alert a day at the person's digest time
 - **Screens:** SCR-NOTIF-001, SCR-NOTIF-002
 - **Interactions:** INT-SHELL-002, INT-NOTIF-001, INT-NOTIF-002, INT-NOTIF-003, INT-NOTIF-005
 - **API contracts:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `DELETE /api/v1/notifications/{id}`
 - **Event contracts:** —
-- **Specs:** openspec/specs/task-comment-notifications/spec.md
-- **Tests:** frontend/src/components/notification/NotificationBell.test.tsx
+- **Specs:** openspec/specs/task-comment-notifications/spec.md; openspec/changes/ai-deadline-risk-alerts/specs/deadline-risk-detection/spec.md
+- **Tests:** frontend/src/components/notification/NotificationBell.test.tsx; frontend/src/components/notification/notificationText.test.ts
 - **Known limitations:** No server mark-unread or search/filter API; prototype claim/handoff notices and checklist notices are not backend events
 - **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 

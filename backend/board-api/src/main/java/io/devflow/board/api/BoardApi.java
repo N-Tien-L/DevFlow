@@ -70,6 +70,11 @@ public interface BoardApi {
      */
     List<UUID> findTaskWatcherIds(UUID taskId);
 
+    /** Those of at most 100 tasks that are open in this workspace now. The caller must check each membership. */
+    default List<OpenTaskDeadline> findOpenTaskDeadlines(UUID workspaceId, Set<UUID> taskIds) {
+        throw new UnsupportedOperationException("findOpenTaskDeadlines is not implemented");
+    }
+
     /**
      * Read-only task fields plus up to {@code maxComments} newest comments ({@code createdAt DESC, id DESC})
      * strictly scoped to {@code workspaceId}, with privacy-safe author display names (never email) (T-073).

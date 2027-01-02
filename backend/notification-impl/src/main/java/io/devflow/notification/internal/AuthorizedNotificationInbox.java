@@ -75,9 +75,9 @@ final class AuthorizedNotificationInbox implements NotificationInbox {
         return accessible(userId, () -> repository.workspacesOf(userId));
     }
 
-    /** A single item needs only the grant for its own workspace. */
+    /** A single item needs only the grants for the workspaces it names. */
     private String accessibleWorkspace(UUID userId, UUID id) {
-        return accessible(userId, () -> repository.workspaceOf(userId, id));
+        return accessible(userId, () -> repository.workspacesOf(userId, id));
     }
 
     private String accessible(UUID userId, Supplier<List<UUID>> workspaces) {

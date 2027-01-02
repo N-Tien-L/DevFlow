@@ -1,5 +1,6 @@
 import type { I18nContextValue } from '../../i18n/I18nProvider';
-import type { NotificationResponse } from '../../types/notification';
+import type { NotificationDetails, NotificationResponse, NotificationTask } from '../../types/notification';
+import { riskReasonsText } from '../risk/riskText';
 
 const TEXT_BY_TYPE = {
   'task.created': 'assigned',
@@ -30,11 +31,30 @@ const FIXED_CI_TEXT = new Set([
   TEAM_FIX,
 ]);
 
+export const DEADLINE_DIGEST = 'risk.deadline_digest';
+
+/** The tasks of a collected deadline alert, and none for every other alert. */
+export function digestTasks({ type, details }: Pick<NotificationResponse, 'type' | 'details'>): NotificationTask[] {
+  return type === DEADLINE_DIGEST ? details?.tasks ?? [] : [];
+}
+
+function digestText(details: NotificationDetails, tasks: NotificationTask[], t: I18nContextValue['t']) {
+  const total = Math.max(details.total ?? 0, tasks.length);
+  const keys = tasks.map((task) => task.key).join(', ');
+  const more = total - tasks.length;
+  return {
+    title: total === 1 ? t('notification.type.deadlineDigest.one') : t('notification.type.deadlineDigest.many', { total }),
+    content: more > 0 ? t('notification.type.deadlineDigest.more', { keys, more }) : keys,
+  };
+}
+
 /** Title and body in the current language. Unknown types keep the text of the server. */
 export function notificationText(
-  { type, title, content }: Pick<NotificationResponse, 'type' | 'title' | 'content'>,
+  { type, title, content, details }: Pick<NotificationResponse, 'type' | 'title' | 'content' | 'details'>,
   t: I18nContextValue['t'],
 ): { title: string; content: string } {
+  const tasks = digestTasks({ type, details });
+  if (details && tasks.length > 0) return digestText(details, tasks, t);
   if (!Object.hasOwn(TEXT_BY_TYPE, type)) return { title, content };
   // One alert per failure: its title says how the analysis ended. The text can be the summary.
   const name = type === 'ci.task_failed' && title === 'CI failure: team fix available' ? 'ciTeamFix'
@@ -47,6 +67,13 @@ export function notificationText(
       title: localTitle,
       content: taskKey ? t(`notification.type.${name}.body`, { taskKey, excerpt }) : content,
     };
+  }
+  if (name === 'deadlineRisk') {
+    const reasons = riskReasonsText(t, details?.reasons);
+    if (reasons) {
+      const sentence = reasons.charAt(0).toLocaleUpperCase() + reasons.slice(1);
+      return { title: localTitle, content: t('notification.type.deadlineRisk.reasons', { reasons: sentence }) };
+    }
   }
   const analysis = (name === 'ciFailed' || name === 'ciAnalyzed' || name === 'ciTeamFix') && !FIXED_CI_TEXT.has(content);
   return { title: localTitle, content: analysis ? content : t(`notification.type.${name}.body`) };

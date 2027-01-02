@@ -109,7 +109,14 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
      */
     @Query("""
             select new io.devflow.board.internal.repository.TaskDeadlineRow(
-                task.id, board.workspaceId, task.assigneeId, task.dueDate, column.statusCategory)
+                task.id, board.workspaceId, task.assigneeId, task.dueDate, column.statusCategory,
+                task.priority, task.storyPoints,
+                case when exists (select link.id from TaskLinkEntity link, TaskEntity blocker
+                    join blocker.column blockerColumn
+                    where link.blockedTaskId = task.id and blocker.id = link.blockerTaskId
+                      and blocker.archived = false
+                      and blockerColumn.statusCategory <> io.devflow.board.internal.entity.StatusCategory.DONE)
+                    then true else false end)
             from TaskEntity task
             join task.column column
             join column.board board

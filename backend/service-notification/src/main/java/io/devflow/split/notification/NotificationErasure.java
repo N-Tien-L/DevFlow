@@ -1,6 +1,7 @@
 package io.devflow.split.notification;
 
 import io.devflow.common.event.DeletedUser;
+import io.devflow.notification.internal.DeadlineDigestStore;
 import io.devflow.split.transport.ErasedWorkspaces;
 import java.sql.SQLException;
 import java.util.List;
@@ -17,11 +18,12 @@ public final class NotificationErasure {
      * it writes anything, so those come before all.
      */
     private static final List<String> OF_WORKSPACE = List.of("ci_held_alerts", "ci_analysis_results",
-            "notification_email_outbox", "chat_webhook_deliveries",
+            "deadline_risk_pending", "notification_email_outbox", "chat_webhook_deliveries",
             "chat_webhook_destinations", "notifications", "notification_mutes", "split_ci_summary_projection");
     /** The emails before the digest run they belong to. The channels go with the preferences. */
     private static final List<String> OF_USER = List.of("notification_email_outbox WHERE recipient_id",
-            "notification_digest_runs WHERE recipient_id", "notifications WHERE recipient_id",
+            "notification_digest_runs WHERE recipient_id", "deadline_risk_pending WHERE recipient_id",
+            "notifications WHERE recipient_id",
             "notification_receipts WHERE recipient_id", "notification_mutes WHERE user_id",
             "notification_device_tokens WHERE user_id", "notification_preferences WHERE user_id");
 
@@ -34,6 +36,9 @@ public final class NotificationErasure {
             for (String table : OF_WORKSPACE) {
                 ErasedWorkspaces.execute(conn, "DELETE FROM " + table + " WHERE workspace_id = ?", workspace);
             }
+            // A collected deadline alert about several workspaces belongs to none of them.
+            ErasedWorkspaces.execute(conn, "DELETE FROM notifications WHERE workspace_id IS NULL AND "
+                    + DeadlineDigestStore.NAMES_WORKSPACE, workspace);
         });
         ErasedWorkspaces.forgetEvents(data, workspace, ErasedWorkspaces.CONSUMED);
     }

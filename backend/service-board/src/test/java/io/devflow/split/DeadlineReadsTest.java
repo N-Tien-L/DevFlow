@@ -3,6 +3,7 @@ package io.devflow.split;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -96,8 +97,32 @@ class DeadlineReadsTest {
         // Nothing but what the rules need: no title, no board, no text.
         var fields = new ArrayList<String>();
         due.get(0).fieldNames().forEachRemaining(fields::add);
-        assertEquals(Set.of("taskId", "workspaceId", "assigneeId", "dueDate", "statusCategory"), Set.copyOf(fields));
+        assertEquals(Set.of("taskId", "workspaceId", "assigneeId", "dueDate", "statusCategory", "priority",
+                "storyPoints", "blocked"), Set.copyOf(fields));
         assertFalse(body.contains("Secret title"));
+    }
+
+    @Test
+    void aiLearnsThePriorityThePointsAndWhetherAnUnfinishedTaskBlocks() throws Exception {
+        UUID board = jdbc.queryForObject(
+                "SELECT c.board_id FROM tasks t JOIN columns c ON c.id=t.column_id WHERE t.id=?", UUID.class, early);
+        jdbc.update("UPDATE tasks SET priority='URGENT', story_points=8 WHERE id=?", early);
+        jdbc.update("INSERT INTO task_links (id, board_id, blocker_task_id, blocked_task_id, created_at)"
+                + " VALUES (gen_random_uuid(), ?, ?, ?, now())", board, unassigned, early);
+        // Neither a finished nor an archived task holds anybody up.
+        for (UUID over : List.of(done, archived)) {
+            jdbc.update("INSERT INTO task_links (id, board_id, blocker_task_id, blocked_task_id, created_at)"
+                    + " VALUES (gen_random_uuid(), ?, ?, ?, now())", board, over, late);
+        }
+        try {
+            JsonNode due = JSON.readTree(as("ai", "due-tasks/" + FROM + "/" + TO + "/10"));
+            assertEquals("URGENT", due.get(0).path("priority").asText());
+            assertEquals(8, due.get(0).path("storyPoints").asInt());
+            assertEquals(List.of("true", "false", "false"), values(due, "blocked"));
+            assertTrue(due.get(1).path("storyPoints").isNull());
+        } finally {
+            jdbc.update("DELETE FROM task_links");
+        }
     }
 
     @Test
@@ -115,6 +140,25 @@ class DeadlineReadsTest {
         }
         assertEquals("", as("notification", "task-deadline/" + SECOND + "/" + onArchivedBoard));
         assertEquals("", as("notification", "task-deadline/" + FIRST + "/" + other), "foreign workspace");
+    }
+
+    @Test
+    void theDigestLearnsWhichTasksAreStillOpenAndWhoMayHearOfThem() throws Exception {
+        UUID watcher = UUID.randomUUID();
+        jdbc.update("INSERT INTO task_watchers (task_id, user_id) VALUES (?, ?)", early, watcher);
+        String ids = String.join(",", List.of(early, done, archived, other, unassigned).stream().map(UUID::toString).toList());
+
+        JsonNode open = JSON.readTree(as("notification", "task-deadlines/" + FIRST + "/" + ids));
+
+        assertEquals(Set.of(early.toString(), unassigned.toString()), Set.copyOf(values(open, "taskId")));
+        JsonNode task = open.get(0).path("taskId").asText().equals(early.toString()) ? open.get(0) : open.get(1);
+        assertEquals("2026-12-01T00:00:00Z", task.path("dueAt").asText());
+        assertTrue(task.path("taskKey").asText().matches("T-[0-9]{3}"));
+        assertEquals("Secret title", task.path("title").asText());
+        assertEquals("[\"" + ASSIGNEE + "\"]", task.path("assigneeIds").toString());
+        assertEquals("[\"" + watcher + "\"]", task.path("watcherIds").toString());
+        assertEquals("[]", as("notification", "task-deadlines/" + SECOND + "/" + early).strip());
+        assertThrows(IllegalStateException.class, () -> as("ai", "task-deadlines/" + FIRST + "/" + early));
     }
 
     @Test

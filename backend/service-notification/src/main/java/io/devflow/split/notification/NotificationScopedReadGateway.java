@@ -1,5 +1,6 @@
 package io.devflow.split.notification;
 
+import io.devflow.board.api.OpenTaskDeadline;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -41,6 +42,11 @@ public interface NotificationScopedReadGateway {
     /** Who owes a task and when. Empty once it is finished, archived, unassigned or without a date. */
     default Optional<TaskDeadline> taskDeadline(UUID workspaceId, UUID taskId) {
         return Optional.empty();
+    }
+
+    /** Those of at most 100 tasks that are open in the workspace now, for the digest of deadline alerts. */
+    default List<OpenTaskDeadline> openTaskDeadlines(UUID workspaceId, Collection<UUID> taskIds) {
+        throw new UnsupportedOperationException("openTaskDeadlines is not implemented");
     }
 
     record TaskDeadline(UUID assignee, Instant dueDate) {

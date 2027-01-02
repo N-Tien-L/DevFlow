@@ -253,8 +253,10 @@ def reviewed_value(project, name, key, value):
                'DEVFLOW_AI_PROJECT_ASK_ENABLED', 'DEVFLOW_AI_TASK_HELP_ENABLED', 'DEVFLOW_AI_PLANNING_ENABLED',
                'DEVFLOW_AI_RISK_LABELS_ENABLED', 'AI_CHAT_HISTORY_ENABLED'):
         return name == 'ai' and value in ('true', 'false')
+    if key == 'NOTIFICATION_DEADLINE_DIGEST_ENABLED':
+        return name == 'notification' and value in ('true', 'false')
     if key == 'AI_DEFAULT_TIME_ZONE':
-        return name == 'ai' and time_zone.fullmatch(str(value)) is not None
+        return name in ('ai', 'notification') and time_zone.fullmatch(str(value)) is not None
     if key == 'AI_RISK_SCAN_CRON':
         return name == 'ai' and scan_cron.fullmatch(str(value)) is not None
     if key == 'FRONTEND_BASE_URL':

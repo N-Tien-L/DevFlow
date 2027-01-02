@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.risk;
 
+import io.devflow.common.event.RiskDeadlineFlaggedEvent.ReasonCode;
 import java.time.Duration;
 
 /**
@@ -30,6 +31,11 @@ public enum RiskReason {
 
     RiskReason(String template) {
         this.template = template;
+    }
+
+    /** The same reason as the event names it. */
+    public ReasonCode code() {
+        return ReasonCode.valueOf(name());
     }
 
     /** Renders the template; {@code distance} is the time left (or overdue), rounded down to whole hours. */

@@ -72,7 +72,8 @@ public final class AiRiskStore implements RiskData.Flags, RiskData.Pace, RiskDat
                     UUID run = correlation();
                     transport.enqueueInTransaction(conn, "ai", FLAGGED, candidate.workspaceId(), candidate.taskId(),
                             run, run, new TaskAlertPayloads.DeadlineFlagged(candidate.taskId(), candidate.assigneeId(),
-                                    candidate.dueDate(), assessment.severity().name(), assessment.text()).toJson(), now);
+                                    candidate.dueDate(), assessment.severity().name(), assessment.text(),
+                                    assessment.reasons()).toJson(), now);
                 }
                 conn.commit();
                 return isNew;
